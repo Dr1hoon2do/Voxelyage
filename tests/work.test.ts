@@ -23,25 +23,25 @@ const target = (x: number, y: number, z: number, id: number, kind: 'world' | 'sh
   kind, ship, id, x, y, z, nx: 0, ny: 1, nz: 0, dist: 1,
 });
 
-describe('작업 시간 (현실 ÷ 30)', () => {
-  it('삽으로 흙 한 칸은 약 3분, 맨손은 약 12분', () => {
-    expect(secondsToBreak(Block.Dirt, 'shovel')).toBeCloseTo(180, 0);
+describe('작업 시간 (현실 ÷ 40)', () => {
+  it('삽으로 흙 한 칸은 약 2분15초, 맨손은 약 9분', () => {
+    expect(secondsToBreak(Block.Dirt, 'shovel')).toBeCloseTo(135, 0);
     expect(secondsToBreak(Block.Dirt, 'hand')).toBeGreaterThan(secondsToBreak(Block.Dirt, 'shovel') * 3);
-    expect(secondsToBreak(Block.Dirt, 'hand') / 60).toBeGreaterThan(10);
+    expect(secondsToBreak(Block.Dirt, 'hand') / 60).toBeGreaterThan(7);
   });
-  it('곡괭이로 돌 한 칸은 약 20분, 맨손은 사실상 불가능', () => {
-    expect(secondsToBreak(Block.Stone, 'pick') / 60).toBeCloseTo(20, 0);
-    expect(secondsToBreak(Block.Stone, 'hand') / 3600).toBeGreaterThan(10);
+  it('곡괭이로 돌 한 칸은 약 7분 30초, 맨손은 사실상 불가능', () => {
+    expect(secondsToBreak(Block.Stone, 'pick') / 60).toBeCloseTo(7.5, 0);
+    expect(secondsToBreak(Block.Stone, 'hand') / 3600).toBeGreaterThan(5);
   });
-  it('도끼로 통나무는 약 1분, 잎은 맨손으로도 몇 초', () => {
-    expect(secondsToBreak(Block.Log, 'axe')).toBeCloseTo(60, 0);
+  it('도끼로 통나무는 약 23초, 잎은 맨손으로도 몇 초', () => {
+    expect(secondsToBreak(Block.Log, 'axe')).toBeCloseTo(22.7, 0);
     expect(secondsToBreak(Block.Leaves, 'hand')).toBeLessThan(15);
   });
   it('시간 배율을 바꾸면 비례한다', () => {
     const base = secondsToBreak(Block.Dirt, 'shovel');
-    CONFIG.work.timeScale = 60;
+    CONFIG.work.timeScale = 80;
     expect(secondsToBreak(Block.Dirt, 'shovel')).toBeCloseTo(base / 2, 5);
-    CONFIG.work.timeScale = 30;
+    CONFIG.work.timeScale = 40;
   });
   it('모든 재료가 부서지면 재료를 낸다', () => {
     for (const id of [Block.Grass, Block.Dirt, Block.Sand, Block.Stone, Block.Planks, Block.Log, Block.Leaves, Block.Sail, Block.Helm, Block.Lamp]) {
@@ -61,15 +61,15 @@ describe('피해 누적', () => {
     sim.world.ensureChunk(0, 2, 0);
     for (let i = 0; i < 300; i++) sim.workTarget(p, t, 0.1); // 30초
     const d1 = sim.world.getDamage(5, 39, 5);
-    expect(d1).toBeCloseTo(30 / 180, 2);
+    expect(d1).toBeCloseTo(30 / 135, 2);
     // 다른 곳을 잠깐 파다가 돌아와도 처음 블록의 피해는 그대로
     for (let i = 0; i < 100; i++) sim.workTarget(p, target(8, 39, 8, Block.Dirt), 0.1);
     expect(sim.world.getDamage(5, 39, 5)).toBeCloseTo(d1, 6);
     for (let i = 0; i < 300; i++) sim.workTarget(p, t, 0.1);
-    expect(sim.world.getDamage(5, 39, 5)).toBeCloseTo(60 / 180, 2);
+    expect(sim.world.getDamage(5, 39, 5)).toBeCloseTo(60 / 135, 2);
   });
 
-  it('삽으로 약 3분 만에 부서지고 흙 2개가 가방에 들어온다', () => {
+  it('삽으로 약 2분15초 만에 부서지고 흙 2개가 가방에 들어온다', () => {
     const sim = flat();
     const p = sim.addPlayer();
     sim.inventories.set(p.id, starterKit());
@@ -84,8 +84,8 @@ describe('피해 누적', () => {
       secs += 0.1;
     }
     expect(broken).toBe(true);
-    expect(secs).toBeGreaterThan(170);
-    expect(secs).toBeLessThan(190);
+    expect(secs).toBeGreaterThan(130);
+    expect(secs).toBeLessThan(140);
     expect(sim.world.getBlock(5, 39, 5)).toBe(Block.Air);
     expect(inv.count(Item.Dirt)).toBe(2);
   });
@@ -97,7 +97,7 @@ describe('피해 누적', () => {
     const t = target(5, 39, 5, Block.Dirt);
     sim.world.ensureChunk(0, 2, 0);
     for (let i = 0; i < 300; i++) sim.workTarget(p, t, 0.1);
-    expect(sim.world.getDamage(5, 39, 5)).toBeLessThan(0.1); // 30초에 10% 미만 (삽이면 17%)
+    expect(sim.world.getDamage(5, 39, 5)).toBeLessThan(0.1); // 30초에 10% 미만 (삽이면 22%)
   });
 
   it('블록이 바뀌면 피해는 사라진다', () => {
@@ -137,9 +137,9 @@ describe('피해 누적', () => {
     ship.body.setBlock(1, 0, 0, Block.Helm);
     ship.placeAt(0, 45, 0);
     const t = target(0, 0, 0, Block.Planks, 'ship', ship);
-    for (let i = 0; i < 100; i++) sim.workTarget(p, t, 0.1); // 10초 / 40초
+    for (let i = 0; i < 100; i++) sim.workTarget(p, t, 0.1); // 10초 / 15초
     const d = ship.body.getDamage(0, 0, 0);
-    expect(d).toBeCloseTo(10 / 40, 2);
+    expect(d).toBeCloseTo(10 / 15, 2);
     const copy = Ship.deserialize(ship.serialize());
     expect(copy.body.getDamage(0, 0, 0)).toBeCloseTo(d, 6);
     // 월드에서 조립될 때 피해도 따라간다

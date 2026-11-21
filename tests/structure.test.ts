@@ -325,4 +325,25 @@ describe('선박 분리', () => {
     expect(w.x).toBeGreaterThan(5);
     expect(w.y).toBeCloseTo(45.5, 5);
   });
+
+  it('자연 생성된 나무는 맨 아래 통나무를 베거나 뿌리 밑 흙을 캐면 (이웃 나무 잎이 닿아 있어도) 쓰러진다', () => {
+    const sim = new Sim(1337, { autoGenerate: true });
+    const p = sim.addPlayer(0.5, 60, 0.5);
+    sim.inventories.set(p.id, starterKit());
+    let tested = 0;
+    for (let x = -70; x <= 70 && tested < 12; x++)
+      for (let z = -70; z <= 70 && tested < 12; z++)
+        for (let y = 38; y < 60; y++) {
+          if (sim.world.getBlock(x, y, z) !== Block.Log || sim.world.getBlock(x, y - 1, z) === Block.Log) continue;
+          const upper = sim.world.getBlock(x, y + 1, z) === Block.Log;
+          if (!upper) break;
+          const before = sim.ships.length;
+          if (tested % 2) sim.breakTarget(T(x, y, z, Block.Log), p);
+          else sim.breakTarget(T(x, y - 1, z, sim.world.getBlock(x, y - 1, z)), p);
+          expect(sim.ships.length).toBeGreaterThan(before);
+          tested++;
+          break;
+        }
+    expect(tested).toBeGreaterThan(3);
+  });
 });

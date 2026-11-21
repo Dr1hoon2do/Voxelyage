@@ -118,6 +118,7 @@ export function findUnsupported(world: World, seeds: ReadonlyArray<readonly [num
     for (const [dx, dy, dz] of D6) {
       const nb = world.getBlock(x + dx, y + dy, z + dz);
       if (nb !== -1 && !isAnchor(nb)) continue;
+      if (dy !== -1 && BLOCK_BASE[world.getBlock(x, y, z)] === Block.Log) continue; // 통나무는 땅에 박혀 서야 한다: 비탈 옆면에 닿아도 받쳐지지 않는다
       const cost = dy === -1 ? c.v : dy === 1 ? c.hang : c.h;
       best = Math.max(best, 1 - cost);
     }
@@ -135,6 +136,8 @@ export function findUnsupported(world: World, seeds: ReadonlyArray<readonly [num
       const c = COST[BLOCK_BASE[world.getBlock(x + dx, y + dy, z + dz)]];
       // 이웃 j 의 입장에서: i 가 아래에 있으면 받쳐 주는 것(v), 위에 있으면 매다는 것(hang)
       const cost = dy === 1 ? c.v : dy === -1 ? c.hang : c.h;
+      // 잎은 자기 무게만 매달 뿐, 다른 블록(통나무·판자)을 받쳐 주지 못한다
+      if (isLeaf(world.getBlock(x, y, z)) && !isLeaf(world.getBlock(x + dx, y + dy, z + dz))) continue;
       const v = s[i] - cost;
       if (v > s[j] + 1e-9) {
         s[j] = v;

@@ -48,26 +48,26 @@ describe('공격 모션 (스윙)', () => {
     }
   });
 
-  it('삽으로 흙 한 칸: 약 280번 휘둘러 약 3분 (시간 배율 1/30 그대로)', () => {
+  it('삽으로 흙 한 칸: 약 210번 휘둘러 약 2분15초 (시간 배율 1/40)', () => {
     const { sim, p, inv } = flat();
     inv.held = Item.Shovel;
     const { swings, broken } = swingUntilBroken(sim, p, T(5, 39, 5, Block.Dirt));
     expect(broken).toBe(true);
-    expect(swings * SWING_TIME.shovel).toBeGreaterThan(178);
-    expect(swings * SWING_TIME.shovel).toBeLessThan(182);
-    expect(swings).toBeGreaterThan(270);
-    expect(swings).toBeLessThan(285);
+    expect(swings * SWING_TIME.shovel).toBeGreaterThan(133);
+    expect(swings * SWING_TIME.shovel).toBeLessThan(137);
+    expect(swings).toBeGreaterThan(203);
+    expect(swings).toBeLessThan(213);
     expect(sim.world.getBlock(5, 39, 5)).toBe(Block.Air);
     expect(inv.count(Item.Dirt)).toBe(2);
   });
 
-  it('도끼로 판자는 80번, 맨손은 훨씬 많이', () => {
+  it('도끼로 판자는 30번, 맨손은 훨씬 많이', () => {
     const a = flat();
     a.inv.held = Item.Axe;
     a.sim.world.setBlock(5, 40, 5, Block.Planks);
     const axe = swingUntilBroken(a.sim, a.p, T(5, 40, 5, Block.Planks)).swings;
-    expect(axe).toBeGreaterThanOrEqual(80); // 피해는 Float32 로 저장되어 80 또는 81
-    expect(axe).toBeLessThanOrEqual(81);
+    expect(axe).toBeGreaterThanOrEqual(30); // 피해는 Float32 로 저장되어 30 또는 31
+    expect(axe).toBeLessThanOrEqual(31);
     const b = flat();
     b.inv.held = 0;
     b.sim.world.setBlock(5, 40, 5, Block.Planks);
@@ -120,7 +120,7 @@ describe('공격 모션 (스윙)', () => {
       p.swingCd = 0;
       sim.swingHit(p, t);
     }
-    expect(ship.body.getDamage(0, 0, 0)).toBeCloseTo(20 / 80, 5);
+    expect(ship.body.getDamage(0, 0, 0)).toBeCloseTo(20 / 30, 5);
   });
 
   it('짐이 꽉 차면 마지막 타격에서 부서지지 않고 멈춘다', () => {
