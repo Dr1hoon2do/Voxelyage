@@ -111,6 +111,10 @@ export class Ship {
   /** freeze: 가만히 있는 선박은 물리·접촉 계산을 건너뛴다 */
   asleep = false;
   private restT = 0;
+  /** 이번 틱 동안 이 몸체에 가해질 외부 힘(플레이어·짐): [월드 x,y,z, 힘 x,y,z] 반복. 힘 단위는 질량단위·m/s² (몸체 무게 = mass × gravity) */
+  private pend: number[] = [];
+  private ext: number[] = [];
+  private lastLoad = [0, 0, 0, 0];
   /** 이번 틱에 지형과 부딪힌 충격 기록: [로컬 x,y,z, 월드 복셀 x,y,z, 에너지 J] 반복 */
   impacts: number[] = [];
 
@@ -127,6 +131,40 @@ export class Ship {
   wake(): void {
     this.asleep = false;
     this.restT = 0;
+  }
+
+  /** 월드 점 (wx,wy,wz) 에 힘 (fx,fy,fz) 를 가한다. 다음 물리 틱에 반영된다 (플레이어·짐·바닥 아이템) */
+  pushForce(wx: number, wy: number, wz: number, fx: number, fy: number, fz: number): void {
+    if (this.pend.length < 6000) this.pend.push(wx, wy, wz, fx, fy, fz);
+  }
+
+  /** 가해지는 하중이 달라졌는가 (하중이 바뀌면 잠든 몸체도 깨어나 새 균형을 찾는다) */
+  private loadChanged(): boolean {
+    const p = this.pend;
+    let n = 0, sum = 0, cx = 0, cy = 0, cz = 0;
+    for (let i = 0; i < p.length; i += 6) {
+      const m = Math.abs(p[i + 3]) + Math.abs(p[i + 4]) + Math.abs(p[i + 5]);
+      n++;
+      sum += m;
+      const l = this.worldToLocal(p[i], p[i + 1], p[i + 2], tmpV);
+      cx += l.x * m;
+      cy += l.y * m;
+      cz += l.z * m;
+    }
+    if (sum > 0) {
+      cx /= sum;
+      cy /= sum;
+      cz /= sum;
+    }
+    const L = this.lastLoad;
+    const changed = n !== L[0] || Math.abs(sum - L[1]) > 0.05 || (sum > 0 && Math.hypot(cx - L[2], cz - L[3]) > 0.25);
+    if (changed) {
+      L[0] = n;
+      L[1] = sum;
+      L[2] = cx;
+      L[3] = cz;
+    }
+    return changed;
   }
 
   /** 물에 떠 있는가 (조금이라도 잠겨 부력을 받는 중) */
@@ -502,7 +540,16 @@ export class Ship {
     this.savePrev();
     if (this.mass <= 0) return;
     if (this.asleep && (this.throttle !== 0 || this.steer !== 0)) this.wake();
-    if (this.asleep) return; // freeze: 가만히 있는 선박은 계산하지 않는다
+    if (this.asleep && this.loadChanged()) this.wake();
+    if (this.asleep) {
+      this.pend.length = 0;
+      return; // freeze: 가만히 있는 선박은 계산하지 않는다
+    }
+    if (!this.asleep) this.loadChanged(); // 깨어 있는 동안에도 기준 하중을 갱신해 둔다
+    const t = this.ext;
+    this.ext = this.pend;
+    this.pend = t;
+    t.length = 0;
     // 주변 청크가 아직 없으면 멈춰서 기다린다
     if (env.world.getBlock(Math.floor(this.x), Math.floor(this.y), Math.floor(this.z)) === -1) return;
 
@@ -572,6 +619,19 @@ export class Ship {
       Tz += rx * fdy - ry * fdx;
     }
     this.submerged = n ? sub / n : 0;
+
+    // 외부 힘: 올라선 플레이어와 짐의 무게, 걷는 반작용, 미는 힘
+    const ext = this.ext;
+    for (let i = 0; i < ext.length; i += 6) {
+      const rx = ext[i] - this.x, ry = ext[i + 1] - this.y, rz = ext[i + 2] - this.z;
+      const fx = ext[i + 3], fy = ext[i + 4], fz = ext[i + 5];
+      Fx += fx;
+      Fy += fy;
+      Fz += fz;
+      Tx += ry * fz - rz * fy;
+      Ty += rz * fx - rx * fz;
+      Tz += rx * fy - ry * fx;
+    }
 
     // 돛 추진력
     if (this.throttle !== 0 && this.sails.length) {

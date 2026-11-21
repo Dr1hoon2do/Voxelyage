@@ -55,6 +55,7 @@ export const CONFIG = {
     height: 1.8,
     eye: 1.62,
     pickupReach: 3.2, // 상호작용 버튼으로 아이템을 주울 수 있는 거리(m)
+    bodyMass: 75, // 맨몸 무게(kg). 짐 무게가 더해져 올라선 구조물을 누른다
     walk: 5,
     sprint: 7.5,
     fly: 13,

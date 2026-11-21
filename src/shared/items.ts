@@ -97,6 +97,13 @@ export class Inventory {
     return this.bags.find((b) => b.worn);
   }
 
+  /** 가방 감소율을 빼지 않은 실제 짐 무게(kg). 구조물을 누르는 하중 계산용 */
+  totalMass(): number {
+    let w = this.pocketsMass();
+    for (const b of this.bags) w += ITEMS[b.item].mass + this.bagContentsMass(b);
+    return w;
+  }
+
   /** 몸이 느끼는 총 무게(kg): 가방 무게 감소율 반영 */
   effectiveWeight(): number {
     let w = this.pocketsMass();

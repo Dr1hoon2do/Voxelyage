@@ -147,6 +147,7 @@ export class Sim implements PlayerContext {
       p.swingCd = Math.max(0, p.swingCd - dt);
       p.speedMul = inv ? inv.speedMul() : 1; // 짐이 무거우면 느려진다
       p.jumpMul = inv ? inv.jumpMul() : 1;
+      p.mass = CONFIG.player.bodyMass + (inv ? inv.totalMass() : 0);
       stepPlayer(this, p, inputs[i] ?? emptyInput(), dt);
     }
     this.water.step(CONFIG.world.waterFillPerTick);
@@ -343,7 +344,16 @@ export class Sim implements PlayerContext {
     if (!this.drops.length) return;
     const env = { world: this.world, ships: this.ships, getShip: (id: number) => this.getShip(id) };
     let removed = false;
-    for (const d of this.drops) if (!stepDrop(d, dt, env)) { d.n = 0; removed = true; }
+    for (const d of this.drops) {
+      if (!stepDrop(d, dt, env)) {
+        d.n = 0;
+        removed = true;
+      } else if (d.ship) {
+        // 구조물 위에 놓인 짐은 그 구조물에 무게를 더한다
+        const s = this.getShip(d.ship);
+        if (s) s.pushForce(d.x, d.y, d.z, 0, -((ITEMS[d.item].mass * d.n) / CONFIG.ship.massUnitKg) * CONFIG.ship.gravity, 0);
+      }
+    }
     if (++this.dropClock % 30 === 0) {
       mergeDrops(this.drops);
       removed = true;
@@ -670,7 +680,7 @@ export class Sim implements PlayerContext {
     sim.time = s.time;
     sim.nextShipId = s.nextShipId;
     sim.ships = s.ships.map((x) => Ship.deserialize(x));
-    sim.players = s.players.map((p) => ({ ...p, speedMul: p.speedMul ?? 1, jumpMul: p.jumpMul ?? 1 }));
+    sim.players = s.players.map((p) => ({ ...p, speedMul: p.speedMul ?? 1, jumpMul: p.jumpMul ?? 1, mass: p.mass ?? CONFIG.player.bodyMass }));
     for (const [id, snap] of s.inventories ?? []) sim.inventories.set(id, Inventory.from(snap));
     for (const d of s.drops ?? []) sim.drops.push({ ...d, vx: 0, vy: 0, vz: 0, ship: 0, lx: 0, ly: 0, lz: 0 });
     sim.nextDropId = Math.max(1, ...sim.drops.map((d) => d.id + 1));

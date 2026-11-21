@@ -36,6 +36,8 @@ export interface PlayerState {
   /** 짐 무게로 줄어든 속도·점프 배율 (인벤토리에서 매 틱 정해진다) */
   speedMul: number;
   jumpMul: number;
+  /** 몸무게 + 짐 (kg). 올라선 구조물에 무게로 가해진다 (매 틱 정해진다) */
+  mass: number;
   /** 다음 타격까지 남은 시간(초) */
   swingCd: number;
   // 직전 틱 위치 (렌더 보간용)
@@ -66,7 +68,7 @@ export interface PlayerContext {
 export function createPlayer(id = 1, x = 0, y = 0, z = 0): PlayerState {
   return {
     id, x, y, z, vx: 0, vy: 0, vz: 0, yaw: 0, pitch: 0,
-    onGround: false, fly: false, inWater: false, headUnder: false, groundShip: 0, mounted: 0, wetT: 0, speedMul: 1, jumpMul: 1, swingCd: 0,
+    onGround: false, fly: false, inWater: false, headUnder: false, groundShip: 0, mounted: 0, wetT: 0, speedMul: 1, jumpMul: 1, mass: CONFIG.player.bodyMass, swingCd: 0,
     px: x, py: y, pz: z,
   };
 }
@@ -78,6 +80,10 @@ export const emptyInput = (): PlayerInput => ({
 const SNAP_DOWN = 0.12;
 /** 수직 이동에서 선박과의 충돌 반경을 줄이는 폭. 살짝 기운 선체 벽을 따라 오를 때 미세하게 파고들어 막히는 것을 막는다 */
 const SKIN = 0.012;
+/** 몸이 구조물에 가하는 반작용 가속도의 상한 (m/s²) */
+const REACT_MAX_ACC = 60;
+/** 사람이 벽처럼 선 구조물을 밀 수 있는 가속도 (m/s²): 75kg 이면 약 300N */
+const PUSH_ACC = 4;
 /** 걷는 중 올라설 수 있는 턱 높이. 기운 갑판은 월드 수평으로 걸으면 오르막이라 이 정도는 올라타야 안 끼인다 */
 const STEP_UP = 0.4;
 const HALF = CONFIG.player.width / 2;
@@ -245,6 +251,7 @@ function stepOnShip(ctx: PlayerContext, p: PlayerState, input: PlayerInput, dt: 
     }
   }
   const wasGround = p.onGround;
+  const v0x = p.vx, v0y = p.vy, v0z = p.vz;
   const k = Math.min(1, (wasGround ? C.groundAccel : C.airAccel) * dt);
   p.vx += (tx - p.vx) * k;
   p.vz += (tz - p.vz) * k;
@@ -268,6 +275,22 @@ function stepOnShip(ctx: PlayerContext, p: PlayerState, input: PlayerInput, dt: 
   p.x = w.x;
   p.y = w.y;
   p.z = w.z;
+  // 작용·반작용: 서 있는 동안 몸의 무게가 구조물을 누르고, 걷고 뛰며 속도를 바꾼 만큼 구조물이 반대로 밀린다
+  if (wasGround || p.onGround) {
+    const S = CONFIG.ship;
+    const m = p.mass / S.massUnitKg;
+    let fx = 0, fy = 0, fz = 0;
+    if (wasGround) {
+      const a = ship.dirToWorld((p.vx - v0x) / dt, (p.vy - v0y) / dt, (p.vz - v0z) / dt, tmp2);
+      const al = Math.hypot(a.x, a.y, a.z);
+      const s = al > REACT_MAX_ACC ? REACT_MAX_ACC / al : 1;
+      fx = -m * a.x * s;
+      fy = -m * a.y * s;
+      fz = -m * a.z * s;
+    }
+    if (p.onGround) fy -= m * S.gravity;
+    ship.pushForce(p.x, p.y, p.z, fx, fy, fz);
+  }
   // 갑판을 떠났다 (점프, 가장자리 밖): 월드 속도로 돌아가 월드에서 계속 움직인다
   if (!p.onGround) leaveShip(p, ship);
 }
@@ -394,6 +417,7 @@ export function stepPlayer(ctx: PlayerContext, p: PlayerState, input: PlayerInpu
   if (bx) p.vx = 0;
   const bz = moveHorizG(p, wcol, 2, p.vz * dt, canStep);
   if (bz) p.vz = 0;
+  if ((bx || bz) && !p.fly) pushBlockingShips(ctx, p, bx ? wx : 0, bz ? wz : 0);
   // 물에서 벽(뭍·선체 가장자리)에 막히면 기어오른다. 물 밖으로 나온 직후에도 벽에 붙어 있으면 이어서 오른다
   if (p.wetT > 0 && (bx || bz) && Math.abs(mf) + Math.abs(mr) > 0.1) p.vy = Math.max(p.vy, C.swim.climb);
 
@@ -424,11 +448,31 @@ export function stepPlayer(ctx: PlayerContext, p: PlayerState, input: PlayerInpu
     // 선박이 돌고 있으면 발 밑 한 점의 속도(질량중심 속도 + ω×r)를 빼야 한다. 질량중심 속도만 빼면 회전하는 잔해 위에서 매번 엉뚱한 속도가 생긴다
     const sv = ground.velocityAt(p.x, p.y, p.z, tmp2);
     const lv = ground.dirToLocal(p.vx - sv.x, p.vy - sv.y, p.vz - sv.z, tmp);
+    // 착지 충격: 구조물에 대한 상대 속도만큼 운동량이 구조물로 전해진다
+    const m = p.mass / CONFIG.ship.massUnitKg;
+    const imp = Math.min(REACT_MAX_ACC, Math.hypot(p.vx - sv.x, p.vy - sv.y, p.vz - sv.z) / dt);
+    const rel = Math.hypot(p.vx - sv.x, p.vy - sv.y, p.vz - sv.z) || 1;
+    ground.pushForce(p.x, p.y, p.z, (m * imp * (p.vx - sv.x)) / rel, (m * imp * (p.vy - sv.y)) / rel, (m * imp * (p.vz - sv.z)) / rel);
     p.vx = lv.x;
     p.vy = 0;
     p.vz = lv.z;
     p.groundShip = ground.id;
   } else p.groundShip = 0;
+}
+
+/** 걸어서 막힌 쪽에 구조물이 있으면 그것을 민다 (벽·지형에는 아무 일도 없다). (dx,dz) = 가려던 방향 */
+function pushBlockingShips(ctx: PlayerContext, p: PlayerState, dx: number, dz: number): void {
+  const l = Math.hypot(dx, dz);
+  if (l < 1e-3) return;
+  dx /= l;
+  dz /= l;
+  const m = p.mass / CONFIG.ship.massUnitKg;
+  for (const s of ctx.ships) {
+    if (Math.hypot(p.x - s.x, p.y - s.y, p.z - s.z) > s.radius + 3) continue;
+    if (!s.overlapsBody(p.x + dx * 0.08, p.y + 0.3, p.z + dz * 0.08, HALF, HEIGHT - 0.6)) continue;
+    const f = m * PUSH_ACC * Math.min(1, l);
+    s.pushForce(p.x + dx * HALF, p.y + 0.9, p.z + dz * HALF, dx * f, 0, dz * f);
+  }
 }
 
 /** 칸 하나(월드 AABB)가 플레이어 몸과 겹치는가 (블록 설치 금지 판정) */
