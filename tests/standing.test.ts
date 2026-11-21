@@ -84,3 +84,46 @@ describe('구조물 면에 살짝 파묻혔을 때', () => {
     }
   });
 });
+
+describe('수면 근처에 떠서 출렁이는 구조물 위에 서 있기', () => {
+  it('윗면이 수면 아래 몇 십 cm 까지 잠겨 출렁여도 헤엄과 서 있기를 오가며 떨지 않는다', () => {
+    const waterGen = () => (_cx: number, cy: number): Uint8Array => {
+      const d = new Uint8Array(4096);
+      for (let ly = 0; ly < 16; ly++)
+        for (let lz = 0; lz < 16; lz++)
+          for (let lx = 0; lx < 16; lx++) {
+            const y = cy * 16 + ly;
+            d[lx + (lz << 4) + (ly << 8)] = y < 30 ? Block.Stone : y < 40 ? Block.Water : 0;
+          }
+      return d;
+    };
+    for (const topY of [39.6, 39.3]) {
+      const sim = new Sim(1, { autoGenerate: true, generate: waterGen() });
+      for (let cx = -1; cx <= 1; cx++) for (let cz = -1; cz <= 1; cz++) sim.world.ensureChunk(cx, 2, cz);
+      const s = new Ship(sim.nextShipId++);
+      for (let x = 0; x < 5; x++) for (let z = 0; z < 5; z++) s.body.setBlock(x, 0, z, Block.Leaves);
+      s.debris = true;
+      s.noSolidify = true;
+      s.placeAt(10, 41, 10);
+      s.y += topY - s.localToWorld(2.5, 1, 2.5, { x: 0, y: 0, z: 0 }).y;
+      s.asleep = true;
+      sim.ships.push(s);
+      const y0 = s.y;
+      const top = s.localToWorld(2.5, 1, 2.5, { x: 0, y: 0, z: 0 });
+      const p = sim.addPlayer(top.x, top.y + 0.02, top.z);
+      let flips = 0;
+      let last = -1;
+      for (let i = 0; i < 300; i++) {
+        s.y = y0 + 0.04 * Math.sin(i * 0.15); // 파도에 출렁이는 구조물
+        const inp = emptyInput();
+        inp.moveX = Math.floor(i / 30) % 2 ? 1 : -1;
+        sim.tick(TICK_DT, [inp]);
+        if (p.groundShip !== last) {
+          flips++;
+          last = p.groundShip;
+        }
+      }
+      expect(flips).toBeLessThanOrEqual(2); // 올라선 뒤로는 계속 구조물 위
+    }
+  });
+});

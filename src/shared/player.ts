@@ -324,7 +324,9 @@ export function stepPlayer(ctx: PlayerContext, p: PlayerState, input: PlayerInpu
   const onShip = p.groundShip ? ctx.getShip(p.groundShip) : undefined;
   if (p.groundShip && !onShip) p.groundShip = 0;
   if (onShip) {
-    if (!p.fly && !inWater(ctx, p.x, p.y + 0.4, p.z)) {
+    // 물에 잠긴 깊이가 허리(0.4m)를 넘어도 가슴(0.8m) 전까지는 그대로 구조물 위에서 걷는다.
+    // 수면 근처에 떠서 출렁이는 잔해 위에서 매 틱 헤엄 ↔ 서 있기를 오가며 떠는 것을 막는 여유(히스테리시스)다
+    if (!p.fly && !inWater(ctx, p.x, p.y + 0.8, p.z)) {
       p.inWater = false;
       p.headUnder = inWater(ctx, p.x, p.y + C.eye, p.z);
       p.wetT = Math.max(0, p.wetT - dt);
