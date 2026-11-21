@@ -103,6 +103,18 @@ export function headingOf(q: Quat): number {
   return Math.atan2(-v.x, -v.z);
 }
 
+/**
+ * 회전 q 가 이전 회전 pq 에서 월드 수직축(Y) 둘레로 얼마나 더 돌았는가 (swing-twist 분해의 twist 각).
+ * 선수 방향의 방위각 차이(headingOf)와 달리, 구조물이 가로축으로 구르거나 기울어 선수 축이 수직에 가까워져도 튀지 않는다.
+ */
+export function yawTwist(q: Quat, pq: Quat): number {
+  // dq = q ⊗ conj(pq)
+  const w = q.w * pq.w + q.x * pq.x + q.y * pq.y + q.z * pq.z;
+  const y = q.y * pq.w - q.w * pq.y + q.x * pq.z - q.z * pq.x;
+  if (w * w + y * y < 1e-12) return 0; // 거의 뒤집힌 순간: 방향이 정해지지 않는다
+  return wrapAngle(2 * Math.atan2(y, w));
+}
+
 export function wrapAngle(a: number): number {
   while (a > Math.PI) a -= Math.PI * 2;
   while (a < -Math.PI) a += Math.PI * 2;

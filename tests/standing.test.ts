@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Block } from '../src/shared/blocks';
 import { TICK_DT } from '../src/shared/constants';
 import { Item, starterKit } from '../src/shared/items';
-import { emptyInput } from '../src/shared/player';
+import { carryPlayer, emptyInput } from '../src/shared/player';
 import { Ship } from '../src/shared/ship';
 import { Sim } from '../src/shared/sim';
 
@@ -175,5 +175,34 @@ describe('가파르게 기운 구조물 위', () => {
     const x0 = localX(s, p);
     for (let i = 0; i < 120; i++) sim.tick(TICK_DT, [emptyInput()]);
     expect(Math.abs(localX(s, p) - x0)).toBeLessThan(0.05);
+  });
+});
+
+describe('구조물이 구르거나 기울 때 시선', () => {
+  it('가로축으로 굴러도 올라선 플레이어의 시선(yaw)이 따라 돌지 않는다', () => {
+    const sim = new Sim(1, { autoGenerate: true, generate: gen() });
+    sim.world.ensureChunk(0, 2, 0);
+    const s = new Ship(sim.nextShipId++);
+    for (let x = 0; x < 6; x++) s.body.setBlock(x, 0, 0, Block.Log);
+    s.debris = true;
+    s.noSolidify = true;
+    s.placeAt(8, 60, 8);
+    sim.ships.push(s);
+    const at = s.localToWorld(2.5, 1, 0.5, { x: 0, y: 0, z: 0 });
+    const p = sim.addPlayer(at.x, at.y + 0.01, at.z);
+    p.groundShip = s.id;
+    p.yaw = 0.3;
+    // 구조물의 로컬 -Z 가 수직에 가까워지도록 x 축으로 굴린다 (이 구간에서 -Z 의 수평 방위각이 요동친다)
+    let maxDelta = 0;
+    for (let i = 0; i <= 120; i++) {
+      const a = (i / 120) * Math.PI * 0.55;
+      s.pq.copy(s.q);
+      s.q.set(Math.sin(a / 2), 0, 0, Math.cos(a / 2));
+      s.updateR();
+      const before = p.yaw;
+      carryPlayer(sim, p);
+      maxDelta = Math.max(maxDelta, Math.abs(p.yaw - before));
+    }
+    expect(maxDelta).toBeLessThan(0.05); // 굴러도 시선은 거의 그대로 (이전 방식은 한 틱에 수 rad 튄다)
   });
 });

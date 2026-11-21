@@ -6,7 +6,7 @@
  * 발밑이 선박이면(groundShip) 매 틱 그 선박이 움직인 만큼 같이 옮겨 준다 (움직이는 발판 방식).
  */
 import { CONFIG } from './config';
-import { headingOf, wrapAngle } from './math3d';
+import { yawTwist } from './math3d';
 import type { Ship } from './ship';
 import { Block } from './blocks';
 import { waterSurface } from './water';
@@ -327,7 +327,7 @@ export function carryPlayer(ctx: PlayerContext, p: PlayerState): void {
   p.x = s.x + now.x;
   p.y = s.y + now.y;
   p.z = s.z + now.z;
-  p.yaw += wrapAngle(headingOf(s.q) - headingOf(s.pq));
+  p.yaw += yawTwist(s.q, s.pq); // 구르거나 기울어도 시선은 수직축 회전만 따라간다
 }
 
 export function stepPlayer(ctx: PlayerContext, p: PlayerState, input: PlayerInput, dt: number): void {
