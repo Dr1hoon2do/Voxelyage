@@ -94,28 +94,31 @@ export function collidesAt(ctx: PlayerContext, px: number, py: number, pz: numbe
   return false;
 }
 
-/** 한 축으로 이동. 0.25칸씩 나눠 움직이고, 막히면 이분 탐색으로 표면에 바짝 붙는다. 막히면 true */
-function moveAxis(ctx: PlayerContext, p: PlayerState, axis: 0 | 1 | 2, delta: number): boolean {
+type Pos = { x: number; y: number; z: number };
+type Collide = (x: number, y: number, z: number) => boolean;
+
+/** 한 축으로 이동. 0.25칸씩 나눠 움직이고, 막히면 이분 탐색으로 표면에 바짝 붙는다. 막히면 true. 어느 좌표계에서든 쓴다 */
+function moveAxisG(pos: Pos, col: Collide, axis: 0 | 1 | 2, delta: number): boolean {
   if (delta === 0) return false;
   const steps = Math.ceil(Math.abs(delta) / 0.25);
   const st = delta / steps;
   for (let s = 0; s < steps; s++) {
-    const nx = p.x + (axis === 0 ? st : 0), ny = p.y + (axis === 1 ? st : 0), nz = p.z + (axis === 2 ? st : 0);
-    if (collidesAt(ctx, nx, ny, nz)) {
+    const nx = pos.x + (axis === 0 ? st : 0), ny = pos.y + (axis === 1 ? st : 0), nz = pos.z + (axis === 2 ? st : 0);
+    if (col(nx, ny, nz)) {
       let lo = 0, hi = 1;
       for (let i = 0; i < 5; i++) {
         const mid = (lo + hi) / 2;
-        if (collidesAt(ctx, p.x + (axis === 0 ? st * mid : 0), p.y + (axis === 1 ? st * mid : 0), p.z + (axis === 2 ? st * mid : 0))) hi = mid;
+        if (col(pos.x + (axis === 0 ? st * mid : 0), pos.y + (axis === 1 ? st * mid : 0), pos.z + (axis === 2 ? st * mid : 0))) hi = mid;
         else lo = mid;
       }
-      if (axis === 0) p.x += st * lo;
-      else if (axis === 1) p.y += st * lo;
-      else p.z += st * lo;
+      if (axis === 0) pos.x += st * lo;
+      else if (axis === 1) pos.y += st * lo;
+      else pos.z += st * lo;
       return true;
     }
-    p.x = nx;
-    p.y = ny;
-    p.z = nz;
+    pos.x = nx;
+    pos.y = ny;
+    pos.z = nz;
   }
   return false;
 }
@@ -124,31 +127,54 @@ function moveAxis(ctx: PlayerContext, p: PlayerState, axis: 0 | 1 | 2, delta: nu
  * 수평 이동 + 스텝업. 막혔고 땅에 서 있었다면, STEP_UP 만큼 올린 자리에서 같은 이동을 다시 시도해
  * 더 멀리 갈 수 있으면 그 위로 올라타고 바닥에 다시 붙는다.
  */
-function moveHoriz(ctx: PlayerContext, p: PlayerState, axis: 0 | 2, delta: number, canStep: boolean): boolean {
-  const x = p.x, y = p.y, z = p.z;
-  const blocked = moveAxis(ctx, p, axis, delta);
+function moveHorizG(pos: Pos, col: Collide, axis: 0 | 2, delta: number, canStep: boolean): boolean {
+  const x = pos.x, y = pos.y, z = pos.z;
+  const blocked = moveAxisG(pos, col, axis, delta);
   if (!blocked || !canStep) return blocked;
-  const bx = p.x, bz = p.z;
+  const bx = pos.x, bz = pos.z;
   const moved1 = Math.abs(axis === 0 ? bx - x : bz - z);
-  p.x = x;
-  p.y = y + STEP_UP;
-  p.z = z;
-  if (collidesAt(ctx, p.x, p.y, p.z)) {
-    p.x = bx;
-    p.y = y;
-    p.z = bz;
+  pos.x = x;
+  pos.y = y + STEP_UP;
+  pos.z = z;
+  if (col(pos.x, pos.y, pos.z)) {
+    pos.x = bx;
+    pos.y = y;
+    pos.z = bz;
     return true;
   }
-  const blocked2 = moveAxis(ctx, p, axis, delta);
-  const moved2 = Math.abs(axis === 0 ? p.x - x : p.z - z);
+  const blocked2 = moveAxisG(pos, col, axis, delta);
+  const moved2 = Math.abs(axis === 0 ? pos.x - x : pos.z - z);
   if (blocked2 && moved2 <= moved1 + 1e-4) {
-    p.x = bx;
-    p.y = y;
-    p.z = bz;
+    pos.x = bx;
+    pos.y = y;
+    pos.z = bz;
     return true;
   }
-  moveAxis(ctx, p, 1, -STEP_UP); // 올라선 자리의 바닥에 다시 붙는다
+  moveAxisG(pos, col, 1, -STEP_UP); // 올라선 자리의 바닥에 다시 붙는다
   return false;
+}
+
+/**
+ * 몸이 블록에 끼었을 때 빼낸다. 위로 한참 올려 버리면(블록 맨 위로 순간이동) 안 되므로
+ * 먼저 가까운 옆자리를 찾고, 없을 때만 조금(0.4) 올린다.
+ */
+function unstuck(pos: Pos, col: Collide): void {
+  if (!col(pos.x, pos.y, pos.z)) return;
+  for (const r of [0.08, 0.16, 0.26, 0.4, 0.55]) {
+    for (let k = 0; k < 8; k++) {
+      const a = (k / 8) * Math.PI * 2;
+      const nx = pos.x + Math.cos(a) * r, nz = pos.z + Math.sin(a) * r;
+      if (!col(nx, pos.y, nz)) {
+        pos.x = nx;
+        pos.z = nz;
+        return;
+      }
+    }
+  }
+  for (let i = 0; i < 4; i++) {
+    pos.y += 0.1;
+    if (!col(pos.x, pos.y, pos.z)) return;
+  }
 }
 
 /** (x,y,z) 가 물속인가. 선체 안쪽(건조 영역)은 물이 아니다 */
@@ -156,6 +182,70 @@ export function inWater(ctx: PlayerContext, x: number, y: number, z: number): bo
   if (ctx.world.getBlock(Math.floor(x), Math.floor(y), Math.floor(z)) !== Block.Water) return false;
   for (const s of ctx.ships) if (s.isDryWorld(x, y, z)) return false;
   return true;
+}
+
+/** 배 위에서 갑판을 떠나 월드 속도로 돌아간다 (로컬 상대 속도 → 월드 속도) */
+function leaveShip(p: PlayerState, ship: Ship): void {
+  const v = ship.dirToWorld(p.vx, p.vy, p.vz, tmp);
+  const sv = ship.velocityAt(p.x, p.y, p.z, tmp2);
+  p.vx = v.x + sv.x;
+  p.vy = v.y + sv.y;
+  p.vz = v.z + sv.z;
+  p.groundShip = 0;
+}
+
+/**
+ * 배 위에 서 있는 동안의 이동. 플레이어를 선박 로컬 좌표계에서 움직인다:
+ * 중력은 갑판 기준 아래, 걷기는 갑판 평면 위, 충돌은 로컬 복셀 격자 그대로.
+ * 그래서 배가 얼마나 기울어도 갑판은 평평하고 벽은 수직이라 발이 끼지 않고 기운 벽에 부딪혀도 튀지 않는다.
+ * 이 동안 vx/vy/vz 는 로컬 축 기준 상대 속도다.
+ */
+function stepOnShip(p: PlayerState, input: PlayerInput, dt: number, ship: Ship): void {
+  const C = CONFIG.player;
+  const l = { ...ship.worldToLocal(p.x, p.y, p.z, tmp) };
+  const col: Collide = (x, y, z) => ship.overlapsLocal(x, y, z, HALF, HEIGHT - 0.001);
+  unstuck(l, col);
+
+  // 월드 기준 이동 의도를 갑판 평면(로컬 xz) 위의 방향으로 옮긴다
+  const sinY = Math.sin(p.yaw), cosY = Math.cos(p.yaw);
+  const sx = -sinY * input.moveZ + cosY * input.moveX, sz = -cosY * input.moveZ - sinY * input.moveX;
+  const mag = Math.min(1, Math.hypot(sx, sz));
+  let tx = 0, tz = 0;
+  if (mag > 0) {
+    const d = ship.dirToLocal(sx, 0, sz, tmp2);
+    const n = Math.hypot(d.x, d.z);
+    if (n > 1e-6) {
+      const speed = input.sprint ? C.sprint : C.walk;
+      tx = (d.x / n) * mag * speed;
+      tz = (d.z / n) * mag * speed;
+    }
+  }
+  const wasGround = p.onGround;
+  const k = Math.min(1, (wasGround ? C.groundAccel : C.airAccel) * dt);
+  p.vx += (tx - p.vx) * k;
+  p.vz += (tz - p.vz) * k;
+  p.vy = Math.max(-C.maxFall, p.vy - C.gravity * dt);
+  if (input.jump && wasGround) p.vy = C.jump;
+
+  const canStep = wasGround && p.vy <= 0 && !input.jump;
+  if (moveHorizG(l, col, 0, p.vx * dt, canStep)) p.vx = 0;
+  if (moveHorizG(l, col, 2, p.vz * dt, canStep)) p.vz = 0;
+
+  p.onGround = false;
+  const vyBefore = p.vy;
+  let dy = p.vy * dt;
+  if (wasGround && !input.jump && p.vy <= 0) dy = Math.min(dy, -SNAP_DOWN); // 지면 흡착
+  if (moveAxisG(l, col, 1, dy)) {
+    if (vyBefore < 0) p.onGround = true;
+    p.vy = 0;
+  }
+
+  const w = ship.localToWorld(l.x, l.y, l.z, tmp);
+  p.x = w.x;
+  p.y = w.y;
+  p.z = w.z;
+  // 갑판을 떠났다 (점프, 가장자리 밖): 월드 속도로 돌아가 월드에서 계속 움직인다
+  if (!p.onGround) leaveShip(p, ship);
 }
 
 /** 발밑 선박이 이번 틱에 움직인 만큼 플레이어를 옮긴다 (위치와 시선 방향) */
@@ -206,10 +296,22 @@ export function stepPlayer(ctx: PlayerContext, p: PlayerState, input: PlayerInpu
     }
   }
 
-  // 선박이 밀고 들어와 몸이 끼었다면 위로 빼낸다
-  if (collidesAt(ctx, p.x, p.y, p.z)) {
-    for (let i = 0; i < 14 && collidesAt(ctx, p.x, p.y, p.z); i++) p.y += 0.1;
+  // ---- 배 위에 서 있으면 배 로컬 좌표계에서 움직인다 ----
+  const onShip = p.groundShip ? ctx.getShip(p.groundShip) : undefined;
+  if (p.groundShip && !onShip) p.groundShip = 0;
+  if (onShip) {
+    if (!p.fly && !inWater(ctx, p.x, p.y + 0.4, p.z)) {
+      p.inWater = false;
+      p.headUnder = inWater(ctx, p.x, p.y + C.eye, p.z);
+      p.wetT = Math.max(0, p.wetT - dt);
+      stepOnShip(p, input, dt, onShip);
+      return;
+    }
+    leaveShip(p, onShip); // 물에 잠겼거나 날기 시작했다: 월드에서 계속
   }
+
+  // 몸이 블록에 끼었다면 빼낸다 (옆으로 먼저, 위로는 조금만)
+  unstuck(p, (x, y, z) => collidesAt(ctx, x, y, z));
 
   const wasGround = p.onGround;
   const sinY = Math.sin(p.yaw), cosY = Math.cos(p.yaw);
@@ -260,9 +362,10 @@ export function stepPlayer(ctx: PlayerContext, p: PlayerState, input: PlayerInpu
   }
 
   const canStep = wasGround && !wet && !p.fly && p.vy <= 0 && !input.jump;
-  const bx = moveHoriz(ctx, p, 0, p.vx * dt, canStep);
+  const wcol: Collide = (x, y, z) => collidesAt(ctx, x, y, z);
+  const bx = moveHorizG(p, wcol, 0, p.vx * dt, canStep);
   if (bx) p.vx = 0;
-  const bz = moveHoriz(ctx, p, 2, p.vz * dt, canStep);
+  const bz = moveHorizG(p, wcol, 2, p.vz * dt, canStep);
   if (bz) p.vz = 0;
   // 물에서 벽(뭍·선체 가장자리)에 막히면 기어오른다. 물 밖으로 나온 직후에도 벽에 붙어 있으면 이어서 오른다
   if (p.wetT > 0 && (bx || bz) && Math.abs(mf) + Math.abs(mr) > 0.1) p.vy = Math.max(p.vy, C.swim.climb);
@@ -273,7 +376,7 @@ export function stepPlayer(ctx: PlayerContext, p: PlayerState, input: PlayerInpu
   // 지면 흡착: 직전 틱에 땅(선박 갑판 포함)에 서 있었다면 짧은 거리는 붙어 내려간다.
   // 출렁이는 갑판이 중력보다 빨리 멀어져도 공중으로 떠 버리지 않는다.
   if (wasGround && !wet && !p.fly && !input.jump && p.vy <= 0) dy = Math.min(dy, -SNAP_DOWN);
-  if (moveAxis(ctx, p, 1, dy)) {
+  if (moveAxisG(p, wcol, 1, dy)) {
     if (vyBefore < 0) p.onGround = true;
     p.vy = 0;
   }
@@ -289,21 +392,14 @@ export function stepPlayer(ctx: PlayerContext, p: PlayerState, input: PlayerInpu
       }
     }
   }
-  const prev = p.groundShip;
-  p.groundShip = ground ? ground.id : 0;
-  if (prev !== p.groundShip) {
-    // 선박 기준 상대 속도 ↔ 월드 속도 전환
-    const from = prev ? ctx.getShip(prev) : undefined;
-    if (from) {
-      p.vx += from.vx;
-      p.vy += from.vy;
-      p.vz += from.vz;
-    }
-    if (ground) {
-      p.vx -= ground.vx;
-      p.vz -= ground.vz;
-    }
-  }
+  if (ground) {
+    // 착지: 월드 속도 → 선박 기준 로컬 상대 속도
+    const lv = ground.dirToLocal(p.vx - ground.vx, 0, p.vz - ground.vz, tmp);
+    p.vx = lv.x;
+    p.vy = 0;
+    p.vz = lv.z;
+    p.groundShip = ground.id;
+  } else p.groundShip = 0;
 }
 
 /** 칸 하나(월드 AABB)가 플레이어 몸과 겹치는가 (블록 설치 금지 판정) */

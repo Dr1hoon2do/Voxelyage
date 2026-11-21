@@ -151,6 +151,14 @@ export class Ship {
     out.z = R[2] * a + R[5] * b + R[8] * c + this.comZ;
     return out;
   }
+  /** 로컬 방향벡터를 월드로 */
+  dirToWorld(lx: number, ly: number, lz: number, out: V3): V3 {
+    const R = this.R;
+    out.x = R[0] * lx + R[1] * ly + R[2] * lz;
+    out.y = R[3] * lx + R[4] * ly + R[5] * lz;
+    out.z = R[6] * lx + R[7] * ly + R[8] * lz;
+    return out;
+  }
   /** 월드 방향벡터를 로컬로 */
   dirToLocal(dx: number, dy: number, dz: number, out: V3): V3 {
     const R = this.R;
@@ -209,14 +217,20 @@ export class Ship {
   overlapsBody(cx: number, y: number, cz: number, r: number, h: number): boolean {
     if (this.maxX < this.minX) return false;
     const l = this.worldToLocal(cx, y, cz, tmpV);
-    const ly0 = l.y, ly1 = l.y + h;
-    if (l.x + r < this.minX || l.x - r > this.maxX + 1 || ly1 < this.minY || ly0 > this.maxY + 1 || l.z + r < this.minZ || l.z - r > this.maxZ + 1) return false;
+    return this.overlapsLocal(l.x, l.y, l.z, r, h);
+  }
+
+  /** overlapsBody 와 같지만 선박 로컬 좌표를 바로 받는다 (선박 위에서 걸을 때) */
+  overlapsLocal(lx: number, ly0: number, lz: number, r: number, h: number): boolean {
+    if (this.maxX < this.minX) return false;
+    const ly1 = ly0 + h;
+    if (lx + r < this.minX || lx - r > this.maxX + 1 || ly1 < this.minY || ly0 > this.maxY + 1 || lz + r < this.minZ || lz - r > this.maxZ + 1) return false;
     const e = 1e-4;
     const r2 = (r - e) * (r - e);
-    for (let zz = Math.floor(l.z - r + e); zz <= Math.floor(l.z + r - e); zz++)
-      for (let xx = Math.floor(l.x - r + e); xx <= Math.floor(l.x + r - e); xx++) {
-        const dx = l.x - Math.min(Math.max(l.x, xx), xx + 1);
-        const dz = l.z - Math.min(Math.max(l.z, zz), zz + 1);
+    for (let zz = Math.floor(lz - r + e); zz <= Math.floor(lz + r - e); zz++)
+      for (let xx = Math.floor(lx - r + e); xx <= Math.floor(lx + r - e); xx++) {
+        const dx = lx - Math.min(Math.max(lx, xx), xx + 1);
+        const dz = lz - Math.min(Math.max(lz, zz), zz + 1);
         if (dx * dx + dz * dz >= r2) continue;
         for (let yy = Math.floor(ly0 + e); yy <= Math.floor(ly1 - e); yy++) if (this.isSolidCell(xx, yy, zz)) return true;
       }

@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { Block } from '../src/shared/blocks';
 import { SEA_LEVEL, SEA_Y, TICK_DT } from '../src/shared/constants';
 import { meshChunk } from '../src/shared/mesher';
-import { headingOf } from '../src/shared/math3d';
-import { emptyInput } from '../src/shared/player';
+import { Quat, headingOf } from '../src/shared/math3d';
+import { carryPlayer, createPlayer, emptyInput, stepPlayer } from '../src/shared/player';
 import { Ship } from '../src/shared/ship';
 import { buildSloop } from '../src/shared/shipBuilder';
 import { Sim } from '../src/shared/sim';
@@ -222,7 +222,7 @@ describe('선박 위의 플레이어', () => {
     const z0 = ship.worldToLocal(p.x, p.y, p.z, { x: 0, y: 0, z: 0 }).z;
     let maxStall = 0;
     let stall = 0;
-    for (let i = 0; i < 90; i++) {
+    for (let i = 0; i < 50; i++) {
       p.yaw = headingOf(ship.q); // 선수 방향을 보며 전진
       const before = ship.worldToLocal(p.x, p.y, p.z, { x: 0, y: 0, z: 0 });
       sim.tick(TICK_DT, [{ ...emptyInput(), moveZ: 1 }]);
@@ -231,7 +231,7 @@ describe('선박 위의 플레이어', () => {
       maxStall = Math.max(maxStall, stall);
     }
     const z1 = ship.worldToLocal(p.x, p.y, p.z, { x: 0, y: 0, z: 0 }).z;
-    expect(z0 - z1).toBeGreaterThan(3.5); // 1.5초에 3.5m 이상 전진 (걷기 5 m/s)
+    expect(z0 - z1).toBeGreaterThan(3); // 0.8초에 3m 이상 전진 (걷기 5 m/s, 선수 뱃전은 5.5m 앞)
     expect(maxStall).toBeLessThan(8);
   });
 
@@ -262,6 +262,94 @@ describe('선박 위의 플레이어', () => {
       if (p.groundShip === ship.id && !p.inWater) boarded = true;
     }
     expect(boarded).toBe(true);
+  });
+});
+
+describe('기운 선박 위에서 걷기', () => {
+  /** 선박 물리를 돌리지 않고 포즈를 고정한 채 플레이어만 시뮬레이션 (roll: z축, pitch: x축 회전) */
+  function tiltedDeck(roll: number, pitch: number) {
+    const { sim, ship } = oceanSim();
+    const q = new Quat(0, 0, Math.sin(roll / 2), Math.cos(roll / 2));
+    const qp = new Quat(Math.sin(pitch / 2), 0, 0, Math.cos(pitch / 2));
+    // q = qp * q
+    ship.q.set(
+      qp.w * q.x + qp.x * q.w + qp.y * q.z - qp.z * q.y,
+      qp.w * q.y - qp.x * q.z + qp.y * q.w + qp.z * q.x,
+      qp.w * q.z + qp.x * q.y - qp.y * q.x + qp.z * q.w,
+      qp.w * q.w - qp.x * q.x - qp.y * q.y - qp.z * q.z,
+    ).normalize();
+    ship.updateR();
+    ship.px = ship.x; ship.py = ship.y; ship.pz = ship.z; ship.pq.copy(ship.q);
+    const ctx = { world: sim.world, ships: [ship], getShip: () => ship };
+    const p = createPlayer(1);
+    const w = ship.localToWorld(5.1, 3.05, 8.5, { x: 0, y: 0, z: 0 });
+    p.x = p.px = w.x; p.y = p.py = w.y; p.z = p.pz = w.z;
+    p.yaw = headingOf(ship.q);
+    const step = (input: ReturnType<typeof emptyInput>) => {
+      carryPlayer(ctx, p);
+      stepPlayer(ctx, p, input, TICK_DT);
+    };
+    for (let i = 0; i < 30; i++) step(emptyInput()); // 착지
+    const local = () => ship.worldToLocal(p.x, p.y, p.z, { x: 0, y: 0, z: 0 });
+    return { ship, p, step, local };
+  }
+
+  for (const [roll, pitch] of [[0.25, 0], [-0.3, 0], [0, 0.25], [0.2, -0.2], [0, 0.4], [0.35, 0.2]] as const) {
+    it(`roll ${roll} / pitch ${pitch} 로 기울어도 갑판에 서서 걷는다 (끼임·위로 튐 없음)`, () => {
+      const { p, ship, step, local } = tiltedDeck(roll, pitch);
+      expect(p.groundShip).toBe(ship.id);
+      expect(local().y).toBeCloseTo(3, 1); // 갑판 위에 서 있다
+      let stall = 0, maxStall = 0, maxY = 0;
+      const z0 = local().z;
+      for (let i = 0; i < 40; i++) {
+        p.yaw = headingOf(ship.q);
+        const b = local();
+        step({ ...emptyInput(), moveZ: 1 }); // 선수 쪽으로 전진
+        const a = local();
+        stall = b.z - a.z < 0.02 && i > 8 ? stall + 1 : 0;
+        maxStall = Math.max(maxStall, stall);
+        maxY = Math.max(maxY, a.y - 3);
+      }
+      expect(z0 - local().z).toBeGreaterThan(2.5);
+      expect(maxStall).toBeLessThan(5);
+      expect(maxY).toBeLessThan(0.15); // 튀어 오르지 않는다
+      expect(p.groundShip).toBe(ship.id);
+    });
+  }
+
+  // 예전 구현(월드 축 이동 + 스텝업)은 바깥으로 기운 벽을 한 틱에 0.4씩 타고 올라 배 밖으로 넘어갔다
+  for (const [roll, dir] of [[0.1, -1], [0.3, -1], [0.5, -1], [-0.5, 1], [0.3, 1]] as const) {
+    it(`roll ${roll} 로 기운 ${dir > 0 ? '우현' : '좌현'} 뱃전에 계속 부딪혀도 벽을 넘거나 위로 튀지 않는다`, () => {
+      const { p, ship, step, local } = tiltedDeck(roll, 0);
+      let maxY = 0, minX = 99, maxX = -99;
+      for (let i = 0; i < 150; i++) {
+        p.yaw = headingOf(ship.q);
+        step({ ...emptyInput(), moveX: dir });
+        const l = local();
+        maxY = Math.max(maxY, l.y - 3);
+        minX = Math.min(minX, l.x);
+        maxX = Math.max(maxX, l.x);
+      }
+      expect(maxX).toBeLessThan(6 - 0.3 + 0.02); // 우현 벽(로컬 x=6)을 뚫지 않는다
+      expect(minX).toBeGreaterThan(1 + 0.3 - 0.02); // 좌현 벽(로컬 x=0~1)을 뚫지 않는다
+      expect(maxY).toBeLessThan(0.15); // 벽 위로 튀어 오르지 않는다
+      expect(p.groundShip).toBe(ship.id); // 배 밖으로 나가지 않는다
+    });
+  }
+
+  it('기울어진 배 위에서 점프하면 갑판 위로 솟았다가 다시 착지한다', () => {
+    const { p, ship, step, local } = tiltedDeck(0.2, 0);
+    step({ ...emptyInput(), jump: true });
+    let peak = 0;
+    let landed = false;
+    for (let i = 0; i < 80; i++) {
+      step(emptyInput());
+      peak = Math.max(peak, local().y - 3);
+      if (i > 10 && p.groundShip === ship.id) landed = true;
+    }
+    expect(peak).toBeGreaterThan(0.8);
+    expect(landed).toBe(true);
+    expect(local().y).toBeCloseTo(3, 1);
   });
 });
 
