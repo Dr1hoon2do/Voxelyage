@@ -24,6 +24,8 @@ export class Controls {
   mineButton = false;
   flyToggle = false; // 일회성
   dismount = false; // 일회성
+  /** 상호작용(줍기) 버튼을 눌렀다 (일회성) */
+  use = false;
   /** 공격 버튼을 막 눌렀다 (일회성): 짧게 눌러도 한 번은 휘두른다 */
   attackEdge = false;
 
@@ -89,7 +91,10 @@ export class KeyboardMouseInput {
       const m = /^Digit([1-9])$/.exec(e.code);
       if (m) game.selectSlot(Number(m[1]) - 1);
       if (e.code === 'KeyF' && !e.repeat) c.flyToggle = true;
-      if (e.code === 'KeyE' && !e.repeat) c.dismount = true;
+      if (e.code === 'KeyE' && !e.repeat) {
+        c.dismount = true;
+        c.use = true;
+      }
     });
     window.addEventListener('keyup', (e) => {
       c.keys[e.code] = false;
@@ -187,6 +192,14 @@ export class TouchInput {
       up: () => {
         press('bMine', false);
         c.mineButton = false;
+      },
+    });
+    // 줍기: 가까운 바닥 아이템이 있을 때만 보인다. 탭하면 줍는다 (끌면 시점)
+    this.finger($('bUse'), {
+      down: () => press('bUse', true),
+      up: (moved) => {
+        press('bUse', false);
+        if (moved <= CONFIG.touch.tapMaxMove && game.isPlaying) c.use = true;
       },
     });
     // 점프 / 내리기(조타륜을 잡고 있을 때): 누르는 즉시. 누른 채 끌면 시점이 돈다

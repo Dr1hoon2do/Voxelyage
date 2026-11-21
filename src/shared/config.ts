@@ -54,6 +54,7 @@ export const CONFIG = {
     width: 0.6,
     height: 1.8,
     eye: 1.62,
+    pickupReach: 3.2, // 상호작용 버튼으로 아이템을 주울 수 있는 거리(m)
     walk: 5,
     sprint: 7.5,
     fly: 13,

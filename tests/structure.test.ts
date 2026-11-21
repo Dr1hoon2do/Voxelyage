@@ -324,7 +324,7 @@ describe('freeze (가만히 있는 구조물)', () => {
     for (let i = 0; i < 40; i++) {
       const s = new Ship(100 + i);
       for (let x = 0; x < 6; x++) for (let z = 0; z < 4; z++) s.body.setBlock(x, 0, z, Block.Planks);
-      s.placeAt(2 + (i % 8) * 1, 40.1, 2 + Math.floor(i / 8) * 1);
+      s.placeAt(2 + (i % 8) * 8, 40.1, 2 + Math.floor(i / 8) * 6); // 겹치지 않게 떨어뜨려 놓는다
       sim.ships.push(s);
     }
     sim.addPlayer(100, 60, 100);

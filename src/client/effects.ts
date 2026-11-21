@@ -205,3 +205,50 @@ export class Particles {
     this.pool.length = 0;
   }
 }
+
+/** 바닥에 떨어진 아이템 더미: 색 입힌 작은 상자가 돌면서 떠 있다 (한 번에 그린다) */
+export class DropsView {
+  private readonly mesh: THREE.InstancedMesh;
+  private readonly m = new THREE.Matrix4();
+  private readonly q = new THREE.Quaternion();
+  private readonly e = new THREE.Euler();
+  private readonly pos = new THREE.Vector3();
+  private readonly sc = new THREE.Vector3();
+  private readonly col = new THREE.Color();
+
+  constructor(scene: THREE.Scene, private readonly capacity = 640) {
+    const g = new THREE.BoxGeometry(0.26, 0.26, 0.26);
+    const n = g.attributes.normal;
+    const c = new Float32Array(n.count * 3);
+    for (let i = 0; i < n.count; i++) {
+      const k = shade(n.getY(i), n.getX(i));
+      c[i * 3] = c[i * 3 + 1] = c[i * 3 + 2] = k;
+    }
+    g.setAttribute('color', new THREE.BufferAttribute(c, 3));
+    this.mesh = new THREE.InstancedMesh(g, new THREE.MeshBasicMaterial({ vertexColors: true }), capacity);
+    this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.mesh.frustumCulled = false;
+    this.mesh.count = 0;
+    scene.add(this.mesh);
+  }
+
+  update(drops: readonly { id: number; item: number; n: number; x: number; y: number; z: number }[], time: number): void {
+    const n = Math.min(drops.length, this.capacity);
+    for (let i = 0; i < n; i++) {
+      const d = drops[i];
+      const def = ITEMS[d.item];
+      // 더미가 클수록 조금 커지고, 천천히 돌며 위아래로 살짝 흔들린다
+      const s = 1 + Math.min(0.9, Math.log2(d.n + 1) * 0.28);
+      this.e.set(0.4, time * 1.6 + d.id, 0.3);
+      this.q.setFromEuler(this.e);
+      this.pos.set(d.x, d.y + 0.05 + Math.sin(time * 2.4 + d.id) * 0.03, d.z);
+      this.sc.setScalar(s);
+      this.m.compose(this.pos, this.q, this.sc);
+      this.mesh.setMatrixAt(i, this.m);
+      this.mesh.setColorAt(i, this.col.setHex(def ? def.hex : 0xffffff));
+    }
+    this.mesh.count = n;
+    this.mesh.instanceMatrix.needsUpdate = true;
+    if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
+  }
+}

@@ -20,7 +20,7 @@ const groundGen = () => (_cx: number, cy: number): Uint8Array => {
 const flat = () => {
   const sim = new Sim(1, { autoGenerate: true, generate: groundGen() });
   sim.world.ensureChunk(0, 2, 0);
-  const p = sim.addPlayer();
+  const p = sim.addPlayer(5.5, 40, 5.5);
   sim.inventories.set(p.id, starterKit());
   return { sim, p, inv: sim.inventoryOf(p) };
 };
@@ -58,6 +58,8 @@ describe('공격 모션 (스윙)', () => {
     expect(swings).toBeGreaterThan(88);
     expect(swings).toBeLessThan(96);
     expect(sim.world.getBlock(5, 39, 5)).toBe(Block.Air);
+    expect(inv.count(Item.Dirt)).toBe(0);
+    sim.collectDrops(p);
     expect(inv.count(Item.Dirt)).toBe(2);
   });
 
@@ -132,7 +134,7 @@ describe('공격 모션 (스윙)', () => {
     expect(ship.body.getDamage(0, 0, 0)).toBeCloseTo(8 / 13.33, 3);
   });
 
-  it('짐이 꽉 차면 마지막 타격에서 부서지지 않고 멈춘다', () => {
+  it('짐이 꽉 차 있어도 마지막 타격에서 부서지고, 재료는 바닥에 더미로 남는다', () => {
     const { sim, p } = flat();
     const inv = new Inventory();
     inv.add(Item.Backpack, 1);
@@ -141,15 +143,15 @@ describe('공격 모션 (스윙)', () => {
     inv.held = Item.Shovel;
     sim.inventories.set(p.id, inv);
     const t = T(5, 39, 5, Block.Dirt);
-    let blocked = false;
-    for (let i = 0; i < 400 && !blocked; i++) {
+    let broken = false;
+    for (let i = 0; i < 400 && !broken; i++) {
       p.swingCd = 0;
       const r = sim.swingHit(p, t);
-      expect(r.broken).toBe(false);
-      blocked = r.blocked;
+      expect(r.blocked).toBe(false);
+      broken = r.broken;
     }
-    expect(blocked).toBe(true);
-    expect(sim.world.getDamage(5, 39, 5)).toBeLessThan(1);
-    expect(sim.world.getBlock(5, 39, 5)).toBe(Block.Dirt);
+    expect(broken).toBe(true);
+    expect(sim.world.getBlock(5, 39, 5)).toBe(Block.Air);
+    expect(sim.drops[0].item).toBe(Item.Dirt);
   });
 });

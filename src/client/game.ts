@@ -14,7 +14,7 @@ import { emptyInput, inWater, type PlayerInput, type PlayerState } from '../shar
 import { Sim, type Target } from '../shared/sim';
 import { ChunkManager } from './chunkManager';
 import { GameRenderer } from './renderer';
-import { IMPACT, Particles, ViewModel } from './effects';
+import { DropsView, IMPACT, Particles, ViewModel } from './effects';
 import { Hud } from './hud';
 import { InventoryUi } from './inventoryUi';
 import { Controls, KeyboardMouseInput, TouchInput, type InputHost } from './input';
@@ -69,6 +69,7 @@ export class Game implements InputHost {
   private fullToastAt = 0;
   private readonly viewModel: ViewModel;
   private readonly fx: Particles;
+  private readonly dropsView: DropsView;
   /** 휘두르는 중이면 진행 상태 (t: 경과 시간, hit: 타격이 이미 일어났는가) */
   private swing: { t: number; dur: number; hit: boolean } | null = null;
   /** 누르고 있으면 이어서 휘두른다 (설정에서 끌 수 있다) */
@@ -91,9 +92,13 @@ export class Game implements InputHost {
     this.loadSensitivity();
     this.gl = new GameRenderer(this.canvas, this.touchMode);
     this.hud = new Hud((i) => this.selectSlot(i));
-    this.invUi = new InventoryUi(() => (this.hotSig = ''));
+    this.invUi = new InventoryUi(
+      () => (this.hotSig = ''),
+      (item, n) => this.throwItem(item, n),
+    );
     this.viewModel = new ViewModel(this.gl.camera);
     this.fx = new Particles(this.gl.scene);
+    this.dropsView = new DropsView(this.gl.scene);
     this.loadSwingSetting();
     this.kb = new KeyboardMouseInput(this);
     this.touch = new TouchInput(this);
@@ -391,6 +396,10 @@ export class Game implements InputHost {
     i.toggleFly = c.flyToggle;
     i.dismount = c.dismount;
     c.flyToggle = c.dismount = false;
+    if (c.use) {
+      c.use = false;
+      if (!this.player?.mounted) this.collect();
+    }
     return i;
   }
 
@@ -458,6 +467,8 @@ export class Game implements InputHost {
     } else this.swing = null;
     this.updateViewModel(now, p, playing);
     this.fx.update(dt);
+    this.dropsView.update(sim.drops, now / 1000);
+    this.updatePickHint(sim, p, playing);
     this.updateHud(now, sim, p);
     this.gl.render();
   }
@@ -584,13 +595,40 @@ export class Game implements InputHost {
     this.fx.burst(ex + d.x * t.dist, ey + d.y * t.dist, ez + d.z * t.dist, color, -d.x, -d.y, -d.z, r.broken ? 12 : 6);
     this.hitFlash = 1;
     this.kick = r.broken ? -0.03 : -0.014;
-    if (r.broken && yieldInfo) {
-      this.hud.toast(`+ ${ITEMS[yieldInfo[0]].name} ×${yieldInfo[1]}`, 'good');
+    void yieldInfo;
+  }
+
+  /** 상호작용 버튼: 가까운 바닥 아이템을 줍는다 */
+  private collect(): void {
+    const sim = this.sim, p = this.player;
+    if (!sim || !p || this.state !== 'playing') return;
+    if (!sim.nearestDrop(p)) return;
+    const r = sim.collectDrops(p);
+    if (r.picked.length) {
+      this.hud.toast(r.picked.map(([it, n]) => `+ ${ITEMS[it].name} ×${n}`).join('  '), 'good');
       this.hotSig = '';
-    } else if (r.blocked && performance.now() - this.fullToastAt > 3000) {
-      this.fullToastAt = performance.now();
-      this.hud.toast('더 담을 수 없다. 가방을 비우거나 무게를 줄이세요 (I)', 'warn');
     }
+    if (r.left > 0 && performance.now() - this.fullToastAt > 1500) {
+      this.fullToastAt = performance.now();
+      this.hud.toast(r.picked.length ? '짐이 가득 차서 나머지는 바닥에 남겼다 (I)' : '더 담을 수 없다. 가방을 비우거나 무게를 줄이세요 (I)', 'warn');
+    }
+  }
+
+  /** 가방 화면에서 ‘버림’: 앞쪽 바닥으로 던진다 */
+  private throwItem(item: number, n: number): void {
+    const sim = this.sim, p = this.player;
+    if (!sim || !p) return;
+    sim.dropItem(p, item, n, -Math.sin(p.yaw), -Math.cos(p.yaw));
+  }
+
+  private updatePickHint(sim: Sim, p: PlayerState, playing: boolean): void {
+    const d = playing && !p.mounted ? sim.nearestDrop(p) : null;
+    if (!d) {
+      this.hud.setPick('', this.touchMode);
+      return;
+    }
+    const name = ITEMS[d.item]?.name ?? '아이템';
+    this.hud.setPick(`${name} ×${d.n} 줍기`, this.touchMode);
   }
 
   private updateViewModel(now: number, p: PlayerState, playing: boolean): void {

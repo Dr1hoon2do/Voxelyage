@@ -21,7 +21,10 @@ export class Hud {
     bJump: $('bJump'),
     wgt: $('wgt'),
     hotbar: $('hotbar'),
+    pickHint: $('pickHint'),
+    bUse: $('bUse'),
   };
+  private pickText = '';
   private mineShown = -1;
 
   constructor(private readonly onSelect: (i: number) => void) {}
@@ -40,6 +43,15 @@ export class Hud {
       });
       bar.appendChild(s);
     });
+  }
+
+  /** 줍을 수 있는 아이템 안내 (없으면 숨김) */
+  setPick(text: string, touch: boolean): void {
+    if (text === this.pickText) return;
+    this.pickText = text;
+    this.el.pickHint.classList.toggle('show', !!text);
+    this.el.bUse.classList.toggle('show', !!text);
+    this.el.pickHint.innerHTML = text ? (touch ? text : `<kbd>E</kbd>${text}`) : '';
   }
 
   setWeight(text: string, heavy: boolean): void {

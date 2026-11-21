@@ -71,7 +71,7 @@ describe('피해 누적', () => {
 
   it('삽으로 약 1분 만에 부서지고 흙 2개가 가방에 들어온다', () => {
     const sim = flat();
-    const p = sim.addPlayer();
+    const p = sim.addPlayer(5.5, 40, 5.5);
     sim.inventories.set(p.id, starterKit());
     const inv = sim.inventoryOf(p);
     inv.held = Item.Shovel;
@@ -87,6 +87,9 @@ describe('피해 누적', () => {
     expect(secs).toBeGreaterThan(58);
     expect(secs).toBeLessThan(62);
     expect(sim.world.getBlock(5, 39, 5)).toBe(Block.Air);
+    expect(inv.count(Item.Dirt)).toBe(0); // 바닥에 더미로 떨어진다
+    expect(sim.drops).toHaveLength(1);
+    sim.collectDrops(p);
     expect(inv.count(Item.Dirt)).toBe(2);
   });
 
@@ -211,34 +214,28 @@ describe('무게 소지', () => {
     expect(inv.jumpMul()).toBeLessThan(1);
   });
 
-  it('짐이 꽉 차면 블록이 99.5%에서 멈추고, 비우면 마저 부서진다', () => {
+  it('짐이 꽉 차 있어도 블록은 부서지고, 재료는 바닥에 남는다 (들어가는 만큼만 줍는다)', () => {
     const sim = flat();
     sim.world.ensureChunk(0, 2, 0);
-    const p = sim.addPlayer();
+    const p = sim.addPlayer(5.5, 40, 5.5);
     const inv = new Inventory();
     inv.add(Item.Backpack, 1);
     inv.add(Item.Log, 1); // 40kg
-    inv.pockets[Item.Dirt] = 0;
-    sim.inventories.set(p.id, inv);
     inv.add(Item.Shovel, 1);
     inv.held = Item.Shovel;
-    // 용량: 배낭 50 (로그 40 → 10 남음), 주머니 12 (삽 3 → 9 남음): 흙 2개(36kg)는 안 들어간다
-    const t = target(5, 39, 5, Block.Dirt);
-    let blocked = false;
-    for (let i = 0; i < 2500 && !sim.workTarget(p, t, 0.1).broken; i++) {
-      if (sim.world.getDamage(5, 39, 5) >= 0.99) {
-        blocked = true;
-        break;
-      }
-    }
-    expect(blocked).toBe(true);
-    expect(sim.world.getBlock(5, 39, 5)).toBe(Block.Dirt);
-    let again = false;
-    for (let i = 0; i < 20; i++) again = sim.workTarget(p, t, 0.1).blocked || again; // 99.5%에서 더 오르지 않는다
-    expect(again).toBe(true);
-    expect(sim.world.getDamage(5, 39, 5)).toBeLessThan(1);
+    sim.inventories.set(p.id, inv);
+    // 용량: 배낭 50 (로그 40 → 10 남음), 주머니 12 (삽 3 → 9 남음): 흙(18kg) 1개도 안 들어간다
+    sim.breakTarget(target(5, 39, 5, Block.Dirt), p);
+    expect(sim.world.getBlock(5, 39, 5)).toBe(Block.Air);
+    expect(sim.drops).toHaveLength(1);
+    expect(sim.drops[0].n).toBe(2);
+    const r = sim.collectDrops(p);
+    expect(r.picked).toHaveLength(0);
+    expect(r.left).toBe(2);
     inv.remove(Item.Log, 1); // 비운다
-    expect(sim.workTarget(p, t, 0.1).broken).toBe(true);
+    const r2 = sim.collectDrops(p);
+    expect(r2.picked).toEqual([[Item.Dirt, 2]]);
+    expect(sim.drops).toHaveLength(0);
     expect(inv.count(Item.Dirt)).toBe(2);
   });
 

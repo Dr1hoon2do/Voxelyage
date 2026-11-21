@@ -6,7 +6,10 @@ const $ = (id: string) => document.getElementById(id) as HTMLElement;
 const fmt = (kg: number) => (Math.round(kg * 10) / 10).toString();
 
 export class InventoryUi {
-  constructor(private readonly onChange: () => void) {
+  constructor(
+    private readonly onChange: () => void,
+    private readonly onDrop: (item: number, n: number) => void = () => {},
+  ) {
     $('invBody').addEventListener('click', (e) => {
       const b = (e.target as HTMLElement).closest('button[data-act]') as HTMLButtonElement | null;
       if (!b || !this.inv) return;
@@ -19,7 +22,9 @@ export class InventoryUi {
       else if (act === 'drop') {
         const src = from === 'pockets' ? inv.pockets : inv.bags[from as number]?.contents;
         if (src && (src[item] ?? 0) > 0) {
-          src[item] -= Math.min(n, src[item]);
+          const out = Math.min(n, src[item]);
+          src[item] -= out;
+          this.onDrop(item, out); // 앞 바닥으로 던진다
           if (src[item] <= 0) delete src[item];
           if (inv.held === item && inv.count(item) === 0) inv.held = 0;
         }
