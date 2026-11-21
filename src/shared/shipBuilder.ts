@@ -91,3 +91,22 @@ export function assembleShip(world: World, id: number, hx: number, hy: number, h
   ship.placeAt(hx, hy, hz);
   return ship;
 }
+
+/**
+ * 월드의 칸 목록([x,y,z,...])을 떼어 내 하나의 잔해 선박으로 만든다 (구조 붕괴).
+ * 블록과 누적 피해가 함께 옮겨지고, 월드에서는 사라진다. 첫 칸이 로컬 원점이다.
+ */
+export function extractBody(world: World, flat: number[], id: number): Ship {
+  const ship = new Ship(id);
+  const ox = flat[0], oy = flat[1], oz = flat[2];
+  for (let i = 0; i < flat.length; i += 3) {
+    const x = flat[i], y = flat[i + 1], z = flat[i + 2];
+    ship.body.setBlock(x - ox, y - oy, z - oz, world.getBlock(x, y, z));
+    const dmg = world.getDamage(x, y, z);
+    if (dmg > 0) ship.body.addDamage(x - ox, y - oy, z - oz, dmg);
+  }
+  for (let i = 0; i < flat.length; i += 3) world.setBlock(flat[i], flat[i + 1], flat[i + 2], Block.Air);
+  ship.debris = true;
+  ship.placeAt(ox, oy, oz);
+  return ship;
+}

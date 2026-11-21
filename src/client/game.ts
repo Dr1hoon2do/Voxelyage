@@ -173,6 +173,7 @@ export class Game implements InputHost {
     const inv = sim.inventoryOf(p);
     const r = sim.placeHeld(p, t);
     if (r === 'noitem') this.hud.toast('손에 든 재료가 없다. 1~9로 재료를 고르세요', 'warn');
+    else if (r === 'unsupported') this.hud.toast('지탱할 곳이 없다. 땅에 닿게 이어 짓거나 배 위에 지으세요', 'warn');
     else if (r === 'short') {
       const d = ITEMS[inv.held];
       this.hud.toast(`재료가 부족하다 (${d.name} ${d.perBlock}개 필요, 지금 ${inv.count(d.id)}개)`, 'warn');

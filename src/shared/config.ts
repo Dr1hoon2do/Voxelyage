@@ -38,6 +38,11 @@ export const CONFIG = {
     rudderSpeedRef: 3, // 이 속도 이상이면 방향타가 최대로 듣는다
     contactK: 4200, // 지형 접촉 스프링
     contactD: 34, // 접촉 감쇠
+    friction: 0.6, // 지형과 닿아 미끄러질 때의 마찰 계수
+    frictionDamp: 40, // 저속에서 마찰이 떨리지 않게 하는 점성 상한 (1/s)
+    massUnitKg: 1000, // 선박 질량 단위(물 = 1) 하나가 몇 kg 인가. 충격 에너지(J) 계산용
+    sleepAfter: 2.5, // 이 시간(초) 동안 가만히 있으면 freeze
+    sleepSpeed: 0.08, // 이보다 느리면 가만히 있는 것 (m/s, rad/s×0.6)
     maxSpeed: 26,
     maxAngular: 3,
     assembleMax: 4000, // 조립 가능한 최대 블록 수

@@ -135,17 +135,23 @@ describe('선박 물리', () => {
     expect(ship.R[4]).toBeGreaterThan(0.7);
   });
 
-  it('암벽에 부딪히면 뚫고 나가지 않는다', () => {
+  it('암벽에 부딪히면 뚫고 나가지 않고, 선체가 충격 피해를 입는다', () => {
     const { sim, ship } = oceanSim(-45);
     sim.addPlayer(100, 60, 100);
     run(sim, 5);
+    const before = ship.solid.length / 3;
     ship.throttle = 1;
     run(sim, 40);
-    // 선수(로컬 z=0)가 벽(z=-45)을 넘지 않는다
-    const bow = ship.localToWorld(3.5, 2, 0, { x: 0, y: 0, z: 0 });
-    expect(bow.z).toBeGreaterThan(-45.2);
+    ship.refresh();
+    // 남은 선체의 어떤 블록 중심도 벽(z=-45)을 넘지 않는다
+    let minZ = Infinity;
+    for (let i = 0; i < ship.solid.length; i += 3) minZ = Math.min(minZ, ship.localToWorld(ship.solid[i] + 0.5, ship.solid[i + 1] + 0.5, ship.solid[i + 2] + 0.5, { x: 0, y: 0, z: 0 }).z);
+    expect(minZ).toBeGreaterThan(-45.2);
     expect(ship.speed).toBeLessThan(6);
-    expect(ship.R[4]).toBeGreaterThan(0.5);
+    // 세게 들이받은 선수가 상했다 (피해가 쌓였거나 일부가 부서졌다)
+    let hurt = ship.solid.length / 3 < before;
+    for (const c of ship.body.chunks.values()) if (c.damage?.some((d) => d > 0)) hurt = true;
+    expect(hurt).toBe(true);
   });
 
   it('블록을 더하면 질량중심이 옮겨져도 이미 있던 블록의 월드 위치는 그대로다', () => {

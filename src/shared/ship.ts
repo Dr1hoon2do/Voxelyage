@@ -35,6 +35,7 @@ export interface ShipSnapshot {
   throttle: number;
   chunks: [number, Uint8Array][];
   damage?: [number, Float32Array][];
+  debris?: boolean;
 }
 
 const tmpV: V3 = { x: 0, y: 0, z: 0 };
@@ -100,12 +101,34 @@ export class Ship {
   private dirty = true;
   private submerged = 0;
 
+  /** 구조 붕괴로 떨어져 나온 잔해인가 (조타 불가, 정지하면 월드 블록으로 다시 굳을 수 있다) */
+  debris = false;
+  /** 월드에 굳히지 못한 잔해는 다시 시도하지 않는다 */
+  noSolidify = false;
+  /** freeze: 가만히 있는 선박은 물리·접촉 계산을 건너뛴다 */
+  asleep = false;
+  private restT = 0;
+  /** 이번 틱에 지형과 부딪힌 충격 기록: [로컬 x,y,z, 월드 복셀 x,y,z, 에너지 J] 반복 */
+  impacts: number[] = [];
+
   constructor(readonly id: number) {
     this.updateR();
     this.body.onBlockChange = () => {
       this.dirty = true;
       this.version++;
+      this.wake();
     };
+  }
+
+  /** 잠든 선박을 깨운다 (블록이 바뀌었거나, 주변 지형이 바뀌었거나, 조종이 시작됐을 때) */
+  wake(): void {
+    this.asleep = false;
+    this.restT = 0;
+  }
+
+  /** 물에 떠 있는가 (조금이라도 잠겨 부력을 받는 중) */
+  get floating(): boolean {
+    return this.submerged > 0.02;
   }
 
   get empty(): boolean {
@@ -447,6 +470,8 @@ export class Ship {
     if (this.dirty) this.refresh();
     this.savePrev();
     if (this.mass <= 0) return;
+    if (this.asleep && (this.throttle !== 0 || this.steer !== 0)) this.wake();
+    if (this.asleep) return; // freeze: 가만히 있는 선박은 계산하지 않는다
     // 주변 청크가 아직 없으면 멈춰서 기다린다
     if (env.world.getBlock(Math.floor(this.x), Math.floor(this.y), Math.floor(this.z)) === -1) return;
 
@@ -458,6 +483,14 @@ export class Ship {
     const windEff = 0.35 + 0.65 * (0.5 + 0.5 * dot);
     const h = dt / C.substeps;
     for (let i = 0; i < C.substeps; i++) this.substep(h, env, windEff);
+
+    // 한동안 가만히 있으면 freeze
+    const rest = this.speed < C.sleepSpeed && Math.hypot(this.wx, this.wy, this.wz) < C.sleepSpeed * 0.6 && this.throttle === 0 && this.steer === 0;
+    this.restT = rest ? this.restT + dt : 0;
+    if (this.restT > C.sleepAfter) {
+      this.asleep = true;
+      this.vx = this.vy = this.vz = this.wx = this.wy = this.wz = 0;
+    }
   }
 
   private substep(h: number, env: ShipEnv, windEff: number): void {
@@ -570,9 +603,22 @@ export class Ship {
             const vcy = this.vy + (this.wz * rx - this.wx * rz);
             const vcz = this.vz + (this.wx * ry - this.wy * rx);
             const vn = vcx * nx + vcy * ny + vcz * nz;
+            // 빠르게 부딪힌 접촉은 충격으로 기록한다 (감쇠항이 소산시킨 에너지)
+            if (vn < -CONFIG.work.impactMinSpeed && this.impacts.length < 40000) {
+              this.impacts.push(surf[i], surf[i + 1], surf[i + 2], vx0, vy0, vz0, mc * C.massUnitKg * C.contactD * vn * vn * h);
+            }
             const fm = mc * (C.contactK * pen - C.contactD * vn);
             if (fm <= 0) continue;
-            const fx = nx * fm, fy = ny * fm, fz = nz * fm;
+            let fx = nx * fm, fy = ny * fm, fz = nz * fm;
+            // 마찰: 접촉면을 따라 미끄러지는 속도를 거스른다 (저속에서는 점성으로 제한해 떨림을 막는다)
+            const t0 = vcx - vn * nx, t1 = vcy - vn * ny, t2 = vcz - vn * nz;
+            const tm = Math.hypot(t0, t1, t2);
+            if (tm > 1e-6) {
+              const ft = Math.min(C.friction * fm, mc * C.frictionDamp * tm);
+              fx -= (t0 / tm) * ft;
+              fy -= (t1 / tm) * ft;
+              fz -= (t2 / tm) * ft;
+            }
             Fx += fx;
             Fy += fy;
             Fz += fz;
@@ -658,6 +704,7 @@ export class Ship {
       throttle: this.throttle,
       chunks,
       damage,
+      debris: this.debris,
     };
   }
 
@@ -683,6 +730,7 @@ export class Ship {
     [ship.vx, ship.vy, ship.vz] = s.v as [number, number, number];
     [ship.wx, ship.wy, ship.wz] = s.w as [number, number, number];
     ship.throttle = s.throttle;
+    ship.debris = !!s.debris;
     ship.savePrev();
     return ship;
   }
