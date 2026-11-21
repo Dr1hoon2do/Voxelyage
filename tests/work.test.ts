@@ -114,13 +114,13 @@ describe('피해 누적', () => {
     const c = w.ensureChunk(0, 2, 0)!;
     w.touched.clear();
     w.addDamage(3, 39, 3, 0.01);
-    expect(w.touched.size).toBe(0); // 1/8 단계 미만: 다시 그리지 않는다
-    w.addDamage(3, 39, 3, 0.2);
+    expect(w.touched.size).toBe(0); // 1/4 단계 미만: 다시 그리지 않는다
+    w.addDamage(3, 39, 3, 0.3);
     expect(w.touched.has(c)).toBe(true);
     w.unload(c);
     expect(w.chunks.size).toBe(0);
     w.ensureChunk(0, 2, 0);
-    expect(w.getDamage(3, 39, 3)).toBeCloseTo(0.21, 5);
+    expect(w.getDamage(3, 39, 3)).toBeCloseTo(0.31, 5);
     // 저장 목록에는 피해가 있는 청크만, 피해가 없어지면 null
     expect(w.takeDamageDirty().some(([, d]) => d !== null)).toBe(true);
     w.setBlock(3, 39, 3, 0);

@@ -12,3 +12,6 @@ export const WATER_TOP = 0.9;
 /** 고정 시뮬레이션 틱. 서버/클라이언트가 같은 값을 쓴다. */
 export const TICK_RATE = 60;
 export const TICK_DT = 1 / TICK_RATE;
+
+/** 누적 피해(0~1)를 균열 단계(0~3)로: 체력이 25% 깎일 때마다 한 단계 */
+export const crackStage = (dmg: number): number => (dmg <= 0 ? 0 : Math.min(3, Math.floor(dmg * 4)));

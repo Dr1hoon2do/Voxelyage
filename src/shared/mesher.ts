@@ -7,7 +7,7 @@
 import { BLOCK_INFO, BLOCK_LINEAR, Block, hexToLinear } from './blocks';
 import { BLOCK_FULL, BLOCK_MODEL } from './blockmodels';
 import { CONFIG } from './config';
-import { WATER_TOP } from './constants';
+import { WATER_TOP, crackStage } from './constants';
 import { hash3 } from './noise';
 import { chunkKey, type Chunk, type World } from './world';
 
@@ -112,6 +112,40 @@ function faceColor(id: number, wx: number, wy: number, wz: number, f: number, o:
   o[2] = b * k;
 }
 
+/* 균열 무늬: 8×8 칸의 어두운 선. 변형 4가지 × 단계 1~3 (앞 단계를 포함하며 점점 늘어난다) */
+const CRACK: Uint8Array[][] = [];
+{
+  let seed = 90210;
+  const rnd = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
+  for (let v = 0; v < 4; v++) {
+    const mask = new Uint8Array(64);
+    const pts: [number, number][] = [[2 + Math.floor(rnd() * 4), 2 + Math.floor(rnd() * 4)]];
+    const stages: Uint8Array[] = [new Uint8Array(64)];
+    for (const [walks, len] of [[2, 4], [2, 5], [3, 5]]) {
+      for (let w = 0; w < walks; w++) {
+        let [x, y] = pts[Math.floor(rnd() * pts.length)];
+        let dx = rnd() < 0.5 ? -1 : 1, dy = rnd() < 0.5 ? -1 : 1;
+        for (let i = 0; i < len; i++) {
+          mask[x + y * 8] = 1;
+          pts.push([x, y]);
+          const r = rnd();
+          if (r < 0.45) x += dx;
+          else if (r < 0.9) y += dy;
+          else { x += dx; y += dy; }
+          if (rnd() < 0.2) dx = -dx;
+          if (rnd() < 0.2) dy = -dy;
+          x = Math.max(0, Math.min(7, x));
+          y = Math.max(0, Math.min(7, y));
+        }
+      }
+      stages.push(mask.slice());
+    }
+    CRACK.push(stages);
+  }
+}
+const CRACK_DARK = [1, 0.94, 0.88, 0.82]; // 단계별 전체 어둡기
+const crackPos = [0, 0, 0];
+
 const tmpC = [0, 0, 0];
 const ao = [0, 0, 0, 0];
 
@@ -151,9 +185,9 @@ export function meshChunk(world: World, c: Chunk): ChunkMeshes {
 
         const wx = ox + lx, wy = oy + ly, wz = oz + lz;
         const emissive = BLOCK_INFO[id].emissive === true;
-        // 누적 피해만큼 어둡고 칙칙하게 (1/8 단계)
-        const dv = dmg ? dmg[lx + (lz << 4) + (ly << 8)] : 0;
-        const crack = dv > 0 ? 1 - 0.55 * (Math.floor(Math.min(1, dv) * 8) / 8) : 1;
+        // 누적 피해: 체력이 25% 깎일 때마다 균열 무늬가 늘고 조금씩 칙칙해진다
+        const stage = dmg ? crackStage(dmg[lx + (lz << 4) + (ly << 8)]) : 0;
+        const crack = CRACK_DARK[stage];
 
         // 모양 있는 블록(조타륜 등): 색 입힌 상자들로 그린다. 이웃을 가리지 않고 AO 도 없다
         const model = BLOCK_MODEL[id];
@@ -201,6 +235,31 @@ export function meshChunk(world: World, c: Chunk): ChunkMeshes {
           if (ao[0] + ao[2] > ao[1] + ao[3]) I.push(nv, nv + 1, nv + 2, nv, nv + 2, nv + 3);
           else I.push(nv + 1, nv + 2, nv + 3, nv + 1, nv + 3, nv);
           nv += 4;
+          if (stage > 0) {
+            // 균열: 면 위에 살짝 띄운 어두운 칸들
+            const n = NB[f];
+            const an = n[0] ? 0 : n[1] ? 1 : 2, pa = (an + 1) % 3, pb = (an + 2) % 3;
+            const pos = n[an] > 0;
+            const h = Math.floor(hash3(wx + f * 5, wy, wz) * 4) & 3;
+            const m = CRACK[h][stage];
+            const dk = SH[f] * 0.3;
+            const off = (pos ? 1 : 0) + n[an] * 0.004;
+            for (let cell = 0; cell < 64; cell++) {
+              if (!m[cell]) continue;
+              const i = cell & 7, j = cell >> 3;
+              for (let v = 0; v < 4; v++) {
+                const ca = v === 1 || v === 2 ? 1 : 0, cb = v >= 2 ? 1 : 0;
+                crackPos[an] = off;
+                crackPos[pa] = (i + ca) / 8;
+                crackPos[pb] = (j + cb) / 8;
+                P.push(lx + crackPos[0], ly + crackPos[1], lz + crackPos[2]);
+                Co.push(tmpC[0] * dk, tmpC[1] * dk, tmpC[2] * dk);
+              }
+              if (pos) I.push(nv, nv + 1, nv + 2, nv, nv + 2, nv + 3);
+              else I.push(nv, nv + 2, nv + 1, nv, nv + 3, nv + 2);
+              nv += 4;
+            }
+          }
         }
       }
 

@@ -253,6 +253,34 @@ describe('나무 쓰러뜨리기', () => {
   });
 });
 
+describe('굳은 구조물 재활성화', () => {
+  it('땅에 누운 통나무(길이 3)의 가운데를 자르면 양쪽 조각이 다시 몸체가 되어 밀려난 뒤 다시 굳는다', () => {
+    const sim = flatSim();
+    sim.world.ensureChunk(0, 2, 0);
+    for (let x = 0; x < 3; x++) sim.world.setBlock(x, 40, 0, Block.Log);
+    const p = sim.addPlayer(1.5, 41, -4);
+    sim.inventories.set(p.id, starterKit());
+    sim.breakTarget(T(1, 40, 0, Block.Log), p);
+    expect(sim.ships).toHaveLength(2);
+    expect(sim.ships.every((s) => s.debris)).toBe(true);
+    const vxs = sim.ships.map((s) => Math.sign(s.vx)).sort();
+    expect(vxs).toEqual([-1, 1]);
+    run(sim, 20);
+    expect(sim.ships).toHaveLength(0); // 다시 굳었다
+    expect(count(sim.world, Block.Log)).toBe(2);
+  });
+
+  it('서 있는 기둥이나 큰 건물은 대상이 아니다', () => {
+    const sim = flatSim();
+    sim.world.ensureChunk(0, 2, 0);
+    for (let y = 40; y < 43; y++) sim.world.setBlock(0, y, 0, Block.Log);
+    const p = sim.addPlayer(-4, 41, 0);
+    sim.inventories.set(p.id, starterKit());
+    sim.breakTarget(T(0, 42, 0, Block.Log), p);
+    expect(sim.ships).toHaveLength(0);
+  });
+});
+
 describe('freeze (가만히 있는 구조물)', () => {
   it('정지한 선박은 잠들어 계산을 건너뛰고, 블록이 바뀌면 깨어난다', () => {
     const sim = flatSim();

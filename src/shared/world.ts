@@ -4,7 +4,7 @@
  * 월드 본체와 선박 몸체(로컬 복셀)가 같은 클래스를 쓴다.
  */
 import { Block, BLOCK_SOLID } from './blocks';
-import { CHUNK_VOLUME, WORLD_HEIGHT, WORLD_HEIGHT_CHUNKS } from './constants';
+import { CHUNK_VOLUME, WORLD_HEIGHT, WORLD_HEIGHT_CHUNKS, crackStage } from './constants';
 
 export const chunkKey = (cx: number, cy: number, cz: number): number =>
   (cx + 2048) * 16777216 + (cy + 2048) * 4096 + (cz + 2048);
@@ -166,7 +166,7 @@ export class World {
     const after = before + amount;
     c.damage[i] = after;
     this.damageDirty.add(c.k);
-    if (Math.floor(Math.min(1, after) * 8) !== Math.floor(Math.min(1, before) * 8)) this.touched.add(c);
+    if (crackStage(after) !== crackStage(before)) this.touched.add(c);
     return after;
   }
 

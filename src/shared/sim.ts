@@ -2,7 +2,7 @@
  * Sim — 게임 시뮬레이션 한 판 (월드 + 선박 + 플레이어 + 바람).
  * DOM/Three.js 에 의존하지 않는다. 클라이언트와 (이후) 서버가 같은 클래스를 쓴다.
  */
-import { BLOCK_SOLID, Block } from './blocks';
+import { BLOCK_BASE, BLOCK_SOLID, Block } from './blocks';
 import { FACING_VEC, facingFromDir, hasFacing, rotateBlockBy, withFacing, type FacingId } from './blockmodels';
 import { CONFIG } from './config';
 import { SEA_LEVEL } from './constants';
@@ -269,8 +269,41 @@ export class Sim implements PlayerContext {
       // 도끼로 낸 쪽(맞은 면이 향한 쪽)으로 쓰러진다. 위·아래 면이면 플레이어 반대쪽
       const side = t.nx !== 0 || t.nz !== 0 ? { x: t.nx !== 0 ? Math.sign(t.nx) : 0, z: t.nx !== 0 ? 0 : Math.sign(t.nz) } : null;
       this.afterWorldRemoval(t.x, t.y, t.z, side ?? (by ? this.cardinal(t.x + 0.5 - by.x, t.z + 0.5 - by.z) : this.cardinal(1, 0)));
+      if (BLOCK_BASE[id] === Block.Log) this.reactivateLying(t.x, t.y, t.z);
     }
     return id;
+  }
+
+  /**
+   * 굳어서 땅에 누워 있던 통나무(한 층에 놓인 작은 덩어리)의 한가운데를 자르면, 남은 조각들을 다시 물리 몸체로 깨운다.
+   * 서로 멀어지는 쪽으로 살짝 밀려 나가고, 멈추면 다시 월드 블록으로 굳는다.
+   */
+  private reactivateLying(x: number, y: number, z: number): void {
+    const dirs: [number, number, number][] = [[1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1]];
+    for (const [dx, , dz] of dirs) {
+      const sx = x + dx, sz = z + dz;
+      if (BLOCK_BASE[this.world.getBlock(sx, y, sz)] !== Block.Log) continue;
+      // 같은 층에서 이어진 구조 블록 모으기 (위·아래로 이어지면 서 있는 구조물이므로 대상이 아니다)
+      const seen = new Set<number>();
+      const cells: number[] = [];
+      const stack: [number, number][] = [[sx, sz]];
+      let lying = true;
+      while (stack.length && lying) {
+        const [cx, cz] = stack.pop()!;
+        const k = cx * 100003 + cz;
+        if (seen.has(k)) continue;
+        seen.add(k);
+        cells.push(cx, y, cz);
+        if (cells.length > 16 * 3) lying = false;
+        if (isStruct(this.world.getBlock(cx, y + 1, cz)) || isStruct(this.world.getBlock(cx, y - 1, cz))) lying = false;
+        for (const [ex, , ez] of dirs) if (isStruct(this.world.getBlock(cx + ex, y, cz + ez))) stack.push([cx + ex, cz + ez]);
+      }
+      if (!lying || !cells.length) continue;
+      const ship = extractBody(this.world, cells, this.nextShipId++);
+      ship.vx = dx * 0.6;
+      ship.vz = dz * 0.6;
+      this.ships.push(ship);
+    }
   }
 
   /** 방향을 가장 가까운 동서남북 축으로 맞춘다 (쓰러진 줄기가 축에 정렬되어 월드 블록으로 다시 굳을 수 있게) */
