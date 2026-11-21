@@ -161,6 +161,15 @@ describe('가파르게 기운 구조물 위', () => {
     expect(localX(sim2.s, sim2.p)).toBeLessThan(y2 + 0.3);
   });
 
+  it('가파른 면에서도 옆으로는 걸을 수 있다 (점프를 누르고 있어야만 움직이는 일이 없다)', () => {
+    const { sim, s, p } = setup(65, 3);
+    p.yaw = -Math.PI / 2; // +x(오르막) 쪽을 본다: 오른쪽이 z
+    const z0 = s.worldToLocal(p.x, p.y, p.z, { x: 0, y: 0, z: 0 }).z;
+    for (let i = 0; i < 30; i++) sim.tick(TICK_DT, [{ ...emptyInput(), moveX: 1 }]);
+    const z1 = s.worldToLocal(p.x, p.y, p.z, { x: 0, y: 0, z: 0 }).z;
+    expect(Math.abs(z1 - z0)).toBeGreaterThan(0.8);
+  });
+
   it('완만한 경사(30°)에서는 미끄러지지 않고 그대로 선다', () => {
     const { sim, s, p } = setup(30);
     const x0 = localX(s, p);

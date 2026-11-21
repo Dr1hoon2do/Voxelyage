@@ -261,7 +261,13 @@ function stepOnShip(ctx: PlayerContext, p: PlayerState, input: PlayerInput, dt: 
   const steep = wasGround && gh > 1e-6 && gh > SLOPE_TAN * -gl.y;
   let k = Math.min(1, (wasGround ? C.groundAccel : C.airAccel) * dt);
   if (steep) {
-    k *= 0.12; // 미끄러운 경사에서는 걷기로 거슬러 오를 수 없다
+    // 미끄러운 경사: 오르막 쪽으로는 걸어 오를 수 없지만, 옆이나 내리막으로는 걸을 수 있다 (아예 못 움직이면 갇힌다)
+    const up = -(tx * gl.x + tz * gl.z) / gh; // 오르막 방향 속도 성분
+    if (up > 0) {
+      tx += (gl.x / gh) * up;
+      tz += (gl.z / gh) * up;
+    }
+    k *= mag > 0 ? 0.5 : 0; // 가만히 있으면 마찰 없이 미끄러진다
     const a = C.gravity * (gh + SLOPE_TAN * gl.y); // gl.y 는 위쪽이 음수이므로 마찰 성분을 뺀다
     p.vx += (gl.x / gh) * a * dt;
     p.vz += (gl.z / gh) * a * dt;
