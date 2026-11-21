@@ -19,7 +19,7 @@ import {
 } from './player';
 import { raycastVoxels, type RayHit } from './raycast';
 import { ITEMS, Inventory, starterKit } from './items';
-import { MATERIAL, damagePerSecond, impactDamage } from './materials';
+import { MATERIAL, SWING_TIME, damagePerSecond, impactDamage } from './materials';
 import { Ship, type ShipSnapshot } from './ship';
 import { SLOOP, assembleShip, buildSloop, extractBody } from './shipBuilder';
 import { findUnsupported, groupCells, isLeaf, isStruct } from './structure';
@@ -134,6 +134,7 @@ export class Sim implements PlayerContext {
     for (let i = 0; i < this.players.length; i++) {
       const p = this.players[i];
       const inv = this.inventories.get(p.id);
+      p.swingCd = Math.max(0, p.swingCd - dt);
       p.speedMul = inv ? inv.speedMul() : 1; // 짐이 무거우면 느려진다
       p.jumpMul = inv ? inv.jumpMul() : 1;
       stepPlayer(this, p, inputs[i] ?? emptyInput(), dt);
@@ -200,11 +201,27 @@ export class Sim implements PlayerContext {
   }
 
   /**
-   * 조준한 블록에 dt 초 동안 일을 한다. 손에 든 도구와 블록 재질에 따라 피해가 쌓이고, 피해는 블록마다 저장되어
-   * 중간에 멈춰도 사라지지 않는다. 1 이 되면 부서져 재료가 인벤토리에 들어간다.
-   * 부서진 재료를 더 들 수 없으면 99.5%에서 멈춘다.
+   * 조준한 블록을 한 번 내려친다 (공격 모션의 타격 순간에 호출). 피해 = 초당 피해 × 휘두르는 시간.
+   * 쿨다운 중이면 아무 일도 일어나지 않는다. 피해는 블록에 저장되어 중간에 멈춰도 사라지지 않는다.
+   * 1 이 되면 부서져 재료가 인벤토리에 들어가고, 재료를 더 들 수 없으면 99.5%에서 멈춘다.
    */
+  swingHit(p: PlayerState, t: Target): { ok: boolean; damage: number; perSwing: number; broken: boolean; blocked: boolean } {
+    const inv = this.inventoryOf(p);
+    const tool = inv.tool();
+    const dur = SWING_TIME[tool.cls];
+    if (p.swingCd > 0.05) return { ok: false, damage: 0, perSwing: 0, broken: false, blocked: false };
+    p.swingCd = dur;
+    const r = this.applyWork(p, t, dur);
+    return { ok: true, damage: r.damage, perSwing: r.rate * dur, broken: r.broken, blocked: r.blocked };
+  }
+
+  /** 연속으로 dt 초 동안 일을 하는 방식 (스윙이 없는 곳에서 쓴다: 테스트, 자동화) */
   workTarget(p: PlayerState, t: Target, dt: number): { damage: number; rate: number; broken: boolean; blocked: boolean } {
+    return this.applyWork(p, t, Math.min(dt, 0.1));
+  }
+
+  /** 도구와 재질에 따른 일을 seconds 초 분량 가한다 */
+  private applyWork(p: PlayerState, t: Target, seconds: number): { damage: number; rate: number; broken: boolean; blocked: boolean } {
     const inv = this.inventoryOf(p);
     const body = t.kind === 'ship' ? t.ship!.body : this.world;
     const id = body.getBlock(t.x, t.y, t.z);
@@ -212,7 +229,7 @@ export class Sim implements PlayerContext {
     if (!m) return { damage: 0, rate: 0, broken: false, blocked: false };
     const tool = inv.tool();
     const rate = damagePerSecond(id, tool.cls, tool.quality);
-    const add = rate * Math.min(dt, 0.1);
+    const add = rate * seconds;
     const before = body.getDamage(t.x, t.y, t.z);
     if (before + add >= 1 && m.yield && !inv.fitsAll([m.yield])) {
       const room = Math.max(0, 0.995 - before);

@@ -27,6 +27,7 @@ export class GameRenderer {
 
     this.camera = new THREE.PerspectiveCamera(r.fov, 1, r.near, r.far);
     this.camera.rotation.order = 'YXZ';
+    this.scene.add(this.camera); // 1인칭 도구 모델이 카메라에 붙는다
     this.scene.background = this.sky.clone();
     this.scene.fog = new THREE.Fog(this.sky.getHex(), 40, 90);
 

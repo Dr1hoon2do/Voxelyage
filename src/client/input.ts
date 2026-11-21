@@ -24,6 +24,8 @@ export class Controls {
   mineButton = false;
   flyToggle = false; // 일회성
   dismount = false; // 일회성
+  /** 공격 버튼을 막 눌렀다 (일회성): 짧게 눌러도 한 번은 휘두른다 */
+  attackEdge = false;
 
   resetTouch(): void {
     this.moveX = this.moveY = 0;
@@ -100,8 +102,10 @@ export class KeyboardMouseInput {
     });
     canvas.addEventListener('mousedown', (e) => {
       if (!game.isPlaying || game.touchMode) return;
-      if (e.button === 0) c.mouseMine = true;
-      else if (e.button === 2) game.place();
+      if (e.button === 0) {
+        c.mouseMine = true;
+        c.attackEdge = true;
+      } else if (e.button === 2) game.place();
     });
     window.addEventListener('mouseup', (e) => {
       if (e.button === 0) c.mouseMine = false;
@@ -173,11 +177,12 @@ export class TouchInput {
 
     // 오른쪽 화면: 누르고 끌면 그만큼 시점이 돈다
     this.finger($('zoneR'), {});
-    // 캐기: 누르는 동안 채굴. 누른 채 끌면 캐면서 시점도 돈다
+    // 휘두르기: 누를 때마다 한 번 내려치고, 누르고 있으면 이어서 휘두른다. 누른 채 끌면 시점도 돈다
     this.finger($('bMine'), {
       down: () => {
         press('bMine', true);
         c.mineButton = true;
+        c.attackEdge = true;
       },
       up: () => {
         press('bMine', false);

@@ -8,12 +8,13 @@ import { FACING_NAME_SHIP, FACING_NAME_WORLD, facingOf, useKind } from '../share
 import { CONFIG } from '../shared/config';
 import { TICK_DT } from '../shared/constants';
 import { ITEMS, type Inventory } from '../shared/items';
-import { MATERIAL, damagePerSecond, type ToolNeed } from '../shared/materials';
+import { MATERIAL, SWING_TIME, damagePerSwing, type ToolNeed } from '../shared/materials';
 import { headingOf } from '../shared/math3d';
 import { emptyInput, inWater, type PlayerInput, type PlayerState } from '../shared/player';
 import { Sim, type Target } from '../shared/sim';
 import { ChunkManager } from './chunkManager';
 import { GameRenderer } from './renderer';
+import { IMPACT, Particles, ViewModel } from './effects';
 import { Hud } from './hud';
 import { InventoryUi } from './inventoryUi';
 import { Controls, KeyboardMouseInput, TouchInput, type InputHost } from './input';
@@ -66,6 +67,15 @@ export class Game implements InputHost {
   private readonly invUi: InventoryUi;
   private hotSig = '';
   private fullToastAt = 0;
+  private readonly viewModel: ViewModel;
+  private readonly fx: Particles;
+  /** 휘두르는 중이면 진행 상태 (t: 경과 시간, hit: 타격이 이미 일어났는가) */
+  private swing: { t: number; dur: number; hit: boolean } | null = null;
+  /** 누르고 있으면 이어서 휘두른다 (설정에서 끌 수 있다) */
+  private autoSwing = true;
+  /** 타격 순간의 반응: 조준 상자 번쩍임(0~1)과 화면이 살짝 숙는 정도(rad) */
+  private hitFlash = 0;
+  private kick = 0;
 
   private acc = 0;
   private last = performance.now();
@@ -82,6 +92,9 @@ export class Game implements InputHost {
     this.gl = new GameRenderer(this.canvas, this.touchMode);
     this.hud = new Hud((i) => this.selectSlot(i));
     this.invUi = new InventoryUi(() => (this.hotSig = ''));
+    this.viewModel = new ViewModel(this.gl.camera);
+    this.fx = new Particles(this.gl.scene);
+    this.loadSwingSetting();
     this.kb = new KeyboardMouseInput(this);
     this.touch = new TouchInput(this);
     if (this.touchMode) document.body.classList.add('touch');
@@ -224,6 +237,7 @@ export class Game implements InputHost {
   private openInventory(): void {
     if (!this.sim || !this.player) return;
     this.state = 'inv';
+    this.swing = null;
     this.controls.clearKeys();
     this.controls.resetTouch();
     this.touch.releaseAll();
@@ -333,6 +347,7 @@ export class Game implements InputHost {
   pause(): void {
     if (this.state !== 'playing') return;
     this.state = 'paused';
+    this.swing = null;
     this.controls.clearKeys();
     this.controls.resetTouch();
     this.touch.releaseAll();
@@ -412,7 +427,8 @@ export class Game implements InputHost {
     const ex = p.px + (p.x - p.px) * alpha;
     const ey = p.py + (p.y - p.py) * alpha + C.eye;
     const ez = p.pz + (p.z - p.pz) * alpha;
-    this.gl.placeCamera(ex, ey, ez, p.yaw, p.pitch, this.controls.sprint && playing);
+    this.kick *= Math.exp(-dt * 16); // 타격 반응은 빠르게 가라앉는다
+    this.gl.placeCamera(ex, ey, ez, p.yaw, p.pitch + this.kick, this.controls.sprint && playing);
 
     // 물속/선체 안 판정 → 시야 효과
     const wet = inWater(sim, ex, ey, ez);
@@ -436,7 +452,12 @@ export class Game implements InputHost {
       }
     }
 
-    if (playing) this.interact(dt, ex, ey, ez);
+    if (playing) {
+      this.interact(dt, ex, ey, ez);
+      this.updateSwing(dt, ex, ey, ez, p);
+    } else this.swing = null;
+    this.updateViewModel(now, p, playing);
+    this.fx.update(dt);
     this.updateHud(now, sim, p);
     this.gl.render();
   }
@@ -467,25 +488,16 @@ export class Game implements InputHost {
       box.position.set(t.x + 0.5, t.y + 0.5, t.z + 0.5);
       box.quaternion.identity();
     }
+    // 타격 순간 조준 상자가 노랗게 번쩍이며 살짝 커진다
+    this.hitFlash = Math.max(0, this.hitFlash - dt * 5);
+    const mat = box.material as THREE.LineBasicMaterial;
+    mat.color.setRGB(1, 1 - 0.25 * this.hitFlash, 1 - 0.75 * this.hitFlash);
+    box.scale.setScalar(1 + 0.06 * this.hitFlash);
     const p = this.player!;
     const inv = sim.inventoryOf(p);
     const body = t.kind === 'ship' ? t.ship!.body : sim.world;
-    let dmg = body.getDamage(t.x, t.y, t.z);
-    const m = MATERIAL[t.id];
+    const dmg = body.getDamage(t.x, t.y, t.z);
 
-    // 채굴: 누르고 있는 동안 일을 한다. 피해는 블록에 저장되어 멈춰도 사라지지 않는다
-    if (this.controls.mining && m) {
-      const yieldInfo = m.yield;
-      const r = sim.workTarget(p, t, dt);
-      dmg = r.damage;
-      if (r.broken && yieldInfo) {
-        this.hud.toast(`+ ${ITEMS[yieldInfo[0]].name} ×${yieldInfo[1]}`, 'good');
-        this.hotSig = '';
-      } else if (r.blocked && performance.now() - this.fullToastAt > 3000) {
-        this.fullToastAt = performance.now();
-        this.hud.toast('더 담을 수 없다. 가방을 비우거나 무게를 줄이세요 (I)', 'warn');
-      }
-    }
     this.hud.setMine(Math.min(1, dmg));
     this.hud.setTarget(this.describeTarget(t, inv, dmg));
   }
@@ -503,10 +515,91 @@ export class Game implements InputHost {
     const name = BLOCK_INFO[t.id].name;
     if (!m) return name;
     const tool = inv.tool();
-    const rate = damagePerSecond(t.id, tool.cls, tool.quality);
-    const left = (1 - Math.min(1, dmg)) / rate;
+    const per = damagePerSwing(t.id, tool.cls, tool.quality);
+    const swings = Math.ceil((1 - Math.min(1, dmg)) / per - 1e-6);
+    const left = swings * SWING_TIME[tool.cls];
     const hurt = dmg > 0.005 ? ` · 피해 ${Math.round(dmg * 100)}%` : '';
-    return `${name}${hurt}\n${NEED_NAME[m.tool]} · 남은 시간 ${fmtTime(left)}`;
+    return `${name}${hurt}\n${NEED_NAME[m.tool]} · ${Number.isFinite(left) && left < 36000 ? `남은 타격 ${swings}회 (약 ${fmtTime(left)})` : '사실상 불가능'}`;
+  }
+
+  /* ---------------- 휘두르기 (공격 모션) ---------------- */
+  private loadSwingSetting(): void {
+    try {
+      this.autoSwing = localStorage.getItem('voxelyage.autoSwing') !== '0';
+    } catch {
+      /* 기본값 */
+    }
+    const cb = $('autoSwing') as HTMLInputElement;
+    cb.checked = this.autoSwing;
+    cb.addEventListener('change', () => {
+      this.autoSwing = cb.checked;
+      try {
+        localStorage.setItem('voxelyage.autoSwing', cb.checked ? '1' : '0');
+      } catch {
+        /* 무시 */
+      }
+    });
+  }
+
+  /**
+   * 휘두르기 상태 머신. 버튼을 누르면(또는 누르고 있으면) 한 번 휘두르는 모션이 시작되고,
+   * 모션의 타격 지점(IMPACT)에서 그 순간 조준하고 있는 블록에 한 번 내려친다. 빗나가면 헛스윙이다.
+   */
+  private updateSwing(dt: number, ex: number, ey: number, ez: number, p: PlayerState): void {
+    const sim = this.sim!;
+    const c = this.controls;
+    const edge = c.attackEdge;
+    c.attackEdge = false;
+    if (p.mounted) {
+      this.swing = null; // 조타 중에는 휘두르지 않는다
+      return;
+    }
+    if (!this.swing && (edge || (c.mining && this.autoSwing))) {
+      this.swing = { t: 0, dur: SWING_TIME[sim.inventoryOf(p).tool().cls], hit: false };
+    }
+    const s = this.swing;
+    if (!s) return;
+    s.t += dt;
+    if (!s.hit && s.t >= s.dur * IMPACT) {
+      s.hit = true;
+      this.resolveHit(ex, ey, ez, p);
+    }
+    if (s.t >= s.dur) this.swing = null;
+  }
+
+  /** 타격 순간: 조준한 블록에 피해를 주고 반응(파편, 번쩍임, 화면 흔들림)을 낸다 */
+  private resolveHit(ex: number, ey: number, ez: number, p: PlayerState): void {
+    const sim = this.sim!;
+    const t = this.target;
+    const m = t ? MATERIAL[t.id] : undefined;
+    if (!t || !m) {
+      this.kick = -0.006; // 헛스윙: 손맛이 약하다
+      return;
+    }
+    const yieldInfo = m.yield;
+    const color = BLOCK_INFO[t.id].hex;
+    const r = sim.swingHit(p, t);
+    if (!r.ok) return;
+    const d = this.dir;
+    this.fx.burst(ex + d.x * t.dist, ey + d.y * t.dist, ez + d.z * t.dist, color, -d.x, -d.y, -d.z, r.broken ? 12 : 6);
+    this.hitFlash = 1;
+    this.kick = r.broken ? -0.03 : -0.014;
+    if (r.broken && yieldInfo) {
+      this.hud.toast(`+ ${ITEMS[yieldInfo[0]].name} ×${yieldInfo[1]}`, 'good');
+      this.hotSig = '';
+    } else if (r.blocked && performance.now() - this.fullToastAt > 3000) {
+      this.fullToastAt = performance.now();
+      this.hud.toast('더 담을 수 없다. 가방을 비우거나 무게를 줄이세요 (I)', 'warn');
+    }
+  }
+
+  private updateViewModel(now: number, p: PlayerState, playing: boolean): void {
+    const vm = this.viewModel;
+    vm.setVisible(playing && !p.mounted);
+    if (!playing || !this.sim) return;
+    vm.setHeld(this.sim.inventoryOf(p).held);
+    const s = this.swing;
+    vm.update(s ? Math.min(1, s.t / s.dur) : -1, Math.min(1, Math.hypot(p.vx, p.vz) / 5), now / 1000);
   }
 
   private syncHotbar(inv: Inventory): void {

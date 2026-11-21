@@ -62,6 +62,17 @@ export function damagePerSecond(blockId: number, using: ToolClass, quality = 1):
   return (W.humanPower * toolEfficiency(m.tool, using, quality) * W.timeScale) / (m.work * 1000);
 }
 
+/**
+ * 한 번 휘두르는 데 걸리는 시간(초). 한 번의 타격이 주는 피해 = 초당 피해 × 이 시간이라서,
+ * 휘두르는 속도가 달라도 시간 배율(1/30)에 따른 전체 작업 시간은 그대로다.
+ */
+export const SWING_TIME: Record<ToolClass, number> = { hand: 0.6, shovel: 0.65, axe: 0.5, pick: 0.7 };
+
+/** 한 번 타격이 주는 피해 비율 (1 = 한 칸 완전 파괴) */
+export function damagePerSwing(blockId: number, using: ToolClass, quality = 1): number {
+  return damagePerSecond(blockId, using, quality) * SWING_TIME[using];
+}
+
 /** 걸리는 시간(초) 안내용 */
 export function secondsToBreak(blockId: number, using: ToolClass, quality = 1): number {
   const r = damagePerSecond(blockId, using, quality);
