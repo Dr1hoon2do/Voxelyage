@@ -48,26 +48,35 @@ describe('공격 모션 (스윙)', () => {
     }
   });
 
-  it('삽으로 흙 한 칸: 약 210번 휘둘러 약 2분15초 (시간 배율 1/40)', () => {
+  it('삽으로 흙 한 칸: 약 92번 휘둘러 약 1분', () => {
     const { sim, p, inv } = flat();
     inv.held = Item.Shovel;
     const { swings, broken } = swingUntilBroken(sim, p, T(5, 39, 5, Block.Dirt));
     expect(broken).toBe(true);
-    expect(swings * SWING_TIME.shovel).toBeGreaterThan(133);
-    expect(swings * SWING_TIME.shovel).toBeLessThan(137);
-    expect(swings).toBeGreaterThan(203);
-    expect(swings).toBeLessThan(213);
+    expect(swings * SWING_TIME.shovel).toBeGreaterThan(58);
+    expect(swings * SWING_TIME.shovel).toBeLessThan(62);
+    expect(swings).toBeGreaterThan(88);
+    expect(swings).toBeLessThan(96);
     expect(sim.world.getBlock(5, 39, 5)).toBe(Block.Air);
     expect(inv.count(Item.Dirt)).toBe(2);
   });
 
-  it('도끼로 판자는 30번, 맨손은 훨씬 많이', () => {
+  it('도끼로 통나무는 20번 (나무 체력 기준)', () => {
+    const a = flat();
+    a.inv.held = Item.Axe;
+    a.sim.world.setBlock(5, 40, 5, Block.Log);
+    const n = swingUntilBroken(a.sim, a.p, T(5, 40, 5, Block.Log)).swings;
+    expect(n).toBeGreaterThanOrEqual(20);
+    expect(n).toBeLessThanOrEqual(21);
+  });
+
+  it('도끼로 판자는 14번, 맨손은 훨씬 많이', () => {
     const a = flat();
     a.inv.held = Item.Axe;
     a.sim.world.setBlock(5, 40, 5, Block.Planks);
     const axe = swingUntilBroken(a.sim, a.p, T(5, 40, 5, Block.Planks)).swings;
-    expect(axe).toBeGreaterThanOrEqual(30); // 피해는 Float32 로 저장되어 30 또는 31
-    expect(axe).toBeLessThanOrEqual(31);
+    expect(axe).toBeGreaterThanOrEqual(13); // 피해는 Float32 로 저장되어 13 또는 14
+    expect(axe).toBeLessThanOrEqual(14);
     const b = flat();
     b.inv.held = 0;
     b.sim.world.setBlock(5, 40, 5, Block.Planks);
@@ -116,11 +125,11 @@ describe('공격 모션 (스윙)', () => {
     ship.placeAt(5, 45, 5);
     sim.ships.push(ship);
     const t = T(0, 0, 0, Block.Planks, 'ship', ship);
-    for (let i = 0; i < 20; i++) {
+    for (let i = 0; i < 8; i++) {
       p.swingCd = 0;
       sim.swingHit(p, t);
     }
-    expect(ship.body.getDamage(0, 0, 0)).toBeCloseTo(20 / 30, 5);
+    expect(ship.body.getDamage(0, 0, 0)).toBeCloseTo(8 / 13.33, 3);
   });
 
   it('짐이 꽉 차면 마지막 타격에서 부서지지 않고 멈춘다', () => {

@@ -3,7 +3,7 @@
  *
  * 시간 모델 (현실 ÷ CONFIG.work.timeScale):
  *   사람이 오래 낼 수 있는 일률은 약 75 W 이다. 흙 1 ㎥를 삽으로 파는 데 현실에서 1~2시간이 걸리고,
- *   이는 약 0.4 MJ 에 해당한다. 게임에서는 이것을 1/40 로 줄여 삽으로 흙 한 칸에 약 2분이 걸린다.
+ *   이는 약 0.4 MJ 에 해당한다. 게임에서는 이것을 1/40 로 줄이고, 통나무 한 칸을 도끼로 20번(약 10초)에 맞춰 재료별로 조정했다.
  *   걸리는 시간(초) = 일(J) / (사람 일률 × 도구 효율 × 시간 배율)
  */
 import { BLOCK_BASE, Block } from './blocks';
@@ -25,16 +25,16 @@ export interface MaterialInfo {
 }
 
 const M: Record<number, MaterialInfo> = {
-  [Block.Grass]: { tool: 'shovel', work: 450, brittle: 0.5, yield: [Item.Dirt, 2] },
-  [Block.Dirt]: { tool: 'shovel', work: 405, brittle: 0.6, yield: [Item.Dirt, 2] }, // 삽으로 약 2분15초
-  [Block.Sand]: { tool: 'shovel', work: 300, brittle: 0.3, yield: [Item.Sand, 2] },
-  [Block.Stone]: { tool: 'pick', work: 1350, brittle: 0.8, yield: [Item.Stone, 2] }, // 곡괭이로 약 7분 30초
-  [Block.Planks]: { tool: 'axe', work: 45, brittle: 3, yield: [Item.Plank, 1] },
-  [Block.Log]: { tool: 'axe', work: 68, brittle: 1.5, yield: [Item.Log, 1] }, // 도끼로 약 23초
-  [Block.Leaves]: { tool: 'any', work: 10, brittle: 10, yield: [Item.Leaves, 1] },
-  [Block.Sail]: { tool: 'any', work: 8, brittle: 6, yield: [Item.Cloth, 1] },
-  [Block.Helm]: { tool: 'axe', work: 50, brittle: 3, yield: [Item.Helm, 1] },
-  [Block.Lamp]: { tool: 'any', work: 13, brittle: 6, yield: [Item.Lamp, 1] },
+  [Block.Grass]: { tool: 'shovel', work: 198, brittle: 0.5, yield: [Item.Dirt, 2] },
+  [Block.Dirt]: { tool: 'shovel', work: 179, brittle: 0.6, yield: [Item.Dirt, 2] }, // 삽으로 약 1분
+  [Block.Sand]: { tool: 'shovel', work: 132, brittle: 0.3, yield: [Item.Sand, 2] },
+  [Block.Stone]: { tool: 'pick', work: 596, brittle: 0.8, yield: [Item.Stone, 2] }, // 곡괭이로 약 3분20초
+  [Block.Planks]: { tool: 'axe', work: 20, brittle: 3, yield: [Item.Plank, 1] },
+  [Block.Log]: { tool: 'axe', work: 30, brittle: 1.5, yield: [Item.Log, 1] }, // 도끼로 통나무 20번 휘두르면 부서진다 (약 10초)
+  [Block.Leaves]: { tool: 'any', work: 4, brittle: 10, yield: [Item.Leaves, 1] },
+  [Block.Sail]: { tool: 'any', work: 4, brittle: 6, yield: [Item.Cloth, 1] },
+  [Block.Helm]: { tool: 'axe', work: 22, brittle: 3, yield: [Item.Helm, 1] },
+  [Block.Lamp]: { tool: 'any', work: 6, brittle: 6, yield: [Item.Lamp, 1] },
 };
 
 export const MATERIAL: (MaterialInfo | undefined)[] = [];
@@ -64,7 +64,7 @@ export function damagePerSecond(blockId: number, using: ToolClass, quality = 1):
 
 /**
  * 한 번 휘두르는 데 걸리는 시간(초). 한 번의 타격이 주는 피해 = 초당 피해 × 이 시간이라서,
- * 휘두르는 속도가 달라도 시간 배율(1/30)에 따른 전체 작업 시간은 그대로다.
+ * 휘두르는 속도가 달라도 시간 배율에 따른 전체 작업 시간은 그대로다.
  */
 export const SWING_TIME: Record<ToolClass, number> = { hand: 0.6, shovel: 0.65, axe: 0.5, pick: 0.7 };
 
@@ -83,7 +83,7 @@ export function secondsToBreak(blockId: number, using: ToolClass, quality = 1): 
 export function impactDamage(blockId: number, joules: number): number {
   const m = MATERIAL[blockId];
   if (!m) return 0;
-  // 캐는 일(work)은 흙 외에는 절반으로 줄였지만, 충격에 견디는 정도는 그대로다
-  const toughness = m.tool === 'shovel' ? m.work : m.work * 2;
+  // 캐는 일(work)을 줄여도 충격에 견디는 정도는 그대로다 (통나무 work 68 → 30 으로 조정하기 전 기준)
+  const toughness = (m.tool === 'shovel' ? m.work : m.work * 2) * (68 / 30);
   return (joules * CONFIG.work.impactEfficiency * m.brittle) / (toughness * 1000);
 }
