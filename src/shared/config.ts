@@ -92,10 +92,9 @@ export const CONFIG = {
     joystickSize: 108,
     joystickColor: '#f0bd62',
     sprintAt: 0.94, // 이동 스틱을 이 비율 이상 밀면 달리기
-    lookYaw: 3.2, // 시점 스틱 좌우 속도 (rad/s)
-    lookPitch: 2.2,
-    lookCurve: 1.6,
-    dragSensitivity: 0.006, // 캐기 버튼을 누른 채 끌 때 1px 당 회전(rad)
+    dragSensitivity: 0.0055, // 드래그 1px 당 회전(rad) 기본값. 사용자 감도 배율이 곱해진다
+    tapMaxMove: 12, // 이보다 적게 움직이고 떼면 탭 (놓기 버튼)
+    sensRange: [0.4, 2.5] as [number, number], // 시점 감도 배율 범위
   },
 
   /* ---------- 작업(채굴) / 소지 ---------- */

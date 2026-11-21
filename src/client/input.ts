@@ -1,8 +1,11 @@
 /**
- * 입력 (대구멍 강하의 input.js 를 TypeScript 로 옮겼다)
+ * 입력
  *  Controls           — 키보드·마우스·터치 입력을 한곳에 모은 상태. 게임 로직은 이것만 읽는다.
  *  KeyboardMouseInput — PC 조작 (포인터 잠금 마우스 시점)
- *  TouchInput         — 모바일 조작 (nipplejs 조이스틱 2개 + 버튼)
+ *  TouchInput         — 모바일 조작: 왼쪽 이동 조이스틱(nipplejs) + 오른쪽 화면 드래그 시점 + 버튼
+ *
+ * 터치 시점은 조이스틱이 아니라 드래그다. 손가락이 움직인 만큼 곧바로 돌아서(속도가 아니라 변위) 정밀하게 조준할 수 있고,
+ * 캐기·놓기·점프 버튼을 누른 손가락을 끌어도 시점이 돈다. 버튼을 누른 채 다른 손가락으로 오른쪽 화면을 끌어도 된다.
  */
 import nipplejs from 'nipplejs';
 import type { JoystickManager, JoystickOutputData } from 'nipplejs/types/index';
@@ -16,8 +19,6 @@ export class Controls {
   mouseMine = false;
   moveX = 0;
   moveY = 0; // 이동 스틱 (-1~1, 위가 +)
-  lookX = 0;
-  lookY = 0; // 시점 스틱 (회전 속도 비율)
   stickSprint = false;
   jumpButton = false;
   mineButton = false;
@@ -25,7 +26,7 @@ export class Controls {
   dismount = false; // 일회성
 
   resetTouch(): void {
-    this.moveX = this.moveY = this.lookX = this.lookY = 0;
+    this.moveX = this.moveY = 0;
     this.stickSprint = this.jumpButton = this.mineButton = false;
   }
   clearKeys(): void {
@@ -60,6 +61,8 @@ export interface InputHost {
   controls: Controls;
   readonly isPlaying: boolean;
   readonly touchMode: boolean;
+  /** 사용자가 정한 시점 감도 배율 (1 = 기본) */
+  readonly lookScale: number;
   /** 시점 회전 (라디안) */
   turn(dYaw: number, dPitch: number): void;
   place(): void;
@@ -92,7 +95,7 @@ export class KeyboardMouseInput {
     window.addEventListener('blur', () => c.clearKeys());
     window.addEventListener('mousemove', (e) => {
       if (!game.isPlaying || !this.locked) return;
-      const s = CONFIG.player.mouseSensitivity;
+      const s = CONFIG.player.mouseSensitivity * game.lookScale;
       game.turn(-e.movementX * s, -e.movementY * s);
     });
     canvas.addEventListener('mousedown', (e) => {
@@ -127,9 +130,17 @@ export class KeyboardMouseInput {
   }
 }
 
+/** 한 손가락의 추적 상태 */
+interface Finger {
+  id: number | null;
+  x: number;
+  y: number;
+  /** 누른 뒤 손가락이 움직인 총 거리(px): 가볍게 탭했는지 끌었는지 구분한다 */
+  moved: number;
+}
+
 interface Stick {
   zoneId: string;
-  kind: 'move' | 'look';
   mgr: JoystickManager | null;
   active: boolean;
   fingers: Set<number>;
@@ -142,8 +153,9 @@ export class TouchInput {
   }
 
   enabled = false;
-  private sticks: Stick[] = [];
-  private mineDrag = { id: null as number | null, x: 0, y: 0 };
+  private stick: Stick | null = null;
+  /** 시점 드래그를 받는 손가락들(오른쪽 영역과 버튼들). releaseAll 에서 한꺼번에 놓는다 */
+  private readonly fingers: { f: Finger; end: () => void }[] = [];
 
   constructor(private readonly game: InputHost) {}
 
@@ -154,100 +166,115 @@ export class TouchInput {
     const game = this.game;
     const c = game.controls;
     game.setTouchMode(true);
-    this.sticks = [this.makeStick('zoneL', 'move'), this.makeStick('zoneR', 'look')];
+    this.stick = this.makeStick('zoneL');
     this.watchFingers();
 
-    const hold = (id: string, on: () => void, off: () => void) => {
-      const b = $(id);
-      b.addEventListener('pointerdown', (e) => {
-        e.preventDefault();
-        try {
-          b.setPointerCapture(e.pointerId);
-        } catch {
-          /* 무시 */
-        }
-        b.classList.add('on');
-        on();
-      });
-      const up = () => {
-        b.classList.remove('on');
-        off();
-      };
-      b.addEventListener('pointerup', up);
-      b.addEventListener('pointercancel', up);
-      b.addEventListener('lostpointercapture', up);
-    };
+    const press = (id: string, on: boolean) => $(id).classList.toggle('on', on);
+
+    // 오른쪽 화면: 누르고 끌면 그만큼 시점이 돈다
+    this.finger($('zoneR'), {});
+    // 캐기: 누르는 동안 채굴. 누른 채 끌면 캐면서 시점도 돈다
+    this.finger($('bMine'), {
+      down: () => {
+        press('bMine', true);
+        c.mineButton = true;
+      },
+      up: () => {
+        press('bMine', false);
+        c.mineButton = false;
+      },
+    });
+    // 점프 / 내리기(조타륜을 잡고 있을 때): 누르는 즉시. 누른 채 끌면 시점이 돈다
+    this.finger($('bJump'), {
+      down: () => {
+        press('bJump', true);
+        if ($('bJump').dataset.mode === 'dismount') c.dismount = true;
+        else c.jumpButton = true;
+      },
+      up: () => {
+        press('bJump', false);
+        c.jumpButton = false;
+      },
+    });
+    // 놓기: 가볍게 탭하면 동작하고, 끌면 시점만 돈다 (끌려다가 블록이 놓이는 일이 없게 뗄 때 판정)
+    this.finger($('bPlace'), {
+      down: () => press('bPlace', true),
+      up: (moved) => {
+        press('bPlace', false);
+        if (moved <= CONFIG.touch.tapMaxMove && game.isPlaying) game.place();
+      },
+    });
+
     const tap = (id: string, fn: () => void) =>
       $(id).addEventListener('pointerdown', (e) => {
         e.preventDefault();
         fn();
       });
-    // 점프 버튼은 조타륜을 잡고 있을 땐 '내리기'(data-mode=dismount)
-    hold('bJump', () => {
-      if ($('bJump').dataset.mode === 'dismount') c.dismount = true;
-      else c.jumpButton = true;
-    }, () => {
-      c.jumpButton = false;
-    });
-    this.bindMineDrag();
-    tap('bPlace', () => {
-      if (game.isPlaying) game.place();
-    });
     tap('btnPause', () => {
       if (game.isPlaying) game.pause();
     });
   }
 
-  /* ---- 캐기 버튼: 누르면 채굴, 누른 채 끌면 그만큼 시점이 돈다 ---- */
-  private bindMineDrag(): void {
-    const game = this.game;
-    const c = game.controls;
-    const b = $('bMine');
-    const d = this.mineDrag;
-    b.addEventListener('pointerdown', (e) => {
+  /** 시점 회전 (손가락이 움직인 픽셀 → 라디안) */
+  private look(dx: number, dy: number): void {
+    if (!this.game.isPlaying) return;
+    const s = CONFIG.touch.dragSensitivity * this.game.lookScale;
+    this.game.turn(-dx * s, -dy * s);
+  }
+
+  /**
+   * el 을 누른 손가락 하나를 추적한다. 포인터를 붙잡아(pointer capture) 요소 밖으로 끌어도 계속 따라오고,
+   * 움직임은 합쳐진(coalesced) 이벤트까지 모두 반영해 빠른 드래그에서도 정밀하다.
+   * 한 요소에는 손가락 하나만 붙는다. 서로 다른 요소(버튼+오른쪽 영역)는 각자 손가락을 따로 가진다.
+   */
+  private finger(el: HTMLElement, hooks: { down?: () => void; up?: (moved: number) => void }): void {
+    const f: Finger = { id: null, x: 0, y: 0, moved: 0 };
+    const end = () => {
+      if (f.id === null) return;
+      const moved = f.moved;
+      f.id = null;
+      hooks.up?.(moved);
+    };
+    el.addEventListener('pointerdown', (e) => {
       e.preventDefault();
-      if (d.id !== null) return;
-      d.id = e.pointerId;
-      d.x = e.clientX;
-      d.y = e.clientY;
+      if (f.id !== null) return;
+      f.id = e.pointerId;
+      f.x = e.clientX;
+      f.y = e.clientY;
+      f.moved = 0;
       try {
-        b.setPointerCapture(e.pointerId);
+        el.setPointerCapture(e.pointerId);
       } catch {
         /* 무시 */
       }
-      b.classList.add('on');
-      c.mineButton = true;
+      hooks.down?.();
     });
-    b.addEventListener('pointermove', (e) => {
-      if (e.pointerId !== d.id) return;
-      const dx = e.clientX - d.x, dy = e.clientY - d.y;
-      d.x = e.clientX;
-      d.y = e.clientY;
-      if (game.isPlaying) {
-        const s = CONFIG.touch.dragSensitivity;
-        game.turn(-dx * s, -dy * s);
+    el.addEventListener('pointermove', (e) => {
+      if (e.pointerId !== f.id) return;
+      const evs = e.getCoalescedEvents?.() ?? [];
+      for (const ev of evs.length ? evs : [e]) {
+        const dx = ev.clientX - f.x, dy = ev.clientY - f.y;
+        f.x = ev.clientX;
+        f.y = ev.clientY;
+        f.moved += Math.abs(dx) + Math.abs(dy);
+        this.look(dx, dy);
       }
     });
     const up = (e: PointerEvent) => {
-      if (e.pointerId === d.id) this.endMineDrag();
+      if (e.pointerId === f.id) end();
     };
-    b.addEventListener('pointerup', up);
-    b.addEventListener('pointercancel', up);
-    b.addEventListener('lostpointercapture', up);
+    el.addEventListener('pointerup', up);
+    el.addEventListener('pointercancel', up);
+    el.addEventListener('lostpointercapture', up);
+    this.fingers.push({ f, end });
   }
 
-  private endMineDrag(): void {
-    this.mineDrag.id = null;
-    this.game.controls.mineButton = false;
-    $('bMine').classList.remove('on');
-  }
-
-  /* ---- 조이스틱 ----
+  /* ---- 이동 조이스틱 ----
      nipplejs 는 손가락을 뗐다는 신호(end)를 받아야 조이스틱을 지운다. 그 신호를 놓치면
      (화면 가장자리로 손가락이 빠짐, 시스템 제스처가 터치를 취소함 등) 조이스틱이 화면에 남아 새 조이스틱도 안 생긴다.
      그래서 손가락을 직접 추적해, 손가락이 없는데 조이스틱이 남아 있으면 강제로 놓고 새로 만든다. */
-  private makeStick(zoneId: string, kind: 'move' | 'look'): Stick {
-    const st: Stick = { zoneId, kind, mgr: null, active: false, fingers: new Set(), rebuilt: 0 };
+  private makeStick(zoneId: string): Stick {
+    const st: Stick = { zoneId, mgr: null, active: false, fingers: new Set(), rebuilt: 0 };
     this.createManager(st);
     return st;
   }
@@ -277,34 +304,26 @@ export class TouchInput {
     mgr.on('move', (_e, d) => {
       st.active = true;
       const v = vec(d);
-      if (st.kind === 'move') {
-        c.moveX = v.x;
-        c.moveY = v.y;
-        c.stickSprint = v.k > t.sprintAt;
-      } else {
-        const g = v.k ? Math.pow(v.k, t.lookCurve) / v.k : 0;
-        c.lookX = v.x * g;
-        c.lookY = v.y * g;
-      }
+      c.moveX = v.x;
+      c.moveY = v.y;
+      c.stickSprint = v.k > t.sprintAt;
     });
     mgr.on('end', () => {
       st.active = false;
-      this.zero(st);
+      this.zero();
     });
     st.mgr = mgr;
   }
 
-  private zero(st: Stick): void {
+  private zero(): void {
     const c = this.game.controls;
-    if (st.kind === 'move') {
-      c.moveX = c.moveY = 0;
-      c.stickSprint = false;
-    } else c.lookX = c.lookY = 0;
+    c.moveX = c.moveY = 0;
+    c.stickSprint = false;
   }
 
   /** 조이스틱을 강제로 놓는다: 입력 0, 화면에 남은 조이스틱 제거, 관리자를 새로 만든다 */
   private releaseStick(st: Stick): void {
-    this.zero(st);
+    this.zero();
     st.active = false;
     st.fingers.clear();
     st.rebuilt++;
@@ -316,39 +335,37 @@ export class TouchInput {
     this.createManager(st);
   }
 
-  /** 화면 전환·창 전환 때: 잡고 있던 조이스틱을 모두 놓는다 */
+  /** 화면 전환·창 전환 때: 잡고 있던 조이스틱과 모든 손가락을 놓는다 */
   releaseAll(): void {
-    for (const st of this.sticks) if (st.active || st.fingers.size) this.releaseStick(st);
-    this.endMineDrag();
+    const st = this.stick;
+    if (st && (st.active || st.fingers.size)) this.releaseStick(st);
+    for (const h of this.fingers) h.end();
   }
 
   private watchFingers(): void {
-    const inZone = (st: Stick, el: EventTarget | null) => {
-      const z = $(st.zoneId);
-      return el === z || !!(z.contains && el instanceof Node && z.contains(el));
-    };
+    const st = this.stick!;
+    const zone = $(st.zoneId);
+    const inZone = (el: EventTarget | null) => el === zone || (el instanceof Node && zone.contains(el));
     window.addEventListener(
       'pointerdown',
       (e) => {
         if (e.pointerType === 'mouse') return;
-        for (const st of this.sticks) if (inZone(st, e.target)) st.fingers.add(e.pointerId);
+        if (inZone(e.target)) st.fingers.add(e.pointerId);
       },
       true,
     );
     const lift = (e: PointerEvent) => {
-      for (const st of this.sticks) {
-        if (!st.fingers.delete(e.pointerId) || st.fingers.size) continue;
-        setTimeout(() => {
-          if (st.active && !st.fingers.size) this.releaseStick(st);
-        }, 80);
-      }
+      if (!st.fingers.delete(e.pointerId) || st.fingers.size) return;
+      setTimeout(() => {
+        if (st.active && !st.fingers.size) this.releaseStick(st);
+      }, 80);
     };
     window.addEventListener('pointerup', lift, true);
     window.addEventListener('pointercancel', lift, true);
     const allUp = (e: TouchEvent) => {
       if (e.touches && e.touches.length === 0)
         setTimeout(() => {
-          for (const st of this.sticks) if (st.active) this.releaseStick(st);
+          if (st.active) this.releaseStick(st);
           else st.fingers.clear();
         }, 80);
     };

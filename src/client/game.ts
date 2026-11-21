@@ -60,6 +60,8 @@ export class Game implements InputHost {
   player: PlayerState | null = null;
   private chunks: ChunkManager | null = null;
   private ships: ShipViews | null = null;
+  /** 시점 감도 배율 (마우스·터치 공통). 설정에서 바꾸고 기기에 기억한다 */
+  lookScale = 1;
   private readonly invUi: InventoryUi;
   private hotSig = '';
   private fullToastAt = 0;
@@ -75,6 +77,7 @@ export class Game implements InputHost {
 
   constructor() {
     this.touchMode = TouchInput.isTouchDevice();
+    this.loadSensitivity();
     this.gl = new GameRenderer(this.canvas, this.touchMode);
     this.hud = new Hud((i) => this.selectSlot(i));
     this.invUi = new InventoryUi(() => (this.hotSig = ''));
@@ -178,6 +181,33 @@ export class Game implements InputHost {
       const d = ITEMS[inv.held];
       this.hud.toast(`재료가 부족하다 (${d.name} ${d.perBlock}개 필요, 지금 ${inv.count(d.id)}개)`, 'warn');
     }
+  }
+
+  /* ---------------- 시점 감도 ---------------- */
+  private loadSensitivity(): void {
+    try {
+      const v = Number(localStorage.getItem('voxelyage.sens'));
+      const [lo, hi] = CONFIG.touch.sensRange;
+      if (Number.isFinite(v) && v >= lo && v <= hi) this.lookScale = v;
+    } catch {
+      /* 저장소를 못 쓰면 기본값 */
+    }
+    const input = $('sens') as HTMLInputElement;
+    const label = $('sensVal');
+    const [lo, hi] = CONFIG.touch.sensRange;
+    input.min = String(lo);
+    input.max = String(hi);
+    input.value = String(this.lookScale);
+    label.textContent = `×${this.lookScale.toFixed(2)}`;
+    input.addEventListener('input', () => {
+      this.lookScale = Number(input.value);
+      label.textContent = `×${this.lookScale.toFixed(2)}`;
+      try {
+        localStorage.setItem('voxelyage.sens', String(this.lookScale));
+      } catch {
+        /* 무시 */
+      }
+    });
   }
 
   /* ---------------- 가방 ---------------- */
@@ -357,7 +387,6 @@ export class Game implements InputHost {
     if (playing) {
       // 시점 스틱(터치)은 프레임마다 적용
       const c = this.controls;
-      if (c.lookX || c.lookY) this.turn(-c.lookX * dt * CONFIG.touch.lookYaw, c.lookY * dt * CONFIG.touch.lookPitch);
       if (this.touchMode) {
         const arrowY = (c.keys.ArrowLeft ? 1 : 0) - (c.keys.ArrowRight ? 1 : 0);
         if (arrowY) this.turn(arrowY * 1.8 * dt, 0);
