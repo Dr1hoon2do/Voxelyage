@@ -305,7 +305,47 @@ export class Ship {
   overlapsBody(cx: number, y: number, cz: number, r: number, h: number): boolean {
     if (this.maxX < this.minX) return false;
     const l = this.worldToLocal(cx, y, cz, tmpV);
-    return this.overlapsLocal(l.x, l.y, l.z, r, h);
+    // 로컬 위쪽과 월드 위쪽이 거의 같으면(수평으로 떠 있는 구조물) 로컬 축 기준 캡슐이 그대로 월드 캡슐이다
+    const up = this.R[4]; // 로컬 +y 의 월드 y 성분
+    if (up > 0.9999) return this.overlapsLocal(l.x, l.y, l.z, r, h);
+    // 기울거나 누운 구조물: 몸은 월드에서 똑바로 서 있으므로 로컬에서는 기울어진 캡슐이다.
+    // 중심축을 따라 놓은 구들의 합(촘촘히 겹친 구)으로 판정한다.
+    if (h < 2 * r) {
+      // 얇은 판(바닥 검사): 가운데와 사방 네 점의 작은 구
+      const rr = h / 2, o = r * 0.7;
+      for (let i = 0; i < 5; i++) {
+        const ox = i === 1 ? o : i === 2 ? -o : 0, oz = i === 3 ? o : i === 4 ? -o : 0;
+        const p = this.worldToLocal(cx + ox, y + rr, cz + oz, tmpV);
+        if (this.overlapsSphereLocal(p.x, p.y, p.z, rr)) return true;
+      }
+      return false;
+    }
+    const la = { ...this.worldToLocal(cx, y + r, cz, tmpV) };
+    const lb = this.worldToLocal(cx, y + h - r, cz, tmpV);
+    const n = Math.max(1, Math.ceil((h - 2 * r) / 0.1));
+    for (let i = 0; i <= n; i++) {
+      const k = i / n;
+      if (this.overlapsSphereLocal(la.x + (lb.x - la.x) * k, la.y + (lb.y - la.y) * k, la.z + (lb.z - la.z) * k, r)) return true;
+    }
+    return false;
+  }
+
+  /** 로컬 좌표의 구(중심, 반지름 r)가 고체 칸과 겹치는가 */
+  overlapsSphereLocal(lx: number, ly: number, lz: number, r: number): boolean {
+    if (this.maxX < this.minX) return false;
+    if (lx + r < this.minX || lx - r > this.maxX + 1 || ly + r < this.minY || ly - r > this.maxY + 1 || lz + r < this.minZ || lz - r > this.maxZ + 1) return false;
+    const e = 1e-4;
+    const r2 = (r - e) * (r - e);
+    for (let zz = Math.floor(lz - r); zz <= Math.floor(lz + r); zz++)
+      for (let yy = Math.floor(ly - r); yy <= Math.floor(ly + r); yy++)
+        for (let xx = Math.floor(lx - r); xx <= Math.floor(lx + r); xx++) {
+          if (!this.isSolidCell(xx, yy, zz)) continue;
+          const dx = lx - Math.min(Math.max(lx, xx), xx + 1);
+          const dy = ly - Math.min(Math.max(ly, yy), yy + 1);
+          const dz = lz - Math.min(Math.max(lz, zz), zz + 1);
+          if (dx * dx + dy * dy + dz * dz < r2) return true;
+        }
+    return false;
   }
 
   /** overlapsBody 와 같지만 선박 로컬 좌표를 바로 받는다 (선박 위에서 걸을 때) */

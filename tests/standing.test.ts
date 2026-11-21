@@ -236,3 +236,33 @@ describe('플레이어 몸은 캡슐이다', () => {
     expect(collidesAt(sim, d.x, d.y, d.z)).toBe(true);
   });
 });
+
+describe('옆으로 누운 구조물 위', () => {
+  it('90° 누운 통나무(물에 뜬 쓰러진 나무처럼) 위에서도 서서 걸을 수 있다 (마찰이 무한인 것처럼 안 움직이던 문제)', () => {
+    const sim = new Sim(1, { autoGenerate: true, generate: gen() });
+    sim.world.ensureChunk(0, 2, 0);
+    const s = new Ship(sim.nextShipId++);
+    for (let y = 0; y < 20; y++) for (let x = 0; x < 3; x++) for (let z = 0; z < 3; z++) s.body.setBlock(x, y, z, Block.Log);
+    s.debris = true;
+    s.noSolidify = true;
+    s.placeAt(8, 42, 8);
+    const a = Math.PI / 2; // z 축 회전: 세로로 선 통나무가 -x 쪽으로 눕는다
+    s.q.set(0, 0, Math.sin(a / 2), Math.cos(a / 2));
+    s.updateR();
+    s.pq.copy(s.q);
+    sim.ships.push(s);
+    for (let i = 0; i < 400; i++) sim.tick(TICK_DT, []); // 땅에 놓여 가만히 선다
+    let top = -1e9;
+    const v = { x: 0, y: 0, z: 0 };
+    for (let i = 0; i < s.solid.length; i += 3) {
+      s.localToWorld(s.solid[i] + 0.5, s.solid[i + 1] + 0.5, s.solid[i + 2] + 0.5, v);
+      top = Math.max(top, v.y + 0.5);
+    }
+    const p = sim.addPlayer(s.x, top + 0.02, s.z);
+    for (let i = 0; i < 30; i++) sim.tick(TICK_DT, [emptyInput()]);
+    const x0 = p.x;
+    for (let i = 0; i < 60; i++) sim.tick(TICK_DT, [{ ...emptyInput(), moveX: 1 }]);
+    expect(p.x - x0).toBeGreaterThan(3); // 1초에 걷기 속도 근처로 간다 (이전에는 0)
+    expect(Math.abs(p.y - top)).toBeLessThan(0.1); // 통나무 위에 계속 서 있다
+  });
+});

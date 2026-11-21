@@ -326,7 +326,8 @@ describe('기운 선박 위에서 걷기', () => {
   // 예전 구현(월드 축 이동 + 스텝업)은 바깥으로 기운 벽을 한 틱에 0.4씩 타고 올라 배 밖으로 넘어갔다
   for (const [roll, dir] of [[0.1, -1], [0.3, -1], [0.5, -1], [-0.5, 1], [0.3, 1]] as const) {
     it(`roll ${roll} 로 기운 ${dir > 0 ? '우현' : '좌현'} 뱃전에 계속 부딪혀도 벽을 넘거나 위로 튀지 않는다`, () => {
-      const { p, ship, step, local } = tiltedDeck(roll, 0);
+      // 가운데에서 출발한다: 크게 기운 배의 뱃전에 바짝 붙은 자리는 월드에서 똑바로 선 몸이 안쪽으로 기운 벽과 겹쳐서 설 수 없다
+      const { p, ship, step, local } = tiltedDeck(roll, 0, [3.5, 8.5]);
       let maxY = 0, minX = 99, maxX = -99;
       for (let i = 0; i < 150; i++) {
         p.yaw = headingOf(ship.q);

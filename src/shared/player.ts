@@ -209,8 +209,25 @@ export function inWater(ctx: PlayerContext, x: number, y: number, z: number): bo
   return true;
 }
 
+/**
+ * 구조물이 많이 누웠는가 (로컬 위쪽이 월드 위쪽에서 70° 넘게 벌어짐).
+ * 이런 구조물 위에서는 로컬 좌표계 이동이 성립하지 않는다: 로컬의 "아래"가 월드의 옆이라 서지도 걷지도 못한다.
+ * (물에 뜬 쓰러진 나무가 이 경우다.) 그래서 월드 좌표계에서 움직이되, 발밑 구조물을 따라 옮겨 가는 것만 유지한다.
+ * 이때 vx/vy/vz 는 구조물 기준 상대 속도(월드 축)다.
+ */
+const FRAME_MIN_UP = Math.cos((70 * Math.PI) / 180);
+const tiltedFrame = (ship: Ship): boolean => ship.dirToWorld(0, 1, 0, tmp).y < FRAME_MIN_UP;
+
 /** 배 위에서 갑판을 떠나 월드 속도로 돌아간다 (로컬 상대 속도 → 월드 속도) */
 function leaveShip(p: PlayerState, ship: Ship): void {
+  if (tiltedFrame(ship)) {
+    const sv = ship.velocityAt(p.x, p.y, p.z, tmp2);
+    p.vx += sv.x;
+    p.vy += sv.y;
+    p.vz += sv.z;
+    p.groundShip = 0;
+    return;
+  }
   const v = ship.dirToWorld(p.vx, p.vy, p.vz, tmp);
   const sv = ship.velocityAt(p.x, p.y, p.z, tmp2);
   p.vx = v.x + sv.x;
@@ -367,7 +384,9 @@ export function stepPlayer(ctx: PlayerContext, p: PlayerState, input: PlayerInpu
   // ---- 배 위에 서 있으면 배 로컬 좌표계에서 움직인다 ----
   const onShip = p.groundShip ? ctx.getShip(p.groundShip) : undefined;
   if (p.groundShip && !onShip) p.groundShip = 0;
-  if (onShip) {
+  // 많이 누운 구조물 위: 월드 좌표계에서 계속 (속도는 구조물 기준 상대값)
+  const relShip = onShip && tiltedFrame(onShip) && !p.fly && !inWater(ctx, p.x, p.y + 0.8, p.z) ? onShip : undefined;
+  if (onShip && !relShip) {
     // 물에 잠긴 깊이가 허리(0.4m)를 넘어도 가슴(0.8m) 전까지는 그대로 구조물 위에서 걷는다.
     // 수면 근처에 떠서 출렁이는 잔해 위에서 매 틱 헤엄 ↔ 서 있기를 오가며 떠는 것을 막는 여유(히스테리시스)다
     if (!p.fly && !inWater(ctx, p.x, p.y + 0.8, p.z)) {
@@ -453,6 +472,14 @@ export function stepPlayer(ctx: PlayerContext, p: PlayerState, input: PlayerInpu
     p.vy = 0;
   }
 
+  // 눕은 구조물 위에서 움직였다면 속도를 월드 기준으로 되돌린다 (아래에서 다시 상대 속도로 바꾼다)
+  if (relShip) {
+    const sv0 = relShip.velocityAt(p.x, p.y, p.z, tmp2);
+    p.vx += sv0.x;
+    p.vy += sv0.y;
+    p.vz += sv0.z;
+  }
+
   // 발밑이 선박인지 확인
   let ground: Ship | undefined;
   if (p.onGround) {
@@ -468,7 +495,8 @@ export function stepPlayer(ctx: PlayerContext, p: PlayerState, input: PlayerInpu
     // 착지: 월드 속도 → 선박 기준 로컬 상대 속도
     // 선박이 돌고 있으면 발 밑 한 점의 속도(질량중심 속도 + ω×r)를 빼야 한다. 질량중심 속도만 빼면 회전하는 잔해 위에서 매번 엉뚱한 속도가 생긴다
     const sv = ground.velocityAt(p.x, p.y, p.z, tmp2);
-    const lv = ground.dirToLocal(p.vx - sv.x, p.vy - sv.y, p.vz - sv.z, tmp);
+    const tilted = tiltedFrame(ground); // 눕은 구조물은 월드 축 그대로 상대 속도를 둔다
+    const lv = tilted ? { x: p.vx - sv.x, y: p.vy - sv.y, z: p.vz - sv.z } : ground.dirToLocal(p.vx - sv.x, p.vy - sv.y, p.vz - sv.z, tmp);
     // 착지 충격: 구조물에 대한 상대 속도만큼 운동량이 구조물로 전해진다
     const m = p.mass / CONFIG.ship.massUnitKg;
     const imp = Math.min(REACT_MAX_ACC, Math.hypot(p.vx - sv.x, p.vy - sv.y, p.vz - sv.z) / dt);
