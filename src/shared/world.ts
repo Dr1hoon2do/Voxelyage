@@ -29,6 +29,9 @@ export class Chunk {
   ) {
     this.k = chunkKey(cx, cy, cz);
   }
+
+  /** 블록별 누적 피해 (0~1, 1 = 파괴). 피해가 생긴 청크에만 만들어진다 (같은 인덱스 규칙) */
+  damage: Float32Array | null = null;
 }
 
 export interface WorldOptions {
@@ -48,6 +51,8 @@ export class World {
   readonly chunks = new Map<number, Chunk>();
   readonly saved = new Map<number, Uint8Array>(); // 수정된 청크 데이터 (세이브/언로드된 것)
   readonly dirty = new Set<number>(); // 마지막 저장 이후 바뀐 청크
+  readonly savedDamage = new Map<number, Float32Array>(); // 언로드됐거나 세이브에서 읽은 피해
+  readonly damageDirty = new Set<number>();
   readonly touched = new Set<Chunk>(); // 다시 메싱할 청크
   onBlockChange: ((x: number, y: number, z: number, oldId: number, newId: number) => void) | null = null;
 
@@ -73,6 +78,8 @@ export class World {
     if (c) return c;
     const sv = this.saved.get(k);
     c = new Chunk(cx, cy, cz, sv ?? (this.gen ? this.gen(cx, cy, cz) : new Uint8Array(CHUNK_VOLUME)), !!sv);
+    const dmg = this.savedDamage.get(k);
+    if (dmg) c.damage = dmg; // 저장됐던 누적 피해를 되살린다
     this.chunks.set(k, c);
     return c;
   }
@@ -122,6 +129,10 @@ export class World {
     if (old === id) return false;
     c.data[i] = id;
     c.modified = true;
+    if (c.damage && c.damage[i] !== 0) {
+      c.damage[i] = 0; // 블록이 바뀌면 피해는 사라진다
+      this.damageDirty.add(c.k);
+    }
     this.dirty.add(c.k);
     this.touched.add(c);
     const add = (dx: number, dy: number, dz: number) => {
@@ -139,8 +150,44 @@ export class World {
     return true;
   }
 
+  /* ---------------- 피해 누적 ---------------- */
+  getDamage(x: number, y: number, z: number): number {
+    const c = this.chunks.get(chunkKey(x >> 4, y >> 4, z >> 4));
+    return c?.damage ? c.damage[(x & 15) + ((z & 15) << 4) + ((y & 15) << 8)] : 0;
+  }
+
+  /** 피해를 더하고 합계를 돌려준다 (1 이상이면 부서져야 한다). 균열 단계가 바뀌면 다시 그리도록 touched 에 넣는다 */
+  addDamage(x: number, y: number, z: number, amount: number): number {
+    const c = this.chunks.get(chunkKey(x >> 4, y >> 4, z >> 4));
+    if (!c || amount <= 0) return 0;
+    if (!c.damage) c.damage = new Float32Array(CHUNK_VOLUME);
+    const i = (x & 15) + ((z & 15) << 4) + ((y & 15) << 8);
+    const before = c.damage[i];
+    const after = before + amount;
+    c.damage[i] = after;
+    this.damageDirty.add(c.k);
+    if (Math.floor(Math.min(1, after) * 8) !== Math.floor(Math.min(1, before) * 8)) this.touched.add(c);
+    return after;
+  }
+
+  /** 저장할 피해 [키, 배열] (피해가 전혀 없으면 null = 기록 삭제) */
+  takeDamageDirty(): [number, Float32Array | null][] {
+    const out: [number, Float32Array | null][] = [];
+    for (const k of this.damageDirty) {
+      const d = this.chunks.get(k)?.damage ?? this.savedDamage.get(k);
+      out.push([k, d && d.some((v) => v > 0) ? d : null]);
+    }
+    this.damageDirty.clear();
+    return out;
+  }
+
+  loadSavedDamage(entries: Iterable<[number, Float32Array]>): void {
+    for (const [k, d] of entries) this.savedDamage.set(k, d);
+  }
+
   /** 청크를 메모리에서 내린다. 수정된 청크는 saved 에 보관 */
   unload(c: Chunk): void {
+    if (c.damage) this.savedDamage.set(c.k, c.damage);
     if (c.modified) this.saved.set(c.k, c.data);
     this.chunks.delete(c.k);
   }

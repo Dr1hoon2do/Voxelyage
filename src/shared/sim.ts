@@ -17,6 +17,8 @@ import {
   type PlayerState,
 } from './player';
 import { raycastVoxels, type RayHit } from './raycast';
+import { ITEMS, Inventory, starterKit } from './items';
+import { MATERIAL, damagePerSecond } from './materials';
 import { Ship, type ShipSnapshot } from './ship';
 import { SLOOP, assembleShip, buildSloop } from './shipBuilder';
 import { WaterFill } from './water';
@@ -35,6 +37,7 @@ export interface InteractResult {
 }
 
 export interface SimSnapshot {
+  inventories?: [number, ReturnType<Inventory['snapshot']>][];
   seed: number;
   time: number;
   nextShipId: number;
@@ -48,6 +51,7 @@ export class Sim implements PlayerContext {
   readonly water: WaterFill;
   ships: Ship[] = [];
   players: PlayerState[] = [];
+  readonly inventories = new Map<number, Inventory>();
   time = 0;
   nextShipId = 1;
   private readonly windBase: number;
@@ -86,6 +90,16 @@ export class Sim implements PlayerContext {
     return p;
   }
 
+  /** 플레이어의 인벤토리 (없으면 빈 것을 만든다) */
+  inventoryOf(p: PlayerState): Inventory {
+    let inv = this.inventories.get(p.id);
+    if (!inv) {
+      inv = new Inventory();
+      this.inventories.set(p.id, inv);
+    }
+    return inv;
+  }
+
   tick(dt: number, inputs: PlayerInput[]): void {
     this.time += dt;
     for (const p of this.players) {
@@ -98,7 +112,13 @@ export class Sim implements PlayerContext {
     for (const s of this.ships) s.step(dt, env);
     if (this.ships.some((s) => s.empty)) this.ships = this.ships.filter((s) => !s.empty);
     for (const p of this.players) carryPlayer(this, p);
-    for (let i = 0; i < this.players.length; i++) stepPlayer(this, this.players[i], inputs[i] ?? emptyInput(), dt);
+    for (let i = 0; i < this.players.length; i++) {
+      const p = this.players[i];
+      const inv = this.inventories.get(p.id);
+      p.speedMul = inv ? inv.speedMul() : 1; // 짐이 무거우면 느려진다
+      p.jumpMul = inv ? inv.jumpMul() : 1;
+      stepPlayer(this, p, inputs[i] ?? emptyInput(), dt);
+    }
     this.water.step(CONFIG.world.waterFillPerTick);
   }
 
@@ -118,6 +138,7 @@ export class Sim implements PlayerContext {
     player.yaw = 0;
     player.pitch = -0.08;
     player.groundShip = ship.id;
+    this.inventories.set(player.id, starterKit());
     return { player, ship };
   }
 
@@ -157,6 +178,44 @@ export class Sim implements PlayerContext {
       if (h && (!best || h.dist < best.dist)) best = { ...h, kind: 'ship', ship: s, id: s.body.getBlock(h.x, h.y, h.z) };
     }
     return best;
+  }
+
+  /**
+   * 조준한 블록에 dt 초 동안 일을 한다. 손에 든 도구와 블록 재질에 따라 피해가 쌓이고, 피해는 블록마다 저장되어
+   * 중간에 멈춰도 사라지지 않는다. 1 이 되면 부서져 재료가 인벤토리에 들어간다.
+   * 부서진 재료를 더 들 수 없으면 99.5%에서 멈춘다.
+   */
+  workTarget(p: PlayerState, t: Target, dt: number): { damage: number; rate: number; broken: boolean; blocked: boolean } {
+    const inv = this.inventoryOf(p);
+    const body = t.kind === 'ship' ? t.ship!.body : this.world;
+    const id = body.getBlock(t.x, t.y, t.z);
+    const m = MATERIAL[id];
+    if (!m) return { damage: 0, rate: 0, broken: false, blocked: false };
+    const tool = inv.tool();
+    const rate = damagePerSecond(id, tool.cls, tool.quality);
+    const add = rate * Math.min(dt, 0.1);
+    const before = body.getDamage(t.x, t.y, t.z);
+    if (before + add >= 1 && m.yield && !inv.fitsAll([m.yield])) {
+      const room = Math.max(0, 0.995 - before);
+      if (room > 0) body.addDamage(t.x, t.y, t.z, Math.min(add, room));
+      return { damage: body.getDamage(t.x, t.y, t.z), rate, broken: false, blocked: true };
+    }
+    const dmg = body.addDamage(t.x, t.y, t.z, add);
+    if (dmg < 1) return { damage: dmg, rate, broken: false, blocked: false };
+    if (m.yield) inv.addAll([m.yield]);
+    this.breakTarget(t);
+    return { damage: 0, rate, broken: true, blocked: false };
+  }
+
+  /** 손에 든 재료로 조준한 면 바깥 칸에 블록을 놓는다 */
+  placeHeld(p: PlayerState, t: Target): 'ok' | 'noitem' | 'short' | 'blocked' {
+    const inv = this.inventoryOf(p);
+    const d = inv.held ? ITEMS[inv.held] : undefined;
+    if (!d || d.kind !== 'material' || d.block === undefined) return 'noitem';
+    if (!inv.has(d.id, d.perBlock!)) return 'short';
+    if (!this.placeAt(t, d.block, p)) return 'blocked';
+    inv.remove(d.id, d.perBlock!);
+    return 'ok';
   }
 
   /** 블록을 캔다. 캔 블록 id 를 돌려준다 (실패하면 0) */
@@ -214,6 +273,7 @@ export class Sim implements PlayerContext {
       nextShipId: this.nextShipId,
       ships: this.ships.map((s) => s.serialize()),
       players: this.players.map((p) => ({ ...p })),
+      inventories: [...this.inventories].map(([id, inv]) => [id, inv.snapshot()]),
     };
   }
 
@@ -222,7 +282,8 @@ export class Sim implements PlayerContext {
     sim.time = s.time;
     sim.nextShipId = s.nextShipId;
     sim.ships = s.ships.map((x) => Ship.deserialize(x));
-    sim.players = s.players.map((p) => ({ ...p }));
+    sim.players = s.players.map((p) => ({ ...p, speedMul: p.speedMul ?? 1, jumpMul: p.jumpMul ?? 1 }));
+    for (const [id, snap] of s.inventories ?? []) sim.inventories.set(id, Inventory.from(snap));
     return sim;
   }
 }

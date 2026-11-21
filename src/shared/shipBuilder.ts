@@ -82,7 +82,10 @@ export function assembleShip(world: World, id: number, hx: number, hy: number, h
   const ship = new Ship(id);
   // 조타륜 칸이 로컬 (0,0,0) 이 되도록 옮긴다
   for (let i = 0; i < found.length; i += 3) {
-    ship.body.setBlock(found[i] - hx, found[i + 1] - hy, found[i + 2] - hz, world.getBlock(found[i], found[i + 1], found[i + 2]));
+    const [x, y, z] = [found[i], found[i + 1], found[i + 2]];
+    ship.body.setBlock(x - hx, y - hy, z - hz, world.getBlock(x, y, z));
+    const dmg = world.getDamage(x, y, z);
+    if (dmg > 0) ship.body.addDamage(x - hx, y - hy, z - hz, dmg); // 누적 피해도 그대로 가져간다
   }
   for (let i = 0; i < found.length; i += 3) world.setBlock(found[i], found[i + 1], found[i + 2], Block.Air);
   ship.placeAt(hx, hy, hz);

@@ -33,6 +33,9 @@ export interface PlayerState {
   mounted: number;
   /** 물에서 나온 직후 남은 시간(초). 이 동안은 벽을 기어오를 수 있다 */
   wetT: number;
+  /** 짐 무게로 줄어든 속도·점프 배율 (인벤토리에서 매 틱 정해진다) */
+  speedMul: number;
+  jumpMul: number;
   // 직전 틱 위치 (렌더 보간용)
   px: number;
   py: number;
@@ -61,7 +64,7 @@ export interface PlayerContext {
 export function createPlayer(id = 1, x = 0, y = 0, z = 0): PlayerState {
   return {
     id, x, y, z, vx: 0, vy: 0, vz: 0, yaw: 0, pitch: 0,
-    onGround: false, fly: false, inWater: false, headUnder: false, groundShip: 0, mounted: 0, wetT: 0,
+    onGround: false, fly: false, inWater: false, headUnder: false, groundShip: 0, mounted: 0, wetT: 0, speedMul: 1, jumpMul: 1,
     px: x, py: y, pz: z,
   };
 }
@@ -215,7 +218,7 @@ function stepOnShip(p: PlayerState, input: PlayerInput, dt: number, ship: Ship):
     const d = ship.dirToLocal(sx, 0, sz, tmp2);
     const n = Math.hypot(d.x, d.z);
     if (n > 1e-6) {
-      const speed = input.sprint ? C.sprint : C.walk;
+      const speed = (input.sprint ? C.sprint : C.walk) * p.speedMul;
       tx = (d.x / n) * mag * speed;
       tz = (d.z / n) * mag * speed;
     }
@@ -225,7 +228,7 @@ function stepOnShip(p: PlayerState, input: PlayerInput, dt: number, ship: Ship):
   p.vx += (tx - p.vx) * k;
   p.vz += (tz - p.vz) * k;
   p.vy = Math.max(-C.maxFall, p.vy - C.gravity * dt);
-  if (input.jump && wasGround) p.vy = C.jump;
+  if (input.jump && wasGround) p.vy = C.jump * p.jumpMul;
 
   const canStep = wasGround && p.vy <= 0 && !input.jump;
   if (moveHorizG(l, col, 0, p.vx * dt, canStep)) p.vx = 0;
@@ -329,7 +332,7 @@ export function stepPlayer(ctx: PlayerContext, p: PlayerState, input: PlayerInpu
   p.headUnder = head;
   p.wetT = wet ? 0.5 : Math.max(0, p.wetT - dt);
 
-  let speed = input.sprint ? C.sprint : C.walk;
+  let speed = (input.sprint ? C.sprint : C.walk) * p.speedMul;
   if (p.fly) speed = input.sprint ? C.flySprint : C.fly;
   if (wet) speed *= C.swim.speedMul;
   const acc = wet ? C.swim.accel : p.onGround || p.fly ? C.groundAccel : C.airAccel;
@@ -352,7 +355,7 @@ export function stepPlayer(ctx: PlayerContext, p: PlayerState, input: PlayerInpu
     if (input.jump && !head) p.vy = Math.max(p.vy, C.swim.hop);
   } else {
     p.vy = Math.max(-C.maxFall, p.vy - C.gravity * dt);
-    if (input.jump && p.onGround) p.vy = C.jump;
+    if (input.jump && p.onGround) p.vy = C.jump * p.jumpMul;
   }
 
   // 발밑 청크가 아직 없으면 떨어지지 않고 기다린다

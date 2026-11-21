@@ -117,6 +117,7 @@ const ao = [0, 0, 0, 0];
 export function meshChunk(world: World, c: Chunk): ChunkMeshes {
   buildPad(world, c);
   const d = c.data;
+  const dmg = c.damage;
   const ox = c.cx * 16, oy = c.cy * 16, oz = c.cz * 16;
   const P: number[] = [], Co: number[] = [], I: number[] = [];
   const wP: number[] = [], wCo: number[] = [], wI: number[] = [];
@@ -149,9 +150,17 @@ export function meshChunk(world: World, c: Chunk): ChunkMeshes {
 
         const wx = ox + lx, wy = oy + ly, wz = oz + lz;
         const emissive = BLOCK_INFO[id].emissive === true;
+        // 누적 피해만큼 어둡고 칙칙하게 (1/8 단계)
+        const dv = dmg ? dmg[lx + (lz << 4) + (ly << 8)] : 0;
+        const crack = dv > 0 ? 1 - 0.55 * (Math.floor(Math.min(1, dv) * 8) / 8) : 1;
         for (let f = 0; f < 6; f++) {
           if (BLOCK_SOLID[pad[pi + FDELTA[f]]]) continue;
           faceColor(id, wx, wy, wz, f, tmpC);
+          if (crack < 1) {
+            tmpC[0] *= crack;
+            tmpC[1] *= crack;
+            tmpC[2] *= crack;
+          }
           const fc = FC[f];
           const aod = AOD[f];
           for (let v = 0; v < 4; v++) {

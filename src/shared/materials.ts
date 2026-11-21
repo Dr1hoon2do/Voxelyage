@@ -1,0 +1,75 @@
+/**
+ * 재료 물성: 블록을 부수는 데 드는 일, 맞는 도구, 충격에 대한 약함, 부서지면 나오는 아이템.
+ *
+ * 시간 모델 (현실 ÷ CONFIG.work.timeScale):
+ *   사람이 오래 낼 수 있는 일률은 약 75 W 이다. 흙 1 ㎥를 삽으로 파는 데 현실에서 1~2시간이 걸리고,
+ *   이는 약 0.4 MJ 에 해당한다. 게임에서는 이것을 1/30 로 줄여 삽으로 흙 한 칸에 약 3분이 걸린다.
+ *   걸리는 시간(초) = 일(J) / (사람 일률 × 도구 효율 × 시간 배율)
+ */
+import { Block } from './blocks';
+import { CONFIG } from './config';
+import { Item } from './items';
+
+/** 'any' 는 맨손이든 도구든 상관없이 쉽게 부서지는 것 (잎, 천 등) */
+export type ToolNeed = 'shovel' | 'axe' | 'pick' | 'any';
+export type ToolClass = 'hand' | 'shovel' | 'axe' | 'pick';
+
+export interface MaterialInfo {
+  tool: ToolNeed;
+  /** 맞는 도구로 한 칸을 완전히 부수는 데 필요한 일 (kJ) */
+  work: number;
+  /** 충격에 약한 정도 (클수록 쉽게 상한다) */
+  brittle: number;
+  /** 부서지면 나오는 [아이템, 개수] */
+  yield?: [number, number];
+}
+
+const M: Record<number, MaterialInfo> = {
+  [Block.Grass]: { tool: 'shovel', work: 450, brittle: 0.5, yield: [Item.Dirt, 2] },
+  [Block.Dirt]: { tool: 'shovel', work: 405, brittle: 0.6, yield: [Item.Dirt, 2] }, // 삽으로 약 3분
+  [Block.Sand]: { tool: 'shovel', work: 300, brittle: 0.3, yield: [Item.Sand, 2] },
+  [Block.Stone]: { tool: 'pick', work: 2700, brittle: 0.8, yield: [Item.Stone, 2] }, // 곡괭이로 약 20분
+  [Block.Planks]: { tool: 'axe', work: 90, brittle: 3, yield: [Item.Plank, 1] },
+  [Block.Log]: { tool: 'axe', work: 135, brittle: 1.5, yield: [Item.Log, 1] }, // 도끼로 약 1분
+  [Block.Leaves]: { tool: 'any', work: 20, brittle: 10, yield: [Item.Leaves, 1] },
+  [Block.Sail]: { tool: 'any', work: 15, brittle: 6, yield: [Item.Cloth, 1] },
+  [Block.Helm]: { tool: 'axe', work: 100, brittle: 3, yield: [Item.Helm, 1] },
+  [Block.Lamp]: { tool: 'any', work: 25, brittle: 6, yield: [Item.Lamp, 1] },
+};
+
+export const MATERIAL: (MaterialInfo | undefined)[] = [];
+for (let i = 0; i < 256; i++) MATERIAL[i] = M[i];
+
+/** 도구 종류별 효율: [필요 도구][사용한 도구] */
+const EFF: Record<Exclude<ToolNeed, 'any'>, Record<ToolClass, number>> = {
+  shovel: { shovel: 1, hand: 0.25, axe: 0.3, pick: 0.3 },
+  axe: { axe: 1, hand: 0.12, shovel: 0.3, pick: 0.3 },
+  pick: { pick: 1, hand: 0.02, axe: 0.25, shovel: 0.2 },
+};
+
+/** 한 칸을 맞는 도구 기준으로 부수는 일률 비율 */
+export function toolEfficiency(need: ToolNeed, using: ToolClass, quality = 1): number {
+  if (need === 'any') return 1;
+  return EFF[need][using] * (using === need ? quality : 1);
+}
+
+/** 초당 피해 비율 (1 = 한 칸 완전 파괴) */
+export function damagePerSecond(blockId: number, using: ToolClass, quality = 1): number {
+  const m = MATERIAL[blockId];
+  if (!m) return 0;
+  const W = CONFIG.work;
+  return (W.humanPower * toolEfficiency(m.tool, using, quality) * W.timeScale) / (m.work * 1000);
+}
+
+/** 걸리는 시간(초) 안내용 */
+export function secondsToBreak(blockId: number, using: ToolClass, quality = 1): number {
+  const r = damagePerSecond(blockId, using, quality);
+  return r > 0 ? 1 / r : Infinity;
+}
+
+/** 충격 에너지(J)가 칸에 주는 피해 비율. 충격은 천천히 파는 것보다 훨씬 효과적으로 부순다 */
+export function impactDamage(blockId: number, joules: number): number {
+  const m = MATERIAL[blockId];
+  if (!m) return 0;
+  return (joules * CONFIG.work.impactEfficiency * m.brittle) / (m.work * 1000);
+}

@@ -7,7 +7,6 @@
 import nipplejs from 'nipplejs';
 import type { JoystickManager, JoystickOutputData } from 'nipplejs/types/index';
 import { CONFIG } from '../shared/config';
-import { HOTBAR } from '../shared/blocks';
 
 const clamp = (v: number, a: number, b: number) => (v < a ? a : v > b ? b : v);
 const $ = (id: string) => document.getElementById(id) as HTMLElement;
@@ -83,7 +82,7 @@ export class KeyboardMouseInput {
       c.keys[e.code] = true;
       if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
       const m = /^Digit([1-9])$/.exec(e.code);
-      if (m && Number(m[1]) <= HOTBAR.length) game.selectSlot(Number(m[1]) - 1);
+      if (m) game.selectSlot(Number(m[1]) - 1);
       if (e.code === 'KeyF' && !e.repeat) c.flyToggle = true;
       if (e.code === 'KeyE' && !e.repeat) c.dismount = true;
     });

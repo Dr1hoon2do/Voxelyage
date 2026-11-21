@@ -1,11 +1,9 @@
-/** HUD: 상태 패널, 선박 패널, 핫바, 토스트, 채굴 진행 */
-import { BLOCK_INFO, HOTBAR } from '../shared/blocks';
+/** HUD: 상태 패널, 선박 패널, 핫바(손에 들 수 있는 것), 토스트, 채굴 진행 */
 
 const $ = (id: string) => document.getElementById(id) as HTMLElement;
 const COMPASS = ['북', '북동', '동', '남동', '남', '남서', '서', '북서'];
 
 export class Hud {
-  private readonly slots: HTMLElement[] = [];
   private readonly el = {
     spd: $('spd'),
     hdg: $('hdg'),
@@ -21,28 +19,32 @@ export class Hud {
     toasts: $('toasts'),
     uw: $('uw'),
     bJump: $('bJump'),
+    wgt: $('wgt'),
+    hotbar: $('hotbar'),
   };
   private mineShown = -1;
 
-  constructor(onSelect: (i: number) => void) {
-    const bar = $('hotbar');
-    HOTBAR.forEach((id, i) => {
-      const info = BLOCK_INFO[id];
+  constructor(private readonly onSelect: (i: number) => void) {}
+
+  /** 손에 들 수 있는 것(맨손, 도구, 재료) 목록. 숫자 키 1~9 / 탭으로 고른다 */
+  setHotbar(entries: { name: string; hex: number; count: number }[], selected: number): void {
+    const bar = this.el.hotbar;
+    bar.textContent = '';
+    entries.slice(0, 9).forEach((e, i) => {
       const s = document.createElement('div');
-      s.className = 'slot';
-      s.innerHTML = `<i style="background:#${info.hex.toString(16).padStart(6, '0')}"></i><span>${info.name}</span><kbd>${i + 1}</kbd>`;
-      s.addEventListener('pointerdown', (e) => {
-        e.preventDefault();
-        onSelect(i);
+      s.className = 'slot' + (i === selected ? ' on' : '');
+      s.innerHTML = `<i style="background:#${e.hex.toString(16).padStart(6, '0')}"></i><span>${e.name}${e.count > 1 ? ` ×${e.count}` : ''}</span><kbd>${i + 1}</kbd>`;
+      s.addEventListener('pointerdown', (ev) => {
+        ev.preventDefault();
+        this.onSelect(i);
       });
       bar.appendChild(s);
-      this.slots.push(s);
     });
-    this.select(0);
   }
 
-  select(i: number): void {
-    this.slots.forEach((s, k) => s.classList.toggle('on', k === i));
+  setWeight(text: string, heavy: boolean): void {
+    this.el.wgt.textContent = text;
+    this.el.wgt.style.color = heavy ? 'var(--bad)' : '';
   }
 
   toast(text: string, kind = ''): void {

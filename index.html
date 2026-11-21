@@ -42,7 +42,8 @@
       #cross::after { left: -1px; top: -7px; width: 2px; height: 14px; }
       #mine { position: absolute; left: -22px; top: 20px; width: 44px; height: 3px; background: rgba(255,255,255,.18); overflow: hidden; }
       #mp { position: absolute; inset: 0; background: var(--accent); transform-origin: left; transform: scaleX(0); }
-      #target { position: absolute; left: 50%; top: calc(50% + 34px); transform: translateX(-50%); font-size: 12px; color: #fff; text-shadow: 0 0 4px #000; white-space: nowrap; }
+      #target { position: absolute; left: 50%; top: calc(50% + 34px); transform: translateX(-50%); font-size: 12px; line-height: 1.4; color: #fff; text-shadow: 0 0 4px #000; white-space: pre; text-align: center; }
+      #wgt { color: var(--mist); }
       #toasts { position: absolute; left: 50%; bottom: 96px; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 6px; width: min(520px, calc(100% - 32px)); }
       .toast { background: var(--panel); border-left: 3px solid var(--accent); padding: 6px 12px; font-size: 13px; animation: tin .25s ease-out, tout .6s ease-in 3.4s forwards; }
       .toast.good { border-color: var(--good); } .toast.warn { border-color: var(--bad); }
@@ -76,11 +77,31 @@
       .track { height: 3px; background: #12303f; }
       #loadBar { height: 3px; background: var(--accent); transform-origin: left; transform: scaleX(0); transition: transform .2s; }
 
+      /* 가방 화면 */
+      .isec { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border: 1px solid var(--line); background: rgba(8,24,36,.5); }
+      .ihead { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+      .ihead span { color: var(--mist); font: 12px ui-monospace, monospace; margin-right: auto; }
+      .isec small { color: var(--mist); }
+      .ibar { height: 5px; background: #12303f; overflow: hidden; position: relative; }
+      .ibar i, #invBar { position: absolute; inset: 0; background: var(--accent); transform-origin: left; display: block; }
+      #invBar { background: linear-gradient(90deg, #4f9ac0, var(--accent)); transition: transform .15s; }
+      #invBar.over { background: linear-gradient(90deg, var(--accent), var(--bad)); }
+      .irow { display: flex; align-items: center; gap: 8px; padding: 4px 0; border-top: 1px solid rgba(42,70,88,.5); flex-wrap: wrap; }
+      .irow i { width: 14px; height: 14px; border: 1px solid rgba(0,0,0,.5); flex: none; }
+      .irow .nm { flex: 1 1 90px; min-width: 0; }
+      .irow .ms { color: var(--mist); font: 12px ui-monospace, monospace; width: 64px; text-align: right; }
+      .iempty { color: var(--mist); font-size: 12px; padding: 4px 0; }
+      .mini { font: 700 12px system-ui, sans-serif; color: var(--text); background: transparent; border: 1px solid var(--line); padding: 5px 9px; cursor: pointer; }
+      .mini:hover { border-color: var(--accent-dim); }
+      .mini.on { background: var(--accent); color: #1b1203; border-color: var(--accent); }
+      .mini.warn { color: #f0a090; }
+      #invBody { display: flex; flex-direction: column; gap: 10px; max-height: 52vh; overflow-y: auto; touch-action: pan-y; }
+
       /* 터치 조작 (대구멍 강하와 같은 구성) */
       .zone { position: absolute; top: 0; bottom: 0; pointer-events: auto; touch-action: none; display: none; }
       #zoneL { left: 0; width: 45%; }
       #zoneR { right: 0; width: 55%; }
-      #acts, #btnPause { display: none; }
+      #acts, #btnPause, #btnInv { display: none; }
       .tbtn { width: 64px; height: 64px; border-radius: 50%; border: 2px solid var(--line); background: var(--panel); color: var(--text); font: 700 14px system-ui, sans-serif; display: grid; place-items: center; padding: 0; pointer-events: auto; touch-action: none; cursor: pointer; }
       .tbtn small { display: block; font-size: 10px; font-weight: 400; color: var(--mist); margin-top: 1px; }
       .tbtn.on { background: var(--accent); border-color: var(--accent); color: #1b1203; }
@@ -91,6 +112,7 @@
       body.touch #bMine { width: 84px; height: 84px; grid-column: 2; grid-row: 1 / span 2; }
       body.touch #bPlace { grid-column: 1; grid-row: 1; }
       body.touch #bJump { grid-column: 1; grid-row: 2; }
+      body.touch #btnInv { display: grid; position: absolute; right: 16px; top: 68px; width: 44px; height: 44px; font-size: 12px; }
       body.touch #btnPause { display: grid; position: absolute; right: 16px; top: 16px; width: 44px; height: 44px; font-size: 16px; }
       body.touch .kb { display: none; }
       body.touch .tc { display: block; }
@@ -120,6 +142,7 @@
           <div class="big"><span id="spd">0.0</span> <small>노트</small></div>
           <small id="hdg">북 0°</small>
           <small id="pos"></small>
+          <small id="wgt"></small>
         </section>
         <section id="shipPanel" class="panel" aria-label="선박" hidden>
           <div class="row"><span>돛 조절</span><b id="thv">0%</b></div>
@@ -132,6 +155,7 @@
         <div id="toasts"></div>
         <div id="hotbar"></div>
         <button class="tbtn" id="btnPause" type="button" aria-label="일시정지">Ⅱ</button>
+        <button class="tbtn" id="btnInv" type="button" aria-label="가방">가방</button>
         <div id="acts">
           <button class="tbtn" id="bPlace" type="button">놓기<small>조타륜·블록</small></button>
           <button class="tbtn" id="bJump" type="button">점프</button>
@@ -189,6 +213,14 @@
             <button class="btn" id="btnResume" type="button">계속하기</button>
             <button class="btn ghost" id="btnSaveQuit" type="button">저장하고 나가기</button>
           </div>
+        </div>
+
+        <div class="card" id="scrInv" hidden>
+          <h2>가방</h2>
+          <p id="invSummary"></p>
+          <div class="ibar"><i id="invBar"></i></div>
+          <div id="invBody"></div>
+          <div class="stack"><button class="btn" id="btnInvClose" type="button">닫기 (I)</button></div>
         </div>
 
         <div class="card" id="scrHow" hidden>

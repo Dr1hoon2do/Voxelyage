@@ -3,23 +3,35 @@
  * 상태: menu → loading → ready → playing ⇄ paused
  */
 import * as THREE from 'three';
-import { BLOCK_INFO, Block, HOTBAR } from '../shared/blocks';
+import { BLOCK_INFO, Block } from '../shared/blocks';
 import { CONFIG } from '../shared/config';
 import { TICK_DT } from '../shared/constants';
+import { ITEMS, type Inventory } from '../shared/items';
+import { MATERIAL, damagePerSecond, type ToolNeed } from '../shared/materials';
 import { headingOf } from '../shared/math3d';
 import { emptyInput, inWater, type PlayerInput, type PlayerState } from '../shared/player';
 import { Sim, type Target } from '../shared/sim';
 import { ChunkManager } from './chunkManager';
 import { GameRenderer } from './renderer';
 import { Hud } from './hud';
+import { InventoryUi } from './inventoryUi';
 import { Controls, KeyboardMouseInput, TouchInput, type InputHost } from './input';
 import { SaveStore } from './save';
 import { ShipViews } from './shipView';
 
-type State = 'menu' | 'loading' | 'ready' | 'playing' | 'paused';
+type State = 'menu' | 'loading' | 'ready' | 'playing' | 'paused' | 'inv';
 
 const $ = (id: string) => document.getElementById(id) as HTMLElement;
-const SCREENS = ['scrTitle', 'scrNew', 'scrLoad', 'scrPause', 'scrHow'];
+const SCREENS = ['scrTitle', 'scrNew', 'scrLoad', 'scrPause', 'scrHow', 'scrInv'];
+const NEED_NAME: Record<ToolNeed, string> = { shovel: '삽', axe: '도끼', pick: '곡괭이', any: '맨손 가능' };
+
+/** 남은 시간(초)을 사람이 읽는 말로 */
+function fmtTime(s: number): string {
+  if (!Number.isFinite(s) || s > 36000) return '사실상 불가능';
+  if (s < 90) return `${Math.ceil(s)}초`;
+  if (s < 5400) return `${Math.floor(s / 60)}분 ${Math.round(s % 60)}초`;
+  return `${Math.floor(s / 3600)}시간 ${Math.round((s % 3600) / 60)}분`;
+}
 const KNOTS = 1.944;
 
 /** 입력 문자열 → 시드 정수. 비우면 무작위, 숫자면 그 숫자, 글자면 해시 */
@@ -48,15 +60,15 @@ export class Game implements InputHost {
   player: PlayerState | null = null;
   private chunks: ChunkManager | null = null;
   private ships: ShipViews | null = null;
-  private slot = 0;
+  private readonly invUi: InventoryUi;
+  private hotSig = '';
+  private fullToastAt = 0;
 
   private acc = 0;
   private last = performance.now();
   private hudT = 0;
   private frames = 0;
   private target: Target | null = null;
-  private mineKey = '';
-  private mineProg = 0;
   private hasSave = false;
   private readonly dir = new THREE.Vector3();
   private readonly tmp = new THREE.Vector3();
@@ -65,6 +77,7 @@ export class Game implements InputHost {
     this.touchMode = TouchInput.isTouchDevice();
     this.gl = new GameRenderer(this.canvas, this.touchMode);
     this.hud = new Hud((i) => this.selectSlot(i));
+    this.invUi = new InventoryUi(() => (this.hotSig = ''));
     this.kb = new KeyboardMouseInput(this);
     this.touch = new TouchInput(this);
     if (this.touchMode) document.body.classList.add('touch');
@@ -79,6 +92,14 @@ export class Game implements InputHost {
       true,
     );
     this.wireMenu();
+    $('btnInv').addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      this.toggleInventory();
+    });
+    $('btnInvClose').addEventListener('click', () => this.closeInventory());
+    window.addEventListener('keydown', (e) => {
+      if (e.code === 'KeyI' && !e.repeat) this.toggleInventory();
+    });
     setInterval(() => {
       if (this.state === 'playing') void this.flush();
     }, CONFIG.save.autosaveSec * 1000);
@@ -108,12 +129,24 @@ export class Game implements InputHost {
     p.yaw += dYaw;
     p.pitch = Math.max(-L, Math.min(L, p.pitch + dPitch));
   }
+  /** 손에 들 수 있는 것: [맨손(0), ...도구와 재료] */
+  private holdList(inv: Inventory): number[] {
+    return [0, ...inv.holdable()];
+  }
   selectSlot(i: number): void {
-    this.slot = i;
-    this.hud.select(i);
+    if (!this.sim || !this.player) return;
+    const inv = this.sim.inventoryOf(this.player);
+    const list = this.holdList(inv);
+    if (i < 0 || i >= list.length) return;
+    inv.held = list[i];
+    this.hotSig = '';
   }
   cycleSlot(d: number): void {
-    this.selectSlot((this.slot + d + HOTBAR.length) % HOTBAR.length);
+    if (!this.sim || !this.player) return;
+    const inv = this.sim.inventoryOf(this.player);
+    const list = this.holdList(inv);
+    const cur = Math.max(0, list.indexOf(inv.held));
+    this.selectSlot((cur + d + list.length) % list.length);
   }
   toast(text: string, kind = ''): void {
     this.hud.toast(text, kind);
@@ -137,7 +170,36 @@ export class Game implements InputHost {
       if (r.type === 'mounted') this.hud.toast(this.touchMode ? '왼쪽 스틱: 위·아래 = 돛 조절, 좌·우 = 방향타' : 'W·S 돛 조절 / A·D 방향타 / E 내리기');
       return;
     }
-    sim.placeAt(t, HOTBAR[this.slot], p);
+    const inv = sim.inventoryOf(p);
+    const r = sim.placeHeld(p, t);
+    if (r === 'noitem') this.hud.toast('손에 든 재료가 없다. 1~9로 재료를 고르세요', 'warn');
+    else if (r === 'short') {
+      const d = ITEMS[inv.held];
+      this.hud.toast(`재료가 부족하다 (${d.name} ${d.perBlock}개 필요, 지금 ${inv.count(d.id)}개)`, 'warn');
+    }
+  }
+
+  /* ---------------- 가방 ---------------- */
+  toggleInventory(): void {
+    if (this.state === 'playing') this.openInventory();
+    else if (this.state === 'inv') this.closeInventory();
+  }
+  private openInventory(): void {
+    if (!this.sim || !this.player) return;
+    this.state = 'inv';
+    this.controls.clearKeys();
+    this.controls.resetTouch();
+    this.touch.releaseAll();
+    if (document.pointerLockElement) document.exitPointerLock();
+    this.invUi.render(this.sim.inventoryOf(this.player));
+    this.show('scrInv');
+  }
+  private closeInventory(): void {
+    if (this.state !== 'inv') return;
+    if (!this.touchMode) this.kb.lock();
+    this.state = 'playing';
+    this.last = performance.now();
+    this.show(null);
   }
 
   /* ---------------- 메뉴 ---------------- */
@@ -181,6 +243,7 @@ export class Game implements InputHost {
     if (!saved) return;
     const sim = Sim.restore(saved.snapshot);
     sim.world.loadSaved(saved.chunks);
+    sim.world.loadSavedDamage(saved.damage);
     const player = sim.players[0] ?? sim.setupNewGame().player;
     this.begin(sim, player);
   }
@@ -260,8 +323,8 @@ export class Game implements InputHost {
   /** 현재 세계를 IndexedDB 에 저장 */
   async flush(): Promise<void> {
     const sim = this.sim;
-    if (!sim || (this.state !== 'playing' && this.state !== 'paused')) return;
-    await this.store.save(sim.snapshot(), sim.world.takeDirty());
+    if (!sim || (this.state !== 'playing' && this.state !== 'paused' && this.state !== 'inv')) return;
+    await this.store.save(sim.snapshot(), sim.world.takeDirty(), sim.world.takeDamageDirty());
   }
 
   /* ---------------- 루프 ---------------- */
@@ -352,8 +415,6 @@ export class Game implements InputHost {
     if (!t) {
       box.visible = false;
       this.hud.setTarget('');
-      this.mineKey = '';
-      this.mineProg = 0;
       this.hud.setMine(0);
       return;
     }
@@ -370,26 +431,49 @@ export class Game implements InputHost {
       box.position.set(t.x + 0.5, t.y + 0.5, t.z + 0.5);
       box.quaternion.identity();
     }
-    this.hud.setTarget(t.id === Block.Helm ? `조타륜 — ${this.touchMode ? '놓기' : '우클릭'}` : BLOCK_INFO[t.id].name);
+    const p = this.player!;
+    const inv = sim.inventoryOf(p);
+    const body = t.kind === 'ship' ? t.ship!.body : sim.world;
+    let dmg = body.getDamage(t.x, t.y, t.z);
+    const m = MATERIAL[t.id];
 
-    // 채굴: 누르고 있는 동안 진행, 대상이 바뀌면 처음부터
-    const key = `${t.kind}:${t.ship?.id ?? 0}:${t.x},${t.y},${t.z}`;
-    if (this.controls.mining) {
-      if (key !== this.mineKey) {
-        this.mineKey = key;
-        this.mineProg = 0;
+    // 채굴: 누르고 있는 동안 일을 한다. 피해는 블록에 저장되어 멈춰도 사라지지 않는다
+    if (this.controls.mining && m) {
+      const yieldInfo = m.yield;
+      const r = sim.workTarget(p, t, dt);
+      dmg = r.damage;
+      if (r.broken && yieldInfo) {
+        this.hud.toast(`+ ${ITEMS[yieldInfo[0]].name} ×${yieldInfo[1]}`, 'good');
+        this.hotSig = '';
+      } else if (r.blocked && performance.now() - this.fullToastAt > 3000) {
+        this.fullToastAt = performance.now();
+        this.hud.toast('더 담을 수 없다. 가방을 비우거나 무게를 줄이세요 (I)', 'warn');
       }
-      this.mineProg += dt / Math.max(0.05, BLOCK_INFO[t.id].hardness);
-      if (this.mineProg >= 1) {
-        sim.breakTarget(t);
-        this.mineProg = 0;
-        this.mineKey = '';
-      }
-    } else {
-      this.mineKey = key;
-      this.mineProg = 0;
     }
-    this.hud.setMine(Math.min(1, this.mineProg));
+    this.hud.setMine(Math.min(1, dmg));
+    this.hud.setTarget(this.describeTarget(t, inv, dmg));
+  }
+
+  /** 조준한 블록 설명: 이름, 누적 피해, 필요 도구와 지금 도구로 남은 시간 */
+  private describeTarget(t: Target, inv: Inventory, dmg: number): string {
+    if (t.id === Block.Helm) return `조타륜 — ${this.touchMode ? '놓기' : '우클릭'}`;
+    const m = MATERIAL[t.id];
+    const name = BLOCK_INFO[t.id].name;
+    if (!m) return name;
+    const tool = inv.tool();
+    const rate = damagePerSecond(t.id, tool.cls, tool.quality);
+    const left = (1 - Math.min(1, dmg)) / rate;
+    const hurt = dmg > 0.005 ? ` · 피해 ${Math.round(dmg * 100)}%` : '';
+    return `${name}${hurt}\n${NEED_NAME[m.tool]} · 남은 시간 ${fmtTime(left)}`;
+  }
+
+  private syncHotbar(inv: Inventory): void {
+    const list = this.holdList(inv);
+    const sig = `${list.join(',')}|${inv.held}|${list.map((id) => (id ? inv.count(id) : 0)).join(',')}`;
+    if (sig === this.hotSig) return;
+    this.hotSig = sig;
+    const entries = list.map((id) => (id === 0 ? { name: '맨손', hex: 0xd9b38c, count: 0 } : { name: ITEMS[id].name, hex: ITEMS[id].hex, count: inv.count(id) }));
+    this.hud.setHotbar(entries, Math.max(0, list.indexOf(inv.held)));
   }
 
   private updateHud(now: number, sim: Sim, p: PlayerState): void {
@@ -401,6 +485,10 @@ export class Game implements InputHost {
     const speed = onShip ? onShip.speed : Math.hypot(p.vx, p.vz);
     this.hud.setStatus(speed * KNOTS, p.yaw, p.x, p.y, p.z);
     this.hud.setJumpMode(!!mounted);
+    const inv = sim.inventoryOf(p);
+    const wgt = inv.effectiveWeight();
+    this.hud.setWeight(`짐 ${wgt.toFixed(1)} kg · 속도 ${Math.round(inv.speedMul() * 100)}%`, wgt > CONFIG.inventory.comfort);
+    this.syncHotbar(inv);
     if (mounted) {
       const w = sim.wind();
       const h = headingOf(mounted.q);

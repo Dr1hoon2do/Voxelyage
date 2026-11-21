@@ -34,6 +34,7 @@ export interface ShipSnapshot {
   w: number[];
   throttle: number;
   chunks: [number, Uint8Array][];
+  damage?: [number, Float32Array][];
 }
 
 const tmpV: V3 = { x: 0, y: 0, z: 0 };
@@ -643,7 +644,11 @@ export class Ship {
   /* ---------------- 저장 ---------------- */
   serialize(): ShipSnapshot {
     const chunks: [number, Uint8Array][] = [];
-    for (const [k, c] of this.body.chunks) if (c.data.some((b) => b !== 0)) chunks.push([k, c.data.slice()]);
+    const damage: [number, Float32Array][] = [];
+    for (const [k, c] of this.body.chunks) {
+      if (c.data.some((b) => b !== 0)) chunks.push([k, c.data.slice()]);
+      if (c.damage && c.damage.some((v) => v > 0)) damage.push([k, c.damage.slice()]);
+    }
     return {
       id: this.id,
       pos: [this.x, this.y, this.z],
@@ -652,6 +657,7 @@ export class Ship {
       w: [this.wx, this.wy, this.wz],
       throttle: this.throttle,
       chunks,
+      damage,
     };
   }
 
@@ -663,6 +669,12 @@ export class Ship {
       const cx = Math.floor(k / 16777216) - 2048;
       const c = ship.body.ensureChunk(cx, cy, cz)!;
       c.data.set(data);
+    }
+    for (const [k, d] of s.damage ?? []) {
+      const cz = (k % 4096) - 2048;
+      const cy = (Math.floor(k / 4096) % 4096) - 2048;
+      const cx = Math.floor(k / 16777216) - 2048;
+      ship.body.ensureChunk(cx, cy, cz)!.damage = Float32Array.from(d);
     }
     ship.refresh();
     [ship.x, ship.y, ship.z] = s.pos as [number, number, number];

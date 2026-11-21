@@ -93,5 +93,18 @@ export const CONFIG = {
     dragSensitivity: 0.006, // 캐기 버튼을 누른 채 끌 때 1px 당 회전(rad)
   },
 
+  /* ---------- 작업(채굴) / 소지 ---------- */
+  work: {
+    humanPower: 75, // 사람이 오래 낼 수 있는 일률 (W)
+    timeScale: 30, // 현실 시간 ÷ 이 값 = 게임 시간. 흙 한 칸: 현실 약 1.5시간 → 게임 약 3분
+    impactEfficiency: 0.3, // 충격 에너지 중 칸을 부수는 데 쓰이는 비율
+    impactMinSpeed: 1.8, // 이보다 느린 접촉은 피해를 주지 않는다 (m/s)
+  },
+  inventory: {
+    pockets: 12, // 주머니·손에 담을 수 있는 질량 (kg)
+    comfort: 25, // 이 무게(몸이 느끼는)까지는 보통 속도
+    maxWeight: 90, // 이 무게에서 가장 느려진다
+  },
+
   save: { autosaveSec: 30 },
 };
