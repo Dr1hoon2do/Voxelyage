@@ -86,7 +86,7 @@ const tmp = { x: 0, y: 0, z: 0 };
 const tmp2 = { x: 0, y: 0, z: 0 };
 
 /** 발 위치 (px,py,pz) 에 몸을 두면 월드 블록이나 선박과 겹치는가 */
-export function collidesAt(ctx: PlayerContext, px: number, py: number, pz: number, skin = 0): boolean {
+export function collidesAt(ctx: PlayerContext, px: number, py: number, pz: number, skin = 0, except?: Ship): boolean {
   const w = ctx.world;
   const x0 = Math.floor(px - HALF), x1 = Math.floor(px + HALF);
   const y0 = Math.floor(py), y1 = Math.floor(py + HEIGHT - 0.001);
@@ -95,6 +95,7 @@ export function collidesAt(ctx: PlayerContext, px: number, py: number, pz: numbe
     for (let z = z0; z <= z1; z++)
       for (let x = x0; x <= x1; x++) if (w.isSolid(x, y, z)) return true;
   for (const s of ctx.ships) {
+    if (s === except) continue;
     if (Math.hypot(px - s.x, py - s.y, pz - s.z) > s.radius + 3) continue;
     if (s.overlapsBody(px, py, pz, HALF - skin, HEIGHT - 0.001)) return true;
   }
@@ -207,11 +208,19 @@ function leaveShip(p: PlayerState, ship: Ship): void {
  * 그래서 배가 얼마나 기울어도 갑판은 평평하고 벽은 수직이라 발이 끼지 않고 기운 벽에 부딪혀도 튀지 않는다.
  * 이 동안 vx/vy/vz 는 로컬 축 기준 상대 속도다.
  */
-function stepOnShip(p: PlayerState, input: PlayerInput, dt: number, ship: Ship): void {
+function stepOnShip(ctx: PlayerContext, p: PlayerState, input: PlayerInput, dt: number, ship: Ship): void {
   const C = CONFIG.player;
   const l = { ...ship.worldToLocal(p.x, p.y, p.z, tmp) };
-  const col: Collide = (x, y, z) => ship.overlapsLocal(x, y, z, HALF, HEIGHT - 0.001);
-  unstuck(l, col);
+  const own: Collide = (x, y, z) => ship.overlapsLocal(x, y, z, HALF, HEIGHT - 0.001);
+  // 배 위에서도 월드 블록(굳은 구조물, 해안)과 다른 선박에는 부딪혀야 한다: 로컬 → 월드 → 충돌 판정.
+  // 이미 겹쳐 있는 상태(선체가 땅에 파묻힌 곳 등)에서는 이번 틱만 무시해서 갑판에 갇히지 않게 한다.
+  const outside = (x: number, y: number, z: number): boolean => {
+    const w = ship.localToWorld(x, y, z, tmp2);
+    return collidesAt(ctx, w.x, w.y, w.z, 0, ship);
+  };
+  const useOutside = !own(l.x, l.y, l.z) && !outside(l.x, l.y, l.z);
+  const col: Collide = useOutside ? (x, y, z) => own(x, y, z) || outside(x, y, z) : own;
+  unstuck(l, own);
 
   // 월드 기준 이동 의도를 갑판 평면(로컬 xz) 위의 방향으로 옮긴다
   const sinY = Math.sin(p.yaw), cosY = Math.cos(p.yaw);
@@ -311,7 +320,7 @@ export function stepPlayer(ctx: PlayerContext, p: PlayerState, input: PlayerInpu
       p.inWater = false;
       p.headUnder = inWater(ctx, p.x, p.y + C.eye, p.z);
       p.wetT = Math.max(0, p.wetT - dt);
-      stepOnShip(p, input, dt, onShip);
+      stepOnShip(ctx, p, input, dt, onShip);
       return;
     }
     leaveShip(p, onShip); // 물에 잠겼거나 날기 시작했다: 월드에서 계속

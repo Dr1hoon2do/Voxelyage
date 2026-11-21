@@ -271,3 +271,66 @@ describe('조타수 자리', () => {
     }
   });
 });
+
+describe('배 위에서 월드 구조물과 다른 선박에 부딪힌다', () => {
+  const flat = (_cx: number, cy: number): Uint8Array => {
+    const d = new Uint8Array(4096);
+    for (let ly = 0; ly < 16; ly++) for (let lz = 0; lz < 16; lz++) for (let lx = 0; lx < 16; lx++) {
+      const y = cy * 16 + ly;
+      d[lx + (lz << 4) + (ly << 8)] = y < 39 ? Block.Stone : y === 39 ? Block.Grass : 0;
+    }
+    return d;
+  };
+  const walk = (sim: Sim, secs: number, mz: number) => {
+    const inp = emptyInput();
+    inp.moveZ = mz;
+    for (let i = 0; i < Math.round(secs * 60); i++) sim.tick(1 / 60, [inp]);
+  };
+
+  it('갑판에서 걸어가 굳은 월드 블록(담)에 닿으면 파고들지 않고 멈춘다', () => {
+    const sim = new Sim(1, { autoGenerate: true, generate: flat });
+    sim.world.ensureChunk(0, 2, 0);
+    const ship = new Ship(sim.nextShipId++);
+    for (let x = 0; x < 6; x++) for (let z = 0; z < 6; z++) ship.body.setBlock(x, 0, z, Block.Planks);
+    ship.placeAt(2, 40, 2); // 땅 위에 놓인 갑판 (윗면 y=41)
+    sim.ships.push(ship);
+    // 갑판 한가운데 위로 담(월드 블록)을 세운다. 선박 위 높이 41~43
+    for (let y = 41; y < 44; y++) for (let z = 3; z < 7; z++) sim.world.setBlock(6, y, z, Block.Stone);
+    const p = sim.addPlayer(4.5, 41.02, 5.5);
+    p.yaw = -Math.PI / 2; // +x 쪽을 본다
+    for (let i = 0; i < 30; i++) sim.tick(1 / 60, [emptyInput()]);
+    walk(sim, 3, 1);
+    expect(p.x).toBeLessThan(6 - 0.3 + 0.05); // 담(x=6) 앞에서 멈춘다
+    expect(p.y).toBeLessThan(41.5); // 위로 튀어 오르지 않는다
+    // 멈춘 채 계속 밀어도 떨리지 않는다
+    const xs: number[] = [];
+    const inp = emptyInput();
+    inp.moveZ = 1;
+    for (let i = 0; i < 60; i++) {
+      sim.tick(1 / 60, [inp]);
+      xs.push(p.x);
+    }
+    expect(Math.max(...xs) - Math.min(...xs)).toBeLessThan(0.01);
+  });
+
+  it('갑판에서 걸어가 다른 잠든 선박(굳은 구조물)에 닿으면 막힌다', () => {
+    const sim = new Sim(1, { autoGenerate: true, generate: flat });
+    sim.world.ensureChunk(0, 2, 0);
+    const a = new Ship(sim.nextShipId++);
+    for (let x = 0; x < 6; x++) for (let z = 0; z < 6; z++) a.body.setBlock(x, 0, z, Block.Planks);
+    a.placeAt(2, 40, 2);
+    sim.ships.push(a);
+    const b = new Ship(sim.nextShipId++);
+    for (let y = 0; y < 3; y++) for (let z = 0; z < 4; z++) b.body.setBlock(0, y, z, Block.Planks);
+    b.debris = true;
+    b.noSolidify = true;
+    b.placeAt(6, 41, 3.5);
+    b.asleep = true; // 굳어 있는 구조물
+    sim.ships.push(b);
+    const p = sim.addPlayer(4.5, 41.02, 5.5);
+    p.yaw = -Math.PI / 2;
+    for (let i = 0; i < 30; i++) sim.tick(1 / 60, [emptyInput()]);
+    walk(sim, 3, 1);
+    expect(p.x).toBeLessThan(6 - 0.3 + 0.1);
+  });
+});
