@@ -1,0 +1,106 @@
+/**
+ * WorldGen — 청크 하나의 블록을 만든다.
+ *   해저 지형(여울 포함) → 구조물(섬)로 지표 조정 → 바다를 물 블록으로 채움 → 구조물 배치(나무)
+ */
+import { Block } from './blocks';
+import { CONFIG } from './config';
+import { CHUNK_SIZE as N, CHUNK_VOLUME, SEA_LEVEL, SEA_Y } from './constants';
+import { fbm2, smoothstep } from './noise';
+import { StructurePlanner, type BlockWriter, type StructureInstance } from './structures';
+import { IslandType } from './structures/island';
+
+export class WorldGen {
+  readonly planner: StructurePlanner;
+  private readonly near: StructureInstance[] = [];
+  private readonly tmp: StructureInstance[] = [];
+  private readonly columns = new Map<number, Int16Array>();
+
+  constructor(readonly seed: number) {
+    this.planner = new StructurePlanner([new IslandType()], seed);
+  }
+
+  /** 구조물 영향 전 해저 높이 */
+  baseSurface(x: number, z: number): number {
+    const w = CONFIG.world;
+    let h = SEA_LEVEL - w.seabedDepth + (fbm2(x * 0.02, z * 0.02, this.seed, 3) - 0.5) * w.seabedWobble;
+    // 여울: 가끔 해저가 수면 가까이 솟는다 (좌초 위험)
+    const s = smoothstep(1 - w.shoalChance, 1.0 - w.shoalChance + 0.14, fbm2(x * 0.011, z * 0.011, this.seed + 5, 2));
+    h += s * 15;
+    return Math.min(h, SEA_LEVEL - 2);
+  }
+
+  private heightIn(list: StructureInstance[], n: number, x: number, z: number): number {
+    let hf = this.baseSurface(x, z);
+    for (let i = 0; i < n; i++) {
+      const s = list[i];
+      if (s.type.usesSurface && x >= s.minX && x <= s.maxX && z >= s.minZ && z <= s.maxZ) hf = s.type.surface(s, x, z, hf);
+    }
+    return Math.round(hf);
+  }
+
+  /** (x,z) 위치의 최종 지표 높이 (가장 위 고체 블록의 y) */
+  surfaceAt(x: number, z: number): number {
+    const n = this.planner.query(x, z, x, z, this.tmp);
+    return this.heightIn(this.tmp, n, x, z);
+  }
+
+  private column(cx: number, cz: number, near: StructureInstance[], n: number): Int16Array {
+    const key = (cx + 32768) * 65536 + (cz + 32768);
+    let col = this.columns.get(key);
+    if (!col) {
+      col = new Int16Array(N * N);
+      for (let lz = 0; lz < N; lz++) for (let lx = 0; lx < N; lx++) col[lz * N + lx] = this.heightIn(near, n, cx * N + lx, cz * N + lz);
+      if (this.columns.size > 600) this.columns.delete(this.columns.keys().next().value as number);
+      this.columns.set(key, col);
+    }
+    return col;
+  }
+
+  generate(cx: number, cy: number, cz: number): Uint8Array {
+    const data = new Uint8Array(CHUNK_VOLUME);
+    const x0 = cx * N, y0 = cy * N, z0 = cz * N;
+    if (y0 > CONFIG.world.maxGenY) return data;
+
+    const near = this.near;
+    const n = this.planner.query(x0, z0, x0 + N - 1, z0 + N - 1, near);
+    const col = this.column(cx, cz, near, n);
+    for (let lz = 0; lz < N; lz++) {
+      for (let lx = 0; lx < N; lx++) {
+        const h = col[lz * N + lx];
+        const beach = h <= SEA_LEVEL + 1;
+        const peak = h >= SEA_LEVEL + 20;
+        for (let ly = 0; ly < N; ly++) {
+          const y = y0 + ly;
+          let id: number;
+          if (y > h) {
+            if (y > SEA_Y) break;
+            id = Block.Water;
+          } else if (y === h) id = beach ? Block.Sand : peak ? Block.Stone : Block.Grass;
+          else if (y >= h - 3) id = beach ? Block.Sand : Block.Dirt;
+          else id = Block.Stone;
+          data[lx + (lz << 4) + (ly << 8)] = id;
+        }
+      }
+    }
+
+    // 구조물 배치 (나무 등)
+    const W: BlockWriter = {
+      x0,
+      y0,
+      z0,
+      set(x, y, z, id) {
+        if (x < x0 || x >= x0 + N || y < y0 || y >= y0 + N || z < z0 || z >= z0 + N) return;
+        data[x - x0 + ((z - z0) << 4) + ((y - y0) << 8)] = id;
+      },
+      get(x, y, z) {
+        if (x < x0 || x >= x0 + N || y < y0 || y >= y0 + N || z < z0 || z >= z0 + N) return -1;
+        return data[x - x0 + ((z - z0) << 4) + ((y - y0) << 8)];
+      },
+    };
+    const heightAt = (x: number, z: number) => this.surfaceAt(x, z);
+    // build 안에서 planner.query 를 다시 쓰므로 near 는 복사해서 순회
+    const list = near.slice(0, n);
+    for (const s of list) if (s.type.usesBuild) s.type.build(s, W, heightAt);
+    return data;
+  }
+}

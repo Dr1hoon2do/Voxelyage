@@ -1,127 +1,181 @@
-import { BLOCK_LINEAR, BLOCK_SOLID } from './blocks';
-import type { Chunk } from './chunk';
-import { CHUNK_SIZE as N } from './constants';
+/**
+ * 청크 메싱 (대구멍 강하의 mesher.js 와 같은 방식).
+ * 청크와 이웃 26개를 18³ 패딩 배열로 펼친 뒤, 보이는 면만 만들고 꼭짓점마다 AO 로 어둡기를 준다.
+ * 출력은 순수 타입 배열이라 Three.js 없이 Worker/서버에서도 돌릴 수 있다.
+ * 일반 블록은 solid, 물은 water 메시로 따로 나온다 (물은 반투명 재질을 쓴다).
+ */
+import { BLOCK_INFO, BLOCK_LINEAR, BLOCK_SOLID, Block, hexToLinear } from './blocks';
+import { CONFIG } from './config';
+import { WATER_TOP } from './constants';
 import { hash3 } from './noise';
-import type { World } from './world';
+import { chunkKey, type Chunk, type World } from './world';
 
-export interface MeshData {
+export interface MeshOut {
   positions: Float32Array;
   colors: Float32Array;
   indices: Uint32Array;
 }
+export interface ChunkMeshes {
+  solid: MeshOut | null;
+  water: MeshOut | null;
+}
 
-// 이웃 1칸씩을 포함한 (N+2)^3 패딩 배열로 복사해 두고 면/AO 판정을 한다.
-const P = N + 2;
-const STRIDE = [1, P * P, P]; // x, y, z 축 스트라이드
-const ORDER_POS = [0, 0, 1, 0, 1, 1, 0, 1]; // 법선이 +축일 때 CCW
-const ORDER_NEG = [0, 0, 0, 1, 1, 1, 1, 0]; // 법선이 -축일 때 CCW
-const AO_TABLE = [0.5, 0.7, 0.85, 1.0];
-const AXIS_SHADE = [
-  [0.82, 0.82], // X: [-, +]
-  [0.5, 1.0], // Y
-  [0.9, 0.9], // Z
+/* 면 테이블: 0:+x 1:-x 2:+y 3:-y 4:+z 5:-z */
+const NB = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
+const FC = [
+  [[1, 0, 0], [1, 1, 0], [1, 1, 1], [1, 0, 1]],
+  [[0, 0, 1], [0, 1, 1], [0, 1, 0], [0, 0, 0]],
+  [[0, 1, 1], [1, 1, 1], [1, 1, 0], [0, 1, 0]],
+  [[0, 0, 0], [1, 0, 0], [1, 0, 1], [0, 0, 1]],
+  [[1, 0, 1], [1, 1, 1], [0, 1, 1], [0, 0, 1]],
+  [[0, 0, 0], [0, 1, 0], [1, 1, 0], [1, 0, 0]],
 ];
+const SH = [0.8, 0.72, 1.0, 0.55, 0.88, 0.76]; // 면 방향별 기본 밝기
+const AOF = [0.45, 0.68, 0.86, 1.0]; // AO 단계별 밝기
+const dl = (a: number[]): number => a[0] + 18 * a[2] + 324 * a[1]; // 18³ 패딩 배열 오프셋
+const AOD = FC.map((fc, f) => {
+  const n = NB[f];
+  const an = n[0] ? 0 : n[1] ? 1 : 2;
+  const pa = (an + 1) % 3, pb = (an + 2) % 3;
+  return fc.map((cc) => {
+    const ua = [0, 0, 0], ub = [0, 0, 0];
+    ua[pa] = cc[pa] ? 1 : -1;
+    ub[pb] = cc[pb] ? 1 : -1;
+    const s = (...v: number[][]) => [0, 1, 2].map((i) => v.reduce((t, x) => t + x[i], 0));
+    return [dl(s(n, ua)), dl(s(n, ub)), dl(s(n, ua, ub))];
+  });
+});
+const FDELTA = NB.map(dl);
 
-/**
- * 컬링 + 정점 AO 메싱. DOM/Three.js 의존이 없어 Web Worker나 서버에서도 돌릴 수 있다.
- * (TODO: 그리디 메싱, Worker 이전)
- */
-export function meshChunk(world: World, chunk: Chunk): MeshData {
-  const pad = new Uint8Array(P * P * P);
+const C_GRASS_TOP = hexToLinear(0x4f9a2c);
+const C_GRASS_SIDE = hexToLinear(0x6a8a35);
+const C_DIRT = hexToLinear(BLOCK_INFO[Block.Dirt].hex);
+const C_LOG_END = hexToLinear(0xb89a62);
 
-  const nb: (Chunk | undefined)[] = new Array(27);
+const pad = new Uint8Array(18 * 18 * 18);
+const nbData: (Uint8Array | null)[] = new Array(27).fill(null);
+
+function buildPad(world: World, c: Chunk): void {
   for (let dy = -1; dy <= 1; dy++)
     for (let dz = -1; dz <= 1; dz++)
       for (let dx = -1; dx <= 1; dx++) {
-        nb[(dy + 1) * 9 + (dz + 1) * 3 + (dx + 1)] =
-          dx === 0 && dy === 0 && dz === 0 ? chunk : world.getChunk(chunk.cx + dx, chunk.cy + dy, chunk.cz + dz);
+        const n = dx === 0 && dy === 0 && dz === 0 ? c : world.chunks.get(chunkKey(c.cx + dx, c.cy + dy, c.cz + dz));
+        nbData[dx + 1 + 3 * (dz + 1 + 3 * (dy + 1))] = n ? n.data : null;
       }
-
-  for (let y = -1; y <= N; y++) {
-    const yo = y < 0 ? 0 : y >= N ? 2 : 1;
-    const ly = y < 0 ? N - 1 : y >= N ? 0 : y;
-    for (let z = -1; z <= N; z++) {
-      const zo = z < 0 ? 0 : z >= N ? 2 : 1;
-      const lz = z < 0 ? N - 1 : z >= N ? 0 : z;
-      for (let x = -1; x <= N; x++) {
-        const xo = x < 0 ? 0 : x >= N ? 2 : 1;
-        const c = nb[yo * 9 + zo * 3 + xo];
-        if (!c || c.solidCount === 0) continue;
-        const lx = x < 0 ? N - 1 : x >= N ? 0 : x;
-        pad[(y + 1) * STRIDE[1] + (z + 1) * STRIDE[2] + (x + 1)] = c.blocks[(ly * N + lz) * N + lx];
+  for (let py = 0; py < 18; py++) {
+    const oy = py === 0 ? -1 : py === 17 ? 1 : 0, ly = py === 0 ? 15 : py === 17 ? 0 : py - 1;
+    for (let pz = 0; pz < 18; pz++) {
+      const oz = pz === 0 ? -1 : pz === 17 ? 1 : 0, lz = pz === 0 ? 15 : pz === 17 ? 0 : pz - 1;
+      for (let px = 0; px < 18; px++) {
+        const ox = px === 0 ? -1 : px === 17 ? 1 : 0, lx = px === 0 ? 15 : px === 17 ? 0 : px - 1;
+        const d = nbData[ox + 1 + 3 * (oz + 1 + 3 * (oy + 1))];
+        pad[px + 18 * (pz + 18 * py)] = d ? d[lx + (lz << 4) + (ly << 8)] : 0;
       }
     }
   }
+}
 
-  const positions: number[] = [];
-  const colors: number[] = [];
-  const indices: number[] = [];
-  const base = [0, 0, 0];
-  const pos = [0, 0, 0];
-  const ao = [0, 0, 0, 0];
-  let vcount = 0;
+/** 블록 한 면의 색 → o[0..2] (선형 RGB). f 는 면 번호 (2 = 위, 3 = 아래) */
+function faceColor(id: number, wx: number, wy: number, wz: number, f: number, o: number[]): void {
+  const rnd = hash3(wx, wy, wz);
+  let r = BLOCK_LINEAR[id * 3], g = BLOCK_LINEAR[id * 3 + 1], b = BLOCK_LINEAR[id * 3 + 2];
+  let k = 1;
+  switch (id) {
+    case Block.Grass: {
+      const c = f === 2 ? C_GRASS_TOP : f === 3 ? C_DIRT : C_GRASS_SIDE;
+      [r, g, b] = c;
+      k = 0.85 + 0.3 * rnd;
+      break;
+    }
+    case Block.Log:
+      if (f === 2 || f === 3) [r, g, b] = C_LOG_END;
+      k = 0.85 + 0.25 * rnd;
+      break;
+    case Block.Planks:
+      k = 0.85 + 0.12 * ((wx + wz) & 1) + 0.1 * rnd;
+      break;
+    case Block.Leaves:
+      k = 0.7 + 0.5 * rnd;
+      break;
+    case Block.Sail:
+      k = 0.92 + 0.08 * rnd;
+      break;
+    case Block.Stone:
+      k = 0.82 + 0.3 * rnd;
+      break;
+    default:
+      k = 0.88 + 0.2 * rnd;
+  }
+  o[0] = r * k;
+  o[1] = g * k;
+  o[2] = b * k;
+}
 
-  for (let y = 0; y < N; y++) {
-    for (let z = 0; z < N; z++) {
-      for (let x = 0; x < N; x++) {
-        const i = (y + 1) * STRIDE[1] + (z + 1) * STRIDE[2] + (x + 1);
-        const id = pad[i];
-        if (!BLOCK_SOLID[id]) continue;
+const tmpC = [0, 0, 0];
+const ao = [0, 0, 0, 0];
 
-        base[0] = x;
-        base[1] = y;
-        base[2] = z;
-        const jitter = 0.94 + 0.06 * hash3(chunk.cx * N + x, chunk.cy * N + y, chunk.cz * N + z);
-        const cr = BLOCK_LINEAR[id * 3] * jitter;
-        const cg = BLOCK_LINEAR[id * 3 + 1] * jitter;
-        const cb = BLOCK_LINEAR[id * 3 + 2] * jitter;
+export function meshChunk(world: World, c: Chunk): ChunkMeshes {
+  buildPad(world, c);
+  const d = c.data;
+  const ox = c.cx * 16, oy = c.cy * 16, oz = c.cz * 16;
+  const P: number[] = [], Co: number[] = [], I: number[] = [];
+  const wP: number[] = [], wCo: number[] = [], wI: number[] = [];
+  let nv = 0, wv = 0;
+  const [wr, wg, wb] = CONFIG.render.waterColor;
 
-        for (let a = 0; a < 3; a++) {
-          const u = (a + 1) % 3;
-          const v = (a + 2) % 3;
-          const su = STRIDE[u];
-          const sv = STRIDE[v];
-          for (let s = 1; s >= -1; s -= 2) {
-            const layer = i + s * STRIDE[a];
-            if (BLOCK_SOLID[pad[layer]]) continue;
+  for (let ly = 0; ly < 16; ly++)
+    for (let lz = 0; lz < 16; lz++)
+      for (let lx = 0; lx < 16; lx++) {
+        const id = d[lx + (lz << 4) + (ly << 8)];
+        if (id === 0) continue;
+        const pi = lx + 1 + 18 * (lz + 1 + 18 * (ly + 1));
 
-            const shade = AXIS_SHADE[a][s > 0 ? 1 : 0];
-            const order = s > 0 ? ORDER_POS : ORDER_NEG;
-            for (let k = 0; k < 4; k++) {
-              const cu = order[k * 2];
-              const cv = order[k * 2 + 1];
-              const du = cu ? su : -su;
-              const dv = cv ? sv : -sv;
-              const s1 = BLOCK_SOLID[pad[layer + du]];
-              const s2 = BLOCK_SOLID[pad[layer + dv]];
-              const c = BLOCK_SOLID[pad[layer + du + dv]];
-              const level = s1 && s2 ? 0 : 3 - (s1 + s2 + c);
-              ao[k] = level;
-
-              pos[a] = base[a] + (s > 0 ? 1 : 0);
-              pos[u] = base[u] + cu;
-              pos[v] = base[v] + cv;
-              positions.push(pos[0], pos[1], pos[2]);
-              const b = shade * AO_TABLE[level];
-              colors.push(cr * b, cg * b, cb * b);
+        if (id === Block.Water) {
+          const topY = BLOCK_SOLID[pad[pi + FDELTA[2]]] || pad[pi + FDELTA[2]] === Block.Water ? 1 : WATER_TOP;
+          for (let f = 0; f < 6; f++) {
+            const nid = pad[pi + FDELTA[f]];
+            if (nid === Block.Water || BLOCK_SOLID[nid]) continue;
+            const fc = FC[f];
+            const k = f === 2 ? 1 : 0.82 + 0.05 * f;
+            for (let v = 0; v < 4; v++) {
+              wP.push(lx + fc[v][0], ly + (fc[v][1] ? topY : 0), lz + fc[v][2]);
+              wCo.push(wr * k, wg * k, wb * k);
             }
-
-            // AO 이방성 보정: 대각선 방향을 밝기 차이가 작은 쪽으로 고른다
-            if (ao[0] + ao[2] > ao[1] + ao[3]) {
-              indices.push(vcount, vcount + 1, vcount + 2, vcount, vcount + 2, vcount + 3);
-            } else {
-              indices.push(vcount + 1, vcount + 2, vcount + 3, vcount + 1, vcount + 3, vcount);
-            }
-            vcount += 4;
+            wI.push(wv, wv + 1, wv + 2, wv, wv + 2, wv + 3);
+            wv += 4;
           }
+          continue;
+        }
+
+        const wx = ox + lx, wy = oy + ly, wz = oz + lz;
+        const emissive = BLOCK_INFO[id].emissive === true;
+        for (let f = 0; f < 6; f++) {
+          if (BLOCK_SOLID[pad[pi + FDELTA[f]]]) continue;
+          faceColor(id, wx, wy, wz, f, tmpC);
+          const fc = FC[f];
+          const aod = AOD[f];
+          for (let v = 0; v < 4; v++) {
+            let k = 1;
+            if (emissive) ao[v] = 3;
+            else {
+              const t = aod[v];
+              const s1 = BLOCK_SOLID[pad[pi + t[0]]];
+              const s2 = BLOCK_SOLID[pad[pi + t[1]]];
+              const cr = BLOCK_SOLID[pad[pi + t[2]]];
+              ao[v] = s1 && s2 ? 0 : 3 - (s1 + s2 + cr);
+              k = SH[f] * AOF[ao[v]];
+            }
+            P.push(lx + fc[v][0], ly + fc[v][1], lz + fc[v][2]);
+            Co.push(tmpC[0] * k, tmpC[1] * k, tmpC[2] * k);
+          }
+          // 대각선을 AO 가 자연스러운 쪽으로 뒤집는다
+          if (ao[0] + ao[2] > ao[1] + ao[3]) I.push(nv, nv + 1, nv + 2, nv, nv + 2, nv + 3);
+          else I.push(nv + 1, nv + 2, nv + 3, nv + 1, nv + 3, nv);
+          nv += 4;
         }
       }
-    }
-  }
 
-  return {
-    positions: new Float32Array(positions),
-    colors: new Float32Array(colors),
-    indices: new Uint32Array(indices),
-  };
+  const out = (p: number[], co: number[], i: number[]): MeshOut | null =>
+    i.length ? { positions: new Float32Array(p), colors: new Float32Array(co), indices: new Uint32Array(i) } : null;
+  return { solid: out(P, Co, I), water: out(wP, wCo, wI) };
 }

@@ -6,40 +6,77 @@ export const Block = {
   Sand: 4,
   Planks: 5,
   Log: 6,
+  Leaves: 7,
+  Water: 8,
+  Sail: 9,
+  Helm: 10,
+  Lamp: 11,
 } as const;
 
 export interface BlockInfo {
   name: string;
-  /** sRGB 색 (HUD / 임시 텍스처 대용) */
+  /** sRGB 색 */
   hex: number;
+  /** 충돌하는 고체인가 (물은 false) */
   solid: boolean;
+  /** 선박으로 조립(assemble)될 수 있는 블록인가 */
+  craft: boolean;
+  /** 선박 질량 계산에 쓰는 블록 하나의 질량 (물 = 1) */
+  mass: number;
+  /** 캐는 데 걸리는 시간(초) */
+  hardness: number;
+  emissive?: boolean;
 }
 
 export const BLOCK_INFO: BlockInfo[] = [
-  { name: 'Air', hex: 0x000000, solid: false },
-  { name: 'Grass', hex: 0x5da130, solid: true },
-  { name: 'Dirt', hex: 0x8b5a2b, solid: true },
-  { name: 'Stone', hex: 0x7d7d80, solid: true },
-  { name: 'Sand', hex: 0xe0d08a, solid: true },
-  { name: 'Planks', hex: 0xb8854a, solid: true },
-  { name: 'Log', hex: 0x6b4a2a, solid: true },
+  { name: '공기', hex: 0x000000, solid: false, craft: false, mass: 0, hardness: 0 },
+  { name: '풀', hex: 0x5da130, solid: true, craft: false, mass: 1.5, hardness: 0.25 },
+  { name: '흙', hex: 0x8b5a2b, solid: true, craft: false, mass: 1.6, hardness: 0.25 },
+  { name: '돌', hex: 0x7d7d80, solid: true, craft: false, mass: 2.4, hardness: 0.55 },
+  { name: '모래', hex: 0xe0d08a, solid: true, craft: false, mass: 1.6, hardness: 0.2 },
+  { name: '판자', hex: 0xb8854a, solid: true, craft: true, mass: 0.55, hardness: 0.3 },
+  { name: '통나무', hex: 0x6b4a2a, solid: true, craft: true, mass: 0.6, hardness: 0.35 },
+  { name: '나뭇잎', hex: 0x3f8a2e, solid: true, craft: false, mass: 0.2, hardness: 0.1 },
+  { name: '물', hex: 0x2a6fb3, solid: false, craft: false, mass: 0, hardness: 0 },
+  { name: '돛', hex: 0xece4cf, solid: true, craft: true, mass: 0.12, hardness: 0.15 },
+  { name: '조타륜', hex: 0x8a5a2e, solid: true, craft: true, mass: 0.7, hardness: 0.3 },
+  { name: '등불', hex: 0xffd36a, solid: true, craft: true, mass: 0.3, hardness: 0.15, emissive: true },
 ];
 
-/** 플레이어가 설치할 수 있는 블록 (핫바 순서) */
-export const PLACEABLE: number[] = [Block.Grass, Block.Dirt, Block.Stone, Block.Sand, Block.Planks, Block.Log];
+/** 핫바 순서 (크리에이티브: 무한) */
+export const HOTBAR: number[] = [
+  Block.Planks,
+  Block.Log,
+  Block.Sail,
+  Block.Helm,
+  Block.Lamp,
+  Block.Stone,
+  Block.Sand,
+  Block.Dirt,
+];
 
 export const BLOCK_SOLID = new Uint8Array(256);
+export const BLOCK_CRAFT = new Uint8Array(256);
+export const BLOCK_MASS = new Float32Array(256);
 /** 선형 색공간 RGB (정점 컬러용) */
 export const BLOCK_LINEAR = new Float32Array(256 * 3);
 
-const srgbToLinear = (c: number): number => {
+export const srgbToLinear = (c: number): number => {
   c /= 255;
   return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
 };
+export const hexToLinear = (hex: number): [number, number, number] => [
+  srgbToLinear((hex >> 16) & 255),
+  srgbToLinear((hex >> 8) & 255),
+  srgbToLinear(hex & 255),
+];
 
 BLOCK_INFO.forEach((b, i) => {
   BLOCK_SOLID[i] = b.solid ? 1 : 0;
-  BLOCK_LINEAR[i * 3] = srgbToLinear((b.hex >> 16) & 255);
-  BLOCK_LINEAR[i * 3 + 1] = srgbToLinear((b.hex >> 8) & 255);
-  BLOCK_LINEAR[i * 3 + 2] = srgbToLinear(b.hex & 255);
+  BLOCK_CRAFT[i] = b.craft ? 1 : 0;
+  BLOCK_MASS[i] = b.mass;
+  const [r, g, bl] = hexToLinear(b.hex);
+  BLOCK_LINEAR[i * 3] = r;
+  BLOCK_LINEAR[i * 3 + 1] = g;
+  BLOCK_LINEAR[i * 3 + 2] = bl;
 });

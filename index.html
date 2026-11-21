@@ -2,36 +2,206 @@
 <html lang="ko">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no" />
     <title>Voxelyage</title>
     <style>
-      html, body { margin: 0; height: 100%; overflow: hidden; background: #9fd0ff; font-family: system-ui, sans-serif; }
-      canvas#c { display: block; width: 100%; height: 100%; }
-      #crosshair { position: fixed; left: 50%; top: 50%; width: 18px; height: 18px; margin: -9px 0 0 -9px; pointer-events: none; }
-      #crosshair::before, #crosshair::after { content: ""; position: absolute; background: rgba(255,255,255,.9); box-shadow: 0 0 2px #000; }
-      #crosshair::before { left: 8px; top: 0; width: 2px; height: 18px; }
-      #crosshair::after { top: 8px; left: 0; height: 2px; width: 18px; }
-      #hotbar { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); display: flex; gap: 6px; pointer-events: none; }
-      #hotbar .slot { width: 44px; height: 44px; border: 3px solid rgba(0,0,0,.55); border-radius: 4px; box-sizing: border-box; position: relative; }
-      #hotbar .slot.sel { border-color: #fff; transform: translateY(-4px); }
-      #hotbar .slot span { position: absolute; left: 3px; top: 1px; font-size: 11px; color: #fff; text-shadow: 0 0 2px #000; }
-      #info { position: fixed; left: 8px; top: 8px; color: #fff; font: 12px/1.4 monospace; text-shadow: 0 0 3px #000; white-space: pre; pointer-events: none; }
-      #overlay { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; background: rgba(10,30,60,.55); color: #fff; text-align: center; cursor: pointer; }
-      #overlay h1 { margin: 0 0 8px; font-size: 44px; letter-spacing: 1px; }
-      #overlay p { margin: 4px 0; opacity: .9; }
-      #overlay.hidden { display: none; }
+      :root {
+        --ink: #07151f;
+        --panel: rgba(8, 24, 36, 0.7);
+        --line: #2a4658;
+        --accent: #f0bd62;
+        --accent-dim: #9a7a3c;
+        --text: #eaf3f7;
+        --mist: #a9c1cd;
+        --good: #8fcf8c;
+        --bad: #e5593f;
+        color-scheme: dark;
+      }
+      [hidden] { display: none !important; }
+      html, body { height: 100%; margin: 0; }
+      body { background: var(--ink); color: var(--text); font: 14px/1.5 system-ui, -apple-system, 'Noto Sans KR', sans-serif; overflow: hidden; }
+      #app { position: relative; width: 100%; height: 100%; overflow: hidden; touch-action: none; overscroll-behavior: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+      #c { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
+      #uw { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse at center, rgba(20,90,140,.35), rgba(5,40,80,.7)); opacity: 0; transition: opacity .15s; }
+      #hud { position: absolute; inset: 0; pointer-events: none; }
+      .panel { position: absolute; background: var(--panel); border: 1px solid var(--line); padding: 10px 12px; display: flex; flex-direction: column; gap: 4px; }
+      #tl { left: 12px; top: 12px; min-width: 150px; }
+      #tl .big { font: 500 26px/1 ui-monospace, monospace; color: var(--accent); }
+      #tl small { color: var(--mist); font-size: 12px; }
+      #shipPanel { left: 12px; top: 112px; width: 190px; }
+      .row { display: flex; justify-content: space-between; gap: 10px; font-size: 12px; color: var(--mist); }
+      .row b { color: var(--text); font: 500 12px ui-monospace, monospace; }
+      .bar { height: 6px; background: #12303f; position: relative; overflow: hidden; }
+      .bar i { position: absolute; inset: 0; background: linear-gradient(90deg, #4f9ac0, var(--accent)); transform-origin: left; transform: scaleX(0); }
+      .bar i.rev { background: var(--bad); transform-origin: right; }
+      #wind { display: flex; align-items: center; gap: 8px; }
+      #windArrow { width: 0; height: 0; border-left: 7px solid transparent; border-right: 7px solid transparent; border-bottom: 18px solid var(--accent); transition: transform .12s linear; }
+      #cross { position: absolute; left: 50%; top: 50%; width: 0; height: 0; }
+      #cross::before, #cross::after { content: ''; position: absolute; background: rgba(255,255,255,.85); mix-blend-mode: difference; }
+      #cross::before { left: -7px; top: -1px; width: 14px; height: 2px; }
+      #cross::after { left: -1px; top: -7px; width: 2px; height: 14px; }
+      #mine { position: absolute; left: -22px; top: 20px; width: 44px; height: 3px; background: rgba(255,255,255,.18); overflow: hidden; }
+      #mp { position: absolute; inset: 0; background: var(--accent); transform-origin: left; transform: scaleX(0); }
+      #target { position: absolute; left: 50%; top: calc(50% + 34px); transform: translateX(-50%); font-size: 12px; color: #fff; text-shadow: 0 0 4px #000; white-space: nowrap; }
+      #toasts { position: absolute; left: 50%; bottom: 96px; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 6px; width: min(520px, calc(100% - 32px)); }
+      .toast { background: var(--panel); border-left: 3px solid var(--accent); padding: 6px 12px; font-size: 13px; animation: tin .25s ease-out, tout .6s ease-in 3.4s forwards; }
+      .toast.good { border-color: var(--good); } .toast.warn { border-color: var(--bad); }
+      @keyframes tin { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+      @keyframes tout { to { opacity: 0; } }
+      #hotbar { position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%); display: flex; gap: 6px; pointer-events: auto; touch-action: none; }
+      .slot { width: 54px; background: var(--panel); border: 2px solid var(--line); padding: 4px 4px 3px; display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 11px; color: var(--mist); box-sizing: border-box; cursor: pointer; }
+      .slot i { display: block; width: 26px; height: 26px; border: 1px solid rgba(0,0,0,.5); }
+      .slot kbd { font: 10px ui-monospace, monospace; color: var(--accent-dim); }
+      .slot.on { border-color: var(--accent); background: rgba(50, 36, 12, .75); transform: translateY(-4px); }
+      .slot.on kbd { color: var(--accent); }
+
+      /* 메뉴 화면 */
+      #screen { position: absolute; inset: 0; display: grid; place-items: center; padding: 16px; background: radial-gradient(ellipse at 50% 30%, rgba(10,38,58,.82), rgba(4,12,20,.96)); overflow-y: auto; touch-action: pan-y; }
+      .card { width: min(560px, 100%); display: flex; flex-direction: column; gap: 14px; }
+      .card h1 { margin: 0; font-size: clamp(34px, 7vw, 56px); letter-spacing: .02em; line-height: 1.1; }
+      .card h1 em { font-style: normal; color: var(--accent); }
+      .card h2 { margin: 0; font-size: 26px; }
+      .card p { margin: 0; color: var(--mist); line-height: 1.6; }
+      .keys { display: grid; grid-template-columns: auto 1fr; gap: 5px 14px; font-size: 13px; color: var(--mist); border-top: 1px solid var(--line); padding-top: 12px; }
+      .keys kbd { font: 12px ui-monospace, monospace; color: var(--accent); }
+      .stack { display: flex; flex-direction: column; gap: 10px; width: min(320px, 100%); }
+      .btn { font: 700 15px system-ui, sans-serif; color: #1b1203; background: var(--accent); border: 0; padding: 12px 24px; cursor: pointer; text-align: left; }
+      .btn:hover { background: #ffd07d; }
+      .btn.ghost { background: transparent; color: var(--text); box-shadow: inset 0 0 0 1px var(--line); }
+      .btn.ghost:hover { background: rgba(240,189,98,.08); box-shadow: inset 0 0 0 1px var(--accent-dim); }
+      .btn:disabled { opacity: .4; cursor: default; }
+      .field { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--mist); }
+      .field input { font: 15px system-ui, sans-serif; color: var(--text); background: #0a1b26; border: 1px solid var(--line); padding: 10px 12px; border-radius: 0; user-select: text; -webkit-user-select: text; }
+      .field input:focus { outline: none; border-color: var(--accent); }
+      .track { height: 3px; background: #12303f; }
+      #loadBar { height: 3px; background: var(--accent); transform-origin: left; transform: scaleX(0); transition: transform .2s; }
+
+      /* 터치 조작 (대구멍 강하와 같은 구성) */
+      .zone { position: absolute; top: 0; bottom: 0; pointer-events: auto; touch-action: none; display: none; }
+      #zoneL { left: 0; width: 45%; }
+      #zoneR { right: 0; width: 55%; }
+      #acts, #btnPause { display: none; }
+      .tbtn { width: 64px; height: 64px; border-radius: 50%; border: 2px solid var(--line); background: var(--panel); color: var(--text); font: 700 14px system-ui, sans-serif; display: grid; place-items: center; padding: 0; pointer-events: auto; touch-action: none; cursor: pointer; }
+      .tbtn small { display: block; font-size: 10px; font-weight: 400; color: var(--mist); margin-top: 1px; }
+      .tbtn.on { background: var(--accent); border-color: var(--accent); color: #1b1203; }
+      .tbtn.on small { color: #3a2a08; }
+      .tc { display: none; }
+      body.touch .zone { display: block; }
+      body.touch #acts { display: grid; position: absolute; right: 16px; bottom: 16px; grid-template-columns: 64px 84px; gap: 10px; justify-items: center; align-items: center; }
+      body.touch #bMine { width: 84px; height: 84px; grid-column: 2; grid-row: 1 / span 2; }
+      body.touch #bPlace { grid-column: 1; grid-row: 1; }
+      body.touch #bJump { grid-column: 1; grid-row: 2; }
+      body.touch #btnPause { display: grid; position: absolute; right: 16px; top: 16px; width: 44px; height: 44px; font-size: 16px; }
+      body.touch .kb { display: none; }
+      body.touch .tc { display: block; }
+      body.touch .keys.tc { display: grid; }
+      body.touch #hotbar { left: auto; right: 68px; top: 16px; bottom: auto; transform: none; gap: 4px; flex-wrap: wrap; justify-content: flex-end; max-width: calc(100% - 300px); }
+      body.touch .slot { width: 40px; padding: 3px; }
+      body.touch .slot i { width: 22px; height: 22px; }
+      body.touch .slot kbd, body.touch .slot span { display: none; }
+      body.touch .slot.on { transform: none; }
+      body.touch #toasts { bottom: 16px; width: min(300px, calc(100% - 400px)); }
+      body.touch #tl { padding: 6px 10px; }
+      body.touch #tl .big { font-size: 20px; }
+      body.touch #shipPanel { top: 92px; width: 168px; }
+      body.touch #target { display: none; }
+      @media (orientation: portrait) { body.touch #toasts { bottom: 250px; width: calc(100% - 32px); } body.touch #hotbar { max-width: calc(100% - 90px); } }
+      @media (max-height: 460px) { .card h1 { font-size: 30px; } .card p, .keys { font-size: 12px; } .btn { padding: 9px 20px; } }
     </style>
   </head>
   <body>
-    <canvas id="c"></canvas>
-    <div id="crosshair"></div>
-    <div id="hotbar"></div>
-    <div id="info"></div>
-    <div id="overlay">
-      <h1>Voxelyage</h1>
-      <p>클릭해서 시작</p>
-      <p>WASD 이동 · Space 점프 · Shift 달리기/하강 · F 비행 토글</p>
-      <p>좌클릭 부수기 · 우클릭 설치 · 1~6 / 휠 블록 선택 · Esc 일시정지</p>
+    <div id="app">
+      <canvas id="c"></canvas>
+      <div id="uw"></div>
+      <div id="hud" hidden>
+        <div id="zoneL" class="zone" aria-label="이동 조이스틱 영역"></div>
+        <div id="zoneR" class="zone" aria-label="시점 조이스틱 영역"></div>
+        <section id="tl" class="panel" aria-label="상태">
+          <div class="big"><span id="spd">0.0</span> <small>노트</small></div>
+          <small id="hdg">북 0°</small>
+          <small id="pos"></small>
+        </section>
+        <section id="shipPanel" class="panel" aria-label="선박" hidden>
+          <div class="row"><span>돛 조절</span><b id="thv">0%</b></div>
+          <div class="bar"><i id="thf"></i></div>
+          <div class="row"><span>바람</span><b id="wnd">100%</b></div>
+          <div id="wind"><div id="windArrow"></div><small id="wndTxt" style="color:var(--mist)">순풍일수록 빠르다</small></div>
+        </section>
+        <div id="cross"><div id="mine"><div id="mp"></div></div></div>
+        <div id="target"></div>
+        <div id="toasts"></div>
+        <div id="hotbar"></div>
+        <button class="tbtn" id="btnPause" type="button" aria-label="일시정지">Ⅱ</button>
+        <div id="acts">
+          <button class="tbtn" id="bPlace" type="button">놓기<small>조타륜·블록</small></button>
+          <button class="tbtn" id="bJump" type="button">점프</button>
+          <button class="tbtn" id="bMine" type="button">캐기<small>끌어서 조준</small></button>
+        </div>
+      </div>
+
+      <div id="screen">
+        <div class="card" id="scrTitle" hidden>
+          <h1>Voxel<em>yage</em></h1>
+          <p>블록으로 배를 짓고, 섬과 섬 사이 바다를 항해하세요. 배는 하나의 물체처럼 물에 뜨고, 바람을 받아 나아갑니다.</p>
+          <div class="stack">
+            <button class="btn" id="btnContinue" type="button">이어서 항해하기</button>
+            <button class="btn" id="btnNew" type="button">새 세계</button>
+            <button class="btn ghost" id="btnHow" type="button">조작법</button>
+          </div>
+        </div>
+
+        <div class="card" id="scrNew" hidden>
+          <h2>새 세계</h2>
+          <label class="field" for="inSeed"><span>시드 (비우면 무작위)</span><input id="inSeed" type="text" maxlength="40" autocomplete="off" placeholder="예: 1337 또는 아무 글자" /></label>
+          <p id="newWarn" style="color:var(--bad)" hidden>기존 세이브가 있습니다. 새로 시작하면 지워집니다.</p>
+          <div class="stack">
+            <button class="btn" id="btnNewGo" type="button">출항 준비</button>
+            <button class="btn ghost" id="btnNewBack" type="button">뒤로</button>
+          </div>
+        </div>
+
+        <div class="card" id="scrLoad" hidden>
+          <h1 id="loadTitle">Voxelyage</h1>
+          <div id="loadBox"><p style="margin-bottom:8px">바다와 섬을 만드는 중…</p><div class="track"><div id="loadBar"></div></div></div>
+          <div id="startBox" hidden>
+            <p style="margin-bottom:12px">당신은 시작 섬 북쪽에 띄워 둔 작은 돛배의 갑판 위에 서 있습니다. <b>조타륜</b>을 바라보고 <span class="kb">우클릭</span><span class="tc">‘놓기’</span> 하면 잡을 수 있고, 돛을 펴 항해합니다.</p>
+            <div class="keys tc" style="margin:12px 0">
+              <kbd>왼쪽 화면</kbd><span>누른 채 밀면 이동 (조타륜을 잡으면 위·아래 = 돛 조절, 좌·우 = 방향타)</span>
+              <kbd>오른쪽 화면</kbd><span>누른 채 밀면 시점 회전</span>
+              <kbd>캐기</kbd><span>누르는 동안 캐기 · 누른 채 끌면 캐면서 시점도 돌리기</span>
+              <kbd>놓기</kbd><span>조타륜 잡기 / 고른 블록을 조준한 곳에 놓기</span>
+              <kbd>점프</kbd><span>점프 · 수영 중엔 위로 · 조타륜을 잡았을 땐 ‘내리기’</span>
+            </div>
+            <div class="keys kb" style="margin:12px 0">
+              <kbd>W A S D</kbd><span>이동 (조타륜: W·S 돛 조절, A·D 방향타)</span>
+              <kbd>Space · Shift · C</kbd><span>점프/수영 위로 · 달리기 · 아래로</span>
+              <kbd>좌클릭 · 우클릭</kbd><span>캐기 · 블록 놓기 / 조타륜 잡기</span>
+              <kbd>1~8 · 휠</kbd><span>블록 선택</span>
+              <kbd>E · F</kbd><span>조타륜에서 내리기 · 비행 모드</span>
+            </div>
+            <button class="btn" id="btnStart" type="button">출항</button>
+          </div>
+        </div>
+
+        <div class="card" id="scrPause" hidden>
+          <h1>잠시 <em>정박</em></h1>
+          <div class="stack">
+            <button class="btn" id="btnResume" type="button">계속하기</button>
+            <button class="btn ghost" id="btnSaveQuit" type="button">저장하고 나가기</button>
+          </div>
+        </div>
+
+        <div class="card" id="scrHow" hidden>
+          <h2>조작법과 배 만들기</h2>
+          <div class="keys">
+            <kbd>배 타기</kbd><span>조타륜(핫바 4번)을 바라보고 우클릭/‘놓기’ → 조종. 조타륜에서 W·S로 돛 조절, A·D로 방향타.</span>
+            <kbd>배 만들기</kbd><span>판자·통나무·돛·등불·조타륜은 ‘배 블록’입니다. 땅이나 물 위에 이어 붙여 짓고, <b>조타륜</b>을 우클릭하면 이어진 배 블록 전체가 한 척의 배로 조립됩니다.</span>
+            <kbd>배 위에서</kbd><span>배 위에서도 블록을 놓고 캘 수 있습니다. 무거운 블록은 배를 가라앉히고, 선체 속이 빈 공간은 배를 띄웁니다. 너무 높게 지으면 뒤집힙니다.</span>
+            <kbd>물</kbd><span>물은 블록입니다. 수면 아래를 파면 물이 차오르고, 헤엄치다 벽에 붙어 앞으로 가면 기어오릅니다.</span>
+          </div>
+          <div class="stack"><button class="btn" id="btnHowBack" type="button">뒤로</button></div>
+        </div>
+      </div>
     </div>
     <script type="module" src="/src/client/main.ts"></script>
   </body>

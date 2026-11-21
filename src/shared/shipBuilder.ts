@@ -1,0 +1,90 @@
+/**
+ * 선박 만들기
+ *  - buildSloop: 시작 선박 설계도 (선수 = -z)
+ *  - assembleShip: 월드에 지어 둔 구조물(조타륜에 이어진 craft 블록)을 하나의 선박으로 조립한다
+ */
+import { BLOCK_CRAFT, Block } from './blocks';
+import { CONFIG } from './config';
+import { Ship } from './ship';
+import type { World } from './world';
+
+/** 시작 선박의 주요 위치 (로컬 좌표) */
+export const SLOOP = {
+  width: 7,
+  length: 11,
+  helm: [3, 3, 8] as const,
+  /** 갑판에 설 자리 (발 위치). 돛대가 시야 정중앙을 가리지 않게 조타륜 오른쪽 옆 */
+  stand: [5.1, 3.02, 8.5] as const,
+};
+
+/**
+ * 시작 선박: 폭 7 × 길이 11, 갑판 윗면 = y 3, 돛대 높이 y 10.
+ * 선체 아래층(y0 바닥, y1 옆판)은 속이 빈 선창이라 부력을 만들고, 갑판(y2) 위로 방현재(y3)가 둘린다.
+ * 용골 한가운데는 돌 밸러스트로 무게중심을 낮춰 돛을 펴도 뒤집히지 않게 했다.
+ * 중앙 양현(z=6)은 방현재를 비워 물에서 기어오를 수 있게 했다.
+ */
+export function buildSloop(ship: Ship): void {
+  const set = (x: number, y: number, z: number, id: number) => ship.body.setBlock(x, y, z, id);
+  const L = SLOOP.length;
+  const cx = 3;
+  const half = [0, 1, 2, 3, 3, 3, 3, 3, 3, 3, 2]; // 행(z)별 반폭
+  for (let z = 0; z < L; z++) {
+    const w = half[z];
+    for (let x = cx - w; x <= cx + w; x++) {
+      const edge = x === cx - w || x === cx + w || z === 0 || z === L - 1;
+      // 용골: 바닥은 한 칸 좁게. 가운데 줄(z 3~9)은 돌 밸러스트
+      if (z > 0 && Math.abs(x - cx) <= Math.max(0, w - 1)) set(x, 0, z, x === cx && z >= 3 && z <= 9 ? Block.Stone : Block.Planks);
+      if (edge) set(x, 1, z, Block.Planks); // 선창 옆판
+      set(x, 2, z, Block.Planks); // 갑판
+      const gap = z === 6 && (x === cx - w || x === cx + w);
+      if (edge && !gap) set(x, 3, z, Block.Planks); // 방현재
+    }
+  }
+  // 돛대(통나무)와 사각돛
+  for (let y = 3; y <= 10; y++) set(cx, y, 5, Block.Log);
+  for (let y = 5; y <= 9; y++) for (let x = 0; x <= 6; x++) set(x, y, 4, Block.Sail);
+  set(cx, 11, 5, Block.Lamp);
+  // 조타륜과 선미 등불
+  set(SLOOP.helm[0], SLOOP.helm[1], SLOOP.helm[2], Block.Helm);
+  set(1, 4, 10, Block.Lamp);
+  set(5, 4, 10, Block.Lamp);
+}
+
+/**
+ * (hx,hy,hz) 의 조타륜에 26방향으로 이어진 craft 블록을 모아 선박으로 만든다.
+ * 블록은 월드에서 사라지고, 선박은 그 자리에 그대로 놓인다. 실패하면 null.
+ */
+export function assembleShip(world: World, id: number, hx: number, hy: number, hz: number): Ship | null {
+  if (world.getBlock(hx, hy, hz) !== Block.Helm) return null;
+  const found: number[] = [];
+  const seen = new Set<number>();
+  const keyOf = (x: number, y: number, z: number) => ((x + 4096) * 8192 + (y + 4096)) * 8192 + (z + 4096);
+  const stack: number[] = [hx, hy, hz];
+  seen.add(keyOf(hx, hy, hz));
+  while (stack.length) {
+    const z = stack.pop()!, y = stack.pop()!, x = stack.pop()!;
+    found.push(x, y, z);
+    if (found.length / 3 > CONFIG.ship.assembleMax) return null;
+    for (let dz = -1; dz <= 1; dz++)
+      for (let dy = -1; dy <= 1; dy++)
+        for (let dx = -1; dx <= 1; dx++) {
+          if (!dx && !dy && !dz) continue;
+          const nx = x + dx, ny = y + dy, nz = z + dz;
+          const k = keyOf(nx, ny, nz);
+          if (seen.has(k)) continue;
+          const b = world.getBlock(nx, ny, nz);
+          if (b <= 0 || !BLOCK_CRAFT[b]) continue;
+          seen.add(k);
+          stack.push(nx, ny, nz);
+        }
+  }
+
+  const ship = new Ship(id);
+  // 조타륜 칸이 로컬 (0,0,0) 이 되도록 옮긴다
+  for (let i = 0; i < found.length; i += 3) {
+    ship.body.setBlock(found[i] - hx, found[i + 1] - hy, found[i + 2] - hz, world.getBlock(found[i], found[i + 1], found[i + 2]));
+  }
+  for (let i = 0; i < found.length; i += 3) world.setBlock(found[i], found[i + 1], found[i + 2], Block.Air);
+  ship.placeAt(hx, hy, hz);
+  return ship;
+}
