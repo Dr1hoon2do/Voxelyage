@@ -177,6 +177,16 @@ describe('나무 쓰러뜨리기', () => {
     expect(n).toBe(4 + leaves);
   });
 
+  it('맞은 면이 향한 쪽으로 쓰러진다 (동쪽 면을 치면 동쪽, 북쪽 면이면 북쪽)', () => {
+    for (const [nx, nz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const { sim, p } = fell();
+      sim.breakTarget({ kind: 'world', id: Block.Log, x: 0, y: 41, z: 0, nx, ny: 0, nz, dist: 1 }, p);
+      const d = sim.ships[0];
+      expect(d.vx).toBeCloseTo(nx * 0.4, 5);
+      expect(d.vz).toBeCloseTo(nz * 0.4, 5);
+    }
+  });
+
   it('베는 반대쪽(동쪽)으로 쓰러져 눕고, 정지하면 월드 블록으로 다시 굳는다', () => {
     const { sim, p } = fell();
     sim.breakTarget(T(0, 41, 0, Block.Log), p);

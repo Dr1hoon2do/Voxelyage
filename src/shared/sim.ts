@@ -256,7 +256,7 @@ export class Sim implements PlayerContext {
 
   /**
    * 블록을 캔다. 캔 블록 id 를 돌려준다 (실패하면 0).
-   * 월드의 구조 블록이면 지탱을 잃은 부분이 떨어져 나가고(by 쪽에서 반대 방향으로 쓰러진다),
+   * 월드의 구조 블록이면 지탱을 잃은 부분이 떨어져 나가고(맞은 면이 향한 쪽으로 쓰러진다. 위·아래 면이면 by 반대쪽),
    * 선박 블록이면 몸체가 둘로 갈라질 수 있다.
    */
   breakTarget(t: Target, by?: PlayerState): number {
@@ -265,7 +265,11 @@ export class Sim implements PlayerContext {
     if (id <= 0) return 0;
     if (!w.setBlock(t.x, t.y, t.z, Block.Air)) return 0;
     if (t.kind === 'ship') this.splitShip(t.ship!);
-    else this.afterWorldRemoval(t.x, t.y, t.z, by ? this.cardinal(t.x + 0.5 - by.x, t.z + 0.5 - by.z) : this.cardinal(1, 0));
+    else {
+      // 도끼로 낸 쪽(맞은 면이 향한 쪽)으로 쓰러진다. 위·아래 면이면 플레이어 반대쪽
+      const side = t.nx !== 0 || t.nz !== 0 ? { x: t.nx !== 0 ? Math.sign(t.nx) : 0, z: t.nx !== 0 ? 0 : Math.sign(t.nz) } : null;
+      this.afterWorldRemoval(t.x, t.y, t.z, side ?? (by ? this.cardinal(t.x + 0.5 - by.x, t.z + 0.5 - by.z) : this.cardinal(1, 0)));
+    }
     return id;
   }
 
