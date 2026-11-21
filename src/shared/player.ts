@@ -168,6 +168,13 @@ function moveHorizG(pos: Pos, col: Collide, axis: 0 | 2, delta: number, canStep:
  */
 function unstuck(pos: Pos, col: Collide): void {
   if (!col(pos.x, pos.y, pos.z)) return;
+  // 바닥에 살짝(≤0.12) 파묻힌 경우(기운 면 위에 내려앉았을 때 등)는 그만큼만 올린다. 옆으로 밀면 순간이동처럼 튄다
+  const y0 = pos.y;
+  for (let i = 1; i <= 4; i++) {
+    pos.y = y0 + i * 0.03;
+    if (!col(pos.x, pos.y, pos.z)) return;
+  }
+  pos.y = y0;
   for (const r of [0.08, 0.16, 0.26, 0.4, 0.55]) {
     for (let k = 0; k < 8; k++) {
       const a = (k / 8) * Math.PI * 2;

@@ -3,6 +3,7 @@ import { Block } from '../src/shared/blocks';
 import { TICK_DT } from '../src/shared/constants';
 import { Item, starterKit } from '../src/shared/items';
 import { emptyInput } from '../src/shared/player';
+import { Ship } from '../src/shared/ship';
 import { Sim } from '../src/shared/sim';
 
 const gen = () => (_cx: number, cy: number): Uint8Array => {
@@ -56,5 +57,30 @@ describe('굴러가는 잔해 위에 서 있기', () => {
     }
     expect(ungrounded).toBe(0); // 공중에 떴다 내려앉기를 반복하지 않는다
     expect(maxDrift).toBeLessThan(0.02); // 잔해 위의 같은 자리에 그대로 있다
+  });
+});
+
+describe('구조물 면에 살짝 파묻혔을 때', () => {
+  it('발이 윗면에 몇 cm 파묻혀도 옆으로 튕겨 나가지 않고 그만큼만 올라선다', () => {
+    for (const asleep of [true, false]) {
+      for (const tilt of [0, 0.05]) {
+        const sim = new Sim(1, { autoGenerate: true, generate: gen() });
+        sim.world.ensureChunk(0, 2, 0);
+        const s = new Ship(sim.nextShipId++);
+        for (let x = 0; x < 4; x++) s.body.setBlock(x, 0, 0, Block.Log);
+        s.debris = true;
+        s.noSolidify = true;
+        s.placeAt(8, 42, 8); // 땅(40)에서 떠 있는 가로 통나무 (윗면 y=43)
+        s.q.set(0, 0, Math.sin(tilt / 2), Math.cos(tilt / 2));
+        s.asleep = asleep;
+        sim.ships.push(s);
+        const top = s.localToWorld(1.5, 1, 0.5, { x: 0, y: 0, z: 0 });
+        const p = sim.addPlayer(top.x, top.y - 0.06, top.z + 0.35); // 6cm 파묻힘, 가장자리 근처 (옆으로 밀면 몸이 빠져나갈 수 있는 자리)
+        const x0 = p.x, z0 = p.z;
+        sim.tick(TICK_DT, [emptyInput()]);
+        expect(Math.hypot(p.x - x0, p.z - z0)).toBeLessThan(0.03); // 옆으로 밀리지 않는다
+        expect(p.y).toBeGreaterThan(top.y - 0.07); // 가라앉지도 않는다
+      }
+    }
   });
 });
