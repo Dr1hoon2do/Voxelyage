@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Block } from '../src/shared/blocks';
 import { TICK_DT } from '../src/shared/constants';
 import { Item, starterKit } from '../src/shared/items';
-import { carryPlayer, emptyInput } from '../src/shared/player';
+import { carryPlayer, collidesAt, emptyInput } from '../src/shared/player';
 import { Ship } from '../src/shared/ship';
 import { Sim } from '../src/shared/sim';
 
@@ -204,5 +204,35 @@ describe('구조물이 구르거나 기울 때 시선', () => {
       maxDelta = Math.max(maxDelta, Math.abs(p.yaw - before));
     }
     expect(maxDelta).toBeLessThan(0.05); // 굴러도 시선은 거의 그대로 (이전 방식은 한 틱에 수 rad 튄다)
+  });
+});
+
+describe('플레이어 몸은 캡슐이다', () => {
+  const mkSim = () => {
+    const sim = new Sim(1, { autoGenerate: true, generate: gen() });
+    sim.world.ensureChunk(0, 2, 0);
+    return sim;
+  };
+  it('월드 블록 모서리: 둥근 바닥은 칸 모서리를 비껴 지나가고, 정면으로 겹치면 막힌다', () => {
+    const sim = mkSim();
+    sim.world.setBlock(5, 50, 5, Block.Stone); // 칸 [5,6]×[50,51]×[5,6]
+    // 발이 윗면보다 10cm 아래, 칸 모서리에서 25cm 밖: 사각 기둥이면 걸리지만 캡슐의 둥근 바닥은 비껴간다
+    expect(collidesAt(sim, 6.25, 50.9, 5.5)).toBe(false);
+    expect(collidesAt(sim, 6.25, 50.9, 5.5, 0)).toBe(false);
+    // 중심이 칸 위에 있으면 당연히 겹친다
+    expect(collidesAt(sim, 5.5, 50.9, 5.5)).toBe(true);
+    // 옆면에 15cm 파고들면 막힌다
+    expect(collidesAt(sim, 6.15, 50.2, 5.5)).toBe(true);
+  });
+  it('구조물 칸 모서리도 같은 캡슐로 판정한다 (월드 블록과 같은 결과)', () => {
+    const sim = mkSim();
+    const s = new Ship(sim.nextShipId++);
+    s.body.setBlock(0, 0, 0, Block.Planks);
+    s.placeAt(5, 50, 5);
+    sim.ships.push(s);
+    const c = s.localToWorld(1.25, 0.9, 0.5, { x: 0, y: 0, z: 0 });
+    expect(collidesAt(sim, c.x, c.y, c.z)).toBe(false);
+    const d = s.localToWorld(0.5, 0.9, 0.5, { x: 0, y: 0, z: 0 });
+    expect(collidesAt(sim, d.x, d.y, d.z)).toBe(true);
   });
 });

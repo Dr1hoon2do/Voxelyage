@@ -6,7 +6,7 @@
  * 발밑이 선박이면(groundShip) 매 틱 그 선박이 움직인 만큼 같이 옮겨 준다 (움직이는 발판 방식).
  */
 import { CONFIG } from './config';
-import { yawTwist } from './math3d';
+import { capsuleCellDist2, yawTwist } from './math3d';
 import type { Ship } from './ship';
 import { Block } from './blocks';
 import { waterSurface } from './water';
@@ -99,9 +99,11 @@ export function collidesAt(ctx: PlayerContext, px: number, py: number, pz: numbe
   const x0 = Math.floor(px - HALF), x1 = Math.floor(px + HALF);
   const y0 = Math.floor(py), y1 = Math.floor(py + HEIGHT - 0.001);
   const z0 = Math.floor(pz - HALF), z1 = Math.floor(pz + HALF);
+  // 몸은 똑바로 선 캡슐이다 (칸마다 중심축과의 거리로 판정)
+  const r = HALF - skin, r2 = (r - 1e-4) * (r - 1e-4), h = HEIGHT - 0.001;
   for (let y = y0; y <= y1; y++)
     for (let z = z0; z <= z1; z++)
-      for (let x = x0; x <= x1; x++) if (w.isSolid(x, y, z)) return true;
+      for (let x = x0; x <= x1; x++) if (w.isSolid(x, y, z) && capsuleCellDist2(px, py, pz, r, h, x, y, z) < r2) return true;
   for (const s of ctx.ships) {
     if (s === except) continue;
     if (Math.hypot(px - s.x, py - s.y, pz - s.z) > s.radius + 3) continue;

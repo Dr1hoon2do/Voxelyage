@@ -15,7 +15,7 @@
 import { BLOCK_MASS, BLOCK_SOLID, Block } from './blocks';
 import { FACING_VEC, facingOf, isHelm, type FacingId } from './blockmodels';
 import { CONFIG } from './config';
-import { Quat, invert3, type V3 } from './math3d';
+import { Quat, capsuleCellDist2, invert3, type V3 } from './math3d';
 import { raycastVoxels, type RayHit } from './raycast';
 import { waterSurface } from './water';
 import { World } from './world';
@@ -298,9 +298,9 @@ export class Ship {
 
   /**
    * 플레이어 몸이 선체의 고체 칸과 겹치는가.
-   * 선박 로컬 축 기준으로 똑바로 선 원기둥(바닥 중심 (cx, y, cz), 반지름 r, 높이 h)으로 본다 (데크 중력 모델).
-   * 원기둥은 선박이 yaw 로 돌아도 모양이 변하지 않아서, 선박이 돌 때 플레이어 상자 모서리가
-   * 주변 블록(조타륜 등)을 파고들어 끼는 일이 없다. 선박이 기울어도 갑판 위에서 떨리지 않는다.
+   * 선박 로컬 축 기준으로 똑바로 선 캡슐(바닥 중심 (cx, y, cz), 반지름 r, 높이 h)로 본다 (데크 중력 모델).
+   * 캡슐은 선박이 yaw 로 돌아도 모양이 변하지 않아서 돌 때 모서리가 주변 블록을 파고들어 끼는 일이 없고,
+   * 둥근 바닥과 머리 덕에 칸 모서리를 따라 매끄럽게 미끄러진다.
    */
   overlapsBody(cx: number, y: number, cz: number, r: number, h: number): boolean {
     if (this.maxX < this.minX) return false;
@@ -316,12 +316,9 @@ export class Ship {
     const e = 1e-4;
     const r2 = (r - e) * (r - e);
     for (let zz = Math.floor(lz - r + e); zz <= Math.floor(lz + r - e); zz++)
-      for (let xx = Math.floor(lx - r + e); xx <= Math.floor(lx + r - e); xx++) {
-        const dx = lx - Math.min(Math.max(lx, xx), xx + 1);
-        const dz = lz - Math.min(Math.max(lz, zz), zz + 1);
-        if (dx * dx + dz * dz >= r2) continue;
-        for (let yy = Math.floor(ly0 + e); yy <= Math.floor(ly1 - e); yy++) if (this.isSolidCell(xx, yy, zz)) return true;
-      }
+      for (let xx = Math.floor(lx - r + e); xx <= Math.floor(lx + r - e); xx++)
+        for (let yy = Math.floor(ly0 + e); yy <= Math.floor(ly1 - e); yy++)
+          if (this.isSolidCell(xx, yy, zz) && capsuleCellDist2(lx, ly0, lz, r, h, xx, yy, zz) < r2) return true;
     return false;
   }
 

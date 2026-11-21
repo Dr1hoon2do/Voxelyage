@@ -104,6 +104,19 @@ export function headingOf(q: Quat): number {
 }
 
 /**
+ * 똑바로 선 캡슐(발 바닥 (px,py,pz), 반지름 r, 높이 h)의 중심축 선분에서 단위 칸 [cx,cx+1]×[cy,cy+1]×[cz,cz+1] 까지의 거리 제곱.
+ * 칸에 닿으면 r² 보다 작다. 높이가 지름보다 작은 얇은 판(h < 2r, 바닥 검사용)은 반구 없이 납작한 원기둥으로 본다.
+ */
+export function capsuleCellDist2(px: number, py: number, pz: number, r: number, h: number, cx: number, cy: number, cz: number): number {
+  const dx = px - Math.min(Math.max(px, cx), cx + 1);
+  const dz = pz - Math.min(Math.max(pz, cz), cz + 1);
+  const ya = h >= 2 * r ? py + r : py;
+  const yb = h >= 2 * r ? py + h - r : py + h;
+  const dy = yb < cy ? cy - yb : ya > cy + 1 ? ya - (cy + 1) : 0;
+  return dx * dx + dz * dz + dy * dy;
+}
+
+/**
  * 회전 q 가 이전 회전 pq 에서 월드 수직축(Y) 둘레로 얼마나 더 돌았는가 (swing-twist 분해의 twist 각).
  * 선수 방향의 방위각 차이(headingOf)와 달리, 구조물이 가로축으로 구르거나 기울어 선수 축이 수직에 가까워져도 튀지 않는다.
  */
