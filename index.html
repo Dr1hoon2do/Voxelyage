@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Voxelyage</title>
+    <style>
+      html, body { margin: 0; height: 100%; overflow: hidden; background: #9fd0ff; font-family: system-ui, sans-serif; }
+      canvas#c { display: block; width: 100%; height: 100%; }
+      #crosshair { position: fixed; left: 50%; top: 50%; width: 18px; height: 18px; margin: -9px 0 0 -9px; pointer-events: none; }
+      #crosshair::before, #crosshair::after { content: ""; position: absolute; background: rgba(255,255,255,.9); box-shadow: 0 0 2px #000; }
+      #crosshair::before { left: 8px; top: 0; width: 2px; height: 18px; }
+      #crosshair::after { top: 8px; left: 0; height: 2px; width: 18px; }
+      #hotbar { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); display: flex; gap: 6px; pointer-events: none; }
+      #hotbar .slot { width: 44px; height: 44px; border: 3px solid rgba(0,0,0,.55); border-radius: 4px; box-sizing: border-box; position: relative; }
+      #hotbar .slot.sel { border-color: #fff; transform: translateY(-4px); }
+      #hotbar .slot span { position: absolute; left: 3px; top: 1px; font-size: 11px; color: #fff; text-shadow: 0 0 2px #000; }
+      #info { position: fixed; left: 8px; top: 8px; color: #fff; font: 12px/1.4 monospace; text-shadow: 0 0 3px #000; white-space: pre; pointer-events: none; }
+      #overlay { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; background: rgba(10,30,60,.55); color: #fff; text-align: center; cursor: pointer; }
+      #overlay h1 { margin: 0 0 8px; font-size: 44px; letter-spacing: 1px; }
+      #overlay p { margin: 4px 0; opacity: .9; }
+      #overlay.hidden { display: none; }
+    </style>
+  </head>
+  <body>
+    <canvas id="c"></canvas>
+    <div id="crosshair"></div>
+    <div id="hotbar"></div>
+    <div id="info"></div>
+    <div id="overlay">
+      <h1>Voxelyage</h1>
+      <p>클릭해서 시작</p>
+      <p>WASD 이동 · Space 점프 · Shift 달리기/하강 · F 비행 토글</p>
+      <p>좌클릭 부수기 · 우클릭 설치 · 1~6 / 휠 블록 선택 · Esc 일시정지</p>
+    </div>
+    <script type="module" src="/src/client/main.ts"></script>
+  </body>
+</html>
