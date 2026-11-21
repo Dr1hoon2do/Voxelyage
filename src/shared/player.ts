@@ -84,6 +84,8 @@ const SKIN = 0.012;
 const REACT_MAX_ACC = 60;
 /** 사람이 벽처럼 선 구조물을 밀 수 있는 가속도 (m/s²): 75kg 이면 약 300N */
 const PUSH_ACC = 4;
+/** 이 기울기(tan) 보다 가파른 구조물 면에서는 미끄러진다 (약 50°) */
+const SLOPE_TAN = Math.tan((50 * Math.PI) / 180);
 /** 걷는 중 올라설 수 있는 턱 높이. 기운 갑판은 월드 수평으로 걸으면 오르막이라 이 정도는 올라타야 안 끼인다 */
 const STEP_UP = 0.4;
 const HALF = CONFIG.player.width / 2;
@@ -252,7 +254,18 @@ function stepOnShip(ctx: PlayerContext, p: PlayerState, input: PlayerInput, dt: 
   }
   const wasGround = p.onGround;
   const v0x = p.vx, v0y = p.vy, v0z = p.vz;
-  const k = Math.min(1, (wasGround ? C.groundAccel : C.airAccel) * dt);
+  // 기울기: 구조물이 마찰각보다 가파르게 기울면 발이 붙어 있지 못하고 미끄러진다.
+  // 로컬 좌표에서는 갑판이 늘 평평하니, 월드 중력을 로컬로 옮겨 갑판 면을 따르는 성분을 직접 준다
+  const gl = ship.dirToLocal(0, -1, 0, tmp2);
+  const gh = Math.hypot(gl.x, gl.z);
+  const steep = wasGround && gh > 1e-6 && gh > SLOPE_TAN * -gl.y;
+  let k = Math.min(1, (wasGround ? C.groundAccel : C.airAccel) * dt);
+  if (steep) {
+    k *= 0.12; // 미끄러운 경사에서는 걷기로 거슬러 오를 수 없다
+    const a = C.gravity * (gh + SLOPE_TAN * gl.y); // gl.y 는 위쪽이 음수이므로 마찰 성분을 뺀다
+    p.vx += (gl.x / gh) * a * dt;
+    p.vz += (gl.z / gh) * a * dt;
+  }
   p.vx += (tx - p.vx) * k;
   p.vz += (tz - p.vz) * k;
   p.vy = Math.max(-C.maxFall, p.vy - C.gravity * dt);

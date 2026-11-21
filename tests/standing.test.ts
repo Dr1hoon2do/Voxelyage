@@ -127,3 +127,44 @@ describe('수면 근처에 떠서 출렁이는 구조물 위에 서 있기', () 
     }
   });
 });
+
+describe('가파르게 기운 구조물 위', () => {
+  const setup = (deg: number, settle = deg < 45 ? 20 : 0) => {
+    const sim = new Sim(1, { autoGenerate: true, generate: gen() });
+    sim.world.ensureChunk(0, 2, 0);
+    const s = new Ship(sim.nextShipId++);
+    for (let x = 0; x < 12; x++) for (let z = 0; z < 4; z++) s.body.setBlock(x, 0, z, Block.Planks);
+    s.debris = true;
+    s.noSolidify = true;
+    s.placeAt(8, 50, 8);
+    const a = (deg * Math.PI) / 180;
+    s.q.set(0, 0, Math.sin(a / 2), Math.cos(a / 2)); // z 축 회전: 로컬 +x 쪽이 올라간다
+    s.asleep = true;
+    sim.ships.push(s);
+    const at = s.localToWorld(6, 1, 2, { x: 0, y: 0, z: 0 });
+    const p = sim.addPlayer(at.x, at.y + 0.02, at.z);
+    for (let i = 0; i < settle; i++) sim.tick(TICK_DT, [emptyInput()]); // 자리를 잡는다
+    return { sim, s, p };
+  };
+  const localX = (s: Ship, p: { x: number; y: number; z: number }) => s.worldToLocal(p.x, p.y, p.z, { x: 0, y: 0, z: 0 }).x;
+
+  it('마찰각(약 50°) 보다 가파르면 서 있지 못하고 미끄러져 내려가며, 걸어서 거슬러 오를 수 없다', () => {
+    const { sim, s, p } = setup(65);
+    const x0 = localX(s, p);
+    for (let i = 0; i < 40; i++) sim.tick(TICK_DT, [emptyInput()]);
+    expect(x0 - localX(s, p)).toBeGreaterThan(0.5); // 아래(-x 쪽)로 미끄러진다
+    // 오르막으로 걸어도 올라가지 못한다
+    const sim2 = setup(65, 3);
+    const y2 = localX(sim2.s, sim2.p);
+    sim2.p.yaw = -Math.PI / 2;
+    for (let i = 0; i < 40; i++) sim2.sim.tick(TICK_DT, [{ ...emptyInput(), moveZ: 1 }]);
+    expect(localX(sim2.s, sim2.p)).toBeLessThan(y2 + 0.3);
+  });
+
+  it('완만한 경사(30°)에서는 미끄러지지 않고 그대로 선다', () => {
+    const { sim, s, p } = setup(30);
+    const x0 = localX(s, p);
+    for (let i = 0; i < 120; i++) sim.tick(TICK_DT, [emptyInput()]);
+    expect(Math.abs(localX(s, p) - x0)).toBeLessThan(0.05);
+  });
+});
