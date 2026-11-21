@@ -220,7 +220,8 @@ function stepOnShip(ctx: PlayerContext, p: PlayerState, input: PlayerInput, dt: 
   };
   const useOutside = !own(l.x, l.y, l.z) && !outside(l.x, l.y, l.z);
   const col: Collide = useOutside ? (x, y, z) => own(x, y, z) || outside(x, y, z) : own;
-  unstuck(l, own);
+  // 끼임 판정은 SKIN 만큼 좁은 몸으로: 월드에서 착지할 때 벽면에 살짝 닿은 채 내려앉으므로, 같은 몸으로 보면 바로 옆으로 밀려나 발판을 잃는다
+  unstuck(l, (x, y, z) => ship.overlapsLocal(x, y, z, HALF - SKIN, HEIGHT - 0.001));
 
   // 월드 기준 이동 의도를 갑판 평면(로컬 xz) 위의 방향으로 옮긴다
   const sinY = Math.sin(p.yaw), cosY = Math.cos(p.yaw);
@@ -411,7 +412,9 @@ export function stepPlayer(ctx: PlayerContext, p: PlayerState, input: PlayerInpu
   }
   if (ground) {
     // 착지: 월드 속도 → 선박 기준 로컬 상대 속도
-    const lv = ground.dirToLocal(p.vx - ground.vx, 0, p.vz - ground.vz, tmp);
+    // 선박이 돌고 있으면 발 밑 한 점의 속도(질량중심 속도 + ω×r)를 빼야 한다. 질량중심 속도만 빼면 회전하는 잔해 위에서 매번 엉뚱한 속도가 생긴다
+    const sv = ground.velocityAt(p.x, p.y, p.z, tmp2);
+    const lv = ground.dirToLocal(p.vx - sv.x, p.vy - sv.y, p.vz - sv.z, tmp);
     p.vx = lv.x;
     p.vy = 0;
     p.vz = lv.z;

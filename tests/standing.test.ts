@@ -1,0 +1,60 @@
+import { describe, expect, it } from 'vitest';
+import { Block } from '../src/shared/blocks';
+import { TICK_DT } from '../src/shared/constants';
+import { Item, starterKit } from '../src/shared/items';
+import { emptyInput } from '../src/shared/player';
+import { Sim } from '../src/shared/sim';
+
+const gen = () => (_cx: number, cy: number): Uint8Array => {
+  const d = new Uint8Array(4096);
+  for (let ly = 0; ly < 16; ly++)
+    for (let lz = 0; lz < 16; lz++)
+      for (let lx = 0; lx < 16; lx++) {
+        const y = cy * 16 + ly;
+        d[lx + (lz << 4) + (ly << 8)] = y < 39 ? Block.Stone : y === 39 ? Block.Grass : 0;
+      }
+  return d;
+};
+
+describe('굴러가는 잔해 위에 서 있기', () => {
+  it('쓰러지는 나무의 잎 위에 서 있어도 밀려나거나 뚝뚝 끊기며 미끄러지지 않고, 잔해와 함께 움직인다', () => {
+    const sim = new Sim(1, { autoGenerate: true, generate: gen() });
+    sim.world.ensureChunk(0, 2, 0);
+    const w = sim.world;
+    for (let i = 0; i < 6; i++) w.setBlock(0, 40 + i, 0, Block.Log);
+    for (let dy = -1; dy <= 1; dy++)
+      for (let dx = -1; dx <= 1; dx++)
+        for (let dz = -1; dz <= 1; dz++) if (dx * dx + dz * dz + dy * dy <= 2 && !(dx === 0 && dz === 0 && dy === -1)) w.setBlock(dx, 46 + dy, dz, Block.Leaves);
+    const p = sim.addPlayer(-8, 40, 0.5);
+    sim.inventories.set(p.id, starterKit());
+    sim.inventoryOf(p).held = Item.Axe;
+    sim.breakTarget({ kind: 'world', id: Block.Log, x: 0, y: 41, z: 0, nx: 1, ny: 0, nz: 0, dist: 1 }, p);
+    for (let i = 0; i < 180; i++) sim.tick(TICK_DT, [emptyInput()]); // 3초: 아직 구르는 중
+    const d = sim.ships[0];
+    expect(d.asleep).toBe(false);
+    // 잎 칸 위 한 곳에 선다
+    const v = { x: 0, y: 0, z: 0 };
+    let best = [0, -1e9, 0];
+    for (let i = 0; i < d.solid.length; i += 3) {
+      d.localToWorld(d.solid[i] + 0.5, d.solid[i + 1] + 1, d.solid[i + 2] + 0.5, v);
+      if (v.y > best[1] && d.body.getBlock(d.solid[i], d.solid[i + 1], d.solid[i + 2]) === Block.Leaves) best = [v.x, v.y, v.z];
+    }
+    p.x = best[0];
+    p.y = best[1] + 0.05;
+    p.z = best[2];
+    p.vx = p.vy = p.vz = 0;
+    for (let i = 0; i < 20; i++) sim.tick(TICK_DT, [emptyInput()]); // 자리를 잡는다
+    expect(p.groundShip).toBe(d.id);
+    const l0 = d.worldToLocal(p.x, p.y, p.z, { x: 0, y: 0, z: 0 });
+    let ungrounded = 0;
+    let maxDrift = 0;
+    for (let i = 0; i < 120; i++) {
+      sim.tick(TICK_DT, [emptyInput()]);
+      if (!d.asleep && p.groundShip !== d.id) ungrounded++;
+      const l = d.worldToLocal(p.x, p.y, p.z, { x: 0, y: 0, z: 0 });
+      maxDrift = Math.max(maxDrift, Math.hypot(l.x - l0.x, l.y - l0.y, l.z - l0.z));
+    }
+    expect(ungrounded).toBe(0); // 공중에 떴다 내려앉기를 반복하지 않는다
+    expect(maxDrift).toBeLessThan(0.02); // 잔해 위의 같은 자리에 그대로 있다
+  });
+});
