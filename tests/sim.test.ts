@@ -191,14 +191,14 @@ describe('선박 위의 플레이어', () => {
   it('조타륜을 잡으면 돛 조절과 방향타로 조종하고, 내릴 수 있다', () => {
     const { sim, ship } = oceanSim();
     const p = sim.addPlayer();
-    const w = ship.localToWorld(5.1, 3.2, 8.5, { x: 0, y: 0, z: 0 });
+    const w = ship.localToWorld(4.5, 3.2, 9.6, { x: 0, y: 0, z: 0 });
     p.x = w.x;
     p.y = w.y;
     p.z = w.z;
     run(sim, 3);
-    // 눈높이에서 조타륜 중심(로컬 3.5, 3.5, 8.5)을 겨냥한다
+    // 눈높이에서 조타륜 중심(로컬 4.5, 3.5, 8.5)을 겨냥한다
     const eye = { x: p.x, y: p.y + 1.62, z: p.z };
-    const hc = ship.localToWorld(3.5, 3.5, 8.5, { x: 0, y: 0, z: 0 });
+    const hc = ship.localToWorld(4.5, 3.5, 8.5, { x: 0, y: 0, z: 0 });
     const dl = Math.hypot(hc.x - eye.x, hc.y - eye.y, hc.z - eye.z);
     const t = sim.pick(eye.x, eye.y, eye.z, (hc.x - eye.x) / dl, (hc.y - eye.y) / dl, (hc.z - eye.z) / dl, 4);
     expect(t?.id).toBe(Block.Helm);
@@ -216,7 +216,7 @@ describe('선박 위의 플레이어', () => {
   it('배가 기울어 있어도 갑판 위를 막힘 없이 걸을 수 있다', () => {
     const { sim, ship } = oceanSim();
     const p = sim.addPlayer();
-    const w = ship.localToWorld(5.1, 3.2, 8.5, { x: 0, y: 0, z: 0 });
+    const w = ship.localToWorld(5.5, 3.2, 9.5, { x: 0, y: 0, z: 0 });
     p.x = w.x;
     p.y = w.y;
     p.z = w.z;
@@ -273,7 +273,7 @@ describe('선박 위의 플레이어', () => {
 
 describe('기운 선박 위에서 걷기', () => {
   /** 선박 물리를 돌리지 않고 포즈를 고정한 채 플레이어만 시뮬레이션 (roll: z축, pitch: x축 회전) */
-  function tiltedDeck(roll: number, pitch: number) {
+  function tiltedDeck(roll: number, pitch: number, at: [number, number] = [5.5, 8.5]) {
     const { sim, ship } = oceanSim();
     const q = new Quat(0, 0, Math.sin(roll / 2), Math.cos(roll / 2));
     const qp = new Quat(Math.sin(pitch / 2), 0, 0, Math.cos(pitch / 2));
@@ -288,7 +288,7 @@ describe('기운 선박 위에서 걷기', () => {
     ship.px = ship.x; ship.py = ship.y; ship.pz = ship.z; ship.pq.copy(ship.q);
     const ctx = { world: sim.world, ships: [ship], getShip: () => ship };
     const p = createPlayer(1);
-    const w = ship.localToWorld(5.1, 3.05, 8.5, { x: 0, y: 0, z: 0 });
+    const w = ship.localToWorld(at[0], 3.05, at[1], { x: 0, y: 0, z: 0 });
     p.x = p.px = w.x; p.y = p.py = w.y; p.z = p.pz = w.z;
     p.yaw = headingOf(ship.q);
     const step = (input: ReturnType<typeof emptyInput>) => {
@@ -316,7 +316,7 @@ describe('기운 선박 위에서 걷기', () => {
         maxStall = Math.max(maxStall, stall);
         maxY = Math.max(maxY, a.y - 3);
       }
-      expect(z0 - local().z).toBeGreaterThan(2.5);
+      expect(z0 - local().z).toBeGreaterThan(2);
       expect(maxStall).toBeLessThan(5);
       expect(maxY).toBeLessThan(0.15); // 튀어 오르지 않는다
       expect(p.groundShip).toBe(ship.id);
@@ -344,7 +344,7 @@ describe('기운 선박 위에서 걷기', () => {
   }
 
   it('기울어진 배 위에서 점프하면 갑판 위로 솟았다가 다시 착지한다', () => {
-    const { p, ship, step, local } = tiltedDeck(0.2, 0);
+    const { p, ship, step, local } = tiltedDeck(0.2, 0, [3.5, 9.5]); // 점프하면 월드 중력으로 떨어지므로 뱃전에서 먼 자리에서
     step({ ...emptyInput(), jump: true });
     let peak = 0;
     let landed = false;

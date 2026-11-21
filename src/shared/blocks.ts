@@ -11,6 +11,10 @@ export const Block = {
   Sail: 9,
   Helm: 10,
   Lamp: 11,
+  // 조타륜은 방향마다 id 가 다르다 (Helm = 북). 방향 변형은 blockmodels.ts 의 withFacing/facingOf 로 다룬다
+  HelmE: 12,
+  HelmS: 13,
+  HelmW: 14,
 } as const;
 
 export interface BlockInfo {
@@ -41,7 +45,15 @@ export const BLOCK_INFO: BlockInfo[] = [
   { name: '돛', hex: 0xece4cf, solid: true, craft: true, mass: 0.12, hardness: 0.15 },
   { name: '조타륜', hex: 0x8a5a2e, solid: true, craft: true, mass: 0.7, hardness: 0.3 },
   { name: '등불', hex: 0xffd36a, solid: true, craft: true, mass: 0.3, hardness: 0.15, emissive: true },
+  { name: '조타륜', hex: 0x8a5a2e, solid: true, craft: true, mass: 0.7, hardness: 0.3 }, // 동
+  { name: '조타륜', hex: 0x8a5a2e, solid: true, craft: true, mass: 0.7, hardness: 0.3 }, // 남
+  { name: '조타륜', hex: 0x8a5a2e, solid: true, craft: true, mass: 0.7, hardness: 0.3 }, // 서
 ];
+
+/** 방향 변형 블록의 기준(북) 블록. 변형이 아니면 자기 자신 */
+export const BLOCK_BASE = new Uint8Array(256);
+for (let i = 0; i < 256; i++) BLOCK_BASE[i] = i;
+BLOCK_BASE[Block.HelmE] = BLOCK_BASE[Block.HelmS] = BLOCK_BASE[Block.HelmW] = Block.Helm;
 
 /** 핫바 순서 (크리에이티브: 무한) */
 export const HOTBAR: number[] = [

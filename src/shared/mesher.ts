@@ -4,7 +4,8 @@
  * 출력은 순수 타입 배열이라 Three.js 없이 Worker/서버에서도 돌릴 수 있다.
  * 일반 블록은 solid, 물은 water 메시로 따로 나온다 (물은 반투명 재질을 쓴다).
  */
-import { BLOCK_INFO, BLOCK_LINEAR, BLOCK_SOLID, Block, hexToLinear } from './blocks';
+import { BLOCK_INFO, BLOCK_LINEAR, Block, hexToLinear } from './blocks';
+import { BLOCK_FULL, BLOCK_MODEL } from './blockmodels';
 import { CONFIG } from './config';
 import { WATER_TOP } from './constants';
 import { hash3 } from './noise';
@@ -132,10 +133,10 @@ export function meshChunk(world: World, c: Chunk): ChunkMeshes {
         const pi = lx + 1 + 18 * (lz + 1 + 18 * (ly + 1));
 
         if (id === Block.Water) {
-          const topY = BLOCK_SOLID[pad[pi + FDELTA[2]]] || pad[pi + FDELTA[2]] === Block.Water ? 1 : WATER_TOP;
+          const topY = BLOCK_FULL[pad[pi + FDELTA[2]]] || pad[pi + FDELTA[2]] === Block.Water ? 1 : WATER_TOP;
           for (let f = 0; f < 6; f++) {
             const nid = pad[pi + FDELTA[f]];
-            if (nid === Block.Water || BLOCK_SOLID[nid]) continue;
+            if (nid === Block.Water || BLOCK_FULL[nid]) continue;
             const fc = FC[f];
             const k = f === 2 ? 1 : 0.82 + 0.05 * f;
             for (let v = 0; v < 4; v++) {
@@ -153,8 +154,27 @@ export function meshChunk(world: World, c: Chunk): ChunkMeshes {
         // 누적 피해만큼 어둡고 칙칙하게 (1/8 단계)
         const dv = dmg ? dmg[lx + (lz << 4) + (ly << 8)] : 0;
         const crack = dv > 0 ? 1 - 0.55 * (Math.floor(Math.min(1, dv) * 8) / 8) : 1;
+
+        // 모양 있는 블록(조타륜 등): 색 입힌 상자들로 그린다. 이웃을 가리지 않고 AO 도 없다
+        const model = BLOCK_MODEL[id];
+        if (model) {
+          const jit = (0.94 + 0.12 * hash3(wx, wy, wz)) * crack;
+          for (const b of model) {
+            for (let f = 0; f < 6; f++) {
+              const fc = FC[f];
+              const k = SH[f] * jit;
+              for (let v = 0; v < 4; v++) {
+                P.push(lx + (fc[v][0] ? b.x1 : b.x0) / 16, ly + (fc[v][1] ? b.y1 : b.y0) / 16, lz + (fc[v][2] ? b.z1 : b.z0) / 16);
+                Co.push(b.rgb[0] * k, b.rgb[1] * k, b.rgb[2] * k);
+              }
+              I.push(nv, nv + 1, nv + 2, nv, nv + 2, nv + 3);
+              nv += 4;
+            }
+          }
+          continue;
+        }
         for (let f = 0; f < 6; f++) {
-          if (BLOCK_SOLID[pad[pi + FDELTA[f]]]) continue;
+          if (BLOCK_FULL[pad[pi + FDELTA[f]]]) continue;
           faceColor(id, wx, wy, wz, f, tmpC);
           if (crack < 1) {
             tmpC[0] *= crack;
@@ -168,9 +188,9 @@ export function meshChunk(world: World, c: Chunk): ChunkMeshes {
             if (emissive) ao[v] = 3;
             else {
               const t = aod[v];
-              const s1 = BLOCK_SOLID[pad[pi + t[0]]];
-              const s2 = BLOCK_SOLID[pad[pi + t[1]]];
-              const cr = BLOCK_SOLID[pad[pi + t[2]]];
+              const s1 = BLOCK_FULL[pad[pi + t[0]]];
+              const s2 = BLOCK_FULL[pad[pi + t[1]]];
+              const cr = BLOCK_FULL[pad[pi + t[2]]];
               ao[v] = s1 && s2 ? 0 : 3 - (s1 + s2 + cr);
               k = SH[f] * AOF[ao[v]];
             }

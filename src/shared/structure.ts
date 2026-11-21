@@ -9,7 +9,7 @@
  *   hang 위에서 매달릴 때
  * 그래서 판자는 땅에서 옆으로 3칸까지, 통나무는 8칸까지 내밀 수 있고, 잎은 통나무에서 4칸 안에서만 붙어 있다.
  */
-import { Block } from './blocks';
+import { BLOCK_BASE, Block } from './blocks';
 import type { World } from './world';
 
 interface Cost {
@@ -28,7 +28,7 @@ const COST: Record<number, Cost> = {
 };
 
 /** 지탱이 필요한 구조 블록인가 */
-export const isStruct = (id: number): boolean => COST[id] !== undefined;
+export const isStruct = (id: number): boolean => COST[BLOCK_BASE[id]] !== undefined;
 /** 앵커(땅)인가 */
 export const isAnchor = (id: number): boolean => id === Block.Grass || id === Block.Dirt || id === Block.Stone || id === Block.Sand;
 /** 잎만으로 이루어진 덩어리는 잔해가 되지 않고 시든다 */
@@ -113,7 +113,7 @@ export function findUnsupported(world: World, seeds: ReadonlyArray<readonly [num
   // 앵커에 닿은 칸에서 시작
   for (let i = 0; i < n; i++) {
     const x = cells[i * 3], y = cells[i * 3 + 1], z = cells[i * 3 + 2];
-    const c = COST[world.getBlock(x, y, z)];
+    const c = COST[BLOCK_BASE[world.getBlock(x, y, z)]];
     let best = 0;
     for (const [dx, dy, dz] of D6) {
       const nb = world.getBlock(x + dx, y + dy, z + dz);
@@ -132,7 +132,7 @@ export function findUnsupported(world: World, seeds: ReadonlyArray<readonly [num
     for (const [dx, dy, dz] of D6) {
       const j = index.get(key(x + dx, y + dy, z + dz));
       if (j === undefined || j < 0) continue;
-      const c = COST[world.getBlock(x + dx, y + dy, z + dz)];
+      const c = COST[BLOCK_BASE[world.getBlock(x + dx, y + dy, z + dz)]];
       // 이웃 j 의 입장에서: i 가 아래에 있으면 받쳐 주는 것(v), 위에 있으면 매다는 것(hang)
       const cost = dy === 1 ? c.v : dy === -1 ? c.hang : c.h;
       const v = s[i] - cost;

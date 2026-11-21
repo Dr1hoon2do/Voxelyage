@@ -13,6 +13,7 @@
  *   접촉   — 겉면 블록을 반지름 0.5 구로 보고 월드 고체 복셀과의 겹침에 비례해 밀어낸다 (스프링-댐퍼)
  */
 import { BLOCK_MASS, BLOCK_SOLID, Block } from './blocks';
+import { FACING_VEC, facingOf, isHelm, type FacingId } from './blockmodels';
 import { CONFIG } from './config';
 import { Quat, invert3, type V3 } from './math3d';
 import { raycastVoxels, type RayHit } from './raycast';
@@ -81,6 +82,8 @@ export class Ship {
   buoy = new Float32Array(0); // 부력을 받는 칸의 중심 (로컬, 절대)
   nBuoy = 0;
   helm: [number, number, number] | null = null;
+  /** 조타륜이 보는 방향 (선박 로컬: N = 선수) */
+  helmFacing: FacingId = 0;
   // 몸체 경계 (칸 좌표, 포함)
   minX = 0;
   minY = 0;
@@ -183,6 +186,29 @@ export class Ship {
     out.z = R[6] * lx + R[7] * ly + R[8] * lz;
     return out;
   }
+  /**
+   * 조타수가 서는 자리(로컬 좌표, 발 위치). 조타륜이 보는 방향의 반대쪽(바퀴 뒤)이 기본이고,
+   * 막혀 있거나 바닥이 없으면 양옆, 그다음 앞쪽 순으로 서 있을 수 있는 칸을 찾는다.
+   */
+  helmSeat(out: V3): V3 | null {
+    if (!this.helm) return null;
+    const [hx, hy, hz] = this.helm;
+    const [fx, fz] = FACING_VEC[this.helmFacing];
+    const order: [number, number][] = [[-fx, -fz], [-fz, fx], [fz, -fx], [fx, fz]];
+    for (const [dx, dz] of order) {
+      const x = hx + dx, z = hz + dz;
+      if (this.isSolidCell(x, hy, z) || this.isSolidCell(x, hy + 1, z) || !this.isSolidCell(x, hy - 1, z)) continue;
+      out.x = x + 0.5;
+      out.y = hy + 0.01;
+      out.z = z + 0.5;
+      return out;
+    }
+    out.x = hx + 0.5 - fx;
+    out.y = hy + 0.01;
+    out.z = hz + 0.5 - fz;
+    return out;
+  }
+
   /** 월드 방향벡터를 로컬로 */
   dirToLocal(dx: number, dy: number, dz: number, out: V3): V3 {
     const R = this.R;
@@ -281,6 +307,7 @@ export class Ship {
     let M = 0, mx = 0, my = 0, mz = 0, sxx = 0, syy = 0, szz = 0, sxy = 0, sxz = 0, syz = 0;
     let minX = Infinity, minY = Infinity, minZ = Infinity, maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
     let helm: [number, number, number] | null = null;
+    let helmFacing: FacingId = 0;
     for (const c of this.body.chunks.values()) {
       const d = c.data;
       const bx = c.cx * 16, by = c.cy * 16, bz = c.cz * 16;
@@ -302,7 +329,10 @@ export class Ship {
         sxz += m * cx * cz;
         syz += m * cy * cz;
         if (id === Block.Sail) sails.push(lx, ly, lz);
-        if (id === Block.Helm && !helm) helm = [lx, ly, lz];
+        if (isHelm(id) && !helm) {
+          helm = [lx, ly, lz];
+          helmFacing = facingOf(id);
+        }
         if (lx < minX) minX = lx;
         if (lx > maxX) maxX = lx;
         if (ly < minY) minY = ly;
@@ -314,6 +344,7 @@ export class Ship {
     this.solid = Int32Array.from(solid);
     this.sails = Int32Array.from(sails);
     this.helm = helm;
+    this.helmFacing = helmFacing;
     this.mass = M;
     if (solid.length === 0) {
       this.minX = this.minY = this.minZ = 0;

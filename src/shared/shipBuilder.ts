@@ -4,6 +4,7 @@
  *  - assembleShip: 월드에 지어 둔 구조물(조타륜에 이어진 craft 블록)을 하나의 선박으로 조립한다
  */
 import { BLOCK_CRAFT, Block } from './blocks';
+import { isHelm } from './blockmodels';
 import { CONFIG } from './config';
 import { Ship } from './ship';
 import type { World } from './world';
@@ -12,9 +13,10 @@ import type { World } from './world';
 export const SLOOP = {
   width: 7,
   length: 11,
-  helm: [3, 3, 8] as const,
-  /** 갑판에 설 자리 (발 위치). 돛대가 시야 정중앙을 가리지 않게 조타륜 오른쪽 옆 */
-  stand: [5.1, 3.02, 8.5] as const,
+  /** 조타륜은 중심에서 우현 쪽으로 한 칸 비켜 놓아, 바퀴 뒤에 선 조타수의 정면을 돛대가 가리지 않는다. 선수(북)를 본다 */
+  helm: [4, 3, 8] as const,
+  /** 갑판에 설 자리 (발 위치): 조타륜 바로 뒤 */
+  stand: [4.5, 3.02, 9.5] as const,
 };
 
 /**
@@ -55,7 +57,7 @@ export function buildSloop(ship: Ship): void {
  * 블록은 월드에서 사라지고, 선박은 그 자리에 그대로 놓인다. 실패하면 null.
  */
 export function assembleShip(world: World, id: number, hx: number, hy: number, hz: number): Ship | null {
-  if (world.getBlock(hx, hy, hz) !== Block.Helm) return null;
+  if (!isHelm(world.getBlock(hx, hy, hz))) return null;
   const found: number[] = [];
   const seen = new Set<number>();
   const keyOf = (x: number, y: number, z: number) => ((x + 4096) * 8192 + (y + 4096)) * 8192 + (z + 4096);

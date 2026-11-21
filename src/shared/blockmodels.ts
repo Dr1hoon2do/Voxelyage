@@ -1,0 +1,134 @@
+/**
+ * 블록 정의 틀: 방향(Facing), 모양 있는 블록(모델), 사용 가능한 블록(use).
+ *
+ * 대부분의 블록은 평범한 정육면체지만, 조타륜처럼 모양이 뚜렷해야 하거나 방향이 있는 블록(마인크래프트의 엔티티 블록 같은 것)은
+ *   - 방향: 방향마다 블록 id 를 따로 둔다 (북/동/남/서). 저장·선박 조립·분리·잔해에 별도 상태 배열이 필요 없다.
+ *   - 모양: 1/16 칸 단위의 색 입힌 상자 목록(모델)으로 그린다. 충돌과 조준은 칸 전체로 하므로 맞히기 쉽다.
+ *   - 사용: use 로 어떤 동작을 하는 블록인지 등록한다 (조타륜 = 'helm'). 돛·닻은 같은 방식으로 여기에 등록한다.
+ * 모델이 있는 블록은 이웃의 면을 가리지 않는다(BLOCK_FULL 이 아니다). 그래서 작은 받침 주변에서도 바닥이 보인다.
+ */
+import { BLOCK_BASE, BLOCK_SOLID, Block, hexToLinear } from './blocks';
+
+/** 방향. 선박 로컬에서는 N = 선수(-z), E = 우현(+x), S = 선미(+z), W = 좌현(-x) */
+export const Facing = { N: 0, E: 1, S: 2, W: 3 } as const;
+export type FacingId = 0 | 1 | 2 | 3;
+/** 방향의 (dx, dz) */
+export const FACING_VEC: ReadonlyArray<readonly [number, number]> = [
+  [0, -1],
+  [1, 0],
+  [0, 1],
+  [-1, 0],
+];
+export const FACING_NAME_WORLD = ['북', '동', '남', '서'];
+export const FACING_NAME_SHIP = ['선수', '우현', '선미', '좌현'];
+
+/** 수평 방향 (dx, dz) 에 가장 가까운 동서남북 */
+export function facingFromDir(dx: number, dz: number): FacingId {
+  if (Math.abs(dz) >= Math.abs(dx)) return dz <= 0 ? 0 : 2;
+  return dx > 0 ? 1 : 3;
+}
+
+/** 위에서 보아 시계 방향으로 turns 번 돌린 방향 */
+export const rotateFacing = (f: FacingId, turns: number): FacingId => (((f + turns) % 4) + 4) % 4 as FacingId;
+
+/** 방향을 가질 수 있는 기준 블록 → 방향별 변형 id [북, 동, 남, 서] */
+const VARIANTS: Record<number, [number, number, number, number]> = {
+  [Block.Helm]: [Block.Helm, Block.HelmE, Block.HelmS, Block.HelmW],
+};
+
+export const hasFacing = (base: number): boolean => VARIANTS[BLOCK_BASE[base]] !== undefined;
+/** 기준 블록(또는 변형)을 f 방향의 id 로. 방향이 없는 블록은 그대로 */
+export function withFacing(id: number, f: FacingId): number {
+  const v = VARIANTS[BLOCK_BASE[id]];
+  return v ? v[f] : id;
+}
+export function facingOf(id: number): FacingId {
+  const v = VARIANTS[BLOCK_BASE[id]];
+  const i = v ? v.indexOf(id) : 0;
+  return (i < 0 ? 0 : i) as FacingId;
+}
+
+/** 축에 정렬된 회전 S (행 우선 3×3, 로컬 → 월드)로 블록 방향을 옮긴다. 방향 없는 블록은 그대로 */
+export function rotateBlockBy(id: number, S: ReadonlyArray<number>): number {
+  if (!hasFacing(id)) return id;
+  const [fx, fz] = FACING_VEC[facingOf(id)];
+  return withFacing(id, facingFromDir(S[0] * fx + S[2] * fz, S[6] * fx + S[8] * fz));
+}
+
+/* ---------------- 사용 ---------------- */
+export type UseKind = 'helm';
+const USE: Record<number, UseKind> = { [Block.Helm]: 'helm' };
+/** 이 블록을 '사용'(우클릭/놓기 버튼)하면 일어나는 일. 없으면 null */
+export const useKind = (id: number): UseKind | null => USE[BLOCK_BASE[id]] ?? null;
+export const isHelm = (id: number): boolean => useKind(id) === 'helm';
+
+/* ---------------- 모델 ---------------- */
+export interface ModelBox {
+  /** 1/16 칸 단위 (0~16) */
+  x0: number;
+  y0: number;
+  z0: number;
+  x1: number;
+  y1: number;
+  z1: number;
+  /** 선형 RGB */
+  rgb: [number, number, number];
+}
+
+const box = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, hex: number): ModelBox => ({
+  x0, y0, z0, x1, y1, z1, rgb: hexToLinear(hex),
+});
+
+/** 칸 중심 (8, 8) 을 축으로 위에서 보아 시계 방향 90° × turns */
+function rotateModel(boxes: ModelBox[], turns: number): ModelBox[] {
+  const t = ((turns % 4) + 4) % 4;
+  if (t === 0) return boxes;
+  return boxes.map((b) => {
+    let { x0, z0, x1, z1 } = b;
+    for (let i = 0; i < t; i++) {
+      // (x, z) → (8 - (z - 8), 8 + (x - 8)) = (16 - z, x)
+      const nx0 = 16 - z1, nx1 = 16 - z0, nz0 = x0, nz1 = x1;
+      x0 = nx0; x1 = nx1; z0 = nz0; z1 = nz1;
+    }
+    return { ...b, x0, z0, x1, z1 };
+  });
+}
+
+const WOOD = 0x8a5a2e;
+const DARK = 0x573719;
+const BRASS = 0xc9a24a;
+const PEG = 0xb98a4a;
+
+/**
+ * 조타륜 (북향). 조타수는 칸의 남쪽(+z)에서 북쪽을 보고 선다. 받침판과 기둥 위에 바퀴가 서 있다.
+ * 바퀴는 칸 격자(1.4/16)로 찍은 원: 테두리 고리, 살대 8개, 놋쇠 중심축, 테두리 밖으로 튀어나온 손잡이.
+ */
+function helmModel(): ModelBox[] {
+  const boxes: ModelBox[] = [];
+  boxes.push(box(3, 0, 5, 13, 2, 13, DARK)); // 받침판
+  boxes.push(box(6.5, 2, 7.5, 9.5, 8.6, 11.5, DARK)); // 기둥
+  const c = 1.4; // 바퀴 격자 크기
+  const cx = 8, cy = 9.6;
+  const z0 = 9.2, z1 = 10.8; // 바퀴 두께 (남쪽 면 쪽이 조타수를 향한다)
+  const cell = (i: number, j: number, hex: number, half = c / 2, zz0 = z0, zz1 = z1) =>
+    boxes.push(box(cx + c * i - half, cy + c * j - half, zz0, cx + c * i + half, cy + c * j + half, zz1, hex));
+  for (let i = -3; i <= 3; i++) {
+    for (let j = -3; j <= 3; j++) {
+      const d = Math.hypot(i, j);
+      if (d >= 2.4 && d <= 3.3) cell(i, j, WOOD); // 테두리
+      else if (d > 0 && d < 2.4 && (i === 0 || j === 0 || Math.abs(i) === Math.abs(j))) cell(i, j, WOOD, c * 0.4); // 살대
+    }
+  }
+  cell(0, 0, BRASS, 1.1, 8.4, 11.6); // 중심축
+  for (const [i, j] of [[4, 0], [-4, 0], [0, 4], [0, -4], [3, 3], [-3, 3], [3, -3], [-3, -3]]) cell(i, j, PEG, 0.5, 9.4, 10.6); // 손잡이
+  return boxes;
+}
+
+/** 블록 id → 모델 (없으면 일반 정육면체) */
+export const BLOCK_MODEL: (ModelBox[] | undefined)[] = new Array(256).fill(undefined);
+const HELM_N = helmModel();
+VARIANTS[Block.Helm].forEach((id, f) => (BLOCK_MODEL[id] = rotateModel(HELM_N, f)));
+
+/** 이웃의 면을 가리고 AO 를 만드는 '꽉 찬 불투명 정육면체'인가 (충돌용 BLOCK_SOLID 와 다르다) */
+export const BLOCK_FULL = new Uint8Array(256);
+for (let i = 0; i < 256; i++) BLOCK_FULL[i] = BLOCK_SOLID[i] && !BLOCK_MODEL[i] ? 1 : 0;

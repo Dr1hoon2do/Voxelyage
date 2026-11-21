@@ -74,6 +74,8 @@ export const emptyInput = (): PlayerInput => ({
 });
 
 const SNAP_DOWN = 0.12;
+/** 수직 이동에서 선박과의 충돌 반경을 줄이는 폭. 살짝 기운 선체 벽을 따라 오를 때 미세하게 파고들어 막히는 것을 막는다 */
+const SKIN = 0.012;
 /** 걷는 중 올라설 수 있는 턱 높이. 기운 갑판은 월드 수평으로 걸으면 오르막이라 이 정도는 올라타야 안 끼인다 */
 const STEP_UP = 0.4;
 const HALF = CONFIG.player.width / 2;
@@ -82,7 +84,7 @@ const tmp = { x: 0, y: 0, z: 0 };
 const tmp2 = { x: 0, y: 0, z: 0 };
 
 /** 발 위치 (px,py,pz) 에 몸을 두면 월드 블록이나 선박과 겹치는가 */
-export function collidesAt(ctx: PlayerContext, px: number, py: number, pz: number): boolean {
+export function collidesAt(ctx: PlayerContext, px: number, py: number, pz: number, skin = 0): boolean {
   const w = ctx.world;
   const x0 = Math.floor(px - HALF), x1 = Math.floor(px + HALF);
   const y0 = Math.floor(py), y1 = Math.floor(py + HEIGHT - 0.001);
@@ -92,7 +94,7 @@ export function collidesAt(ctx: PlayerContext, px: number, py: number, pz: numbe
       for (let x = x0; x <= x1; x++) if (w.isSolid(x, y, z)) return true;
   for (const s of ctx.ships) {
     if (Math.hypot(px - s.x, py - s.y, pz - s.z) > s.radius + 3) continue;
-    if (s.overlapsBody(px, py, pz, HALF, HEIGHT - 0.001)) return true;
+    if (s.overlapsBody(px, py, pz, HALF - skin, HEIGHT - 0.001)) return true;
   }
   return false;
 }
@@ -285,9 +287,9 @@ export function stepPlayer(ctx: PlayerContext, p: PlayerState, input: PlayerInpu
       const S = CONFIG.ship;
       ship.throttle = Math.max(S.throttleMin, Math.min(1, ship.throttle + input.moveZ * S.throttleRate * dt));
       ship.steer = input.moveX;
-      const [hx, hy, hz] = ship.helm;
-      // 조타륜 오른쪽 옆에 선다 (돛대가 정면을 가리지 않는다)
-      const w = ship.localToWorld(hx + 2.1, hy + 0.01, hz + 0.5, tmp);
+      // 조타륜이 보는 방향의 반대쪽(바퀴 뒤)에 선다. 막혀 있으면 옆, 앞 순서
+      const seat = ship.helmSeat({ x: 0, y: 0, z: 0 })!;
+      const w = ship.localToWorld(seat.x, seat.y, seat.z, tmp);
       p.x = w.x;
       p.y = w.y;
       p.z = w.z;
@@ -366,6 +368,7 @@ export function stepPlayer(ctx: PlayerContext, p: PlayerState, input: PlayerInpu
 
   const canStep = wasGround && !wet && !p.fly && p.vy <= 0 && !input.jump;
   const wcol: Collide = (x, y, z) => collidesAt(ctx, x, y, z);
+  const vcol: Collide = (x, y, z) => collidesAt(ctx, x, y, z, SKIN);
   const bx = moveHorizG(p, wcol, 0, p.vx * dt, canStep);
   if (bx) p.vx = 0;
   const bz = moveHorizG(p, wcol, 2, p.vz * dt, canStep);
@@ -379,7 +382,7 @@ export function stepPlayer(ctx: PlayerContext, p: PlayerState, input: PlayerInpu
   // 지면 흡착: 직전 틱에 땅(선박 갑판 포함)에 서 있었다면 짧은 거리는 붙어 내려간다.
   // 출렁이는 갑판이 중력보다 빨리 멀어져도 공중으로 떠 버리지 않는다.
   if (wasGround && !wet && !p.fly && !input.jump && p.vy <= 0) dy = Math.min(dy, -SNAP_DOWN);
-  if (moveAxisG(p, wcol, 1, dy)) {
+  if (moveAxisG(p, vcol, 1, dy)) {
     if (vyBefore < 0) p.onGround = true;
     p.vy = 0;
   }

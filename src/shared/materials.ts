@@ -6,7 +6,7 @@
  *   이는 약 0.4 MJ 에 해당한다. 게임에서는 이것을 1/30 로 줄여 삽으로 흙 한 칸에 약 3분이 걸린다.
  *   걸리는 시간(초) = 일(J) / (사람 일률 × 도구 효율 × 시간 배율)
  */
-import { Block } from './blocks';
+import { BLOCK_BASE, Block } from './blocks';
 import { CONFIG } from './config';
 import { Item } from './items';
 
@@ -38,7 +38,8 @@ const M: Record<number, MaterialInfo> = {
 };
 
 export const MATERIAL: (MaterialInfo | undefined)[] = [];
-for (let i = 0; i < 256; i++) MATERIAL[i] = M[i];
+// 방향 변형 블록은 기준 블록과 같은 재질이다
+for (let i = 0; i < 256; i++) MATERIAL[i] = M[BLOCK_BASE[i]];
 
 /** 도구 종류별 효율: [필요 도구][사용한 도구] */
 const EFF: Record<Exclude<ToolNeed, 'any'>, Record<ToolClass, number>> = {

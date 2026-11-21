@@ -3,6 +3,7 @@
  * DOM/Three.js 에 의존하지 않는다. 클라이언트와 (이후) 서버가 같은 클래스를 쓴다.
  */
 import { BLOCK_SOLID, Block } from './blocks';
+import { FACING_VEC, facingFromDir, hasFacing, rotateBlockBy, withFacing, type FacingId } from './blockmodels';
 import { CONFIG } from './config';
 import { SEA_LEVEL } from './constants';
 import { hash2 } from './noise';
@@ -431,7 +432,7 @@ export class Sim implements PlayerContext {
         return false;
       }
       seen.add(k);
-      cells.push({ x: wx, y: wy, z: wz, id: ship.body.getBlock(sol[i], sol[i + 1], sol[i + 2]), dmg: ship.body.getDamage(sol[i], sol[i + 1], sol[i + 2]) });
+      cells.push({ x: wx, y: wy, z: wz, id: rotateBlockBy(ship.body.getBlock(sol[i], sol[i + 1], sol[i + 2]), S), dmg: ship.body.getDamage(sol[i], sol[i + 1], sol[i + 2]) });
     }
     for (const c of cells) {
       this.world.setBlock(c.x, c.y, c.z, c.id);
@@ -446,11 +447,23 @@ export class Sim implements PlayerContext {
     return true;
   }
 
+  /** 놓는 사람이 보는 방향을 동서남북(선박 위에서는 선수·우현·선미·좌현)으로 */
+  facingFor(player: PlayerState, ship?: Ship): FacingId {
+    const fx = -Math.sin(player.yaw), fz = -Math.cos(player.yaw);
+    if (ship) {
+      const d = ship.dirToLocal(fx, 0, fz, { x: 0, y: 0, z: 0 });
+      return facingFromDir(d.x, d.z);
+    }
+    return facingFromDir(fx, fz);
+  }
+
   /** 조준한 면 바깥 칸에 블록을 놓는다 */
-  placeAt(t: Target, id: number, player: PlayerState): boolean {
+  placeAt(t: Target, baseId: number, player: PlayerState): boolean {
     this.placeReason = '';
     if (!t.nx && !t.ny && !t.nz) return false;
     const x = t.x + t.nx, y = t.y + t.ny, z = t.z + t.nz;
+    // 방향이 있는 블록은 놓는 사람이 보는 방향을 향한다 (선박 위에서는 선박 기준 방향)
+    const id = hasFacing(baseId) ? withFacing(baseId, this.facingFor(player, t.kind === 'ship' ? t.ship : undefined)) : baseId;
     if (t.kind === 'world') {
       const b = this.world.getBlock(x, y, z);
       if (b !== Block.Air && b !== Block.Water) return false;
@@ -482,7 +495,13 @@ export class Sim implements PlayerContext {
   /** 조타륜을 눌렀을 때: 선박 위 조타륜이면 탑승, 월드의 조타륜이면 연결된 블록을 선박으로 조립 */
   interactHelm(player: PlayerState, t: Target): InteractResult {
     if (t.kind === 'ship') {
-      player.mounted = t.ship!.id;
+      const ship = t.ship!;
+      player.mounted = ship.id;
+      // 조타륜이 보는 방향(선수 쪽)으로 시선을 돌린다
+      const [fx, fz] = FACING_VEC[ship.helmFacing];
+      const v = ship.dirToWorld(fx, 0, fz, { x: 0, y: 0, z: 0 });
+      player.yaw = Math.atan2(-v.x, -v.z);
+      player.pitch = -0.1;
       return { type: 'mounted', text: '조타륜을 잡았다' };
     }
     const ship = assembleShip(this.world, this.nextShipId, t.x, t.y, t.z);

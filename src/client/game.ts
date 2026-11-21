@@ -3,7 +3,8 @@
  * 상태: menu → loading → ready → playing ⇄ paused
  */
 import * as THREE from 'three';
-import { BLOCK_INFO, Block } from '../shared/blocks';
+import { BLOCK_INFO } from '../shared/blocks';
+import { FACING_NAME_SHIP, FACING_NAME_WORLD, facingOf, useKind } from '../shared/blockmodels';
 import { CONFIG } from '../shared/config';
 import { TICK_DT } from '../shared/constants';
 import { ITEMS, type Inventory } from '../shared/items';
@@ -162,7 +163,7 @@ export class Game implements InputHost {
   place(): void {
     const sim = this.sim, p = this.player, t = this.target;
     if (!sim || !p || !t || this.state !== 'playing') return;
-    if (t.id === Block.Helm) {
+    if (useKind(t.id) === 'helm') {
       if (p.mounted) {
         this.controls.dismount = true;
         return;
@@ -175,7 +176,12 @@ export class Game implements InputHost {
     }
     const inv = sim.inventoryOf(p);
     const r = sim.placeHeld(p, t);
-    if (r === 'noitem') this.hud.toast('손에 든 재료가 없다. 1~9로 재료를 고르세요', 'warn');
+    if (r === 'ok') {
+      // 방향이 있는 블록은 어느 쪽을 향해 놓였는지 알려 준다
+      const body = t.kind === 'ship' ? t.ship!.body : sim.world;
+      const id = body.getBlock(t.x + t.nx, t.y + t.ny, t.z + t.nz);
+      if (useKind(id) === 'helm') this.hud.toast(`조타륜을 ${this.facingText(id, t.kind === 'ship')}으로 놓았다`);
+    } else if (r === 'noitem') this.hud.toast('손에 든 재료가 없다. 1~9로 재료를 고르세요', 'warn');
     else if (r === 'unsupported') this.hud.toast('지탱할 곳이 없다. 땅에 닿게 이어 짓거나 배 위에 지으세요', 'warn');
     else if (r === 'short') {
       const d = ITEMS[inv.held];
@@ -484,9 +490,15 @@ export class Game implements InputHost {
     this.hud.setTarget(this.describeTarget(t, inv, dmg));
   }
 
+  /** 방향 블록이 보는 쪽: 배 위에서는 선수·우현·선미·좌현, 땅 위에서는 동서남북 */
+  private facingText(id: number, onShip: boolean): string {
+    const f = facingOf(id);
+    return onShip ? `${FACING_NAME_SHIP[f]} 방향` : `${FACING_NAME_WORLD[f]}쪽`;
+  }
+
   /** 조준한 블록 설명: 이름, 누적 피해, 필요 도구와 지금 도구로 남은 시간 */
   private describeTarget(t: Target, inv: Inventory, dmg: number): string {
-    if (t.id === Block.Helm) return `조타륜 — ${this.touchMode ? '놓기' : '우클릭'}`;
+    if (useKind(t.id) === 'helm') return `조타륜 (${this.facingText(t.id, t.kind === 'ship')}) — ${this.touchMode ? '놓기' : '우클릭'}으로 잡기`;
     const m = MATERIAL[t.id];
     const name = BLOCK_INFO[t.id].name;
     if (!m) return name;
