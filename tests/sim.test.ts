@@ -207,6 +207,34 @@ describe('선박 위의 플레이어', () => {
     expect(ship.steer).toBe(0);
   });
 
+  it('배가 기울어 있어도 갑판 위를 막힘 없이 걸을 수 있다', () => {
+    const { sim, ship } = oceanSim();
+    const p = sim.addPlayer();
+    const w = ship.localToWorld(5.1, 3.2, 8.5, { x: 0, y: 0, z: 0 });
+    p.x = w.x;
+    p.y = w.y;
+    p.z = w.z;
+    run(sim, 5);
+    ship.throttle = 1;
+    ship.steer = 0.6; // 선회하면 옆으로 기운다
+    run(sim, 6);
+    expect(Math.abs(ship.R[3])).toBeGreaterThan(0.05); // 실제로 기울어 있다
+    const z0 = ship.worldToLocal(p.x, p.y, p.z, { x: 0, y: 0, z: 0 }).z;
+    let maxStall = 0;
+    let stall = 0;
+    for (let i = 0; i < 90; i++) {
+      p.yaw = headingOf(ship.q); // 선수 방향을 보며 전진
+      const before = ship.worldToLocal(p.x, p.y, p.z, { x: 0, y: 0, z: 0 });
+      sim.tick(TICK_DT, [{ ...emptyInput(), moveZ: 1 }]);
+      const after = ship.worldToLocal(p.x, p.y, p.z, { x: 0, y: 0, z: 0 });
+      stall = before.z - after.z < 0.02 && i > 10 ? stall + 1 : 0;
+      maxStall = Math.max(maxStall, stall);
+    }
+    const z1 = ship.worldToLocal(p.x, p.y, p.z, { x: 0, y: 0, z: 0 }).z;
+    expect(z0 - z1).toBeGreaterThan(3.5); // 1.5초에 3.5m 이상 전진 (걷기 5 m/s)
+    expect(maxStall).toBeLessThan(8);
+  });
+
   it('물에 빠진 플레이어는 수면에 뜬다', () => {
     const { sim } = oceanSim();
     const p = sim.addPlayer(40, 36, 40);

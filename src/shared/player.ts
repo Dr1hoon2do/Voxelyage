@@ -71,6 +71,8 @@ export const emptyInput = (): PlayerInput => ({
 });
 
 const SNAP_DOWN = 0.12;
+/** 걷는 중 올라설 수 있는 턱 높이. 기운 갑판은 월드 수평으로 걸으면 오르막이라 이 정도는 올라타야 안 끼인다 */
+const STEP_UP = 0.4;
 const HALF = CONFIG.player.width / 2;
 const HEIGHT = CONFIG.player.height;
 const tmp = { x: 0, y: 0, z: 0 };
@@ -115,6 +117,37 @@ function moveAxis(ctx: PlayerContext, p: PlayerState, axis: 0 | 1 | 2, delta: nu
     p.y = ny;
     p.z = nz;
   }
+  return false;
+}
+
+/**
+ * 수평 이동 + 스텝업. 막혔고 땅에 서 있었다면, STEP_UP 만큼 올린 자리에서 같은 이동을 다시 시도해
+ * 더 멀리 갈 수 있으면 그 위로 올라타고 바닥에 다시 붙는다.
+ */
+function moveHoriz(ctx: PlayerContext, p: PlayerState, axis: 0 | 2, delta: number, canStep: boolean): boolean {
+  const x = p.x, y = p.y, z = p.z;
+  const blocked = moveAxis(ctx, p, axis, delta);
+  if (!blocked || !canStep) return blocked;
+  const bx = p.x, bz = p.z;
+  const moved1 = Math.abs(axis === 0 ? bx - x : bz - z);
+  p.x = x;
+  p.y = y + STEP_UP;
+  p.z = z;
+  if (collidesAt(ctx, p.x, p.y, p.z)) {
+    p.x = bx;
+    p.y = y;
+    p.z = bz;
+    return true;
+  }
+  const blocked2 = moveAxis(ctx, p, axis, delta);
+  const moved2 = Math.abs(axis === 0 ? p.x - x : p.z - z);
+  if (blocked2 && moved2 <= moved1 + 1e-4) {
+    p.x = bx;
+    p.y = y;
+    p.z = bz;
+    return true;
+  }
+  moveAxis(ctx, p, 1, -STEP_UP); // 올라선 자리의 바닥에 다시 붙는다
   return false;
 }
 
@@ -226,9 +259,10 @@ export function stepPlayer(ctx: PlayerContext, p: PlayerState, input: PlayerInpu
     return;
   }
 
-  const bx = moveAxis(ctx, p, 0, p.vx * dt);
+  const canStep = wasGround && !wet && !p.fly && p.vy <= 0 && !input.jump;
+  const bx = moveHoriz(ctx, p, 0, p.vx * dt, canStep);
   if (bx) p.vx = 0;
-  const bz = moveAxis(ctx, p, 2, p.vz * dt);
+  const bz = moveHoriz(ctx, p, 2, p.vz * dt, canStep);
   if (bz) p.vz = 0;
   // 물에서 벽(뭍·선체 가장자리)에 막히면 기어오른다. 물 밖으로 나온 직후에도 벽에 붙어 있으면 이어서 오른다
   if (p.wetT > 0 && (bx || bz) && Math.abs(mf) + Math.abs(mr) > 0.1) p.vy = Math.max(p.vy, C.swim.climb);
