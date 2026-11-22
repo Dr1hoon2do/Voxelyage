@@ -210,8 +210,7 @@ export class Particles {
 export class DropsView {
   private readonly mesh: THREE.InstancedMesh;
   private readonly m = new THREE.Matrix4();
-  private readonly q = new THREE.Quaternion();
-  private readonly e = new THREE.Euler();
+  private readonly q = new THREE.Quaternion(); // 회전 없음 (단위 사원수)
   private readonly pos = new THREE.Vector3();
   private readonly sc = new THREE.Vector3();
   private readonly col = new THREE.Color();
@@ -237,10 +236,8 @@ export class DropsView {
     for (let i = 0; i < n; i++) {
       const d = drops[i];
       const def = ITEMS[d.item];
-      // 더미가 클수록 조금 커지고, 천천히 돌며 위아래로 살짝 흔들린다
+      // 더미가 클수록 조금 커진다. 돌지 않고 반듯하게 놓여 있고, 위아래로만 아주 살짝 흔들린다
       const s = 1 + Math.min(0.9, Math.log2(d.n + 1) * 0.28);
-      this.e.set(0.4, time * 1.6 + d.id, 0.3);
-      this.q.setFromEuler(this.e);
       this.pos.set(d.x, d.y + 0.05 + Math.sin(time * 2.4 + d.id) * 0.03, d.z);
       this.sc.setScalar(s);
       this.m.compose(this.pos, this.q, this.sc);
