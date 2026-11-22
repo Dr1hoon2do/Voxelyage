@@ -8,11 +8,9 @@ import { CONFIG } from './config';
 import { SEA_LEVEL } from './constants';
 import { hash2 } from './noise';
 import {
-  carryPlayer,
   createPlayer,
   emptyInput,
   playerOverlapsBox,
-  stepPlayer,
   type PlayerContext,
   type PlayerInput,
   type PlayerState,
@@ -133,13 +131,8 @@ export class Sim implements PlayerContext {
     }
     const w = this.wind();
     const env = { world: this.world, windX: w.x, windZ: w.z };
-    // 구조물(선박·잔해)의 물리: 힘 계산, 엔진 적분(지형·구조물끼리 충돌 포함), 충격 피해
-    this.applyPhysicsImpacts(this.physics.step(this.ships, dt, env));
-    this.stepDrops(dt);
-    // 가만히 놓인 잔해는 월드 블록으로 다시 굳는다
-    for (const s of [...this.ships]) if (s.debris && s.asleep && !s.noSolidify && !s.floating) this.trySolidify(s);
-    if (this.ships.some((s) => s.empty)) this.ships = this.ships.filter((s) => !s.empty);
-    for (const p of this.players) carryPlayer(this, p);
+    // 플레이어 입력으로 정해지는 값 (짐 무게에 따른 속도·점프·질량)
+    const entries: { p: PlayerState; input: PlayerInput }[] = [];
     for (let i = 0; i < this.players.length; i++) {
       const p = this.players[i];
       const inv = this.inventories.get(p.id);
@@ -147,8 +140,14 @@ export class Sim implements PlayerContext {
       p.speedMul = inv ? inv.speedMul() : 1; // 짐이 무거우면 느려진다
       p.jumpMul = inv ? inv.jumpMul() : 1;
       p.mass = CONFIG.player.bodyMass + (inv ? inv.totalMass() : 0);
-      stepPlayer(this, p, inputs[i] ?? emptyInput(), dt);
+      entries.push({ p, input: inputs[i] ?? emptyInput() });
     }
+    // 구조물(선박·잔해)과 플레이어의 물리: 힘 계산, 엔진 적분(지형·구조물·플레이어 충돌 포함), 충격 피해
+    this.applyPhysicsImpacts(this.physics.step(this.ships, dt, env, this, entries));
+    this.stepDrops(dt);
+    // 가만히 놓인 잔해는 월드 블록으로 다시 굳는다
+    for (const s of [...this.ships]) if (s.debris && s.asleep && !s.noSolidify && !s.floating) this.trySolidify(s);
+    if (this.ships.some((s) => s.empty)) this.ships = this.ships.filter((s) => !s.empty);
     this.water.step(CONFIG.world.waterFillPerTick);
   }
 

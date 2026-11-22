@@ -107,8 +107,8 @@ describe('플레이어도 물리를 가진다', () => {
   it('떠 있는 구조물을 옆에서 밀면 밀려간다', () => {
     const sim = mk();
     const s = raft(sim, 2, 2);
-    // 위에 한 겹 더 얹은 2×2×2 판자 덩어리 (좌우 대칭이라 수평으로 뜬다)
-    for (let x = 0; x < 2; x++) for (let z = 0; z < 2; z++) s.body.setBlock(x, 1, z, Block.Planks);
+    // 위로 두 겹 더 쌓은 2×2×7 판자 기둥 (물에서 기어오를 수 없는 높이)
+    for (let y = 1; y < 7; y++) for (let x = 0; x < 2; x++) for (let z = 0; z < 2; z++) s.body.setBlock(x, y, z, Block.Planks);
     run(sim, 360);
     const x0 = s.x;
     const p = sim.addPlayer(s.x - 2.4, s.y + 1.2, s.z); // 물 위, 벽 바깥에서

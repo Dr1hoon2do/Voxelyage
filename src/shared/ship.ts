@@ -15,7 +15,7 @@
 import { BLOCK_MASS, BLOCK_SOLID, Block } from './blocks';
 import { FACING_VEC, facingOf, isHelm, type FacingId } from './blockmodels';
 import { CONFIG } from './config';
-import { Quat, capsuleCellDist2, invert3, type V3 } from './math3d';
+import { Quat, invert3, type V3 } from './math3d';
 import { raycastVoxels, type RayHit } from './raycast';
 import { waterSurface } from './water';
 import { World } from './world';
@@ -108,6 +108,8 @@ export class Ship {
   debris = false;
   /** 월드에 굳히지 못한 잔해는 다시 시도하지 않는다 */
   noSolidify = false;
+  /** 고정: 움직이지 않는 물체로 취급한다 (엔진의 고정 몸체). 테스트나 연출에서 포즈를 직접 정할 때 쓴다 */
+  pinned = false;
   /** freeze: 가만히 있는 선박은 물리·접촉 계산을 건너뛴다 */
   asleep = false;
   private restT = 0;
@@ -292,105 +294,6 @@ export class Ship {
     const [W, H, D] = this.dryDim;
     if (i < 0 || j < 0 || k < 0 || i >= W || j >= H || k >= D) return false;
     return this.dry[i + W * (k + D * j)] === 1;
-  }
-
-  /**
-   * 플레이어 몸이 선체의 고체 칸과 겹치는가.
-   * 선박 로컬 축 기준으로 똑바로 선 캡슐(바닥 중심 (cx, y, cz), 반지름 r, 높이 h)로 본다 (데크 중력 모델).
-   * 캡슐은 선박이 yaw 로 돌아도 모양이 변하지 않아서 돌 때 모서리가 주변 블록을 파고들어 끼는 일이 없고,
-   * 둥근 바닥과 머리 덕에 칸 모서리를 따라 매끄럽게 미끄러진다.
-   */
-  overlapsBody(cx: number, y: number, cz: number, r: number, h: number): boolean {
-    if (this.maxX < this.minX) return false;
-    const l = this.worldToLocal(cx, y, cz, tmpV);
-    // 로컬 위쪽과 월드 위쪽이 거의 같으면(수평으로 떠 있는 구조물) 로컬 축 기준 캡슐이 그대로 월드 캡슐이다
-    const up = this.R[4]; // 로컬 +y 의 월드 y 성분
-    if (up > 0.9999) return this.overlapsLocal(l.x, l.y, l.z, r, h);
-    // 기울거나 누운 구조물: 몸은 월드에서 똑바로 서 있으므로 로컬에서는 기울어진 캡슐이다.
-    // 중심축을 따라 놓은 구들의 합(촘촘히 겹친 구)으로 판정한다.
-    if (h < 2 * r) {
-      // 얇은 판(바닥 검사): 가운데와 사방 네 점의 작은 구
-      const rr = h / 2, o = r * 0.7;
-      for (let i = 0; i < 5; i++) {
-        const ox = i === 1 ? o : i === 2 ? -o : 0, oz = i === 3 ? o : i === 4 ? -o : 0;
-        const p = this.worldToLocal(cx + ox, y + rr, cz + oz, tmpV);
-        if (this.overlapsSphereLocal(p.x, p.y, p.z, rr)) return true;
-      }
-      return false;
-    }
-    const la = { ...this.worldToLocal(cx, y + r, cz, tmpV) };
-    const lb = this.worldToLocal(cx, y + h - r, cz, tmpV);
-    const n = Math.max(1, Math.ceil((h - 2 * r) / 0.1));
-    for (let i = 0; i <= n; i++) {
-      const k = i / n;
-      if (this.overlapsSphereLocal(la.x + (lb.x - la.x) * k, la.y + (lb.y - la.y) * k, la.z + (lb.z - la.z) * k, r)) return true;
-    }
-    return false;
-  }
-
-  /**
-   * 월드 구(중심 (wx,wy,wz), 반지름 r)에 가장 가까운 고체 칸 표면의 법선(월드, 칸 바깥쪽)을 out 에 쓴다.
-   * 구가 칸에 닿지 않으면 false. 기운 구조물 면의 경사를 알아내는 데 쓴다.
-   */
-  contactNormal(wx: number, wy: number, wz: number, r: number, out: V3): boolean {
-    if (this.maxX < this.minX) return false;
-    const l = this.worldToLocal(wx, wy, wz, tmpV);
-    const lx = l.x, ly = l.y, lz = l.z;
-    if (lx + r < this.minX || lx - r > this.maxX + 1 || ly + r < this.minY || ly - r > this.maxY + 1 || lz + r < this.minZ || lz - r > this.maxZ + 1) return false;
-    let best = r * r, bx = 0, by = 0, bz = 0, found = false;
-    for (let zz = Math.floor(lz - r); zz <= Math.floor(lz + r); zz++)
-      for (let yy = Math.floor(ly - r); yy <= Math.floor(ly + r); yy++)
-        for (let xx = Math.floor(lx - r); xx <= Math.floor(lx + r); xx++) {
-          if (!this.isSolidCell(xx, yy, zz)) continue;
-          const dx = lx - Math.min(Math.max(lx, xx), xx + 1);
-          const dy = ly - Math.min(Math.max(ly, yy), yy + 1);
-          const dz = lz - Math.min(Math.max(lz, zz), zz + 1);
-          const d2 = dx * dx + dy * dy + dz * dz;
-          if (d2 < best) {
-            best = d2;
-            bx = dx;
-            by = dy;
-            bz = dz;
-            found = true;
-          }
-        }
-    if (!found) return false;
-    const d = Math.sqrt(best);
-    if (d < 1e-6) return this.dirToWorld(0, 1, 0, out) !== null; // 중심이 칸 안: 위쪽으로 본다
-    this.dirToWorld(bx / d, by / d, bz / d, out);
-    return true;
-  }
-
-  /** 로컬 좌표의 구(중심, 반지름 r)가 고체 칸과 겹치는가 */
-  overlapsSphereLocal(lx: number, ly: number, lz: number, r: number): boolean {
-    if (this.maxX < this.minX) return false;
-    if (lx + r < this.minX || lx - r > this.maxX + 1 || ly + r < this.minY || ly - r > this.maxY + 1 || lz + r < this.minZ || lz - r > this.maxZ + 1) return false;
-    const e = 1e-4;
-    const r2 = (r - e) * (r - e);
-    for (let zz = Math.floor(lz - r); zz <= Math.floor(lz + r); zz++)
-      for (let yy = Math.floor(ly - r); yy <= Math.floor(ly + r); yy++)
-        for (let xx = Math.floor(lx - r); xx <= Math.floor(lx + r); xx++) {
-          if (!this.isSolidCell(xx, yy, zz)) continue;
-          const dx = lx - Math.min(Math.max(lx, xx), xx + 1);
-          const dy = ly - Math.min(Math.max(ly, yy), yy + 1);
-          const dz = lz - Math.min(Math.max(lz, zz), zz + 1);
-          if (dx * dx + dy * dy + dz * dz < r2) return true;
-        }
-    return false;
-  }
-
-  /** overlapsBody 와 같지만 선박 로컬 좌표를 바로 받는다 (선박 위에서 걸을 때) */
-  overlapsLocal(lx: number, ly0: number, lz: number, r: number, h: number): boolean {
-    if (this.maxX < this.minX) return false;
-    const ly1 = ly0 + h;
-    if (lx + r < this.minX || lx - r > this.maxX + 1 || ly1 < this.minY || ly0 > this.maxY + 1 || lz + r < this.minZ || lz - r > this.maxZ + 1) return false;
-    const e = 1e-4;
-    const r2 = (r - e) * (r - e);
-    for (let zz = Math.floor(lz - r + e); zz <= Math.floor(lz + r - e); zz++)
-      for (let xx = Math.floor(lx - r + e); xx <= Math.floor(lx + r - e); xx++)
-        for (let yy = Math.floor(ly0 + e); yy <= Math.floor(ly1 - e); yy++)
-          if (this.isSolidCell(xx, yy, zz) && capsuleCellDist2(lx, ly0, lz, r, h, xx, yy, zz) < r2) return true;
-    return false;
   }
 
   /** 월드 레이를 로컬로 보내 선체 블록을 맞춘다. 결과 좌표·법선은 로컬 축 기준 */

@@ -15,6 +15,8 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import { BLOCK_MASS, BLOCK_SOLID } from './blocks';
 import { CONFIG } from './config';
 import type { Ship, ShipEnv } from './ship';
+import { PlayerPhysics } from './playerBody';
+import type { PlayerContext, PlayerInput, PlayerState } from './player';
 import type { Chunk, World } from './world';
 import { chunkKey } from './world';
 
@@ -48,6 +50,7 @@ interface Rec {
   pre: Float64Array; // 이번 서브스텝 직전 v(3), w(3)
   /** 주변 청크가 아직 없어 멈춰 기다리는 중 */
   waiting: boolean;
+  fixed: boolean;
 }
 
 interface TerrainRec {
@@ -107,10 +110,47 @@ export class Physics {
   private readonly queue = new RAPIER.EventQueue(true);
   private tick = 0;
   private readonly f = new Float64Array(6);
+  readonly players: PlayerPhysics;
 
   constructor(private readonly gameWorld: World) {
     if (!ready) throw new Error('initPhysics() 를 먼저 기다려야 합니다');
     this.world = new RAPIER.World({ x: 0, y: -CONFIG.ship.gravity, z: 0 });
+    this.players = new PlayerPhysics(this);
+  }
+
+  /** 콜라이더가 어느 구조물의 것인가 (지형이면 undefined) */
+  shipOfCollider(handle: number): Ship | undefined {
+    const r = this.byCollider.get(handle);
+    return r && 'ship' in r ? r.ship : undefined;
+  }
+
+  /** 구조물의 한 점에 힘을 준다 (잠든 것은 무시: 먼저 깨워야 한다) */
+  addForceToShip(s: Ship, fx: number, fy: number, fz: number, px: number, py: number, pz: number): void {
+    const r = this.bodies.get(s);
+    if (!r || s.asleep || s.pinned) return;
+    r.body.addForceAtPoint({ x: fx, y: fy, z: fz }, { x: px, y: py, z: pz }, true);
+  }
+
+  applyImpulseToShip(s: Ship, ix: number, iy: number, iz: number, px: number, py: number, pz: number): void {
+    const r = this.bodies.get(s);
+    if (!r || s.asleep || s.pinned) return;
+    r.body.applyImpulseAtPoint({ x: ix, y: iy, z: iz }, { x: px, y: py, z: pz }, true);
+  }
+
+  /** (x,y,z) 주변 반경 r 안의 지형 콜라이더를 만들어 둔다 (플레이어용) */
+  ensureTerrainNear(x: number, y: number, z: number, r: number): void {
+    for (let cy = Math.floor((y - r) / 16); cy <= Math.floor((y + r) / 16); cy++)
+      for (let cz = Math.floor((z - r) / 16); cz <= Math.floor((z + r) / 16); cz++)
+        for (let cx = Math.floor((x - r) / 16); cx <= Math.floor((x + r) / 16); cx++) {
+          const k = chunkKey(cx, cy, cz);
+          const rec = this.terrain.get(k);
+          if (rec) {
+            rec.used = this.tick;
+            continue;
+          }
+          const c = this.gameWorld.getChunk(cx, cy, cz);
+          if (c) this.buildTerrain(c);
+        }
   }
 
   /** 월드 블록이 바뀌었다: 그 청크의 지형 콜라이더를 다음 틱에 다시 만든다 */
@@ -128,13 +168,15 @@ export class Physics {
   }
 
   /** 한 게임 틱을 진행한다. 이번 틱의 충격 기록을 돌려준다 */
-  step(ships: Ship[], dt: number, env: ShipEnv): Impact[] {
+  step(ships: Ship[], dt: number, env: ShipEnv, ctx?: PlayerContext, players: { p: PlayerState; input: PlayerInput }[] = []): Impact[] {
     this.tick++;
     const C = CONFIG.ship;
     const impacts: Impact[] = [];
     const active: Ship[] = [];
     const present = new Set<Ship>();
+    const loaded: Ship[] = [];
 
+    // 1) 구조물 준비: 몸체를 만들고 바뀐 상태를 엔진에 맞춘다
     for (const s of ships) {
       s.prepare(env);
       if (s.mass <= 0 || s.solid.length === 0) continue;
@@ -151,6 +193,31 @@ export class Physics {
         rec.waiting = false;
         if (!s.asleep) rec.body.wakeUp();
       }
+      // 고정된 구조물: 엔진의 고정 몸체로 두고 포즈만 따른다
+      const wantFixed = s.pinned;
+      if (wantFixed !== rec.fixed) {
+        rec.body.setBodyType(wantFixed ? RAPIER.RigidBodyType.Fixed : RAPIER.RigidBodyType.Dynamic, true);
+        rec.fixed = wantFixed;
+      }
+      if (wantFixed) continue;
+      loaded.push(s);
+    }
+    for (const s of [...this.bodies.keys()]) if (!present.has(s)) this.remove(s);
+    this.rebuildDirtyTerrain();
+
+    // 2) 플레이어 계획 (닿은 잠든 구조물을 깨울 수 있어서 구조물의 잠들기/깨우기보다 먼저)
+    const live: { p: PlayerState; rec: import('./playerBody').PlayerRec }[] = [];
+    if (ctx) {
+      for (const e of players) {
+        this.players.plan(ctx, e.p, e.input, dt);
+        const rec = this.players.recOf(e.p)!;
+        if (!rec.disabled && !rec.waiting) live.push({ p: e.p, rec });
+      }
+    }
+
+    // 3) 구조물의 잠들기/깨우기와 지형
+    for (const s of loaded) {
+      const rec = this.bodies.get(s)!;
       if (s.asleep) {
         if (!rec.body.isSleeping()) rec.body.sleep();
         this.touchTerrain(s); // 잠든 동안에도 밑의 지형 콜라이더를 지우지 않는다 (지우면 깨어난다)
@@ -160,8 +227,6 @@ export class Physics {
         active.push(s);
       }
     }
-    for (const s of [...this.bodies.keys()]) if (!present.has(s)) this.remove(s);
-    this.rebuildDirtyTerrain();
 
     const sub = C.substeps;
     const h = dt / sub;
@@ -178,15 +243,21 @@ export class Physics {
         rec.pre[0] = s.vx; rec.pre[1] = s.vy; rec.pre[2] = s.vz;
         rec.pre[3] = s.wx; rec.pre[4] = s.wy; rec.pre[5] = s.wz;
       }
+      for (const e of live) this.players.applyForces(e.rec, k === 0);
       this.world.step(this.queue);
       this.collectImpacts(h, impacts);
       for (const s of active) this.syncOut(s, this.bodies.get(s)!);
     }
+    for (const e of live) this.players.finish(e.p, e.rec);
 
     // 잠들기: 가만히 있으면 재운다. 닿아 있는 이웃이 깨어 있으면 함께 쉬게 될 때까지 기다린다
     // (이웃은 움직이는데 혼자 재우면 엔진이 그 접촉을 놓쳐 이웃이 뚫고 떨어진다)
+    // 플레이어가 서 있는 구조물은 재우지 않는다 (사람이 내리거나 옮겨 가도 무게가 사라진 것에 맞춰 다시 움직여야 한다)
+    const carrying = new Set<Ship>();
+    for (const e of live) if (e.rec.ground && !e.rec.ground.pinned) carrying.add(e.rec.ground);
+    for (const s of carrying) s.wake(); // 쉬는 시간도 0 으로 되돌린다
     const due = new Set<Ship>();
-    for (const s of active) if (s.restDue(dt)) due.add(s);
+    for (const s of active) if (s.restDue(dt) && !carrying.has(s)) due.add(s);
     for (let changed = true; changed && due.size; ) {
       changed = false;
       for (const s of due) {
@@ -204,7 +275,7 @@ export class Physics {
       this.sleepBody(s);
     }
     for (const s of present) {
-      if (s.asleep) {
+      if (s.asleep && !s.pinned) {
         const r = this.bodies.get(s)!;
         if (!r.body.isSleeping()) s.wake();
       }
@@ -234,7 +305,7 @@ export class Physics {
       const body = this.world.createRigidBody(
         RAPIER.RigidBodyDesc.dynamic().setTranslation(s.x, s.y, s.z).setRotation({ x: s.q.x, y: s.q.y, z: s.q.z, w: s.q.w }).setCanSleep(false),
       );
-      rec = { body, colliders: [], version: -1, last: new Float64Array(13), pre: new Float64Array(6), waiting: false };
+      rec = { body, colliders: [], version: -1, last: new Float64Array(13), pre: new Float64Array(6), waiting: false, fixed: false };
       this.bodies.set(s, rec);
       this.pushState(s, rec); // 만들 때의 포즈·속도를 그대로
     }
