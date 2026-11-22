@@ -22,9 +22,15 @@ export interface SailGroup {
   set: number;
   /** 붐 각도 (rad, + = 우현 쪽) */
   trim: number;
-  /** 천의 회전축 (발자국 중심, 로컬 좌표) */
+  /** 쉼 자세에서 천(발자국)의 중심 (로컬 좌표). 칸 ↔ 천 위치 대응에 쓴다 */
   cx: number;
   cz: number;
+  /** 천이 도는 축: 돛대(옆의 통나무 기둥) 자리. 돛대가 없으면 천 중심 */
+  px: number;
+  pz: number;
+  /** 축에서 본 천 중심의 위치: 붐 방향(du)과 천의 법선 방향(dn). 천은 돌 때 축에서 이만큼 떨어진 채로 돈다 */
+  du: number;
+  dn: number;
   /** 블록이 늘어선 방향: 0 = x 축, 1 = z 축 (이 방향이 trim 의 쉼 자세) */
   axis: 0 | 1;
   /** 쉼 방향 길이(칸) */
@@ -37,6 +43,31 @@ export interface SailGroup {
 }
 
 export type RopeKind = 'halyard' | 'sheet';
+
+/** 사각돛(블록이 x 방향으로 늘어선 돛)이 쉼 자세에서 좌우로 돌 수 있는 폭 (rad, 약 ±34°) */
+export const SQUARE_SWING = 0.6;
+
+/** 이 돛의 각도 범위 [최소, 최대]. 사각돛은 기본(돛대와 직각)에서 좌우로 조금, 앞뒤 방향 돛은 중심선에서 좌우 90° 까지 */
+export function trimRange(g: SailGroup): [number, number] {
+  if (g.axis === 0) return [Math.PI / 2 - SQUARE_SWING, Math.PI / 2 + SQUARE_SWING];
+  return [-Math.PI / 2, Math.PI / 2];
+}
+
+/** 돌림축(돛대)을 정한다. 쉼 자세 천 중심의 축 기준 위치(du, dn)를 함께 계산한다 */
+export function setPivot(g: SailGroup, px: number, pz: number): void {
+  g.px = px;
+  g.pz = pz;
+  const t = restTrim(g.axis);
+  const dx = g.cx - px, dz = g.cz - pz;
+  g.du = dx * Math.sin(t) + dz * Math.cos(t);
+  g.dn = dx * Math.cos(t) - dz * Math.sin(t);
+}
+
+/** 지금 각도에서 천의 중심 (로컬 x, z) */
+export function panelCenter(g: SailGroup, trim = g.trim): { x: number; z: number } {
+  const s = Math.sin(trim), c = Math.cos(trim);
+  return { x: g.px + s * g.du + c * g.dn, z: g.pz + c * g.du - s * g.dn };
+}
 
 /** 접었을 때 활대에 말려 있는 모습의 높이 (m) */
 export const FURLED_HEIGHT = 0.25;
@@ -107,6 +138,7 @@ function describe(cells: number[], from: { id: number; set: number; trim: number
   return {
     id: from.id, cells, set: from.set, trim: from.trim ?? restTrim(axis),
     cx: (x0 + x1) / 2, cz: (z0 + z1) / 2, axis, len: axis === 0 ? x1 - x0 : z1 - z0, y0, y1, deck: y0 - 2,
+    px: (x0 + x1) / 2, pz: (z0 + z1) / 2, du: 0, dn: 0,
   };
 }
 
@@ -131,10 +163,11 @@ export function rayPanel(g: SailGroup, ox: number, oy: number, oz: number, dx: n
   let nx = uz, nz = -ux; // 천에 수직(수평)
   const denom = dx * nx + dz * nz;
   if (Math.abs(denom) < 1e-6) return null;
-  const t = ((g.cx - ox) * nx + (g.cz - oz) * nz) / denom;
+  const pc = panelCenter(g);
+  const t = ((pc.x - ox) * nx + (pc.z - oz) * nz) / denom;
   if (t < 0 || t > maxDist) return null;
   const hx = ox + dx * t, hy = oy + dy * t, hz = oz + dz * t;
-  const u = (hx - g.cx) * ux + (hz - g.cz) * uz;
+  const u = (hx - pc.x) * ux + (hz - pc.z) * uz;
   const h = clothHeight(g);
   const bottom = g.y1 - h;
   // 접힌 돛도 잡기 쉽게, 조준 판은 최소 높이(PICK_MIN_HEIGHT)를 보장한다 (보이는 천 높이와는 별개)
@@ -159,10 +192,11 @@ export function rayPanel(g: SailGroup, ox: number, oy: number, oz: number, dx: n
 
 /** 줄 한 가닥의 양 끝(선박 로컬): top = 위 끝(활대), bottom = 갑판에 매인 곳 */
 export function ropeEnds(g: SailGroup, kind: RopeKind): { tx: number; ty: number; tz: number; bx: number; by: number; bz: number } {
-  const aft = g.cz + AFT_OFFSET;
-  if (kind === 'halyard') return { tx: g.cx, ty: g.y1 - 0.06, tz: g.cz, bx: g.cx - 0.55, by: g.deck + 0.15, bz: aft };
+  const aft = g.pz + AFT_OFFSET;
+  const c = panelCenter(g);
+  if (kind === 'halyard') return { tx: c.x, ty: g.y1 - 0.06, tz: c.z, bx: g.px - 0.55, by: g.deck + 0.15, bz: aft };
   const e = g.len / 2;
-  return { tx: g.cx + Math.sin(g.trim) * e, ty: g.y1 - 0.06, tz: g.cz + Math.cos(g.trim) * e, bx: g.cx + 0.55, by: g.deck + 0.15, bz: aft };
+  return { tx: c.x + Math.sin(g.trim) * e, ty: g.y1 - 0.06, tz: c.z + Math.cos(g.trim) * e, bx: g.px + 0.55, by: g.deck + 0.15, bz: aft };
 }
 
 /** 줄을 매는 자리가 돛 회전축에서 선미 쪽으로 떨어진 거리(m) */

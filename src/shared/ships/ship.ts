@@ -19,7 +19,7 @@ import { SEA_LEVEL } from '../core/constants';
 import { Quat, invert3, type V3 } from '../core/math3d';
 import { raycastVoxels, type RayHit } from '../world/raycast';
 import { sailForce } from './sail';
-import { buildSailGroups, rayPanel, rayRope, type RopeKind, type SailGroup } from './sailRig';
+import { buildSailGroups, rayPanel, rayRope, setPivot, type RopeKind, type SailGroup } from './sailRig';
 import { waterSurface } from '../world/water';
 import { World } from '../world/world';
 
@@ -327,6 +327,29 @@ export class Ship {
     return x + 0.5 >= this.comX ? 1 : -1;
   }
 
+  /**
+   * 돛의 돌림축인 돛대: 돛 칸 바로 옆(수평 이웃)에 있는 통나무 기둥. 사각돛(x 방향)은 천 가운데에 가까운 것,
+   * 앞뒤 방향 돛은 가장 앞쪽(선수 쪽) 것을 고른다. 없으면 null (천 중심을 축으로 쓴다)
+   */
+  private findMast(g: SailGroup): [number, number] | null {
+    let best: [number, number] | null = null, bestScore = Infinity;
+    const seen = new Set<number>();
+    for (let i = 0; i < g.cells.length; i += 3) {
+      for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1], [0, 0]]) {
+        const x = g.cells[i] + dx, z = g.cells[i + 2] + dz;
+        const key = x * 65536 + z;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        let log = false;
+        for (let y = g.y0; y < g.y1 && !log; y++) log = this.body.getBlock(x, y, z) === Block.Log;
+        if (!log) continue;
+        const score = g.axis === 0 ? Math.abs(x + 0.5 - g.cx) + Math.abs(z + 0.5 - g.cz) * 0.01 : z + Math.abs(x + 0.5 - g.cx) * 0.01;
+        if (score < bestScore) { bestScore = score; best = [x + 0.5, z + 0.5]; }
+      }
+    }
+    return best;
+  }
+
   /** (x,z) 칸 기둥에서 y 아래로 내려가며 처음 만나는 단단한(엔티티 아닌) 칸의 윗면 높이. 없으면 y - 2 */
   private deckBelow(x: number, y: number, z: number): number {
     const cx = Math.floor(x), cz = Math.floor(z);
@@ -423,7 +446,11 @@ export class Ship {
     this.solid = Int32Array.from(solid);
     this.sails = Int32Array.from(sails);
     this.sailGroups = buildSailGroups(sails, this.sailGroups, () => this.sailIdSeq++);
-    for (const g of this.sailGroups) g.deck = this.deckBelow(g.cx, g.y0, g.cz);
+    for (const g of this.sailGroups) {
+      const m = this.findMast(g);
+      setPivot(g, m ? m[0] : g.cx, m ? m[1] : g.cz);
+      g.deck = this.deckBelow(g.px, g.y0, g.pz);
+    }
     this.rudders = Int32Array.from(rudders);
     this.keels = Int32Array.from(keels);
     this.oars = Int32Array.from(oars);

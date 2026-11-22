@@ -147,9 +147,9 @@ export class SailViews {
     const h = clothHeight(g);
     const H = g.y1 - g.y0;
     // 천 판의 로컬 x = 붐 방향 (sin θ, cos θ), 법선 = (cos θ, -sin θ). 회전축은 발자국 중심
-    it.pivot.position.set(g.cx, 0, g.cz);
+    it.pivot.position.set(g.px, 0, g.pz);
     it.pivot.rotation.y = g.trim - Math.PI / 2;
-    it.yard.position.y = g.y1 - 0.06;
+    it.yard.position.set(g.du, g.y1 - 0.06, -g.dn); // 천은 돛대 축에서 du·dn 만큼 떨어진 채로 돈다
 
     // 풍하 쪽 불룩함: 겉보기 바람(배 속도를 뺀)이 천의 어느 쪽에서 오는지에 따라 방향이 정해진다
     const fx = wx - ship.vx, fz = wz - ship.vz;
@@ -169,7 +169,7 @@ export class SailViews {
       const u = it.base[i * 2], yr = it.base[i * 2 + 1]; // yr: −1(아래)…0(위)
       const hang = Math.sin(Math.min(1, (yr + 1) * 1.15 + 0.05) * Math.PI);
       const bz = it.bulge * Math.sin(((u + half) / g.len) * Math.PI) * hang;
-      pos.setXYZ(i, u, g.y1 + yr * H * scale, -bz);
+      pos.setXYZ(i, u + g.du, g.y1 + yr * H * scale, -g.dn - bz);
       const shade = 1 - Math.min(0.28, Math.abs(bz) * 0.35) - 0.06 * Math.sin(u * 2.3);
       col.setXYZ(i, shade, shade, shade * 0.97);
     }

@@ -8,6 +8,7 @@ import { headingOf } from '../../shared/core/math3d';
 import { ITEMS, type Inventory } from '../../shared/gameplay/items';
 import { MATERIAL, SWING_TIME, damagePerSwing, type ToolNeed } from '../../shared/world/materials';
 import { sailForce } from '../../shared/ships/sail';
+import { restTrim } from '../../shared/ships/sailRig';
 import type { PlayerState } from '../../shared/player';
 import type { Sim, Target } from '../../shared/sim';
 import { fmtTime } from '../util';
@@ -98,6 +99,6 @@ export class HudPresenter {
     const heel = showHeel ? (Math.acos(Math.max(-1, Math.min(1, rigged.R[4]))) * 180) / Math.PI : null;
     const anchor = sim.anchorSystem.anchorOf(rigged.id);
     const anchorText = anchor ? (anchor.hoisting ? '닻 감는 중' : '닻 내림') : null;
-    this.hud.setShip(true, grp?.set ?? rigged.sailSet, eff, Math.atan2(across, along), grp?.trim ?? rigged.sailTrim, rigged.steer, rigged.rudders.length > 0, heel, anchorText);
+    this.hud.setShip(true, grp?.set ?? rigged.sailSet, eff, Math.atan2(across, along), ((grp ?? rigged.sailGroups[0]) ? (grp?.trim ?? rigged.sailTrim) - restTrim((grp ?? rigged.sailGroups[0]).axis) : 0), rigged.steer, rigged.rudders.length > 0, heel, anchorText);
   }
 }

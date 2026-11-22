@@ -12,6 +12,7 @@
  * 한 틱의 흐름: plan(상태 점검·판정·힘 결정) → applyForces(서브스텝마다) → finish(엔진 상태를 플레이어로).
  */
 import RAPIER from '@dimforge/rapier3d-compat';
+import { trimRange } from '../ships/sailRig';
 import { CONFIG } from '../core/config';
 import { yawTwist } from '../core/math3d';
 import { inWater, type PlayerContext, type PlayerInput, type PlayerState } from '../player';
@@ -319,7 +320,10 @@ export class PlayerController {
     const S = CONFIG.ship.sail;
     // 잡은 줄에 따라 한 가지만 움직인다: 할야드는 W/S(위·아래 스틱)로 폄, 시트는 A/D(좌·우 스틱)로 각도
     if (p.ropeKind === 'halyard') group.set = Math.max(0, Math.min(1, group.set + input.moveZ * S.setRate * dt));
-    else group.trim = Math.max(-S.trimMax, Math.min(S.trimMax, group.trim + input.moveX * S.trimRate * dt));
+    else {
+      const [lo, hi] = trimRange(group);
+      group.trim = Math.max(lo, Math.min(hi, group.trim + input.moveX * S.trimRate * dt));
+    }
     return { ...input, moveX: 0, moveZ: 0, sprint: false };
   }
 

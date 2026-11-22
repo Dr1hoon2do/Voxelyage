@@ -85,7 +85,7 @@ export class Hud {
     this.el.shipPanel.hidden = !visible;
     if (!visible) return;
     const deg = Math.round((trim * 180) / Math.PI);
-    this.el.thv.textContent = `펴기 ${Math.round(sailSet * 100)}% · 각도 ${deg > 0 ? '우' : deg < 0 ? '좌' : ''}${Math.abs(deg)}°`;
+    this.el.thv.textContent = `펴기 ${Math.round(sailSet * 100)}% · 각도 ${deg === 0 ? '기본' : `${deg > 0 ? '우' : '좌'} ${Math.abs(deg)}°`}`;
     this.el.thf.style.transform = `scaleX(${Math.min(1, sailSet)})`;
     this.el.wnd.textContent = `${Math.round(windEff * 100)}%`;
     this.el.windArrow.style.transform = `rotate(${windRel}rad)`;

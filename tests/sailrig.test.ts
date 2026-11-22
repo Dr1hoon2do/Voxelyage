@@ -276,3 +276,72 @@ describe('돛 구멍과 줄', () => {
     expect(ropeEnds(s, 'halyard').tx).toBeCloseTo(s.cx);
   });
 });
+
+import { panelCenter, setPivot, trimRange, SQUARE_SWING } from '../src/shared/ships/sailRig';
+
+describe('돛의 회전축(돛대)', () => {
+  it('기본 배: 돛대(z=5)를 축으로 잡고, 천은 돛대 앞 한 칸에 걸린다', () => {
+    const s = new Ship(1);
+    buildSloop(s);
+    s.prepare();
+    const g = s.sailGroups[0];
+    expect(g.px).toBeCloseTo(3.5);
+    expect(g.pz).toBeCloseTo(5.5);
+    expect(g.dn).toBeCloseTo(1); // 선수 쪽(법선 방향)으로 한 칸
+    expect(g.du).toBeCloseTo(0);
+  });
+
+  it('돌 때 천이 돛대를 통과하지 않는다 (천 판과 돛대 축 사이 거리가 늘 한 칸)', () => {
+    const s = new Ship(1);
+    buildSloop(s);
+    s.prepare();
+    const g = s.sailGroups[0];
+    const [lo, hi] = trimRange(g);
+    for (let k = 0; k <= 8; k++) {
+      const trim = lo + ((hi - lo) * k) / 8;
+      const c = panelCenter(g, trim);
+      // 천 판의 법선 (cosθ, -sinθ) 방향으로 잰, 돛대 축에서 판까지의 거리
+      const d = (c.x - g.px) * Math.cos(trim) + (c.z - g.pz) * -Math.sin(trim);
+      expect(d).toBeCloseTo(1);
+      expect(d).toBeGreaterThan(0.75); // 돛대 단면(한 칸)의 반 대각선(0.71)보다 멀다
+    }
+  });
+
+  it('사각돛은 기본(직각)에서 좌우로 조금만 돈다', () => {
+    const s = new Ship(1);
+    buildSloop(s);
+    s.prepare();
+    const g = s.sailGroups[0];
+    const [lo, hi] = trimRange(g);
+    expect(g.trim).toBeCloseTo(Math.PI / 2); // 기본 = 돛대와 직각
+    expect(hi - Math.PI / 2).toBeCloseTo(SQUARE_SWING);
+    expect(Math.PI / 2 - lo).toBeCloseTo(SQUARE_SWING);
+  });
+
+  it('앞뒤 방향 돛은 돛대에서 뒤로 뻗고, 중심선에서 좌우 90° 까지 돈다', () => {
+    const s = new Ship(2);
+    for (let z = 0; z < 10; z++) s.body.setBlock(3, 0, z, Block.Planks);
+    for (let y = 1; y <= 7; y++) s.body.setBlock(3, y, 2, Block.Log);
+    for (let y = 3; y <= 6; y++) for (let z = 3; z <= 7; z++) s.body.setBlock(3, y, z, Block.Sail); // 돛대 뒤쪽으로 늘어선 돛
+    s.prepare();
+    const g = s.sailGroups[0];
+    expect(g.axis).toBe(1);
+    expect(g.trim).toBeCloseTo(0);
+    expect(g.pz).toBeCloseTo(2.5); // 가장 앞쪽 돛대
+    expect(g.du).toBeCloseTo(3); // 천 중심은 돛대에서 뒤로 3 m
+    expect(trimRange(g)).toEqual([-Math.PI / 2, Math.PI / 2]);
+    const rest = panelCenter(g, 0);
+    expect(rest.z).toBeCloseTo(5.5); // 쉼 자세에서는 원래 자리 그대로
+    const out = panelCenter(g, Math.PI / 2);
+    expect(out.x).toBeCloseTo(g.px + 3); // 90° 돌리면 돛대 옆으로 뻗는다
+    expect(out.z).toBeCloseTo(g.pz);
+  });
+
+  it('setPivot 은 쉼 자세의 천 중심을 바꾸지 않는다', () => {
+    const g = buildSailGroups(wall(0, 6, 5, 9, 4), [], nid)[0];
+    setPivot(g, 3.5, 5.5);
+    const c = panelCenter(g, g.trim);
+    expect(c.x).toBeCloseTo(g.cx);
+    expect(c.z).toBeCloseTo(g.cz);
+  });
+});
