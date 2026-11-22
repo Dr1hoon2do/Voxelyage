@@ -5,6 +5,8 @@
 import { CONFIG } from '../core/config';
 import { DROP_LIFETIME, dropLimit, mergeDrops, type Drop } from '../gameplay/drops';
 import { MATERIAL } from '../world/materials';
+import { batchKey, isBatchKey } from '../gameplay/batch';
+import { ITEMS } from '../gameplay/items';
 import { hash2 } from '../core/noise';
 import type { PlayerState } from '../player';
 import type { Ship } from '../ships/ship';
@@ -25,10 +27,13 @@ export class DropSystem {
     if (ship) ship.localToWorld(c.x, c.y, c.z, c);
     const h = (k: number) => hash2(this.nextId * 31 + k, Math.floor(this.sim.time * 60), this.sim.seed) - 0.5;
     this.spawnDrop(m.yield[0], m.yield[1], c.x, c.y, c.z, h(1) * 1.6, 1.5 + h(2), h(3) * 1.6);
+    if (m.bonus && h(4) + 0.5 < m.bonus[2]) this.spawnDrop(m.bonus[0], m.bonus[1], c.x, c.y, c.z, h(5) * 1.6, 1.5 + h(6), h(7) * 1.6);
   }
 
   spawnDrop(item: number, n: number, x: number, y: number, z: number, vx = 0, vy = 0, vz = 0): Drop {
-    const d: Drop = { id: this.nextId++, item, n, x, y, z, vx, vy, vz, age: 0, ship: 0 };
+    // 상하는 아이템은 바닥에서도 늙어야 하므로 떨어뜨릴 때 만든 시각을 적어 둔다 (월드 시계 기준)
+    const key = !isBatchKey(item) && ITEMS[item]?.shelfLife ? batchKey(item, this.sim.clock.hourStamp) : item;
+    const d: Drop = { id: this.nextId++, item: key, n, x, y, z, vx, vy, vz, age: 0, ship: 0 };
     this.list.push(d);
     if (this.list.length > dropLimit()) {
       // 너무 많으면 가장 오래된 더미부터 지운다

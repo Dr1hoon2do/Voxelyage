@@ -70,6 +70,7 @@ export interface InputHost {
   /** 시점 회전 (라디안) */
   turn(dYaw: number, dPitch: number): void;
   place(): void;
+  eat(): void;
   pause(): void;
   dismount(): void;
   selectSlot(i: number): void;
@@ -91,6 +92,7 @@ export class KeyboardMouseInput {
       const m = /^Digit([1-9])$/.exec(e.code);
       if (m) game.selectSlot(Number(m[1]) - 1);
       if (e.code === 'KeyF' && !e.repeat) c.flyToggle = true;
+      if (e.code === 'KeyR' && !e.repeat) game.eat();
       if (e.code === 'KeyE' && !e.repeat) {
         c.dismount = true;
         c.use = true;

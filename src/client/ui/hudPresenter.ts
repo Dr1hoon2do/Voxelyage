@@ -6,6 +6,7 @@ import { BLOCK_INFO } from '../../shared/world/blocks';
 import { CONFIG } from '../../shared/core/config';
 import { headingOf } from '../../shared/core/math3d';
 import { ITEMS, type Inventory } from '../../shared/gameplay/items';
+import { shortLabel } from '../../shared/gameplay/freshness';
 import { MATERIAL, SWING_TIME, damagePerSwing, type ToolNeed } from '../../shared/world/materials';
 import { sailForce } from '../../shared/ships/sail';
 import { restTrim } from '../../shared/ships/sailRig';
@@ -49,10 +50,11 @@ export class HudPresenter {
 
   syncHotbar(inv: Inventory): void {
     const list = holdList(inv);
-    const sig = `${list.join(',')}|${inv.held}|${list.map((id) => (id ? inv.count(id) : 0)).join(',')}`;
+    const hour = inv.clock?.hourStamp ?? null;
+    const sig = `${list.join(',')}|${inv.held}|${list.map((id) => (id ? inv.count(id) : 0)).join(',')}|${hour}`;
     if (sig === this.hotSig) return;
     this.hotSig = sig;
-    const entries = list.map((id) => (id === 0 ? { name: '맨손', hex: 0xd9b38c, count: 0 } : { name: ITEMS[id].name, hex: ITEMS[id].hex, count: inv.count(id) }));
+    const entries = list.map((id) => (id === 0 ? { name: '맨손', hex: 0xd9b38c, count: 0 } : { name: shortLabel(id, hour), hex: ITEMS[id].hex, count: inv.count(id) }));
     this.hud.setHotbar(entries, Math.max(0, list.indexOf(inv.held)));
   }
 
@@ -74,6 +76,7 @@ export class HudPresenter {
     const mounted = p.mounted ? sim.getShip(p.mounted) : undefined;
     const speed = onShip ? onShip.speed : Math.hypot(p.vx, p.vz);
     this.hud.setStatus(speed * KNOTS, p.yaw, p.x, p.y, p.z);
+    this.hud.setClock(`${sim.clock.label()} · 허기 ${Math.round(p.hunger * 100)}%`);
     this.hud.setJumpMode(!!mounted || !!p.rope || !!p.oar);
     const inv = sim.inventoryOf(p);
     const wgt = inv.effectiveWeight();

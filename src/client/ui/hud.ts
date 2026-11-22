@@ -6,6 +6,7 @@ const COMPASS = ['북', '북동', '동', '남동', '남', '남서', '서', '북�
 export class Hud {
   private readonly el = {
     spd: $('spd'),
+    clk: $('clk'),
     hdg: $('hdg'),
     pos: $('pos'),
     shipPanel: $('shipPanel'),
@@ -52,6 +53,10 @@ export class Hud {
     this.el.pickHint.classList.toggle('show', !!text);
     this.el.bUse.classList.toggle('show', !!text);
     this.el.pickHint.innerHTML = text ? (touch ? text : `<kbd>E</kbd>${text}`) : '';
+  }
+
+  setClock(text: string): void {
+    if (this.el.clk.textContent !== text) this.el.clk.textContent = text;
   }
 
   setWeight(text: string, heavy: boolean): void {

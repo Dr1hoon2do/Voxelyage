@@ -12,7 +12,7 @@ import { Item } from '../gameplay/items';
 
 /** 'any' 는 맨손이든 도구든 상관없이 쉽게 부서지는 것 (잎, 천 등) */
 export type ToolNeed = 'shovel' | 'axe' | 'pick' | 'any';
-export type ToolClass = 'hand' | 'shovel' | 'axe' | 'pick';
+export type ToolClass = 'hand' | 'shovel' | 'axe' | 'pick' | 'rod';
 
 export interface MaterialInfo {
   tool: ToolNeed;
@@ -22,6 +22,8 @@ export interface MaterialInfo {
   brittle: number;
   /** 부서지면 나오는 [아이템, 개수] */
   yield?: [number, number];
+  /** 가끔 덤으로 나오는 [아이템, 개수, 확률 0~1] (잎에서 열매 등) */
+  bonus?: [number, number, number];
 }
 
 const M: Record<number, MaterialInfo> = {
@@ -31,7 +33,7 @@ const M: Record<number, MaterialInfo> = {
   [Block.Stone]: { tool: 'pick', work: 596, brittle: 0.8, yield: [Item.Stone, 2] }, // 곡괭이로 약 3분20초
   [Block.Planks]: { tool: 'axe', work: 20, brittle: 3, yield: [Item.Plank, 1] },
   [Block.Log]: { tool: 'axe', work: 30, brittle: 1.5, yield: [Item.Log, 1] }, // 도끼로 통나무 20번 휘두르면 부서진다 (약 10초)
-  [Block.Leaves]: { tool: 'any', work: 4, brittle: 10, yield: [Item.Leaves, 1] },
+  [Block.Leaves]: { tool: 'any', work: 4, brittle: 10, yield: [Item.Leaves, 1], bonus: [Item.Fruit, 1, 0.2] },
   [Block.Sail]: { tool: 'any', work: 4, brittle: 6, yield: [Item.Cloth, 1] },
   [Block.Helm]: { tool: 'axe', work: 22, brittle: 3, yield: [Item.Helm, 1] },
   [Block.Rudder]: { tool: 'axe', work: 20, brittle: 3, yield: [Item.Rudder, 1] },
@@ -40,6 +42,7 @@ const M: Record<number, MaterialInfo> = {
   [Block.Anchor]: { tool: 'pick', work: 80, brittle: 1, yield: [Item.Anchor, 1] },
   [Block.Oar]: { tool: 'axe', work: 15, brittle: 3, yield: [Item.Oar, 1] },
   [Block.Lamp]: { tool: 'any', work: 6, brittle: 6, yield: [Item.Lamp, 1] },
+  [Block.Stove]: { tool: 'pick', work: 70, brittle: 1, yield: [Item.Stove, 1] },
 };
 
 export const MATERIAL: (MaterialInfo | undefined)[] = [];
@@ -48,9 +51,9 @@ for (let i = 0; i < 256; i++) MATERIAL[i] = M[BLOCK_BASE[i]];
 
 /** 도구 종류별 효율: [필요 도구][사용한 도구] */
 const EFF: Record<Exclude<ToolNeed, 'any'>, Record<ToolClass, number>> = {
-  shovel: { shovel: 1, hand: 0.25, axe: 0.3, pick: 0.3 },
-  axe: { axe: 1, hand: 0.12, shovel: 0.3, pick: 0.3 },
-  pick: { pick: 1, hand: 0.02, axe: 0.25, shovel: 0.2 },
+  shovel: { shovel: 1, hand: 0.25, axe: 0.3, pick: 0.3, rod: 0.25 },
+  axe: { axe: 1, hand: 0.12, shovel: 0.3, pick: 0.3, rod: 0.12 },
+  pick: { pick: 1, hand: 0.02, axe: 0.25, shovel: 0.2, rod: 0.02 },
 };
 
 /** 한 칸을 맞는 도구 기준으로 부수는 일률 비율 */
@@ -71,7 +74,7 @@ export function damagePerSecond(blockId: number, using: ToolClass, quality = 1):
  * 한 번 휘두르는 데 걸리는 시간(초). 한 번의 타격이 주는 피해 = 초당 피해 × 이 시간이라서,
  * 휘두르는 속도가 달라도 시간 배율에 따른 전체 작업 시간은 그대로다.
  */
-export const SWING_TIME: Record<ToolClass, number> = { hand: 0.6, shovel: 0.65, axe: 0.5, pick: 0.7 };
+export const SWING_TIME: Record<ToolClass, number> = { hand: 0.6, shovel: 0.65, axe: 0.5, pick: 0.7, rod: 0.6 };
 
 /** 한 번 타격이 주는 피해 비율 (1 = 한 칸 완전 파괴) */
 export function damagePerSwing(blockId: number, using: ToolClass, quality = 1): number {

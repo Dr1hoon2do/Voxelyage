@@ -3,6 +3,20 @@
  */
 export const CONFIG = {
   /* ---------- 월드 생성 ---------- */
+  /* ---------- 시간 ---------- */
+  time: {
+    dayRealSeconds: 1200, // 게임 하루 = 현실 20분
+    startHour: 8, // 새 게임은 아침 8시에 시작
+  },
+
+  /* ---------- 생존 ---------- */
+  survival: {
+    hungerDays: 2.5, // 배부른 상태에서 굶주림까지 걸리는 게임 일수
+    hungryBelow: 0.2, // 이 아래면 힘이 빠진다
+    weakSpeed: 0.8, // 힘이 빠졌을 때 이동 배율
+    starvingSpeed: 0.6, // 완전히 굶었을 때 이동 배율
+  },
+
   world: {
     maxGenY: 100, // 이 높이 위 청크는 항상 빈 공간
     seabedDepth: 16, // 얕은 바다의 해저 깊이 (SEA_LEVEL 기준)

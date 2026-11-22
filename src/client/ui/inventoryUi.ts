@@ -1,9 +1,11 @@
 /** 가방 화면: 주머니와 배낭의 내용, 무게, 들기·옮기기·버리기·착용 */
 import { CONFIG } from '../../shared/core/config';
 import { ITEMS, type Contents, type Inventory } from '../../shared/gameplay/items';
-import { canCraft, recipesFor } from '../../shared/gameplay/recipes';
+import { canCraft, recipesFor, type Station } from '../../shared/gameplay/recipes';
+import { itemLabel } from '../../shared/gameplay/freshness';
 
 const $ = (id: string) => document.getElementById(id) as HTMLElement;
+const STATION_NAME: Record<string, string> = { stove: '화덕' };
 const fmt = (kg: number) => (Math.round(kg * 10) / 10).toString();
 
 export class InventoryUi {
@@ -11,6 +13,7 @@ export class InventoryUi {
     private readonly onChange: () => void,
     private readonly onDrop: (item: number, n: number) => void = () => {},
     private readonly onCraft: (recipeId: string) => void = () => {},
+    private readonly stations: () => Station[] = () => [],
   ) {
     $('invBody').addEventListener('click', (e) => {
       const b = (e.target as HTMLElement).closest('button[data-act]') as HTMLButtonElement | null;
@@ -82,16 +85,26 @@ export class InventoryUi {
     $('invBody').innerHTML = parts.join('');
   }
 
-  /** 맨손으로 만들 수 있는 것들 */
+  private hour(): number | null {
+    return this.inv?.clock?.hourStamp ?? null;
+  }
+
+  /** 맨손과 가까이 있는 제작대로 만들 수 있는 것들 */
   private crafting(inv: Inventory): string {
-    const rows = recipesFor('hand').map((r) => {
+    const parts = [this.craftSection(inv, 'hand', '제작', '맨손')];
+    for (const s of this.stations()) parts.push(this.craftSection(inv, s, STATION_NAME[s] ?? s, '근처'));
+    return parts.join('');
+  }
+
+  private craftSection(inv: Inventory, station: Station, title: string, tag: string): string {
+    const rows = recipesFor(station).map((r) => {
       const ins = r.inputs.map(([i, n]) => `${ITEMS[i].name} ${n}`).join(' + ');
       const [oi, on] = r.output;
       const c = canCraft(inv, r);
       const why = c.ok ? '' : c.reason === 'full' ? '(가방이 가득)' : '(재료 부족)';
       return `<div class="irow"><span>${r.name} <small>${ins} → ${ITEMS[oi].name} ${on}</small></span><span><button data-act="craft" data-recipe="${r.id}" class="mini" ${c.ok ? '' : 'disabled'}>만들기 ${why}</button></span></div>`;
     });
-    return `<div class="isec"><h3>제작 <small>맨손</small></h3>${rows.join('') || '<p>만들 수 있는 것이 없다</p>'}</div>`;
+    return `<div class="isec"><h3>${title} <small>${tag}</small></h3>${rows.join('') || '<p>만들 수 있는 것이 없다</p>'}</div>`;
   }
 
   private section(title: string, c: Contents, cap: number, id: 'pockets' | number, reduction: number, inv: Inventory, note: string, head = ''): string {
@@ -106,7 +119,7 @@ export class InventoryUi {
         const held = inv.held === Number(k);
         return `<div class="irow">
           <i style="background:#${d.hex.toString(16).padStart(6, '0')}"></i>
-          <span class="nm">${d.name} <b>×${v}</b></span>
+          <span class="nm">${itemLabel(Number(k), this.hour())} <b>×${v}</b></span>
           <span class="ms">${fmt(d.mass * v)} kg</span>
           ${holdable ? `<button class="mini ${held ? 'on' : ''}" data-act="hold" data-item="${k}">${held ? '든 중' : '들기'}</button>` : ''}
           ${canMove ? `<button class="mini" data-act="move" data-item="${k}" data-from="${id}" data-to="${other}" data-n="1">→${id === 'pockets' ? '배낭' : '주머니'}</button>` : ''}

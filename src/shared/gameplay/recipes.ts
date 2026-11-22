@@ -7,7 +7,7 @@
 import { ITEMS } from './itemRegistry';
 import type { Inventory } from './items';
 
-export type Station = 'hand' | 'workbench' | 'forge' | 'loom';
+export type Station = 'hand' | 'stove' | 'workbench' | 'forge' | 'loom';
 
 export interface Recipe {
   id: string;
@@ -29,7 +29,7 @@ export function defineRecipe(r: Recipe): Recipe {
 
 export const recipesFor = (station: Station): Recipe[] => RECIPES.filter((r) => r.station === station);
 
-export type CraftCheck = { ok: true } | { ok: false; reason: 'missing' | 'full'; missing?: [number, number][] };
+export type CraftCheck = { ok: true } | { ok: false; reason: 'missing' | 'full' | 'station'; missing?: [number, number][] };
 
 /** 만들 수 있나 (가방은 바꾸지 않는다) */
 export function canCraft(inv: Inventory, r: Recipe): CraftCheck {

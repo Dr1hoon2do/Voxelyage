@@ -11,6 +11,8 @@ import './content/items'; // 아이템 정의를 레지스트리에 올린다
 import { Item } from './content/itemIds';
 import { ITEMS, ITEM_FOR_BLOCK, defineItem, type ItemDef } from './itemRegistry';
 import type { ToolClass } from '../world/materials';
+import type { WorldClock } from '../systems/worldClock';
+import { baseOf, batchKey, isBatchKey, stampOf } from './batch';
 
 export { ITEMS, ITEM_FOR_BLOCK, Item, defineItem };
 export type { ItemDef };
@@ -33,6 +35,8 @@ const massOf = (c: Contents): number => {
 const clone = (c: Contents): Contents => ({ ...c });
 
 export class Inventory {
+  /** 월드 시계. 있으면 유통기한이 있는 아이템을 담을 때 '만든 시각'(지금)을 적는다. 저장되지 않는다 */
+  clock: WorldClock | null = null;
   pockets: Contents = {};
   bags: Bag[] = [];
   /** 손에 든 아이템 (0 = 맨손) */
@@ -110,12 +114,14 @@ export class Inventory {
       this.bags.push({ item, contents: {}, worn: !this.worn() });
       return 1;
     }
+    // 유통기한이 있는 새 아이템은 만든 시각을 키에 적는다 (이미 배치 키면 그대로: 줍기·거래로 옮겨도 나이가 이어진다)
+    const key = !isBatchKey(item) && d.shelfLife && this.clock ? batchKey(item, this.clock.hourStamp) : item;
     let left = units;
     for (const c of this.containers(d.kind === 'tool' ? 'pockets' : 'bag')) {
       if (left <= 0) break;
       const fit = Math.min(left, Math.max(0, Math.floor((c.cap - massOf(c.contents) + 1e-9) / d.mass)));
       if (fit > 0) {
-        c.contents[item] = (c.contents[item] ?? 0) + fit;
+        c.contents[key] = (c.contents[key] ?? 0) + fit;
         left -= fit;
       }
     }
@@ -141,9 +147,47 @@ export class Inventory {
     return ok;
   }
 
+  /** 기본 id 로 물으면 만든 시각이 다른 더미를 모두 합치고, 배치 키로 물으면 그 더미만 센다 */
   count(item: number): number {
-    let n = this.pockets[item] ?? 0;
-    for (const b of this.bags) n += b.contents[item] ?? 0;
+    if (isBatchKey(item)) return this.countExact(item);
+    let n = 0;
+    const scan = (c: Contents) => {
+      for (const k in c) if (baseOf(Number(k)) === item) n += c[k];
+    };
+    scan(this.pockets);
+    for (const b of this.bags) scan(b.contents);
+    return n;
+  }
+  private countExact(key: number): number {
+    let n = this.pockets[key] ?? 0;
+    for (const b of this.bags) n += b.contents[key] ?? 0;
+    return n;
+  }
+
+  /** 이 기본 id 를 담고 있는 키들, 오래된(상하기 쉬운) 것부터 */
+  keysOf(base: number): number[] {
+    const set = new Set<number>();
+    const scan = (c: Contents) => {
+      for (const k in c) if (c[k] > 0 && baseOf(Number(k)) === base) set.add(Number(k));
+    };
+    scan(this.pockets);
+    for (const b of this.bags) scan(b.contents);
+    return [...set].sort((a, b) => stampOf(a) - stampOf(b));
+  }
+
+  /** 모든 칸에서 키 from 의 더미를 키 to 로 바꾼다 (상한 음식 → 썩은 음식 등). 바꾼 개수 */
+  convert(from: number, to: number): number {
+    let n = 0;
+    const one = (c: Contents) => {
+      const v = c[from];
+      if (!v) return;
+      delete c[from];
+      c[to] = (c[to] ?? 0) + v;
+      n += v;
+      if (this.held === from) this.held = to;
+    };
+    one(this.pockets);
+    for (const b of this.bags) one(b.contents);
     return n;
   }
   has(item: number, units = 1): boolean {
@@ -155,19 +199,23 @@ export class Inventory {
   remove(item: number, units: number): boolean {
     if (this.count(item) < units) return false;
     let left = units;
-    const takeFrom = (c: Contents) => {
-      const have = c[item] ?? 0;
+    const takeFrom = (c: Contents, key: number) => {
+      const have = c[key] ?? 0;
       const t = Math.min(have, left);
       if (t > 0) {
-        c[item] = have - t;
-        if (c[item] === 0) delete c[item];
+        c[key] = have - t;
+        if (c[key] === 0) delete c[key];
         left -= t;
       }
     };
-    // 가방 쪽부터 비워 무게 부담을 먼저 줄인다
-    for (const b of this.bags) takeFrom(b.contents);
-    takeFrom(this.pockets);
-    if (this.held === item && this.count(item) === 0) this.held = 0;
+    // 기본 id 로 꺼내면 오래된 더미부터 쓴다
+    const keys = isBatchKey(item) ? [item] : this.keysOf(item);
+    for (const key of keys) {
+      // 가방 쪽부터 비워 무게 부담을 먼저 줄인다
+      for (const b of this.bags) takeFrom(b.contents, key);
+      takeFrom(this.pockets, key);
+    }
+    if (this.held && this.count(this.held) === 0) this.held = 0;
     return true;
   }
 
@@ -233,12 +281,20 @@ export class Inventory {
 }
 
 /** 새 게임 시작 키트: 도구 셋과 빈 배낭 (재료는 직접 캐서 모은다) */
-export function starterKit(): Inventory {
+export function starterKit(clock: WorldClock | null = null): Inventory {
   const inv = new Inventory();
+  inv.clock = clock;
   inv.add(Item.Backpack, 1);
   inv.add(Item.Shovel, 1);
   inv.add(Item.Axe, 1);
   inv.add(Item.Pickaxe, 1);
   inv.held = Item.Axe;
   return inv;
+}
+
+/** 새 게임에서 시작 키트에 더해 주는 보급품: 낚싯대, 첫 이틀을 버틸 식량, 약간의 금화 */
+export function provisions(inv: Inventory): void {
+  inv.add(Item.FishingRod, 1);
+  inv.add(Item.SmokedFish, 4);
+  inv.add(Item.Coin, 60);
 }

@@ -18,7 +18,7 @@ import { hintFor, useTarget, type UseResult } from './gameplay/interactions';
 import { craft, type CraftCheck, type Recipe } from './gameplay/recipes';
 import { SAVE_VERSION, migrateSnapshot } from './saveFormat';
 import { raycastVoxels, type RayHit } from './world/raycast';
-import { Inventory, starterKit } from './gameplay/items';
+import { Inventory, provisions, starterKit } from './gameplay/items';
 import { Physics } from './physics';
 import './gameplay/content'; // 아이템·레시피·상호작용 정의를 레지스트리에 올린다
 import { DiagnosticRecorder } from './diagnostics';
@@ -33,6 +33,13 @@ import { AnchorSystem } from './systems/anchoring';
 import { DropSystem } from './systems/dropSystem';
 import { ImpactSystem } from './systems/impacts';
 import { MiningSystem } from './systems/mining';
+import { WorldClock } from './systems/worldClock';
+import { SimEvents } from './systems/events';
+import { SpoilageSystem } from './systems/spoilage';
+import { HungerSystem, type EatResult } from './systems/hunger';
+import { FishingSystem } from './systems/fishing';
+import { StationSystem } from './systems/stations';
+import type { Station } from './gameplay/recipes';
 import { WaterFill } from './world/water';
 import { World } from './world/world';
 import { WorldGen } from './world/worldgen';
@@ -74,7 +81,14 @@ export class Sim implements PlayerContext {
   ships: Ship[] = [];
   players: PlayerState[] = [];
   readonly inventories = new Map<number, Inventory>();
-  time = 0;
+  /** 월드 시계 (유통기한·허기·재입고의 기준). time 은 그 초 단위 값이다 */
+  readonly clock = new WorldClock();
+  get time(): number {
+    return this.clock.seconds;
+  }
+  set time(v: number) {
+    this.clock.seconds = v;
+  }
   nextShipId = 1;
   private readonly windBase: number;
   /** 바람 방향을 고정한다 (테스트·연출용, rad: +X 에서 +Z 쪽으로 잰 값). null 이면 시간에 따라 서서히 돈다 */
@@ -85,6 +99,12 @@ export class Sim implements PlayerContext {
   readonly collapse = new CollapseSystem(this);
   readonly dropSystem = new DropSystem(this);
   readonly anchorSystem = new AnchorSystem(this);
+  readonly spoilage = new SpoilageSystem(this);
+  readonly hunger = new HungerSystem(this);
+  readonly fishing = new FishingSystem(this);
+  readonly stations = new StationSystem(this);
+  /** 플레이어에게 알릴 소식 (클라이언트가 꺼내 토스트로 보여 준다) */
+  readonly events = new SimEvents();
   private readonly impacts = new ImpactSystem(this);
 
   constructor(
@@ -137,6 +157,7 @@ export class Sim implements PlayerContext {
     let inv = this.inventories.get(p.id);
     if (!inv) {
       inv = new Inventory();
+      inv.clock = this.clock;
       this.inventories.set(p.id, inv);
     }
     return inv;
@@ -157,7 +178,7 @@ export class Sim implements PlayerContext {
       const p = this.players[i];
       const inv = this.inventories.get(p.id);
       p.swingCd = Math.max(0, p.swingCd - dt);
-      p.speedMul = inv ? inv.speedMul() : 1; // 짐이 무거우면 느려진다
+      p.speedMul = (inv ? inv.speedMul() : 1) * this.hunger.speedMul(p); // 짐이 무겁거나 굶주리면 느려진다
       p.jumpMul = inv ? inv.jumpMul() : 1;
       p.mass = CONFIG.player.bodyMass + (inv ? inv.totalMass() : 0);
       entries.push({ p, input: inputs[i] ?? emptyInput() });
@@ -165,6 +186,9 @@ export class Sim implements PlayerContext {
     // 구조물(선박·잔해)과 플레이어의 물리: 힘 계산, 엔진 적분(지형·구조물·플레이어 충돌 포함), 충격 피해
     this.impacts.apply(this.physics.step(this.ships, dt, env, this, entries, this.drops, this.anchorSystem.list));
     this.dropSystem.age(dt);
+    this.hunger.update(dt);
+    this.fishing.update(dt);
+    this.spoilage.update(dt);
     this.recorder?.record(this, inputs[0]);
     // 가만히 놓인 잔해는 월드 블록으로 다시 굳는다
     for (const s of [...this.ships]) if (s.debris && s.asleep && !s.noSolidify && !s.floating) this.collapse.trySolidify(s);
@@ -177,6 +201,7 @@ export class Sim implements PlayerContext {
   /* ---------------- 시작 ---------------- */
   /** 시작 섬 북쪽 바다에 시작 선박을 띄우고 플레이어를 갑판에 세운다 */
   setupNewGame(): { player: PlayerState; ship: Ship } {
+    this.clock.setHour(CONFIG.time.startHour);
     const start = this.findStart();
     const ship = new Ship(this.nextShipId++);
     buildSloop(ship);
@@ -190,7 +215,9 @@ export class Sim implements PlayerContext {
     player.yaw = 0;
     player.pitch = -0.08;
     player.groundShip = ship.id;
-    this.inventories.set(player.id, starterKit());
+    const kit = starterKit(this.clock);
+    provisions(kit);
+    this.inventories.set(player.id, kit);
     return { player, ship };
   }
 
@@ -317,9 +344,25 @@ export class Sim implements PlayerContext {
     return hintFor({ sim: this, player, target, held: this.inventoryOf(player).held });
   }
 
-  /** 레시피대로 만든다 (재료가 모자라거나 결과물이 들어갈 자리가 없으면 아무것도 바꾸지 않는다) */
+  /** 레시피대로 만든다 (재료가 모자라거나, 제작대가 멀거나, 결과물이 들어갈 자리가 없으면 아무것도 바꾸지 않는다) */
   craft(player: PlayerState, recipe: Recipe): CraftCheck {
+    if (!this.stations.near(player, recipe.station)) return { ok: false, reason: 'station' };
     return craft(this.inventoryOf(player), recipe);
+  }
+
+  /** 지금 쓸 수 있는 제작대 (손 제외) */
+  stationsNear(player: PlayerState): Station[] {
+    return this.stations.available(player);
+  }
+
+  /** 손에 든 음식을 먹는다 */
+  eat(player: PlayerState): EatResult {
+    return this.hunger.eat(player);
+  }
+
+  /** 낚싯대를 쓴다 (던지기·건지기·거두기). 낚싯대를 들고 있지 않으면 false */
+  useRod(player: PlayerState, dx: number, dy: number, dz: number): boolean {
+    return this.fishing.use(player, dx, dy, dz);
   }
 
   /* ---------------- 저장 ---------------- */
@@ -344,7 +387,11 @@ export class Sim implements PlayerContext {
     sim.nextShipId = s.nextShipId;
     sim.ships = s.ships.map((x) => Ship.deserialize(x));
     sim.players = s.players.map((p) => ({ ...p }));
-    for (const [id, snap] of s.inventories ?? []) sim.inventories.set(id, Inventory.from(snap));
+    for (const [id, snap] of s.inventories ?? []) {
+      const inv = Inventory.from(snap);
+      inv.clock = sim.clock;
+      sim.inventories.set(id, inv);
+    }
     for (const d of s.drops ?? []) sim.drops.push({ ...d, vx: 0, vy: 0, vz: 0, ship: 0 });
     sim.dropSystem.nextId = Math.max(1, ...sim.drops.map((d) => d.id + 1));
     sim.anchorSystem.restore(s.anchors);

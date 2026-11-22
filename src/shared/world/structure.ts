@@ -30,6 +30,7 @@ const COST: Record<number, Cost> = {
   [Block.Anchor]: { v: 0.05, h: 0.2, hang: 0.2 },
   [Block.Oar]: { v: 0.1, h: 0.2, hang: 0.2 },
   [Block.Lamp]: { v: 0.3, h: 0.3, hang: 0.15 },
+  [Block.Stove]: { v: 0.03, h: 0.3, hang: 0.2 },
 };
 
 /** 지탱이 필요한 구조 블록인가 */

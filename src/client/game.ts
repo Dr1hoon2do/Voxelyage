@@ -14,6 +14,7 @@ import { DiagnosticRecorder } from '../shared/diagnostics';
 import { Sim, type Target } from '../shared/sim';
 import { AnchorViews } from './render/anchorView';
 import { BalanceView } from './render/balanceView';
+import { FishingView } from './render/fishingView';
 import { PhysicsDebugView } from './render/physicsDebug';
 import { ChunkManager } from './render/chunkManager';
 import { LodTerrain } from './render/lodTerrain';
@@ -67,6 +68,7 @@ export class Game implements InputHost {
   private anchorViews: AnchorViews | null = null;
   private physView: PhysicsDebugView | null = null;
   private balanceView: BalanceView | null = null;
+  private fishingView: FishingView | null = null;
   private anomalySeen = 0;
   private fullToastAt = 0;
 
@@ -87,6 +89,7 @@ export class Game implements InputHost {
       () => this.presenter.invalidateHotbar(),
       (item, n) => this.throwItem(item, n),
       (id) => this.craftRecipe(id),
+      () => (this.sim && this.player ? this.sim.stationsNear(this.player) : []),
     );
     this.viewModel = new ViewModel(this.gl.camera);
     this.fx = new Particles(this.gl.scene);
@@ -222,9 +225,11 @@ export class Game implements InputHost {
   /** 조준한 곳에 블록을 놓는다. 조타륜·돛이면 잡거나(배 위) 배로 조립(땅 위) */
   place(): void {
     const sim = this.sim, p = this.player, t = this.target;
-    if (!sim || !p || !t || this.state !== 'playing') return;
-    // 등록된 상호작용(조타륜 등)이 먼저 반응한다. 없으면 블록 놓기
-    const use = sim.use(p, t);
+    if (!sim || !p || this.state !== 'playing') return;
+    // 낚싯대를 들고 있으면 던지기·건지기
+    if (sim.useRod(p, this.dir.x, this.dir.y, this.dir.z)) return;
+    // 등록된 상호작용(조타륜 등)이 먼저 반응한다. 없으면 (음식을 들었으면 먹기) 블록 놓기
+    const use = t ? sim.use(p, t) : null;
     if (use) {
       if (use.type === 'dismount') this.controls.dismount = true;
       else {
@@ -239,6 +244,11 @@ export class Game implements InputHost {
       return;
     }
     const inv = sim.inventoryOf(p);
+    if (inv.held && ITEMS[inv.held].food) {
+      this.eat();
+      return;
+    }
+    if (!t) return;
     const r = sim.placeHeld(p, t);
     if (r === 'ok') {
       // 방향이 있는 블록은 어느 쪽을 향해 놓였는지 알려 준다
@@ -355,6 +365,7 @@ export class Game implements InputHost {
     this.physView = new PhysicsDebugView(this.gl.scene);
     this.physView.setEnabled(this.settings.get<boolean>('physicsView'));
     this.balanceView = new BalanceView(this.gl.scene);
+    this.fishingView = new FishingView(this.gl.scene);
     this.balanceView.setEnabled(this.settings.get<boolean>('balanceView'));
     sim.recorder = this.settings.get<boolean>('diagnostics') ? this.newRecorder() : null;
     this.anomalySeen = 0;
@@ -375,6 +386,8 @@ export class Game implements InputHost {
   private teardown(): void {
     this.physView?.dispose();
     this.balanceView?.dispose();
+    this.fishingView?.dispose();
+    this.fishingView = null;
     this.physView = null;
     this.balanceView = null;
     this.chunks?.disposeAll();
@@ -543,6 +556,8 @@ export class Game implements InputHost {
     this.updateViewModel(now, p, playing);
     this.fx.update(dt);
     this.dropsView.update(sim.drops, now / 1000);
+    for (const n of sim.events.drain()) if (!n.player || n.player === p.id) this.hud.toast(n.text, n.kind === 'bad' ? 'warn' : n.kind);
+    this.fishingView?.update(sim, p, this.eye, this.dir, now / 1000);
     this.presenter.updatePickHint(sim, p, playing, this.touchMode);
     this.presenter.update(now, sim, p, this.settings.get<boolean>('waterlineView'));
     this.gl.render();
@@ -614,6 +629,15 @@ export class Game implements InputHost {
     this.hud.setTarget(describeTarget(sim, p, t, inv, dmg, this.touchMode));
   }
 
+  /** 손에 든 음식을 먹는다 */
+  eat(): void {
+    const sim = this.sim, p = this.player;
+    if (!sim || !p || this.state !== 'playing') return;
+    const r = sim.eat(p);
+    this.hud.toast(r.text, r.ok ? 'good' : 'warn');
+    this.presenter.invalidateHotbar();
+  }
+
   /** 가방 화면에서 레시피를 눌렀다 */
   private craftRecipe(id: string): void {
     const sim = this.sim, p = this.player;
@@ -621,7 +645,7 @@ export class Game implements InputHost {
     if (!sim || !p || !r) return;
     const res = sim.craft(p, r);
     if (res.ok) this.hud.toast(`${r.name}: ${ITEMS[r.output[0]].name} ${r.output[1]}개`, 'good');
-    else this.hud.toast(res.reason === 'full' ? '가방에 자리가 없다' : '재료가 모자라다', 'warn');
+    else this.hud.toast(res.reason === 'full' ? '가방에 자리가 없다' : res.reason === 'station' ? '제작대 가까이에서만 만들 수 있다' : '재료가 모자라다', 'warn');
     this.presenter.invalidateHotbar();
   }
 

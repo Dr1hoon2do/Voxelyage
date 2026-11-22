@@ -3,22 +3,39 @@ import { Block } from '../../world/blocks';
 import { defineItem } from '../itemRegistry';
 import { Item } from './itemIds';
 
-defineItem({ id: Item.Dirt, name: '흙', mass: 18, kind: 'material', hex: 0x8b5a2b, block: Block.Dirt, perBlock: 2 });
-defineItem({ id: Item.Sand, name: '모래', mass: 20, kind: 'material', hex: 0xe0d08a, block: Block.Sand, perBlock: 2 });
-defineItem({ id: Item.Stone, name: '돌', mass: 15, kind: 'material', hex: 0x7d7d80, block: Block.Stone, perBlock: 2 });
-defineItem({ id: Item.Plank, name: '판자', mass: 18, kind: 'material', hex: 0xb8854a, block: Block.Planks, perBlock: 1 });
-defineItem({ id: Item.Log, name: '통나무', mass: 40, kind: 'material', hex: 0x6b4a2a, block: Block.Log, perBlock: 1 });
-defineItem({ id: Item.Leaves, name: '잎', mass: 2, kind: 'material', hex: 0x3f8a2e, block: Block.Leaves, perBlock: 1 });
-defineItem({ id: Item.Cloth, name: '돛천', mass: 3, kind: 'material', hex: 0xece4cf, block: Block.Sail, perBlock: 1 });
-defineItem({ id: Item.Helm, name: '조타륜', mass: 13, kind: 'material', hex: 0x8a5a2e, block: Block.Helm, perBlock: 1 });
-defineItem({ id: Item.Rudder, name: '방향타', mass: 14, kind: 'material', hex: 0x6a4a2c, block: Block.Rudder, perBlock: 1 });
-defineItem({ id: Item.Vane, name: '풍향계', mass: 1.5, kind: 'material', hex: 0xd9534f, block: Block.Vane, perBlock: 1 });
-defineItem({ id: Item.Keel, name: '용골재', mass: 45, kind: 'material', hex: 0x3b2a18, block: Block.Keel, perBlock: 1 });
-defineItem({ id: Item.Anchor, name: '닻', mass: 80, kind: 'material', hex: 0x4a5560, block: Block.Anchor, perBlock: 1 });
-defineItem({ id: Item.Oar, name: '노', mass: 6, kind: 'material', hex: 0xb8854a, block: Block.Oar, perBlock: 1 });
-defineItem({ id: Item.Lamp, name: '등불', mass: 3, kind: 'material', hex: 0xffd36a, block: Block.Lamp, perBlock: 1 });
-defineItem({ id: Item.Shovel, name: '삽', mass: 3, kind: 'tool', hex: 0x9aa7b0, tool: 'shovel', quality: 1 });
-defineItem({ id: Item.Axe, name: '도끼', mass: 2.5, kind: 'tool', hex: 0xb86b3a, tool: 'axe', quality: 1 });
-defineItem({ id: Item.Pickaxe, name: '곡괭이', mass: 4, kind: 'tool', hex: 0x6f7c86, tool: 'pick', quality: 1 });
-defineItem({ id: Item.Backpack, name: '배낭', mass: 1.5, kind: 'container', hex: 0x4d6b4a, capacity: 50, reduction: 0.45 });
+defineItem({ id: Item.Dirt, name: '흙', mass: 18, kind: 'material', hex: 0x8b5a2b, block: Block.Dirt, perBlock: 2, value: 1 });
+defineItem({ id: Item.Sand, name: '모래', mass: 20, kind: 'material', hex: 0xe0d08a, block: Block.Sand, perBlock: 2, value: 1 });
+defineItem({ id: Item.Stone, name: '돌', mass: 15, kind: 'material', hex: 0x7d7d80, block: Block.Stone, perBlock: 2, value: 2 });
+defineItem({ id: Item.Plank, name: '판자', mass: 18, kind: 'material', hex: 0xb8854a, block: Block.Planks, perBlock: 1, value: 4 });
+defineItem({ id: Item.Log, name: '통나무', mass: 40, kind: 'material', hex: 0x6b4a2a, block: Block.Log, perBlock: 1, value: 8 });
+defineItem({ id: Item.Leaves, name: '잎', mass: 2, kind: 'material', hex: 0x3f8a2e, block: Block.Leaves, perBlock: 1, value: 1 });
+defineItem({ id: Item.Cloth, name: '돛천', mass: 3, kind: 'material', hex: 0xece4cf, block: Block.Sail, perBlock: 1, value: 6 });
+defineItem({ id: Item.Helm, name: '조타륜', mass: 13, kind: 'material', hex: 0x8a5a2e, block: Block.Helm, perBlock: 1, value: 30 });
+defineItem({ id: Item.Rudder, name: '방향타', mass: 14, kind: 'material', hex: 0x6a4a2c, block: Block.Rudder, perBlock: 1, value: 25 });
+defineItem({ id: Item.Vane, name: '풍향계', mass: 1.5, kind: 'material', hex: 0xd9534f, block: Block.Vane, perBlock: 1, value: 10 });
+defineItem({ id: Item.Keel, name: '용골재', mass: 45, kind: 'material', hex: 0x3b2a18, block: Block.Keel, perBlock: 1, value: 40 });
+defineItem({ id: Item.Anchor, name: '닻', mass: 80, kind: 'material', hex: 0x4a5560, block: Block.Anchor, perBlock: 1, value: 70 });
+defineItem({ id: Item.Oar, name: '노', mass: 6, kind: 'material', hex: 0xb8854a, block: Block.Oar, perBlock: 1, value: 12 });
+defineItem({ id: Item.Lamp, name: '등불', mass: 3, kind: 'material', hex: 0xffd36a, block: Block.Lamp, perBlock: 1, value: 12 });
+defineItem({ id: Item.Shovel, name: '삽', mass: 3, kind: 'tool', hex: 0x9aa7b0, tool: 'shovel', quality: 1, value: 20 });
+defineItem({ id: Item.Axe, name: '도끼', mass: 2.5, kind: 'tool', hex: 0xb86b3a, tool: 'axe', quality: 1, value: 22 });
+defineItem({ id: Item.Pickaxe, name: '곡괭이', mass: 4, kind: 'tool', hex: 0x6f7c86, tool: 'pick', quality: 1, value: 26 });
+defineItem({ id: Item.Backpack, name: '배낭', mass: 1.5, kind: 'container', hex: 0x4d6b4a, capacity: 50, reduction: 0.45, value: 40 });
 
+
+defineItem({ id: Item.Stove, name: '화덕', mass: 20, kind: 'material', hex: 0x5b4a44, block: Block.Stove, perBlock: 1, value: 35 });
+defineItem({ id: Item.FishingRod, name: '낚싯대', mass: 1, kind: 'tool', hex: 0x8a6a3a, tool: 'rod', quality: 1, value: 25 });
+
+/**
+ * 음식. shelfLife 는 게임 일수(하루 = 현실 20분), 월드 시계 기준으로 상한다. 상하면 '썩은 음식'이 된다.
+ * 가공할수록 오래 간다: 날것 → 구이(3일) → 훈제(14일) → 소금 절임(40일).
+ */
+defineItem({ id: Item.Rotten, name: '썩은 음식', mass: 0.5, kind: 'material', hex: 0x4a5a2a, food: { nutrition: -0.15 } });
+defineItem({ id: Item.Fruit, name: '열매', mass: 0.3, kind: 'material', hex: 0xd9533f, food: { nutrition: 0.12 }, shelfLife: 4, value: 3 });
+defineItem({ id: Item.RawFish, name: '생선', mass: 1, kind: 'material', hex: 0x9db4c0, food: { nutrition: 0.1 }, shelfLife: 1.2, value: 5 });
+defineItem({ id: Item.CookedFish, name: '구운 생선', mass: 0.8, kind: 'material', hex: 0xd9a066, food: { nutrition: 0.35 }, shelfLife: 3, value: 9 });
+defineItem({ id: Item.SmokedFish, name: '훈제 생선', mass: 0.6, kind: 'material', hex: 0xa0693c, food: { nutrition: 0.3 }, shelfLife: 14, value: 14 });
+defineItem({ id: Item.SaltedFish, name: '소금 절임 생선', mass: 0.7, kind: 'material', hex: 0xc9c2b0, food: { nutrition: 0.28 }, shelfLife: 40, value: 16 });
+defineItem({ id: Item.DriedFruit, name: '말린 열매', mass: 0.15, kind: 'material', hex: 0x8a3a2a, food: { nutrition: 0.15 }, shelfLife: 25, value: 8 });
+defineItem({ id: Item.Salt, name: '소금', mass: 0.5, kind: 'material', hex: 0xf2f2f0, value: 4 });
+defineItem({ id: Item.Coin, name: '금화', mass: 0.01, kind: 'material', hex: 0xf2c230 });

@@ -44,6 +44,8 @@ export interface PlayerState {
   jumpMul: number;
   /** 몸무게 + 짐 (kg). 올라선 구조물에 무게로 가해진다 (매 틱 정해진다) */
   mass: number;
+  /** 허기 0(굶음)~1(배부름). 월드 시계에 따라 줄고 먹으면 찬다 */
+  hunger: number;
   /** 다음 타격까지 남은 시간(초) */
   swingCd: number;
   // 직전 틱 위치 (렌더 보간용)
@@ -74,7 +76,7 @@ export interface PlayerContext {
 export function createPlayer(id = 1, x = 0, y = 0, z = 0): PlayerState {
   return {
     id, x, y, z, vx: 0, vy: 0, vz: 0, yaw: 0, pitch: 0,
-    onGround: false, fly: false, inWater: false, headUnder: false, groundShip: 0, mounted: 0, rope: 0, ropeGroup: 0, ropeKind: 'halyard', oar: 0, oarCell: [0, 0, 0], wetT: 0, speedMul: 1, jumpMul: 1, mass: CONFIG.player.bodyMass, swingCd: 0,
+    onGround: false, fly: false, inWater: false, headUnder: false, groundShip: 0, mounted: 0, rope: 0, ropeGroup: 0, ropeKind: 'halyard', oar: 0, oarCell: [0, 0, 0], wetT: 0, speedMul: 1, jumpMul: 1, mass: CONFIG.player.bodyMass, hunger: 1, swingCd: 0,
     px: x, py: y, pz: z,
   };
 }

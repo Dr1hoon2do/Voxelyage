@@ -14,9 +14,22 @@ export const Item = {
   Keel: 12,
   Anchor: 13,
   Oar: 14,
+  Stove: 15,
   Shovel: 20,
   Axe: 21,
   Pickaxe: 22,
+  FishingRod: 23,
   Backpack: 30,
+  /** 음식과 소금 */
+  Rotten: 40,
+  Fruit: 41,
+  RawFish: 42,
+  CookedFish: 43,
+  SmokedFish: 44,
+  SaltedFish: 45,
+  DriedFruit: 46,
+  Salt: 47,
+  /** 금화 */
+  Coin: 48,
 } as const;
 
