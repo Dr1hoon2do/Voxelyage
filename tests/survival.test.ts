@@ -322,3 +322,22 @@ describe('화덕과 요리', () => {
     expect(MATERIAL[Block.Leaves]!.bonus?.[0]).toBe(Item.Fruit);
   });
 });
+
+describe('등불', () => {
+  it('판자와 돛천으로 만들 수 있고, 배 위 어디에든 놓인다', () => {
+    const sim = new Sim(1, { autoGenerate: true });
+    const { player, ship } = sim.setupNewGame();
+    const inv = sim.inventoryOf(player);
+    inv.add(Item.Plank, 1);
+    inv.add(Item.Cloth, 1);
+    expect(sim.craft(player, RECIPES.find((r) => r.id === 'lamp')!).ok).toBe(true);
+    expect(inv.count(Item.Lamp)).toBe(1);
+    inv.held = Item.Lamp;
+    const eye = { x: player.x, y: player.y + 1.62, z: player.z };
+    const t = sim.pick(eye.x, eye.y, eye.z, 0, -0.6, -0.8, 6)!;
+    expect(t.kind).toBe('ship');
+    expect(sim.placeHeld(player, t)).toBe('ok');
+    expect(ship.body.getBlock(t.x + t.nx, t.y + t.ny, t.z + t.nz)).toBe(Block.Lamp);
+    expect(inv.count(Item.Lamp)).toBe(0);
+  });
+});
