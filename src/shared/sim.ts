@@ -20,7 +20,7 @@ import {
 import { raycastVoxels, type RayHit } from './raycast';
 import { ITEMS, Inventory, starterKit } from './items';
 import { MATERIAL, SWING_TIME, damagePerSecond, impactDamage } from './materials';
-import { collideBodies } from './collide';
+import { Physics, type Impact } from './physics';
 import { dropLimit, mergeDrops, stepDrop, type Drop, type DropSnapshot } from './drops';
 import { Ship, type ShipSnapshot } from './ship';
 import { SLOOP, assembleShip, buildSloop, extractBody } from './shipBuilder';
@@ -53,6 +53,7 @@ export interface SimSnapshot {
 export class Sim implements PlayerContext {
   readonly gen: WorldGen;
   readonly world: World;
+  readonly physics: Physics;
   readonly water: WaterFill;
   ships: Ship[] = [];
   players: PlayerState[] = [];
@@ -79,7 +80,9 @@ export class Sim implements PlayerContext {
       autoGenerate: opts.autoGenerate,
     });
     this.water = new WaterFill(this.world);
+    this.physics = new Physics(this.world);
     this.world.onBlockChange = (x, y, z, _old, id) => {
+      this.physics.blockChanged(x, y, z);
       if (id === Block.Air) this.water.schedule(x, y, z);
       // 주변 지형이 바뀌면 잠든 선박·잔해를 깨운다
       if (this.solidifying) return;
@@ -130,12 +133,8 @@ export class Sim implements PlayerContext {
     }
     const w = this.wind();
     const env = { world: this.world, windX: w.x, windZ: w.z };
-    for (const s of [...this.ships]) {
-      s.step(dt, env);
-      if (s.impacts.length) this.applyImpacts(s);
-    }
-    // 구조물끼리 충돌 (선박·잔해). 충격으로 부서진 몸체는 갈라졌는지 확인한다
-    for (const s of collideBodies(this.ships, dt)) this.splitShip(s);
+    // 구조물(선박·잔해)의 물리: 힘 계산, 엔진 적분(지형·구조물끼리 충돌 포함), 충격 피해
+    this.applyPhysicsImpacts(this.physics.step(this.ships, dt, env));
     this.stepDrops(dt);
     // 가만히 놓인 잔해는 월드 블록으로 다시 굳는다
     for (const s of [...this.ships]) if (s.debris && s.asleep && !s.noSolidify && !s.floating) this.trySolidify(s);
@@ -507,37 +506,46 @@ export class Sim implements PlayerContext {
   }
 
   /** 지형과 세게 부딪힌 충격을 양쪽 블록의 누적 피해로 나눈다. 약한 재료가 더 많이 상한다 */
-  private applyImpacts(ship: Ship): void {
-    const imp = ship.impacts;
-    ship.impacts = [];
-    const merged = new Map<string, number[]>();
-    for (let i = 0; i < imp.length; i += 7) {
-      const k = `${imp[i]},${imp[i + 1]},${imp[i + 2]}|${imp[i + 3]},${imp[i + 4]},${imp[i + 5]}`;
+  /**
+   * 엔진이 알려 준 충돌 충격을 칸 피해로 바꾼다.
+   * 같은 칸 쌍에 쌓인 에너지는 합치고, 약한 재료가 더 많이 받는다. 부서진 몸체는 갈라졌는지 확인한다.
+   */
+  private applyPhysicsImpacts(list: Impact[]): void {
+    if (!list.length) return;
+    const merged = new Map<string, Impact>();
+    for (const im of list) {
+      const k = `${im.a.id},${im.ax},${im.ay},${im.az}|${im.b ? im.b.id : 'w'},${im.bx},${im.by},${im.bz}`;
       const m = merged.get(k);
-      if (m) m[6] += imp[i + 6];
-      else merged.set(k, imp.slice(i, i + 7));
+      if (m) m.energy += im.energy;
+      else merged.set(k, { ...im });
     }
-    let shipBroken = false;
-    const worldBroken: [number, number, number][] = [];
-    for (const [lx, ly, lz, vx, vy, vz, e] of merged.values()) {
-      const sid = ship.body.getBlock(lx, ly, lz);
-      const wid = this.world.getBlock(vx, vy, vz);
-      if (sid <= 0 || wid <= 0) continue;
-      const bs = MATERIAL[sid]?.brittle ?? 1;
-      const bw = MATERIAL[wid]?.brittle ?? 1;
-      const share = bs / (bs + bw); // 약한 쪽이 에너지를 더 받는다
-      if (ship.body.addDamage(lx, ly, lz, impactDamage(sid, e * share)) >= 1 && ship.body.setBlock(lx, ly, lz, Block.Air)) {
-        shipBroken = true;
-        this.spawnYield(sid, ship, lx, ly, lz);
+    const hurt = new Set<Ship>();
+    const worldBroken: { x: number; y: number; z: number; dir: { x: number; z: number } }[] = [];
+    for (const im of merged.values()) {
+      const { a, b } = im;
+      const ida = a.body.getBlock(im.ax, im.ay, im.az);
+      if (ida <= 0) continue;
+      const idb = b ? b.body.getBlock(im.bx, im.by, im.bz) : this.world.getBlock(im.bx, im.by, im.bz);
+      if (idb <= 0) continue;
+      const ba = MATERIAL[ida]?.brittle ?? 1;
+      const bb = MATERIAL[idb]?.brittle ?? 1;
+      const share = ba / (ba + bb); // 약한 쪽이 에너지를 더 받는다
+      if (a.body.addDamage(im.ax, im.ay, im.az, impactDamage(ida, im.energy * share)) >= 1 && a.body.setBlock(im.ax, im.ay, im.az, Block.Air)) {
+        hurt.add(a);
+        this.spawnYield(ida, a, im.ax, im.ay, im.az);
       }
-      if (this.world.addDamage(vx, vy, vz, impactDamage(wid, e * (1 - share))) >= 1 && this.world.setBlock(vx, vy, vz, Block.Air)) {
-        worldBroken.push([vx, vy, vz]);
-        this.spawnYield(wid, undefined, vx, vy, vz);
+      if (b) {
+        if (b.body.addDamage(im.bx, im.by, im.bz, impactDamage(idb, im.energy * (1 - share))) >= 1 && b.body.setBlock(im.bx, im.by, im.bz, Block.Air)) {
+          hurt.add(b);
+          this.spawnYield(idb, b, im.bx, im.by, im.bz);
+        }
+      } else if (this.world.addDamage(im.bx, im.by, im.bz, impactDamage(idb, im.energy * (1 - share))) >= 1 && this.world.setBlock(im.bx, im.by, im.bz, Block.Air)) {
+        worldBroken.push({ x: im.bx, y: im.by, z: im.bz, dir: this.cardinal(a.vx, a.vz) });
+        this.spawnYield(idb, undefined, im.bx, im.by, im.bz);
       }
     }
-    if (shipBroken) this.splitShip(ship);
-    const dir = this.cardinal(ship.vx, ship.vz);
-    for (const [x, y, z] of worldBroken) this.afterWorldRemoval(x, y, z, dir);
+    for (const s of hurt) this.splitShip(s);
+    for (const w of worldBroken) this.afterWorldRemoval(w.x, w.y, w.z, w.dir);
   }
 
   /**

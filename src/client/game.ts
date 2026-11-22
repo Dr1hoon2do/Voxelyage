@@ -10,6 +10,7 @@ import { TICK_DT } from '../shared/constants';
 import { ITEMS, type Inventory } from '../shared/items';
 import { MATERIAL, SWING_TIME, damagePerSwing, type ToolNeed } from '../shared/materials';
 import { headingOf } from '../shared/math3d';
+import { initPhysics } from '../shared/physics';
 import { emptyInput, inWater, type PlayerInput, type PlayerState } from '../shared/player';
 import { Sim, type Target } from '../shared/sim';
 import { ChunkManager } from './chunkManager';
@@ -280,6 +281,7 @@ export class Game implements InputHost {
   }
 
   private async boot(): Promise<void> {
+    await initPhysics(); // 물리 엔진(WASM) 준비
     const saved = await this.store.load();
     this.hasSave = !!saved;
     ($('btnContinue') as HTMLButtonElement).hidden = !saved;

@@ -115,8 +115,6 @@ export class Ship {
   private pend: number[] = [];
   private ext: number[] = [];
   private lastLoad = [0, 0, 0, 0];
-  /** 이번 틱에 지형과 부딪힌 충격 기록: [로컬 x,y,z, 월드 복셀 x,y,z, 에너지 J] 반복 */
-  impacts: number[] = [];
 
   constructor(readonly id: number) {
     this.updateR();
@@ -605,51 +603,64 @@ export class Ship {
   }
 
   /* ---------------- 시뮬레이션 ---------------- */
-  step(dt: number, env: ShipEnv): void {
+  /**
+   * 물리 틱 시작 준비: 바뀐 몸체를 다시 계산하고, 보간용 이전 포즈를 저장하고, 깨울 일이 있으면 깨운다.
+   * 몸체의 적분과 충돌은 Physics(Rapier)가 하고, 이 클래스는 힘(부력·항력·돛·하중)만 계산한다.
+   */
+  prepare(env: ShipEnv): void {
     if (this.dirty) this.refresh();
     this.savePrev();
     if (this.mass <= 0) return;
     if (this.asleep && (this.throttle !== 0 || this.steer !== 0)) this.wake();
     if (this.asleep && this.loadChanged()) this.wake();
     if (this.asleep) {
-      this.pend.length = 0;
-      return; // freeze: 가만히 있는 선박은 계산하지 않는다
+      this.pend.length = 0; // freeze: 가만히 있는 선박은 계산하지 않는다
+      return;
     }
     if (!this.asleep) this.loadChanged(); // 깨어 있는 동안에도 기준 하중을 갱신해 둔다
     const t = this.ext;
     this.ext = this.pend;
     this.pend = t;
     t.length = 0;
-    // 주변 청크가 아직 없으면 멈춰서 기다린다
-    if (env.world.getBlock(Math.floor(this.x), Math.floor(this.y), Math.floor(this.z)) === -1) return;
-
-    const C = CONFIG.ship;
     // 돛 효율: 바람을 등지면 1, 맞바람이면 0.35
     const fwd = this.forward(tmpV);
     const fl = Math.hypot(fwd.x, fwd.z) || 1;
     const dot = (env.windX * fwd.x + env.windZ * fwd.z) / fl;
-    const windEff = 0.35 + 0.65 * (0.5 + 0.5 * dot);
-    const h = dt / C.substeps;
-    for (let i = 0; i < C.substeps; i++) this.substep(h, env, windEff);
-
-    // 한동안 가만히 있으면 freeze
-    const rest = this.speed < C.sleepSpeed && Math.hypot(this.wx, this.wy, this.wz) < C.sleepSpeed * 0.6 && this.throttle === 0 && this.steer === 0;
-    this.restT = rest ? this.restT + dt : 0;
-    if (this.restT > C.sleepAfter) {
-      this.asleep = true;
-      this.vx = this.vy = this.vz = this.wx = this.wy = this.wz = 0;
-    }
+    this.windEff = 0.35 + 0.65 * (0.5 + 0.5 * dot);
   }
 
-  private substep(h: number, env: ShipEnv, windEff: number): void {
+  /** 이 틱의 바람 효율 (prepare 에서 정한다) */
+  windEff = 1;
+
+  /**
+   * 한동안 가만히 있었는가 (틱마다 한 번 불러 가만히 있던 시간을 센다). 실제로 재우는 것은 fallAsleep.
+   */
+  restDue(dt: number): boolean {
+    const C = CONFIG.ship;
+    const rest = this.speed < C.sleepSpeed && Math.hypot(this.wx, this.wy, this.wz) < C.sleepSpeed * 0.6 && this.throttle === 0 && this.steer === 0;
+    this.restT = rest ? this.restT + dt : 0;
+    return this.restT > C.sleepAfter;
+  }
+
+  /** 잠든다: 속도를 0 으로 하고 freeze 한다 */
+  fallAsleep(): void {
+    this.asleep = true;
+    this.vx = this.vy = this.vz = this.wx = this.wy = this.wz = 0;
+  }
+
+  /**
+   * 현재 포즈·속도에서 이 몸체에 가해지는 힘(월드, 중력 제외)과 토크를 out[0..5] = Fx,Fy,Fz,Tx,Ty,Tz 로 쓴다.
+   * 중력과 접촉(지형·다른 구조물)은 물리 엔진이 처리한다.
+   */
+  computeForces(env: ShipEnv, out: Float64Array): void {
     const C = CONFIG.ship;
     this.updateR();
     const R = this.R;
     const world = env.world;
-    const M = this.mass;
     const g = C.gravity;
+    const windEff = this.windEff;
     const comX = this.comX, comY = this.comY, comZ = this.comZ;
-    let Fx = 0, Fy = -M * g, Fz = 0, Tx = 0, Ty = 0, Tz = 0;
+    let Fx = 0, Fy = 0, Fz = 0, Tx = 0, Ty = 0, Tz = 0;
 
     // 부력 + 항력
     const buoy = this.buoy;
@@ -724,128 +735,21 @@ export class Ship {
       }
     }
 
-    // 지형 접촉: 겉면 칸을 반지름 0.5 구로 보고 월드 고체 복셀과 비교
-    const surf = this.surface;
-    const mc = M / (this.solid.length / 3);
-    for (let i = 0; i < surf.length; i += 3) {
-      const lx = surf[i] + 0.5 - comX, ly = surf[i + 1] + 0.5 - comY, lz = surf[i + 2] + 0.5 - comZ;
-      const rx = R[0] * lx + R[1] * ly + R[2] * lz;
-      const ry = R[3] * lx + R[4] * ly + R[5] * lz;
-      const rz = R[6] * lx + R[7] * ly + R[8] * lz;
-      const cx = this.x + rx, cy = this.y + ry, cz = this.z + rz;
-      const fx0 = Math.floor(cx), fy0 = Math.floor(cy), fz0 = Math.floor(cz);
-      const ox = cx - fx0 < 0.5 ? -1 : 1, oy = cy - fy0 < 0.5 ? -1 : 1, oz = cz - fz0 < 0.5 ? -1 : 1;
-      for (let a = 0; a < 2; a++)
-        for (let b = 0; b < 2; b++)
-          for (let c = 0; c < 2; c++) {
-            const vx0 = fx0 + a * ox, vy0 = fy0 + b * oy, vz0 = fz0 + c * oz;
-            const id = world.getBlock(vx0, vy0, vz0);
-            if (id <= 0 || !BLOCK_SOLID[id]) continue;
-            const qx = Math.min(Math.max(cx, vx0), vx0 + 1);
-            const qy = Math.min(Math.max(cy, vy0), vy0 + 1);
-            const qz = Math.min(Math.max(cz, vz0), vz0 + 1);
-            let nx = cx - qx, ny = cy - qy, nz = cz - qz;
-            const d2 = nx * nx + ny * ny + nz * nz;
-            if (d2 >= 0.25) continue;
-            let pen: number;
-            if (d2 < 1e-10) {
-              nx = 0;
-              ny = 1;
-              nz = 0;
-              pen = 0.5 + (vy0 + 1 - cy);
-            } else {
-              const d = Math.sqrt(d2);
-              nx /= d;
-              ny /= d;
-              nz /= d;
-              pen = 0.5 - d;
-            }
-            const vcx = this.vx + (this.wy * rz - this.wz * ry);
-            const vcy = this.vy + (this.wz * rx - this.wx * rz);
-            const vcz = this.vz + (this.wx * ry - this.wy * rx);
-            const vn = vcx * nx + vcy * ny + vcz * nz;
-            // 빠르게 부딪힌 접촉은 충격으로 기록한다 (감쇠항이 소산시킨 에너지)
-            if (vn < -CONFIG.work.impactMinSpeed && this.impacts.length < 40000) {
-              this.impacts.push(surf[i], surf[i + 1], surf[i + 2], vx0, vy0, vz0, mc * C.massUnitKg * C.contactD * vn * vn * h);
-            }
-            const fm = mc * (C.contactK * pen - (vn < 0 ? C.contactD : C.contactDSep) * vn);
-            if (fm <= 0) continue;
-            let fx = nx * fm, fy = ny * fm, fz = nz * fm;
-            // 마찰: 접촉면을 따라 미끄러지는 속도를 거스른다 (저속에서는 점성으로 제한해 떨림을 막는다)
-            const t0 = vcx - vn * nx, t1 = vcy - vn * ny, t2 = vcz - vn * nz;
-            const tm = Math.hypot(t0, t1, t2);
-            if (tm > 1e-6) {
-              const ft = Math.min(C.friction * fm, mc * C.frictionDamp * tm);
-              fx -= (t0 / tm) * ft;
-              fy -= (t1 / tm) * ft;
-              fz -= (t2 / tm) * ft;
-            }
-            Fx += fx;
-            Fy += fy;
-            Fz += fz;
-            Tx += ry * fz - rz * fy;
-            Ty += rz * fx - rx * fz;
-            Tz += rx * fy - ry * fx;
-          }
-    }
-
-    // 회전 운동 (몸체 좌표계에서 오일러 방정식)
-    const wlx = R[0] * this.wx + R[3] * this.wy + R[6] * this.wz;
-    const wly = R[1] * this.wx + R[4] * this.wy + R[7] * this.wz;
-    const wlz = R[2] * this.wx + R[5] * this.wy + R[8] * this.wz;
-    const Tlx = R[0] * Tx + R[3] * Ty + R[6] * Tz;
-    const Tly = R[1] * Tx + R[4] * Ty + R[7] * Tz;
-    const Tlz = R[2] * Tx + R[5] * Ty + R[8] * Tz;
-    const I = this.inertia;
-    const Iwx = I[0] * wlx + I[1] * wly + I[2] * wlz;
-    const Iwy = I[3] * wlx + I[4] * wly + I[5] * wlz;
-    const Iwz = I[6] * wlx + I[7] * wly + I[8] * wlz;
-    const rx_ = Tlx - (wly * Iwz - wlz * Iwy);
-    const ry_ = Tly - (wlz * Iwx - wlx * Iwz);
-    const rz_ = Tlz - (wlx * Iwy - wly * Iwx);
-    const J = this.invInertia;
-    const alx = J[0] * rx_ + J[1] * ry_ + J[2] * rz_;
-    const aly = J[3] * rx_ + J[4] * ry_ + J[5] * rz_;
-    const alz = J[6] * rx_ + J[7] * ry_ + J[8] * rz_;
-    let ax = R[0] * alx + R[1] * aly + R[2] * alz;
-    let ay = R[3] * alx + R[4] * aly + R[5] * alz;
-    let az = R[6] * alx + R[7] * aly + R[8] * alz;
-
-    // 방향타: 물에 떠서 앞으로 나아갈 때만 듣는다 (우현 조타 = 시계 방향 = -y 회전)
+    // 방향타: 물에 떠서 앞으로 나아갈 때만 듣는다 (우현 조타 = 시계 방향 = -y 회전). 각가속도를 월드 Y 둘레 관성으로 토크로 바꾼다
     if (this.steer !== 0 && this.submerged > 0.04) {
       const vf = -(R[2] * this.vx + R[5] * this.vy + R[8] * this.vz);
       const eff = Math.max(-1, Math.min(1, vf / C.rudderSpeedRef));
-      ay -= this.steer * C.rudder * eff;
+      const I = this.inertia;
+      const a = R[3], b = R[4], c = R[5];
+      const iyy = a * (I[0] * a + I[1] * b + I[2] * c) + b * (I[3] * a + I[4] * b + I[5] * c) + c * (I[6] * a + I[7] * b + I[8] * c);
+      Ty -= this.steer * C.rudder * eff * iyy;
     }
-
-    this.vx += (Fx / M) * h;
-    this.vy += (Fy / M) * h;
-    this.vz += (Fz / M) * h;
-    this.wx += ax * h;
-    this.wy += ay * h;
-    this.wz += az * h;
-
-    // 폭주 방지
-    const sp = Math.hypot(this.vx, this.vy, this.vz);
-    if (sp > C.maxSpeed) {
-      const s = C.maxSpeed / sp;
-      this.vx *= s;
-      this.vy *= s;
-      this.vz *= s;
-    }
-    const wp = Math.hypot(this.wx, this.wy, this.wz);
-    if (wp > C.maxAngular) {
-      const s = C.maxAngular / wp;
-      this.wx *= s;
-      this.wy *= s;
-      this.wz *= s;
-    }
-
-    this.x += this.vx * h;
-    this.y += this.vy * h;
-    this.z += this.vz * h;
-    this.q.integrate(this.wx, this.wy, this.wz, h);
-    this.updateR();
+    out[0] = Fx;
+    out[1] = Fy;
+    out[2] = Fz;
+    out[3] = Tx;
+    out[4] = Ty;
+    out[5] = Tz;
   }
 
   /* ---------------- 저장 ---------------- */

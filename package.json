@@ -11,6 +11,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@dimforge/rapier3d-compat": "^0.21.0",
     "nipplejs": "^0.10.1",
     "three": "^0.187.0"
   },

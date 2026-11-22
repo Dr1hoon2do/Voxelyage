@@ -36,16 +36,10 @@ export const CONFIG = {
     throttleRate: 0.5, // 초당 돛 조절량
     rudder: 1.15, // 최대 방향타 각가속도 (rad/s²)
     rudderSpeedRef: 3, // 이 속도 이상이면 방향타가 최대로 듣는다
-    contactK: 4200, // 지형 접촉 스프링
-    contactD: 34, // 접촉 감쇠 (다가올 때)
-    contactDSep: 130, // 접촉 감쇠 (멀어질 때). 다가올 때보다 크게 잡아 떨어져도 덜 튕긴다 (임계 감쇠 2√K≈130)
-    friction: 0.6, // 지형과 닿아 미끄러질 때의 마찰 계수
-    frictionDamp: 40, // 저속에서 마찰이 떨리지 않게 하는 점성 상한 (1/s)
+    friction: 0.6, // 지형·구조물 접촉 마찰 계수 (엔진에 전달)
     massUnitKg: 1000, // 선박 질량 단위(물 = 1) 하나가 몇 kg 인가. 충격 에너지(J) 계산용
     sleepAfter: 2.5, // 이 시간(초) 동안 가만히 있으면 freeze
     sleepSpeed: 0.08, // 이보다 느리면 가만히 있는 것 (m/s, rad/s×0.6)
-    maxSpeed: 26,
-    maxAngular: 3,
     assembleMax: 4000, // 조립 가능한 최대 블록 수
     wind: { turnA: 0.55, turnB: 0.3 },
   },
