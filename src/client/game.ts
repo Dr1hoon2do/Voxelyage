@@ -506,7 +506,7 @@ export class Game implements InputHost {
     // 월드·선박 메시
     const b = CONFIG.render.streamBudgetMs;
     this.chunks.stream(p.x, p.y, p.z, this.state === 'loading' ? b.loading : playing ? b.play : b.menu);
-    this.ships.update(sim, alpha);
+    this.ships.update(sim, alpha, p.rope ? { ship: p.rope, group: p.ropeGroup } : undefined);
 
     if (this.state === 'loading') this.updateLoading(p);
 

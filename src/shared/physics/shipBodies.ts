@@ -7,7 +7,7 @@
  * - 잠들기는 우리가 정하고(SleepManager), 여기서는 엔진 몸체를 재우고 깨운다.
  */
 import RAPIER from '@dimforge/rapier3d-compat';
-import { BLOCK_MASS } from '../world/blocks';
+import { BLOCK_MASS, Block } from '../world/blocks';
 import { CONFIG } from '../core/config';
 import type { Ship } from '../ships/ship';
 import { mergeBoxes } from './boxes';
@@ -175,6 +175,8 @@ export class ShipBodies {
         .setRestitutionCombineRule(RAPIER.CoefficientCombineRule.Min)
         .setActiveEvents(RAPIER.ActiveEvents.CONTACT_FORCE_EVENTS)
         .setContactForceEventThreshold(eventThreshold);
+      // 돛은 천이라 부딪히지 않는다 (질량만 몸체에 더한다). 충돌 그룹 0 = 아무것과도 접촉하지 않음
+      if (id === Block.Sail) desc.setCollisionGroups(0);
       const col = this.world.createCollider(desc, rec.body);
       rec.colliders.push(col);
       this.registry.set(col.handle, { kind: 'ship', ship: s });

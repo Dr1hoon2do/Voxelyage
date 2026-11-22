@@ -5,7 +5,10 @@
  * 선체 안쪽(건조 영역)에는 깊이만 쓰는 마스크를 두어 그 부분의 바닷물이 그려지지 않게 한다.
  */
 import * as THREE from 'three';
+import { Block } from '../../shared/world/blocks';
+import { CONFIG } from '../../shared/core/config';
 import { meshChunk } from '../../shared/world/mesher';
+import { SailViews } from './sailView';
 import type { Ship } from '../../shared/ships/ship';
 import type { Sim } from '../../shared/sim';
 import { toGeometry } from './chunkManager';
@@ -17,6 +20,7 @@ interface View {
   mask: THREE.Mesh | null;
   maskVersion: number;
   initialised: boolean;
+  sails: SailViews;
 }
 
 const qa = new THREE.Quaternion();
@@ -65,15 +69,16 @@ export class ShipViews {
   ) {}
 
   /** 매 프레임. alpha = 틱 사이 보간 비율 */
-  update(sim: Sim, alpha: number): void {
+  update(sim: Sim, alpha: number, holding?: { ship: number; group: number }): void {
     const live = new Set<number>();
+    const wind = sim.wind();
     for (const ship of sim.ships) {
       live.add(ship.id);
       let v = this.views.get(ship.id);
       if (!v) {
         const group = new THREE.Group();
         this.scene.add(group);
-        v = { ship, group, meshes: new Map(), mask: null, maskVersion: -1, initialised: false };
+        v = { ship, group, meshes: new Map(), mask: null, maskVersion: -1, initialised: false, sails: new SailViews(group) };
         this.views.set(ship.id, v);
       }
       v.ship = ship;
@@ -90,6 +95,7 @@ export class ShipViews {
         ship.pz + (ship.z - ship.pz) * alpha - off.z,
       );
       v.group.updateMatrixWorld(true);
+      v.sails.update(ship, wind.x * CONFIG.ship.windSpeed, wind.z * CONFIG.ship.windSpeed, holding && holding.ship === ship.id ? holding.group : 0);
     }
     for (const [id, v] of this.views) {
       if (live.has(id)) continue;
@@ -117,7 +123,7 @@ export class ShipViews {
         old.geometry.dispose();
         v.meshes.delete(c.k);
       }
-      const m = meshChunk(body, c);
+      const m = meshChunk(body, c, Block.Sail); // 돛은 천 엔티티로 따로 그린다
       if (!m.solid) continue;
       const mesh = new THREE.Mesh(toGeometry(m.solid), this.mats.solid);
       mesh.position.set(c.cx * 16, c.cy * 16, c.cz * 16);
@@ -144,6 +150,7 @@ export class ShipViews {
   }
 
   private disposeView(v: View): void {
+    v.sails.dispose();
     for (const m of v.meshes.values()) m.geometry.dispose();
     v.mask?.geometry.dispose();
     this.scene.remove(v.group);

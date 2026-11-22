@@ -90,11 +90,12 @@ export class HudPresenter {
     const rx = Math.cos(h), rz = -Math.sin(h);
     const along = w.x * fx + w.z * fz;
     const across = w.x * rx + w.z * rz;
+    const grp = p.rope ? rigged.sailGroupById(p.ropeGroup) : undefined; // 줄을 잡았으면 그 돛, 아니면 배 전체 값
     // 지금 돛 각도로 받는 앞쪽 힘을, 가장 잘 받는 경우(약 0.8·k·V²)에 견준 효율
     const sp = CONFIG.ship.windSpeed;
-    sailForce(CONFIG.ship.sail, 1, 1, rigged.sailTrim, w.x * sp, w.z * sp, rigged.vx, rigged.vz, fx, fz, rx, rz, SAIL_TMP);
+    sailForce(CONFIG.ship.sail, 1, 1, grp?.trim ?? rigged.sailTrim, w.x * sp, w.z * sp, rigged.vx, rigged.vz, fx, fz, rx, rz, SAIL_TMP);
     const eff = Math.max(0, Math.min(1, (SAIL_TMP[0] * fx + SAIL_TMP[1] * fz) / (CONFIG.ship.sail.k * sp * sp * 0.8)));
     const heel = showHeel ? (Math.acos(Math.max(-1, Math.min(1, rigged.R[4]))) * 180) / Math.PI : null;
-    this.hud.setShip(true, rigged.sailSet, eff, Math.atan2(across, along), rigged.sailTrim, rigged.steer, rigged.rudders.length > 0, heel);
+    this.hud.setShip(true, grp?.set ?? rigged.sailSet, eff, Math.atan2(across, along), grp?.trim ?? rigged.sailTrim, rigged.steer, rigged.rudders.length > 0, heel);
   }
 }

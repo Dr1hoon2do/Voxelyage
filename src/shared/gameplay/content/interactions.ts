@@ -21,7 +21,7 @@ defineInteraction({
   },
 });
 
-/** 돛: 배 위의 돛 블록에서 줄을 잡는다 (이미 잡고 있으면 놓는다). 잡고 있는 동안 W/S 로 펴고 접고, A/D 로 돛 각도를 돌린다 */
+/** 돛: 배 위의 돛(천)에서 그 뭉치의 줄을 잡는다 (이미 잡고 있으면 놓는다). 잡고 있는 동안 W/S 로 펴고 접고, A/D 로 돛 각도를 돌린다 */
 defineInteraction({
   id: 'sailRope',
   priority: 90,
@@ -32,7 +32,11 @@ defineInteraction({
       return { type: 'ropeOff', text: '줄을 놓았다', ok: true };
     }
     if (c.player.mounted) return { type: 'failed', text: '조타륜에서 먼저 내려야 한다', ok: false };
-    c.player.rope = c.target.ship!.id;
+    const ship = c.target.ship!;
+    const g = ship.sailGroupAt(c.target.x, c.target.y, c.target.z);
+    if (!g) return { type: 'failed', text: '이 돛에는 줄을 걸 수 없다', ok: false };
+    c.player.rope = ship.id;
+    c.player.ropeGroup = g.id;
     c.player.fly = false;
     return { type: 'roped', text: '돛 줄을 잡았다', ok: true };
   },

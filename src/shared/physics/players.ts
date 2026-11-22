@@ -308,14 +308,16 @@ export class PlayerController {
    */
   private planRope(ctx: PlayerContext, p: PlayerState, input: PlayerInput, dt: number): PlayerInput {
     const ship = ctx.getShip(p.rope);
+    const group = ship?.sailGroupById(p.ropeGroup);
     const far = ship ? Math.hypot(p.x - ship.x, p.y - ship.y, p.z - ship.z) > ship.radius + 3 : true;
-    if (!ship || !ship.sails.length || far || p.mounted || p.fly || input.dismount) {
+    if (!ship || !group || far || p.mounted || p.fly || input.dismount) {
       p.rope = 0;
+      p.ropeGroup = 0;
       return input;
     }
     const S = CONFIG.ship.sail;
-    ship.sailSet = Math.max(0, Math.min(1, ship.sailSet + input.moveZ * S.setRate * dt));
-    ship.sailTrim = Math.max(-S.trimMax, Math.min(S.trimMax, ship.sailTrim + input.moveX * S.trimRate * dt));
+    group.set = Math.max(0, Math.min(1, group.set + input.moveZ * S.setRate * dt));
+    group.trim = Math.max(-S.trimMax, Math.min(S.trimMax, group.trim + input.moveX * S.trimRate * dt));
     return { ...input, moveX: 0, moveZ: 0, sprint: false };
   }
 

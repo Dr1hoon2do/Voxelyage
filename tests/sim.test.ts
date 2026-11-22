@@ -222,10 +222,10 @@ describe('선박 위의 플레이어', () => {
     p.y = w.y;
     p.z = w.z;
     run(sim, 3);
-    const hc = ship.localToWorld(1.5, 7.5, 4.5, { x: 0, y: 0, z: 0 });
+    const hc = ship.localToWorld(1.5, 9.4, 4.5, { x: 0, y: 0, z: 0 }); // 접힌 돛은 위쪽 활대 근처를 잡는다
     const eye = { x: p.x, y: p.y + 1.62, z: p.z };
     const dl = Math.hypot(hc.x - eye.x, hc.y - eye.y, hc.z - eye.z);
-    const t = sim.pick(eye.x, eye.y, eye.z, (hc.x - eye.x) / dl, (hc.y - eye.y) / dl, (hc.z - eye.z) / dl, 6);
+    const t = sim.pick(eye.x, eye.y, eye.z, (hc.x - eye.x) / dl, (hc.y - eye.y) / dl, (hc.z - eye.z) / dl, 8);
     expect(t?.id).toBe(Block.Sail);
     expect(sim.use(p, t!)?.type).toBe('roped');
     expect(p.rope).toBe(ship.id);

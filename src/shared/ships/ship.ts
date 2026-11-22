@@ -19,6 +19,7 @@ import { SEA_LEVEL } from '../core/constants';
 import { Quat, invert3, type V3 } from '../core/math3d';
 import { raycastVoxels, type RayHit } from '../world/raycast';
 import { sailForce } from './sail';
+import { buildSailGroups, rayPanel, type SailGroup } from './sailRig';
 import { waterSurface } from '../world/water';
 import { World } from '../world/world';
 
@@ -44,6 +45,8 @@ export interface ShipSnapshot {
   sailSet?: number;
   sailTrim?: number;
   steer?: number;
+  /** 돛 뭉치별 상태: 뭉치의 첫 칸(x,y,z)으로 찾는다 */
+  sailGroups?: { c: [number, number, number]; set: number; trim: number }[];
   /** 예전 저장 */
   throttle?: number;
   chunks: [number, Uint8Array][];
@@ -74,10 +77,35 @@ export class Ship {
   pz = 0;
   pq = new Quat();
 
-  // 조종: 돛 폄(0~1), 돛 각도(rad, + = 붐이 우현 쪽), 방향타(-1~1, +1 = 우현). 줄·조타륜으로 플레이어가 돌린다
-  sailSet = 0;
-  sailTrim = 0;
+  // 조종: 돛은 뭉치(sailGroups)마다 폄·각도가 따로 있다. 방향타(-1~1, +1 = 우현)는 조타륜으로 돌린다
   steer = 0;
+  /** 이어진 돛 블록 뭉치 (refresh 가 만든다) */
+  sailGroups: SailGroup[] = [];
+  private sailIdSeq = 1;
+
+  /** 모든 돛 뭉치에 한꺼번에 쓰는 편의 값 (읽기: 가장 많이 편 것 / 첫 뭉치 각도, 쓰기: 전부) */
+  get sailSet(): number {
+    let m = 0;
+    for (const g of this.sailGroups) m = Math.max(m, g.set);
+    return m;
+  }
+  set sailSet(v: number) {
+    for (const g of this.sailGroups) g.set = v;
+  }
+  get sailTrim(): number {
+    return this.sailGroups[0]?.trim ?? 0;
+  }
+  set sailTrim(v: number) {
+    for (const g of this.sailGroups) g.trim = v;
+  }
+  /** 칸(x,y,z)이 속한 돛 뭉치 */
+  sailGroupAt(x: number, y: number, z: number): SailGroup | undefined {
+    for (const g of this.sailGroups) for (let i = 0; i < g.cells.length; i += 3) if (g.cells[i] === x && g.cells[i + 1] === y && g.cells[i + 2] === z) return g;
+    return undefined;
+  }
+  sailGroupById(id: number): SailGroup | undefined {
+    return this.sailGroups.find((g) => g.id === id);
+  }
 
   /** 부력 중심(질량중심에서 월드 방향으로 잰 오프셋)과 부력 합 — 마지막 힘 계산 결과 (표시용) */
   cbx = 0;
@@ -282,7 +310,15 @@ export class Ship {
     if (this.maxX < this.minX) return null;
     const o = this.worldToLocal(ox, oy, oz, { x: 0, y: 0, z: 0 });
     const d = this.dirToLocal(dx, dy, dz, tmpV);
-    return raycastVoxels((x, y, z) => this.isSolidCell(x, y, z), o.x, o.y, o.z, d.x, d.y, d.z, maxDist);
+    // 돛 블록은 칸이 아니라 천 판으로 맞춘다 (천은 각도에 따라 돈다)
+    let hit = raycastVoxels((x, y, z) => this.isSolidCell(x, y, z) && this.body.getBlock(x, y, z) !== Block.Sail, o.x, o.y, o.z, d.x, d.y, d.z, maxDist);
+    for (const g of this.sailGroups) {
+      const p = rayPanel(g, o.x, o.y, o.z, d.x, d.y, d.z, hit ? hit.dist : maxDist);
+      if (!p || (hit && p.t >= hit.dist)) continue;
+      const ax = Math.abs(p.nx) >= Math.abs(p.nz);
+      hit = { x: p.x, y: p.y, z: p.z, nx: ax ? Math.sign(p.nx) : 0, ny: 0, nz: ax ? 0 : Math.sign(p.nz), dist: p.t };
+    }
+    return hit;
   }
 
   /* ---------------- 질량 특성 ---------------- */
@@ -335,6 +371,7 @@ export class Ship {
     }
     this.solid = Int32Array.from(solid);
     this.sails = Int32Array.from(sails);
+    this.sailGroups = buildSailGroups(sails, this.sailGroups, () => this.sailIdSeq++);
     this.rudders = Int32Array.from(rudders);
     this.helm = helm;
     this.helmFacing = helmFacing;
@@ -595,30 +632,33 @@ export class Ship {
       this.cbz = bsz / bsum;
     } else this.cbx = this.cby = this.cbz = 0;
 
-    // 돛: 칸마다 판으로 보고 겉보기 바람(참바람 - 그 점의 속도)에서 힘을 구한다 (sail.ts)
-    if (this.sailSet > 0 && this.sails.length) {
+    // 돛: 뭉치마다 폄·각도로, 칸마다 판으로 보고 겉보기 바람(참바람 - 그 점의 속도)에서 힘을 구한다 (sail.ts)
+    if (this.sailGroups.length) {
       // 선수(-z 로컬)와 우현(+x 로컬)의 수평 단위벡터
       const hl = Math.hypot(R[2], R[8]) || 1;
       const fdx = -R[2] / hl, fdz = -R[8] / hl;
       const rgx = -fdz, rgz = fdx; // 우현: 선수 (fx,fz) 를 x,z 평면에서 90° 돌린 방향
       const wx = env.windX * env.windSpeed, wz = env.windZ * env.windSpeed;
-      const s = this.sails;
       const sf = this.sailF;
-      for (let i = 0; i < s.length; i += 3) {
-        const lx = s[i] + 0.5 - comX, ly = s[i + 1] + 0.5 - comY, lz = s[i + 2] + 0.5 - comZ;
-        const rx = R[0] * lx + R[1] * ly + R[2] * lz;
-        const ry = (R[3] * lx + R[4] * ly + R[5] * lz) * C.sail.lever;
-        const rz = R[6] * lx + R[7] * ly + R[8] * lz;
-        // 그 점의 속도 (질량중심 속도 + ω × r)
-        const vx = this.vx + (this.wy * rz - this.wz * ry), vz = this.vz + (this.wx * ry - this.wy * rx);
-        sailForce(C.sail, C.sail.area, this.sailSet, this.sailTrim, wx, wz, vx, vz, fdx, fdz, rgx, rgz, sf);
-        const fx = sf[0], fz = sf[1]; // 수평 힘만 쓴다 (선체가 기울었을 때 아래로 파고드는 되먹임을 막는다)
-        Fx += fx;
-        Fz += fz;
-        // 수평 힘 (fx, 0, fz) 이 질량중심에서 (rx, ry, rz) 만큼 떨어진 곳에 걸린 토크 r × F
-        Tx += ry * fz;
-        Ty += rz * fx - rx * fz;
-        Tz += -ry * fx;
+      for (const grp of this.sailGroups) {
+        if (grp.set <= 0) continue;
+        const s = grp.cells;
+        for (let i = 0; i < s.length; i += 3) {
+          const lx = s[i] + 0.5 - comX, ly = s[i + 1] + 0.5 - comY, lz = s[i + 2] + 0.5 - comZ;
+          const rx = R[0] * lx + R[1] * ly + R[2] * lz;
+          const ry = (R[3] * lx + R[4] * ly + R[5] * lz) * C.sail.lever;
+          const rz = R[6] * lx + R[7] * ly + R[8] * lz;
+          // 그 점의 속도 (질량중심 속도 + ω × r)
+          const vx = this.vx + (this.wy * rz - this.wz * ry), vz = this.vz + (this.wx * ry - this.wy * rx);
+          sailForce(C.sail, C.sail.area, grp.set, grp.trim, wx, wz, vx, vz, fdx, fdz, rgx, rgz, sf);
+          const fx = sf[0], fz = sf[1]; // 수평 힘만 쓴다 (선체가 기울었을 때 아래로 파고드는 되먹임을 막는다)
+          Fx += fx;
+          Fz += fz;
+          // 수평 힘 (fx, 0, fz) 이 질량중심에서 (rx, ry, rz) 만큼 떨어진 곳에 걸린 토크 r × F
+          Tx += ry * fz;
+          Ty += rz * fx - rx * fz;
+          Tz += -ry * fx;
+        }
       }
     }
 
@@ -672,8 +712,7 @@ export class Ship {
       q: [this.q.x, this.q.y, this.q.z, this.q.w],
       v: [this.vx, this.vy, this.vz],
       w: [this.wx, this.wy, this.wz],
-      sailSet: this.sailSet,
-      sailTrim: this.sailTrim,
+      sailGroups: this.sailGroups.map((g) => ({ c: [g.cells[0], g.cells[1], g.cells[2]] as [number, number, number], set: g.set, trim: g.trim })),
       steer: this.steer,
       chunks,
       damage,
@@ -702,8 +741,18 @@ export class Ship {
     ship.updateR();
     [ship.vx, ship.vy, ship.vz] = s.v as [number, number, number];
     [ship.wx, ship.wy, ship.wz] = s.w as [number, number, number];
-    ship.sailSet = s.sailSet ?? Math.max(0, s.throttle ?? 0);
-    ship.sailTrim = s.sailTrim ?? 0;
+    if (s.sailGroups) {
+      for (const sg of s.sailGroups) {
+        const g = ship.sailGroupAt(sg.c[0], sg.c[1], sg.c[2]);
+        if (g) {
+          g.set = sg.set;
+          g.trim = sg.trim;
+        }
+      }
+    } else if (s.sailSet !== undefined || s.throttle !== undefined) {
+      ship.sailSet = s.sailSet ?? Math.max(0, s.throttle ?? 0); // 예전 저장: 배 전체 하나
+      if (s.sailTrim !== undefined) ship.sailTrim = s.sailTrim;
+    }
     ship.steer = s.steer ?? 0;
     ship.debris = !!s.debris;
     ship.savePrev();
