@@ -181,6 +181,18 @@ export class World {
     return after;
   }
 
+  /** 블록의 누적 피해를 모두 지운다 (수리). 지울 것이 있었으면 true */
+  repairDamage(x: number, y: number, z: number): boolean {
+    const c = this.chunks.get(chunkKey(x >> 4, y >> 4, z >> 4));
+    if (!c?.damage) return false;
+    const i = (x & 15) + ((z & 15) << 4) + ((y & 15) << 8);
+    if (c.damage[i] <= 0) return false;
+    c.damage[i] = 0;
+    this.damageDirty.add(c.k);
+    this.touched.add(c);
+    return true;
+  }
+
   /** 저장할 피해 [키, 배열] (피해가 전혀 없으면 null = 기록 삭제) */
   takeDamageDirty(): [number, Float32Array | null][] {
     const out: [number, Float32Array | null][] = [];

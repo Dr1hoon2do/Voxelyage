@@ -23,6 +23,9 @@ export interface Bag {
   item: number;
   contents: Contents;
   worn: boolean;
+  /** 보존통: 마지막으로 시간을 맞춘 게임 시간 수와 아직 반영하지 못한 소수 부분 (SpoilageSystem) */
+  at?: number;
+  slow?: number;
 }
 
 const massOf = (c: Contents): number => {
@@ -99,6 +102,15 @@ export class Inventory {
     return list;
   }
 
+  /** 상하는 음식은 보존통(통 등)을 먼저 쓴다 */
+  private containersFor(d: { shelfLife?: number; kind: string }): { cap: number; contents: Contents }[] {
+    const base = this.containers(d.kind === 'tool' ? 'pockets' : 'bag');
+    if (!d.shelfLife) return base;
+    const keep: { cap: number; contents: Contents }[] = [];
+    for (const b of this.bags) if ((ITEMS[b.item].preserve ?? 1) > 1) keep.push({ cap: ITEMS[b.item].capacity ?? 0, contents: b.contents });
+    return [...keep, ...base.filter((c) => !keep.includes(c) && !keep.some((k) => k.contents === c.contents))];
+  }
+
   /** 이 아이템을 몇 개까지 더 담을 수 있나 */
   room(item: number): number {
     const m = ITEMS[item].mass;
@@ -111,13 +123,13 @@ export class Inventory {
   add(item: number, units: number): number {
     const d = ITEMS[item];
     if (d.kind === 'container') {
-      this.bags.push({ item, contents: {}, worn: !this.worn() });
+      this.bags.push({ item, contents: {}, worn: d.reduction !== undefined && !this.worn() }); // 통 같은 가방은 몸에 매지 않는다
       return 1;
     }
     // 유통기한이 있는 새 아이템은 만든 시각을 키에 적는다 (이미 배치 키면 그대로: 줍기·거래로 옮겨도 나이가 이어진다)
     const key = !isBatchKey(item) && d.shelfLife && this.clock ? batchKey(item, this.clock.hourStamp) : item;
     let left = units;
-    for (const c of this.containers(d.kind === 'tool' ? 'pockets' : 'bag')) {
+    for (const c of this.containersFor(d)) {
       if (left <= 0) break;
       const fit = Math.min(left, Math.max(0, Math.floor((c.cap - massOf(c.contents) + 1e-9) / d.mass)));
       if (fit > 0) {
@@ -264,13 +276,13 @@ export class Inventory {
   snapshot(): { pockets: Contents; bags: Bag[]; held: number } {
     return {
       pockets: clone(this.pockets),
-      bags: this.bags.map((b) => ({ item: b.item, contents: clone(b.contents), worn: b.worn })),
+      bags: this.bags.map((b) => ({ item: b.item, contents: clone(b.contents), worn: b.worn, at: b.at, slow: b.slow })),
       held: this.held,
     };
   }
   restore(s: { pockets: Contents; bags: Bag[]; held: number }): void {
     this.pockets = clone(s.pockets);
-    this.bags = s.bags.map((b) => ({ item: b.item, contents: clone(b.contents), worn: b.worn }));
+    this.bags = s.bags.map((b) => ({ item: b.item, contents: clone(b.contents), worn: b.worn, at: b.at, slow: b.slow }));
     this.held = s.held;
   }
   static from(s: { pockets: Contents; bags: Bag[]; held: number }): Inventory {

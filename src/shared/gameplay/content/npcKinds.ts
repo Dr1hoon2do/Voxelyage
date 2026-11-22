@@ -35,6 +35,7 @@ defineNpcKind({
       { item: Item.Gunpowder, max: 30, restock: 8 },
       { item: Item.Cannonball, max: 12, restock: 3 },
       { item: Item.Cannon, max: 2, restock: 1 },
+      { item: Item.Barrel, max: 3, restock: 1 },
     ],
   },
 });

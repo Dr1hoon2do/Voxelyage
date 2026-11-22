@@ -24,6 +24,7 @@ export const Item = {
   Cutlass: 24,
   Pistol: 25,
   Backpack: 30,
+  Barrel: 31,
   /** 음식과 소금 */
   Rotten: 40,
   Fruit: 41,

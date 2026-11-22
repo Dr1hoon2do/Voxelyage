@@ -1,3 +1,4 @@
+import { Item } from '../content/itemIds';
 import { Npc } from '../../npc/npc';
 /** 상호작용 정의. 새 '사용'은 defineInteraction 으로 더한다 (우선순위가 큰 것이 먼저). */
 import { facingOf, useKind, FACING_NAME_SHIP, FACING_NAME_WORLD } from '../../world/blockmodels';
@@ -123,4 +124,22 @@ defineInteraction({
     return { type: r.ok ? 'cannon' : 'failed', text: r.text, ok: r.ok };
   },
   hint: (c) => (c.sim.combat.cannonLoaded(c.target) ? '대포 (장전됨) — {사용}으로 발사 (보는 쪽으로)' : '대포 — {사용}으로 장전 (포탄 + 화약)'),
+});
+
+/**
+ * 수리: 금이 간(피해를 입은) 배 블록에 판자를 대면 판자 하나로 말끔히 고친다.
+ * (부서진 블록은 새로 놓으면 된다. 블록이 없는 곳에는 이 상호작용이 끼어들지 않는다.)
+ */
+defineInteraction({
+  id: 'repair',
+  priority: 40,
+  match: (c) => c.target.kind === 'ship' && c.held === Item.Plank && c.target.ship!.body.getDamage(c.target.x, c.target.y, c.target.z) > 0.04,
+  run: (c) => {
+    const inv = c.sim.inventoryOf(c.player);
+    const t = c.target;
+    if (!inv.remove(Item.Plank, 1)) return { type: 'failed', text: '판자가 없다', ok: false };
+    t.ship!.body.repairDamage(t.x, t.y, t.z);
+    return { type: 'repaired', text: '판자를 덧대 수리했다', ok: true };
+  },
+  hint: () => '금이 간 곳 — {사용}으로 판자를 덧대 수리 (판자 1)',
 });

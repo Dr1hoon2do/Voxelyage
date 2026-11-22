@@ -1,0 +1,150 @@
+/**
+ * 클라이언트 → 서버 명령. 멀티플레이어에서 클라이언트가 서버(시뮬레이션)에 보내는 모든 행동의 목록이다.
+ *
+ * 규칙: 클라이언트는 시뮬레이션을 직접 바꾸지 않고, 매 틱의 입력(PlayerInput)과 아래 명령만 보낸다.
+ * 서버는 sim.apply(player, command) 한 곳에서 받아 검증·실행하고, 결과는 상태(스냅샷)와 소식(events/effects)으로 돌려준다.
+ * 모든 명령은 JSON 으로 직렬화되는 값만 가진다 (대상은 블록 좌표와 배·엔티티 id).
+ */
+import type { Recipe } from './gameplay/recipes';
+import { RECIPES } from './gameplay/recipes';
+import type { PlayerState } from './player';
+import type { Ship } from './ships/ship';
+import type { CrewCommand } from './systems/crew';
+import type { Sim, Target } from './sim';
+
+/** 조준한 대상: Target 에서 객체 참조를 id 로 바꾼 직렬화 가능한 모양 */
+export interface TargetRef {
+  kind: 'world' | 'ship' | 'entity';
+  id: number;
+  x: number;
+  y: number;
+  z: number;
+  nx: number;
+  ny: number;
+  nz: number;
+  dist: number;
+  ship?: number;
+  entity?: number;
+  rope?: 'halyard' | 'sheet';
+  group?: number;
+}
+
+export type ClientCommand =
+  | { type: 'use'; target: TargetRef }
+  | { type: 'place'; target: TargetRef }
+  | { type: 'swing'; target: TargetRef }
+  | { type: 'attack'; dir: [number, number, number] }
+  | { type: 'eat' }
+  | { type: 'rod'; dir: [number, number, number] }
+  | { type: 'craft'; recipe: string }
+  | { type: 'collect' }
+  | { type: 'drop'; item: number; n: number; dir: [number, number] }
+  | { type: 'hold'; item: number }
+  | { type: 'crew'; command: CrewCommand }
+  | { type: 'buy'; npc: number; item: number; n: number }
+  | { type: 'sell'; npc: number; key: number; n: number }
+  | { type: 'hire'; npc: number }
+  | { type: 'quest'; action: 'accept' | 'turnin' | 'abandon'; npc?: number; id?: string }
+  | { type: 'readMap' }
+  | { type: 'respawn' };
+
+export const targetToRef = (t: Target): TargetRef => ({
+  kind: t.kind, id: t.id, x: t.x, y: t.y, z: t.z, nx: t.nx, ny: t.ny, nz: t.nz, dist: t.dist,
+  ship: t.ship?.id, entity: t.entity, rope: t.rope, group: t.group,
+});
+
+export function refToTarget(sim: Sim, r: TargetRef): Target | null {
+  let ship: Ship | undefined;
+  if (r.kind === 'ship') {
+    ship = sim.getShip(r.ship ?? 0);
+    if (!ship) return null;
+  }
+  return { kind: r.kind, id: r.id, x: r.x, y: r.y, z: r.z, nx: r.nx, ny: r.ny, nz: r.nz, dist: r.dist, ship, entity: r.entity, rope: r.rope, group: r.group };
+}
+
+export interface CommandResult {
+  ok: boolean;
+  text?: string;
+  /** 명령별 결과 종류 (use 의 type 등) */
+  type?: string;
+}
+
+/** 명령 하나를 실행한다. 모르는 명령·잘못된 값은 ok:false 로 거절한다 (서버가 클라이언트를 믿지 않는다) */
+export function applyCommand(sim: Sim, p: PlayerState, c: ClientCommand): CommandResult {
+  if (p.dead && c.type !== 'respawn') return { ok: false, text: '쓰러져 있다' };
+  switch (c.type) {
+    case 'use': {
+      const t = refToTarget(sim, c.target);
+      const r = t ? sim.use(p, t) : null;
+      return r ? { ok: r.ok, text: r.text, type: r.type } : { ok: false };
+    }
+    case 'place': {
+      const t = refToTarget(sim, c.target);
+      return t ? { ok: sim.placeHeld(p, t) === 'ok' } : { ok: false };
+    }
+    case 'swing': {
+      const t = refToTarget(sim, c.target);
+      return t ? { ok: sim.swingHit(p, t).ok } : { ok: false };
+    }
+    case 'attack': {
+      const l = Math.hypot(...c.dir) || 1;
+      return { ok: sim.attack(p, c.dir[0] / l, c.dir[1] / l, c.dir[2] / l).ok };
+    }
+    case 'eat': {
+      const r = sim.eat(p);
+      return { ok: r.ok, text: r.text };
+    }
+    case 'rod': {
+      const l = Math.hypot(...c.dir) || 1;
+      return { ok: sim.useRod(p, c.dir[0] / l, c.dir[1] / l, c.dir[2] / l) };
+    }
+    case 'craft': {
+      const r: Recipe | undefined = RECIPES.find((x) => x.id === c.recipe);
+      return r ? { ok: sim.craft(p, r).ok } : { ok: false, text: '없는 레시피' };
+    }
+    case 'collect':
+      return { ok: sim.collectDrops(p).picked.length > 0 };
+    case 'drop': {
+      const inv = sim.inventoryOf(p);
+      const n = Math.max(0, Math.min(Math.floor(c.n), inv.count(c.item)));
+      if (!n || !inv.remove(c.item, n)) return { ok: false };
+      sim.dropItem(p, c.item, n, c.dir[0], c.dir[1]);
+      return { ok: true };
+    }
+    case 'hold': {
+      const inv = sim.inventoryOf(p);
+      if (c.item !== 0 && !inv.has(c.item)) return { ok: false };
+      inv.held = c.item;
+      return { ok: true };
+    }
+    case 'crew': {
+      const r = sim.commandCrew(p, c.command);
+      return { ok: r.ok, text: r.text };
+    }
+    case 'buy': {
+      const r = sim.buyFrom(p, c.npc, c.item, c.n);
+      return { ok: r.ok, text: r.text };
+    }
+    case 'sell': {
+      const r = sim.sellTo(p, c.npc, c.key, c.n);
+      return { ok: r.ok, text: r.text };
+    }
+    case 'hire': {
+      const r = sim.hireFromMerchant(p, c.npc);
+      return { ok: r.ok, text: r.text };
+    }
+    case 'quest': {
+      const r = c.action === 'accept' ? sim.acceptQuest(p, c.npc ?? 0, c.id ?? '') : c.action === 'turnin' ? sim.turnInQuests(p, c.npc ?? 0) : sim.abandonQuest(p, c.id ?? '');
+      return { ok: r.ok, text: r.text };
+    }
+    case 'readMap': {
+      const r = sim.readTreasureMap(p);
+      return { ok: r.ok, text: r.text };
+    }
+    case 'respawn':
+      sim.respawn(p);
+      return { ok: !p.dead };
+    default:
+      return { ok: false, text: '알 수 없는 명령' };
+  }
+}

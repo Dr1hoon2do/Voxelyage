@@ -90,6 +90,18 @@ tests/        헤드리스 시뮬레이션 테스트
 - **NPC** (`npc/`): 종류는 `content/npcKinds.ts` 의 `defineNpcKind`. 섬마다 항구(`IslandType.harborSite`, 해안 가판 구조물)가 있고 `HarborSystem` 이 플레이어가 가까이 오면 그곳에 상인을 한 번만 세운다. `NpcBrain` 이 서 있기·집 둘레 어슬렁거리기·가까운 플레이어 바라보기를 정한다. 장부는 `Merchant`(재고·재입고·가격), 사고팔기는 `TradeSystem`(전부 아니면 전무, 가격 보정은 `priceMul` 한 곳). 화폐는 금화 아이템.
 - **낚시** (`systems/fishing.ts`): 낚싯대를 들고 사용하면 `FishingBobber` 엔티티가 손에서 포물선으로 날아가 물에 떠서 입질을 기다린다. 입질에 맞춰 다시 사용해서 건진다. 줄·물보라는 `client/render/fishingView.ts`.
 
+### 생존·전투·항해 보조 시스템 (`shared/systems/` 외)
+- **체력·기력** (`vitals.ts`): 달리기·점프·헤엄·휘두르기에 기력, 바닥나면 '지침' 상태에서 달리기·점프 불가. 낙하·익사·굶주림·전투 피해는 `damage()` 한 곳. 죽으면 가까운 항구에서 부활(금화 일부 손실).
+- **낮밤·날씨·빛** (`weather.ts`, `client/render/{sky,rain,lighting,atmosphere}.ts`): 날씨는 월드 시계·시드의 순수 함수(맑음·흐림·비·폭풍, 폭풍은 바람 강화·번개). 장면 밝기는 모든 `MeshBasicMaterial` 셰이더에 주변광을 곱해서 낮밤을 표현하고, 등불 블록은 메싱 때 정점마다 빛(`world/lampLight.ts`)을 구워 밤에 따뜻하게 밝힌다.
+- **플레이어–엔티티 충돌**: 엔티티마다 키네마틱 콜라이더(`physics/entityColliders.ts`, 플레이어와만 충돌), 엔티티는 플레이어 쪽으로 걸어 들어가지 않는다. 지형·배 콜라이더는 엔티티 콜라이더와 충돌하지 않는 그룹을 쓴다.
+- **선원** (`entity/crewMember.ts`, `systems/crew.ts`, `ships/{deckNav,shipStations,autopilot,shipOrders}.ts`): 고용한 선원이 갑판 길(`DeckNav`)을 걸어 자리(조타·돛·노·닻·대포)에 서서 사람 속도로 일한다. 지침 V돛·X닻·C노·G목적지·Z사격·B정지. `ShipAutopilot` 은 목적지로 가는 키·돛 각도·노를 계산(뒷바람이면 돛, 돛으로 못 가는 맞바람은 양쪽 노).
+- **전투** (`systems/combat.ts`, `entity/{projectile,bullet,cannonball,crewCombat}.ts`): 선분 충돌 `rayTest`, 근접(커틀러스)·총(권총)·대포 블록, 폭발은 약한 블록을 부수고 주변에 피해. 선원 AI 는 가까우면 베고 멀면 쏘며 배 위에서 떨어지지 않는다.
+- **NPC 배** (`systems/seaTraffic.ts`): 상선은 항해·도주, 해적선은 쫓아와 대포 사격·승선, 이기면 전리품. 멀어지면 치운다.
+- **동물** (`entity/{fish,seagull}.ts`, `systems/fauna.ts`): 물고기 떼와 갈매기는 플레이어 둘레에서만 생겼다 사라지고, 낚시찌에 다가와 문다.
+- **진행 기록** (`systems/{progress,reputation,quests,exploration,treasure}.ts`): 평판(가격·거래 거절), 의뢰(배달·현상금·탐험), 탐험 지도(안개)와 항구 발견, 보물 지도, 항해일지 화면(J/M).
+- **보존통·수리**: 통(`Item.Barrel`)에 넣은 음식은 2.5배 오래 가고, 금이 간 배 블록은 판자로 고친다.
+- **서버–클라이언트 명령** (`shared/protocol.ts`): 클라이언트가 서버에 보내는 모든 행동(`ClientCommand`)은 JSON 직렬화 가능한 값이고, 서버는 `sim.apply(player, command)` 한 곳에서 검증·실행한다. 멀티플레이어는 틱 입력 + 이 명령만 주고받으면 된다.
+
 ### 저장 형식 (`saveFormat.ts`)
 
 스냅샷에 버전(`v`)이 들어간다. 불러올 때 오래된 저장은 `MIGRATIONS` 를 순서대로 거쳐 올라가고, 더 새 버전은 오류로 알린다.

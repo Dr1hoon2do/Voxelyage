@@ -41,7 +41,30 @@ export class SpoilageSystem {
     return ITEMS[key].rotsInto ?? Item.Rotten;
   }
 
+  /** 보존통 안의 음식은 시간이 덜 흐른 것처럼: 만든 시각을 흐른 시간의 (1 − 1/배율) 만큼 뒤로 민다 */
+  private preserve(inv: Inventory, now: number): void {
+    for (const b of inv.bags) {
+      const p = ITEMS[b.item].preserve ?? 1;
+      if (p <= 1) continue;
+      const last = b.at ?? now;
+      b.at = now;
+      const slow = (b.slow ?? 0) + Math.max(0, now - last) * (1 - 1 / p);
+      const shift = Math.floor(slow);
+      b.slow = slow - shift;
+      if (shift <= 0) continue;
+      for (const k of Object.keys(b.contents).map(Number)) {
+        if (!isBatchKey(k)) continue;
+        const n = batchKey(ITEMS[k].id, Math.min(now, stampOf(k) + shift));
+        if (n === k) continue;
+        b.contents[n] = (b.contents[n] ?? 0) + b.contents[k];
+        delete b.contents[k];
+        if (inv.held === k) inv.held = n;
+      }
+    }
+  }
+
   private sweepInventory(inv: Inventory, now: number): number {
+    this.preserve(inv, now);
     let changed = 0;
     const keys = new Set<number>();
     const scan = (c: Record<number, number>) => {

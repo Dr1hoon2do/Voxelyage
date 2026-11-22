@@ -45,6 +45,7 @@ import { CrewSystem, type CrewCommand } from './systems/crew';
 import { CombatSystem } from './systems/combat';
 import { SeaTraffic, type TrafficSnapshot } from './systems/seaTraffic';
 import { FaunaSystem } from './systems/fauna';
+import { applyCommand, type ClientCommand, type CommandResult } from './protocol';
 import { ProgressSystem } from './systems/progress';
 import { ReputationSystem } from './systems/reputation';
 import { ExplorationSystem } from './systems/exploration';
@@ -506,6 +507,11 @@ export class Sim implements PlayerContext {
   }
   sellTo(player: PlayerState, npcId: number, key: number, n = 1) {
     return this.trade.sell(player, npcId, key, n);
+  }
+
+  /** 클라이언트가 보낸 명령 하나를 실행한다 (protocol.ts). 멀티에서는 서버가 이 한 곳으로 받는다 */
+  apply(player: PlayerState, command: ClientCommand): CommandResult {
+    return applyCommand(this, player, command);
   }
 
   /** 의뢰: 수락·포기·배달 완료 */

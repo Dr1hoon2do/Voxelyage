@@ -65,18 +65,21 @@ export class InventoryUi {
     inv.bags.forEach((b, i) => {
       const d = ITEMS[b.item];
       const inner = Object.entries(b.contents).reduce((m, [k, v]) => m + ITEMS[Number(k)].mass * v, 0);
-      const head = b.worn
-        ? `<button data-act="unwear" class="mini">벗기</button>`
-        : `<button data-act="wear" data-bag="${i}" class="mini">착용</button>`;
+      const wearable = d.reduction !== undefined;
+      const head = !wearable
+        ? ''
+        : b.worn
+          ? `<button data-act="unwear" class="mini">벗기</button>`
+          : `<button data-act="wear" data-bag="${i}" class="mini">착용</button>`;
       parts.push(
         this.section(
-          `${d.name}${b.worn ? ' (착용 중)' : ' (벗음)'}`,
+          wearable ? `${d.name}${b.worn ? ' (착용 중)' : ' (벗음)'}` : `${d.name} (음식이 ${d.preserve ?? 1}배 오래 간다)`,
           b.contents,
           d.capacity ?? 0,
           i,
           d.reduction ?? 0,
           inv,
-          b.worn ? `안의 무게가 ${Math.round((d.reduction ?? 0) * 100)}% 줄어든다 · 지금 몸에 ${fmt(inner * (1 - (d.reduction ?? 0)))} kg` : '벗으면 안의 무게가 그대로 느껴진다',
+          !wearable ? '음식을 넣어 두면 천천히 상한다. 들고 다니면 무겁다' : b.worn ? `안의 무게가 ${Math.round((d.reduction ?? 0) * 100)}% 줄어든다 · 지금 몸에 ${fmt(inner * (1 - (d.reduction ?? 0)))} kg` : '벗으면 안의 무게가 그대로 느껴진다',
           head,
         ),
       );

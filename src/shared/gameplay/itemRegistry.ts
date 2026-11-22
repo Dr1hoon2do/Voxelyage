@@ -44,6 +44,8 @@ export interface ItemDef {
   rotsInto?: number;
   /** 무기: 근접이면 reach 안의 것을 베고, 원거리면 ammo 를 소비해 발사체를 쏜다 */
   weapon?: WeaponDef;
+  /** 가방: 이 배율만큼 안의 음식이 느리게 상한다 (통, 소금 항아리 …). 1보다 커야 한다 */
+  preserve?: number;
   /** 기본 가격 (금화). 없으면 거래할 수 없다 */
   value?: number;
 }
