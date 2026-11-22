@@ -133,6 +133,7 @@ export class PlayerController {
       if (p.fly) p.mounted = 0;
       rec.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
     }
+    if (p.rope) input = this.planRope(ctx, p, input, dt);
     if (p.mounted && this.planMounted(ctx, p, rec, input, dt)) return;
     this.leaveMount(p, rec);
     if (!this.prepareBody(ctx, p, rec)) return;
@@ -301,17 +302,32 @@ export class PlayerController {
     return rec;
   }
 
+  /**
+   * 돛 줄을 잡은 상태: 이동 키를 돛 조작으로 쓰고 몸은 그 자리에 둔다 (W/S = 펴기·접기, A/D = 돛 각도).
+   * 놓기 키·너무 멀어짐·조타륜 잡기·날기가 되면 놓는다. 이동 입력을 지운 입력을 돌려준다.
+   */
+  private planRope(ctx: PlayerContext, p: PlayerState, input: PlayerInput, dt: number): PlayerInput {
+    const ship = ctx.getShip(p.rope);
+    const far = ship ? Math.hypot(p.x - ship.x, p.y - ship.y, p.z - ship.z) > ship.radius + 3 : true;
+    if (!ship || !ship.sails.length || far || p.mounted || p.fly || input.dismount) {
+      p.rope = 0;
+      return input;
+    }
+    const S = CONFIG.ship.sail;
+    ship.sailSet = Math.max(0, Math.min(1, ship.sailSet + input.moveZ * S.setRate * dt));
+    ship.sailTrim = Math.max(-S.trimMax, Math.min(S.trimMax, ship.sailTrim + input.moveX * S.trimRate * dt));
+    return { ...input, moveX: 0, moveZ: 0, sprint: false };
+  }
+
   /** 조타륜을 잡은 상태: 선박을 조종하고 키 자리에 고정된다. 계속 잡고 있으면 true */
   private planMounted(ctx: PlayerContext, p: PlayerState, rec: PlayerRec, input: PlayerInput, dt: number): boolean {
     const ship = ctx.getShip(p.mounted);
     if (!ship || !ship.helm || input.dismount) {
-      if (ship) ship.steer = 0;
       p.mounted = 0;
       return false;
     }
-    const S = CONFIG.ship;
-    ship.throttle = Math.max(S.throttleMin, Math.min(1, ship.throttle + input.moveZ * S.throttleRate * dt));
-    ship.steer = input.moveX;
+    // 조타륜을 돌린다 (놓아도 그 자리에 남는다). 방향타 블록이 없으면 돌려도 소용없다
+    ship.steer = Math.max(-1, Math.min(1, ship.steer + input.moveX * CONFIG.ship.rudder.wheelRate * dt));
     const seat = ship.helmSeat({ x: 0, y: 0, z: 0 })!;
     const w = ship.localToWorld(seat.x, seat.y, seat.z, { x: 0, y: 0, z: 0 });
     p.x = w.x;

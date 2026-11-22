@@ -56,8 +56,8 @@ export function rotateBlockBy(id: number, S: ReadonlyArray<number>): number {
 }
 
 /* ---------------- 사용 ---------------- */
-export type UseKind = 'helm';
-const USE: Record<number, UseKind> = { [Block.Helm]: 'helm' };
+export type UseKind = 'helm' | 'sail';
+const USE: Record<number, UseKind> = { [Block.Helm]: 'helm', [Block.Sail]: 'sail' };
 /** 이 블록을 '사용'(우클릭/놓기 버튼)하면 일어나는 일. 없으면 null */
 export const useKind = (id: number): UseKind | null => USE[BLOCK_BASE[id]] ?? null;
 export const isHelm = (id: number): boolean => useKind(id) === 'helm';

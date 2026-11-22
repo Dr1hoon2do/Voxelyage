@@ -76,17 +76,17 @@ export class Hud {
     this.el.pos.textContent = `x ${x.toFixed(0)}  y ${y.toFixed(0)}  z ${z.toFixed(0)}`;
   }
 
-  setShip(visible: boolean, throttle = 0, windEff = 1, windRel = 0): void {
+  /** 돛 폄(0~1)·돛 각도(rad, + = 우현)·방향타(-1~1)와, 지금 돛 각도의 바람 효율 */
+  setShip(visible: boolean, sailSet = 0, windEff = 1, windRel = 0, trim = 0, rudder = 0, hasRudder = true): void {
     this.el.shipPanel.hidden = !visible;
     if (!visible) return;
-    const t = Math.round(throttle * 100);
-    this.el.thv.textContent = `${t}%`;
-    const f = this.el.thf;
-    f.classList.toggle('rev', throttle < 0);
-    f.style.transform = `scaleX(${Math.min(1, Math.abs(throttle))})`;
+    const deg = Math.round((trim * 180) / Math.PI);
+    this.el.thv.textContent = `펴기 ${Math.round(sailSet * 100)}% · 각도 ${deg > 0 ? '우' : deg < 0 ? '좌' : ''}${Math.abs(deg)}°`;
+    this.el.thf.style.transform = `scaleX(${Math.min(1, sailSet)})`;
     this.el.wnd.textContent = `${Math.round(windEff * 100)}%`;
     this.el.windArrow.style.transform = `rotate(${windRel}rad)`;
-    this.el.wndTxt.textContent = windEff > 0.8 ? '순풍 — 최고 효율' : windEff < 0.2 ? '맞바람 — 나아가지 못한다' : '옆바람';
+    const r = Math.round(rudder * 100);
+    this.el.wndTxt.textContent = (hasRudder ? `키 ${r > 0 ? '우' : r < 0 ? '좌' : ''}${Math.abs(r)}% · ` : '방향타 블록이 없다 · ') + (windEff > 0.8 ? '돛이 바람을 잘 받는다' : windEff < 0.2 ? '돛이 펄럭인다 — 각도를 바꿔 보자' : '바람을 받는 중');
   }
 
   setMine(frac: number): void {

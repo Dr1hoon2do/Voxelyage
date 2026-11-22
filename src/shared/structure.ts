@@ -24,6 +24,7 @@ const COST: Record<number, Cost> = {
   [Block.Leaves]: { v: 0.2, h: 0.2, hang: 0.2 },
   [Block.Sail]: { v: 0.3, h: 0.3, hang: 0.08 },
   [Block.Helm]: { v: 0.1, h: 0.35, hang: 0.35 },
+  [Block.Rudder]: { v: 0.1, h: 0.3, hang: 0.3 },
   [Block.Lamp]: { v: 0.3, h: 0.3, hang: 0.15 },
 };
 

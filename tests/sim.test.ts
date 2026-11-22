@@ -121,7 +121,7 @@ describe('선박 물리', () => {
     sim.addPlayer(100, 60, 100);
     run(sim, 8);
     const z0 = ship.z;
-    ship.throttle = 1;
+    ship.sailSet = 1; ship.sailTrim = 1.4;
     run(sim, 30);
     expect(ship.forwardSpeed).toBeGreaterThan(2.5);
     expect(ship.z).toBeLessThan(z0 - 20); // -z 방향으로 전진
@@ -141,7 +141,7 @@ describe('선박 물리', () => {
     sim.addPlayer(100, 60, 100);
     run(sim, 5);
     const before = ship.solid.length / 3;
-    ship.throttle = 1;
+    ship.sailSet = 1; ship.sailTrim = 1.4;
     run(sim, 40);
     ship.refresh();
     // 남은 선체의 어떤 블록 중심도 벽(z=-45)을 넘지 않는다
@@ -180,7 +180,7 @@ describe('선박 위의 플레이어', () => {
     run(sim, 6);
     expect(p.groundShip).toBe(ship.id);
     const l0 = ship.worldToLocal(p.x, p.y, p.z, { x: 0, y: 0, z: 0 });
-    ship.throttle = 1;
+    ship.sailSet = 1; ship.sailTrim = 1.4;
     ship.steer = 0.6;
     run(sim, 20);
     expect(p.groundShip).toBe(ship.id);
@@ -204,14 +204,43 @@ describe('선박 위의 플레이어', () => {
     const t = sim.pick(eye.x, eye.y, eye.z, (hc.x - eye.x) / dl, (hc.y - eye.y) / dl, (hc.z - eye.z) / dl, 4);
     expect(t?.id).toBe(Block.Helm);
     expect(sim.interactHelm(p, t!).type).toBe('mounted');
-    run(sim, 4, { ...emptyInput(), moveZ: 1 });
+    run(sim, 1, { ...emptyInput(), moveX: 1 }); // 조타륜을 우현으로 돌린다
     expect(p.mounted).toBe(ship.id);
-    expect(ship.throttle).toBeGreaterThan(0.9);
-    run(sim, 10);
-    expect(ship.forwardSpeed).toBeGreaterThan(1);
+    expect(ship.steer).toBeGreaterThan(0.5);
+    run(sim, 1, { ...emptyInput(), moveX: -1 });
+    const wheel = ship.steer;
     run(sim, 0.1, { ...emptyInput(), dismount: true });
     expect(p.mounted).toBe(0);
-    expect(ship.steer).toBe(0);
+    expect(ship.steer).toBe(wheel); // 놓아도 키는 그 자리에 남는다
+  });
+
+  it('돛 줄을 잡으면 W/S 로 펴고 접고 A/D 로 각도를 돌린다. 달리면 배가 나아간다', () => {
+    const { sim, ship } = oceanSim();
+    const p = sim.addPlayer();
+    const w = ship.localToWorld(3.5, 3.2, 6.5, { x: 0, y: 0, z: 0 });
+    p.x = w.x;
+    p.y = w.y;
+    p.z = w.z;
+    run(sim, 3);
+    const hc = ship.localToWorld(1.5, 7.5, 4.5, { x: 0, y: 0, z: 0 });
+    const eye = { x: p.x, y: p.y + 1.62, z: p.z };
+    const dl = Math.hypot(hc.x - eye.x, hc.y - eye.y, hc.z - eye.z);
+    const t = sim.pick(eye.x, eye.y, eye.z, (hc.x - eye.x) / dl, (hc.y - eye.y) / dl, (hc.z - eye.z) / dl, 6);
+    expect(t?.id).toBe(Block.Sail);
+    expect(sim.use(p, t!)?.type).toBe('roped');
+    expect(p.rope).toBe(ship.id);
+    run(sim, 3, { ...emptyInput(), moveZ: 1 });
+    expect(ship.sailSet).toBeGreaterThan(0.9);
+    run(sim, 3, { ...emptyInput(), moveX: 1 });
+    expect(ship.sailTrim).toBeGreaterThan(0.5);
+    run(sim, 3, { ...emptyInput(), moveX: 1 });
+    expect(ship.sailTrim).toBeGreaterThan(1.3); // 뒷바람이라 돛을 활짝 벌린다
+    run(sim, 8, { ...emptyInput(), moveZ: 0 });
+    expect(ship.forwardSpeed).toBeGreaterThan(1);
+    run(sim, 3, { ...emptyInput(), moveZ: -1 });
+    expect(ship.sailSet).toBeLessThan(0.1);
+    run(sim, 0.1, { ...emptyInput(), dismount: true });
+    expect(p.rope).toBe(0);
   });
 
   it('배가 기울어 있어도 갑판 위를 막힘 없이 걸을 수 있다', () => {
@@ -222,8 +251,8 @@ describe('선박 위의 플레이어', () => {
     p.y = w.y;
     p.z = w.z;
     run(sim, 5);
-    ship.throttle = 1;
-    ship.steer = 0.6; // 선회하면 옆으로 기운다
+    ship.sailSet = 1; ship.sailTrim = 1.4;
+    ship.steer = 1; // 급히 꺾으면 옆으로 기운다
     run(sim, 6);
     expect(Math.abs(ship.R[3])).toBeGreaterThan(0.05); // 실제로 기울어 있다
     const z0 = ship.worldToLocal(p.x, p.y, p.z, { x: 0, y: 0, z: 0 }).z;
@@ -397,14 +426,14 @@ describe('저장', () => {
     const { sim, ship } = oceanSim();
     sim.addPlayer(100, 60, 100);
     run(sim, 6);
-    ship.throttle = 0.5;
+    ship.sailSet = 0.5; ship.sailTrim = 1.4;
     const snap = JSON.parse(JSON.stringify({ ...sim.snapshot(), ships: [] })); // 플레이어/시간 직렬화 확인
     expect(snap.seed).toBe(1);
     const copy = Ship.deserialize(ship.serialize());
     expect(copy.solid.length).toBe(ship.solid.length);
     expect(copy.mass).toBeCloseTo(ship.mass, 6);
     expect(copy.x).toBeCloseTo(ship.x, 9);
-    expect(copy.throttle).toBe(0.5);
+    expect(copy.sailSet).toBe(0.5);
     expect(copy.dryCount).toBe(ship.dryCount);
   });
 });

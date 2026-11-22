@@ -9,6 +9,7 @@ export const Item = {
   Cloth: 7,
   Helm: 8,
   Lamp: 9,
+  Rudder: 10,
   Shovel: 20,
   Axe: 21,
   Pickaxe: 22,

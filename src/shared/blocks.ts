@@ -15,6 +15,7 @@ export const Block = {
   HelmE: 12,
   HelmS: 13,
   HelmW: 14,
+  Rudder: 15,
 } as const;
 
 export interface BlockInfo {
@@ -48,6 +49,7 @@ export const BLOCK_INFO: BlockInfo[] = [
   { name: '조타륜', hex: 0x8a5a2e, solid: true, craft: true, mass: 0.7, hardness: 0.3 }, // 동
   { name: '조타륜', hex: 0x8a5a2e, solid: true, craft: true, mass: 0.7, hardness: 0.3 }, // 남
   { name: '조타륜', hex: 0x8a5a2e, solid: true, craft: true, mass: 0.7, hardness: 0.3 }, // 서
+  { name: '방향타', hex: 0x6a4a2c, solid: true, craft: true, mass: 0.5, hardness: 0.3 },
 ];
 
 /** 방향 변형 블록의 기준(북) 블록. 변형이 아니면 자기 자신 */

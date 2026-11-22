@@ -7,4 +7,5 @@ import { Item } from './itemIds';
 
 defineRecipe({ id: 'plank', name: '판자 켜기', station: 'hand', inputs: [[Item.Log, 1]], output: [Item.Plank, 2] });
 defineRecipe({ id: 'cloth', name: '돛천 짜기', station: 'hand', inputs: [[Item.Leaves, 10]], output: [Item.Cloth, 1] });
+defineRecipe({ id: 'rudder', name: '방향타 깎기', station: 'hand', inputs: [[Item.Plank, 2]], output: [Item.Rudder, 1] });
 defineRecipe({ id: 'helm', name: '조타륜 깎기', station: 'hand', inputs: [[Item.Plank, 2]], output: [Item.Helm, 1] });

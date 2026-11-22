@@ -48,7 +48,7 @@ describe('닻', () => {
 
   it('돛을 펴도 닻을 내린 배는 로프 길이 안에 묶여 있다', () => {
     const free = setup();
-    free.ship.throttle = 1;
+    free.ship.sailSet = 1; free.ship.sailTrim = 1.4;
     run(free.sim, 2);
     const p0 = { x: free.ship.x, z: free.ship.z };
     run(free.sim, 20);
@@ -60,7 +60,7 @@ describe('닻', () => {
     const q0 = { x: ship.x, z: ship.z };
     sim.dropAnchor(ship, 5, 3, 9, 22);
     run(sim, 5);
-    ship.throttle = 1;
+    ship.sailSet = 1; ship.sailTrim = 1.4;
     run(sim, 20);
     const drift = Math.hypot(ship.x - q0.x, ship.z - q0.z);
     expect(drift).toBeLessThan(driftFree * 0.5);
@@ -72,7 +72,7 @@ describe('닻', () => {
     run(sim, 2);
     sim.dropAnchor(ship, 5, 3, 9, 22);
     run(sim, 5);
-    ship.throttle = 1;
+    ship.sailSet = 1; ship.sailTrim = 1.4;
     run(sim, 10);
     const held = ship.speed;
     expect(sim.raiseAnchor(ship.id)).toBe(true);

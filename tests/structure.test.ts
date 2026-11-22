@@ -332,7 +332,7 @@ describe('freeze (가만히 있는 구조물)', () => {
     expect(ship.asleep).toBe(false);
     run(sim, 8);
     expect(ship.asleep).toBe(true);
-    ship.throttle = 0.5;
+    ship.sailSet = 0.5; ship.sailTrim = 1.4;
     sim.tick(TICK_DT, [emptyInput()]);
     expect(ship.asleep).toBe(false);
   });

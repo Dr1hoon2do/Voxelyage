@@ -40,7 +40,12 @@ export interface ShipSnapshot {
   q: number[];
   v: number[];
   w: number[];
-  throttle: number;
+  /** 돛 폄 0~1, 돛 각도(rad), 방향타(−1~1) */
+  sailSet?: number;
+  sailTrim?: number;
+  steer?: number;
+  /** 예전 저장 */
+  throttle?: number;
   chunks: [number, Uint8Array][];
   damage?: [number, Float32Array][];
   debris?: boolean;
@@ -69,8 +74,9 @@ export class Ship {
   pz = 0;
   pq = new Quat();
 
-  // 조종: 돛 조절(-0.25~1), 방향타(-1~1, +1 = 우현)
-  throttle = 0;
+  // 조종: 돛 폄(0~1), 돛 각도(rad, + = 붐이 우현 쪽), 방향타(-1~1, +1 = 우현). 줄·조타륜으로 플레이어가 돌린다
+  sailSet = 0;
+  sailTrim = 0;
   steer = 0;
 
   // 질량 특성 (refresh 로 갱신)
@@ -86,6 +92,7 @@ export class Ship {
   solid = new Int32Array(0);
   surface = new Int32Array(0);
   sails = new Int32Array(0);
+  rudders = new Int32Array(0);
   buoy = new Float32Array(0); // 부력을 받는 칸의 중심 (로컬, 절대)
   nBuoy = 0;
   helm: [number, number, number] | null = null;
@@ -281,6 +288,7 @@ export class Ship {
 
     const solid: number[] = [];
     const sails: number[] = [];
+    const rudders: number[] = [];
     let M = 0, mx = 0, my = 0, mz = 0, sxx = 0, syy = 0, szz = 0, sxy = 0, sxz = 0, syz = 0;
     let minX = Infinity, minY = Infinity, minZ = Infinity, maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
     let helm: [number, number, number] | null = null;
@@ -306,6 +314,7 @@ export class Ship {
         sxz += m * cx * cz;
         syz += m * cy * cz;
         if (id === Block.Sail) sails.push(lx, ly, lz);
+        if (id === Block.Rudder) rudders.push(lx, ly, lz);
         if (isHelm(id) && !helm) {
           helm = [lx, ly, lz];
           helmFacing = facingOf(id);
@@ -320,6 +329,7 @@ export class Ship {
     }
     this.solid = Int32Array.from(solid);
     this.sails = Int32Array.from(sails);
+    this.rudders = Int32Array.from(rudders);
     this.helm = helm;
     this.helmFacing = helmFacing;
     this.mass = M;
@@ -482,7 +492,7 @@ export class Ship {
     if (this.dirty) this.refresh();
     this.savePrev();
     if (this.mass <= 0) return;
-    if (this.asleep && (this.throttle !== 0 || this.steer !== 0)) this.wake();
+    if (this.asleep && (this.sailSet > 0 || this.steer !== 0)) this.wake();
     if (this.asleep) return; // freeze: 가만히 있는 선박은 계산하지 않는다
     this.surfStale = true;
   }
@@ -497,7 +507,7 @@ export class Ship {
    */
   restDue(dt: number): boolean {
     const C = CONFIG.ship;
-    const rest = this.speed < C.sleepSpeed && Math.hypot(this.wx, this.wy, this.wz) < C.sleepSpeed * 0.6 && this.throttle === 0 && this.steer === 0;
+    const rest = this.speed < C.sleepSpeed && Math.hypot(this.wx, this.wy, this.wz) < C.sleepSpeed * 0.6 && this.sailSet === 0 && this.steer === 0;
     this.restT = rest ? this.restT + dt : 0;
     return this.restT > C.sleepAfter;
   }
@@ -569,7 +579,7 @@ export class Ship {
     this.submerged = n ? sub / n : 0;
 
     // 돛: 칸마다 판으로 보고 겉보기 바람(참바람 - 그 점의 속도)에서 힘을 구한다 (sail.ts)
-    if (this.throttle !== 0 && this.sails.length) {
+    if (this.sailSet > 0 && this.sails.length) {
       // 선수(-z 로컬)와 우현(+x 로컬)의 수평 단위벡터
       const hl = Math.hypot(R[2], R[8]) || 1;
       const fdx = -R[2] / hl, fdz = -R[8] / hl;
@@ -584,7 +594,7 @@ export class Ship {
         const rz = R[6] * lx + R[7] * ly + R[8] * lz;
         // 그 점의 속도 (질량중심 속도 + ω × r)
         const vx = this.vx + (this.wy * rz - this.wz * ry), vz = this.vz + (this.wx * ry - this.wy * rx);
-        sailForce(C.sail, C.sail.area, this.throttle, wx, wz, vx, vz, fdx, fdz, rgx, rgz, sf);
+        sailForce(C.sail, C.sail.area, this.sailSet, this.sailTrim, wx, wz, vx, vz, fdx, fdz, rgx, rgz, sf);
         const fx = sf[0], fz = sf[1]; // 수평 힘만 쓴다 (선체가 기울었을 때 아래로 파고드는 되먹임을 막는다)
         Fx += fx;
         Fz += fz;
@@ -595,14 +605,33 @@ export class Ship {
       }
     }
 
-    // 방향타: 물에 떠서 앞으로 나아갈 때만 듣는다 (우현 조타 = 시계 방향 = -y 회전). 각가속도를 월드 Y 둘레 관성으로 토크로 바꾼다
-    if (this.steer !== 0 && this.submerged > 0.04) {
-      const vf = -(R[2] * this.vx + R[5] * this.vy + R[8] * this.vz);
-      const eff = Math.max(-1, Math.min(1, vf / C.rudderSpeedRef));
-      const I = this.inertia;
-      const a = R[3], b = R[4], c = R[5];
-      const iyy = a * (I[0] * a + I[1] * b + I[2] * c) + b * (I[3] * a + I[4] * b + I[5] * c) + c * (I[6] * a + I[7] * b + I[8] * c);
-      Ty -= this.steer * C.rudder * eff * iyy;
+    // 방향타: 방향타 블록마다 물에 잠긴 만큼, 앞으로 나아가는 속도의 제곱에 비례해 옆(로컬 x)으로 민다.
+    // 우현 조타(+) = 키를 좌현으로 밀어 선수가 우현으로 돈다. 정지하면 듣지 않고, 후진하면 반대로 듣는다.
+    if (this.steer !== 0 && this.rudders.length) {
+      const RC = C.rudder;
+      const rd = this.rudders;
+      for (let i = 0; i < rd.length; i += 3) {
+        const lx = rd[i] + 0.5 - comX, ly = rd[i + 1] + 0.5 - comY, lz = rd[i + 2] + 0.5 - comZ;
+        const rx = R[0] * lx + R[1] * ly + R[2] * lz;
+        const ry = R[3] * lx + R[4] * ly + R[5] * lz;
+        const rz = R[6] * lx + R[7] * ly + R[8] * lz;
+        const wyc = this.y + ry;
+        let f = waterSurface(world, this.x + rx, wyc, this.z + rz) - (wyc - 0.5);
+        if (f <= 0) continue;
+        if (f > 1) f = 1;
+        const vix = this.vx + (this.wy * rz - this.wz * ry);
+        const viy = this.vy + (this.wz * rx - this.wx * rz);
+        const viz = this.vz + (this.wx * ry - this.wy * rx);
+        const vf = -(R[2] * vix + R[5] * viy + R[8] * viz); // 키 자리의 앞쪽 속도
+        const fl = -this.steer * RC.maxAngle * RC.k * f * vf * Math.abs(vf); // 로컬 x 방향 힘
+        const fx = R[0] * fl, fy = R[3] * fl, fz = R[6] * fl;
+        Fx += fx;
+        Fy += fy;
+        Fz += fz;
+        Tx += ry * fz - rz * fy;
+        Ty += rz * fx - rx * fz;
+        Tz += rx * fy - ry * fx;
+      }
     }
     out[0] = Fx;
     out[1] = Fy;
@@ -626,7 +655,9 @@ export class Ship {
       q: [this.q.x, this.q.y, this.q.z, this.q.w],
       v: [this.vx, this.vy, this.vz],
       w: [this.wx, this.wy, this.wz],
-      throttle: this.throttle,
+      sailSet: this.sailSet,
+      sailTrim: this.sailTrim,
+      steer: this.steer,
       chunks,
       damage,
       debris: this.debris,
@@ -654,7 +685,9 @@ export class Ship {
     ship.updateR();
     [ship.vx, ship.vy, ship.vz] = s.v as [number, number, number];
     [ship.wx, ship.wy, ship.wz] = s.w as [number, number, number];
-    ship.throttle = s.throttle;
+    ship.sailSet = s.sailSet ?? Math.max(0, s.throttle ?? 0);
+    ship.sailTrim = s.sailTrim ?? 0;
+    ship.steer = s.steer ?? 0;
     ship.debris = !!s.debris;
     ship.savePrev();
     return ship;

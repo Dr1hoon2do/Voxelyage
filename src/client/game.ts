@@ -197,7 +197,8 @@ export class Game implements InputHost {
       if (use.type === 'dismount') this.controls.dismount = true;
       else {
         this.hud.toast(use.text, use.ok ? 'good' : 'warn');
-        if (use.type === 'mounted') this.hud.toast(this.touchMode ? '왼쪽 스틱: 위·아래 = 돛 조절, 좌·우 = 방향타' : 'W·S 돛 조절 / A·D 방향타 / E 내리기');
+        if (use.type === 'mounted') this.hud.toast(this.touchMode ? '왼쪽 스틱: 좌·우 = 조타륜 (방향타 블록이 있어야 듣는다)' : 'A·D 조타륜 / E 내리기');
+        if (use.type === 'roped') this.hud.toast(this.touchMode ? '왼쪽 스틱: 위·아래 = 돛 펴기·접기, 좌·우 = 돛 각도' : 'W·S 돛 펴기·접기 / A·D 돛 각도 / E 줄 놓기');
       }
       return;
     }
@@ -643,8 +644,8 @@ export class Game implements InputHost {
     const c = this.controls;
     const edge = c.attackEdge;
     c.attackEdge = false;
-    if (p.mounted) {
-      this.swing = null; // 조타 중에는 휘두르지 않는다
+    if (p.mounted || p.rope) {
+      this.swing = null; // 조타·줄 당기는 중에는 휘두르지 않는다
       return;
     }
     if (!this.swing && (edge || (c.mining && this.autoSwing))) {
@@ -739,24 +740,25 @@ export class Game implements InputHost {
     const mounted = p.mounted ? sim.getShip(p.mounted) : undefined;
     const speed = onShip ? onShip.speed : Math.hypot(p.vx, p.vz);
     this.hud.setStatus(speed * KNOTS, p.yaw, p.x, p.y, p.z);
-    this.hud.setJumpMode(!!mounted);
+    this.hud.setJumpMode(!!mounted || !!p.rope);
     const inv = sim.inventoryOf(p);
     const wgt = inv.effectiveWeight();
     this.hud.setWeight(`짐 ${wgt.toFixed(1)} kg · 속도 ${Math.round(inv.speedMul() * 100)}%`, wgt > CONFIG.inventory.comfort);
     this.syncHotbar(inv);
-    if (mounted) {
+    const rigged = mounted ?? (p.rope ? sim.getShip(p.rope) : undefined);
+    if (rigged) {
       const w = sim.wind();
-      const h = headingOf(mounted.q);
+      const h = headingOf(rigged.q);
       // 선수 방향·우현 방향 성분으로 화면 속 화살표 각도를 만든다 (위 = 순풍)
       const fx = -Math.sin(h), fz = -Math.cos(h);
       const rx = Math.cos(h), rz = -Math.sin(h);
       const along = w.x * fx + w.z * fz;
       const across = w.x * rx + w.z * rz;
-      // 돛이 실제로 내는 앞쪽 힘을 가장 잘 받는 방향(뒷바람 비스듬히)의 값에 견주어 효율로 삼는다
+      // 지금 돛 각도로 받는 앞쪽 힘을, 가장 잘 받는 경우(약 0.8·k·V²)에 견준 효율
       const sp = CONFIG.ship.windSpeed, sf = SAIL_TMP;
-      sailForce(CONFIG.ship.sail, 1, 1, w.x * sp, w.z * sp, mounted.vx, mounted.vz, fx, fz, rx, rz, sf);
+      sailForce(CONFIG.ship.sail, 1, 1, rigged.sailTrim, w.x * sp, w.z * sp, rigged.vx, rigged.vz, fx, fz, rx, rz, sf);
       const eff = Math.max(0, Math.min(1, (sf[0] * fx + sf[1] * fz) / (CONFIG.ship.sail.k * sp * sp * 0.8)));
-      this.hud.setShip(true, mounted.throttle, eff, Math.atan2(across, along));
+      this.hud.setShip(true, rigged.sailSet, eff, Math.atan2(across, along), rigged.sailTrim, rigged.steer, rigged.rudders.length > 0);
     } else this.hud.setShip(false);
   }
 }

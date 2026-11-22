@@ -34,6 +34,7 @@ const M: Record<number, MaterialInfo> = {
   [Block.Leaves]: { tool: 'any', work: 4, brittle: 10, yield: [Item.Leaves, 1] },
   [Block.Sail]: { tool: 'any', work: 4, brittle: 6, yield: [Item.Cloth, 1] },
   [Block.Helm]: { tool: 'axe', work: 22, brittle: 3, yield: [Item.Helm, 1] },
+  [Block.Rudder]: { tool: 'axe', work: 20, brittle: 3, yield: [Item.Rudder, 1] },
   [Block.Lamp]: { tool: 'any', work: 6, brittle: 6, yield: [Item.Lamp, 1] },
 };
 

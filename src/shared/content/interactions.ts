@@ -20,3 +20,21 @@ defineInteraction({
     return `조타륜 (${face}) — {사용}으로 잡기`; // {사용} 은 클라이언트가 입력 방식에 맞는 말('우클릭' 또는 '놓기')로 바꾼다
   },
 });
+
+/** 돛: 배 위의 돛 블록에서 줄을 잡는다 (이미 잡고 있으면 놓는다). 잡고 있는 동안 W/S 로 펴고 접고, A/D 로 돛 각도를 돌린다 */
+defineInteraction({
+  id: 'sailRope',
+  priority: 90,
+  match: (c) => useKind(c.target.id) === 'sail' && c.target.kind === 'ship',
+  run: (c) => {
+    if (c.player.rope) {
+      c.player.rope = 0;
+      return { type: 'ropeOff', text: '줄을 놓았다', ok: true };
+    }
+    if (c.player.mounted) return { type: 'failed', text: '조타륜에서 먼저 내려야 한다', ok: false };
+    c.player.rope = c.target.ship!.id;
+    c.player.fly = false;
+    return { type: 'roped', text: '돛 줄을 잡았다', ok: true };
+  },
+  hint: (c) => (c.player.rope ? '돛 — {사용}으로 줄 놓기' : '돛 — {사용}으로 줄 잡기'),
+});
