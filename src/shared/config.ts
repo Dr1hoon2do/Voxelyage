@@ -37,7 +37,8 @@ export const CONFIG = {
     rudder: 1.15, // 최대 방향타 각가속도 (rad/s²)
     rudderSpeedRef: 3, // 이 속도 이상이면 방향타가 최대로 듣는다
     contactK: 4200, // 지형 접촉 스프링
-    contactD: 34, // 접촉 감쇠
+    contactD: 34, // 접촉 감쇠 (다가올 때)
+    contactDSep: 130, // 접촉 감쇠 (멀어질 때). 다가올 때보다 크게 잡아 떨어져도 덜 튕긴다 (임계 감쇠 2√K≈130)
     friction: 0.6, // 지형과 닿아 미끄러질 때의 마찰 계수
     frictionDamp: 40, // 저속에서 마찰이 떨리지 않게 하는 점성 상한 (1/s)
     massUnitKg: 1000, // 선박 질량 단위(물 = 1) 하나가 몇 kg 인가. 충격 에너지(J) 계산용

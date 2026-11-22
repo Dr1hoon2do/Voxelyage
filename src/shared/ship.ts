@@ -768,7 +768,7 @@ export class Ship {
             if (vn < -CONFIG.work.impactMinSpeed && this.impacts.length < 40000) {
               this.impacts.push(surf[i], surf[i + 1], surf[i + 2], vx0, vy0, vz0, mc * C.massUnitKg * C.contactD * vn * vn * h);
             }
-            const fm = mc * (C.contactK * pen - C.contactD * vn);
+            const fm = mc * (C.contactK * pen - (vn < 0 ? C.contactD : C.contactDSep) * vn);
             if (fm <= 0) continue;
             let fx = nx * fm, fy = ny * fm, fz = nz * fm;
             // 마찰: 접촉면을 따라 미끄러지는 속도를 거스른다 (저속에서는 점성으로 제한해 떨림을 막는다)
