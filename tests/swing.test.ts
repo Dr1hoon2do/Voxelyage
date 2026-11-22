@@ -32,7 +32,7 @@ function swingUntilBroken(sim: Sim, p: ReturnType<Sim['addPlayer']>, t: Target, 
   let swings = 0;
   let broken = false;
   while (!broken && swings < max) {
-    p.swingCd = 0;
+    p.swingCd = 0; p.stamina = 100;
     const r = sim.swingHit(p, t);
     swings++;
     broken = r.broken;
@@ -105,13 +105,13 @@ describe('공격 모션 (스윙)', () => {
     const { sim, p, inv } = flat();
     inv.held = Item.Shovel;
     for (let i = 0; i < 60; i++) {
-      p.swingCd = 0;
+      p.swingCd = 0; p.stamina = 100;
       sim.swingHit(p, T(5, 39, 5, Block.Dirt));
     }
     const d = sim.world.getDamage(5, 39, 5);
     expect(d).toBeCloseTo(60 * damagePerSwing(Block.Dirt, 'shovel'), 5);
     for (let i = 0; i < 40; i++) {
-      p.swingCd = 0;
+      p.swingCd = 0; p.stamina = 100;
       sim.swingHit(p, T(8, 39, 8, Block.Dirt));
     }
     expect(sim.world.getDamage(5, 39, 5)).toBeCloseTo(d, 10);
@@ -128,7 +128,7 @@ describe('공격 모션 (스윙)', () => {
     sim.ships.push(ship);
     const t = T(0, 0, 0, Block.Planks, 'ship', ship);
     for (let i = 0; i < 8; i++) {
-      p.swingCd = 0;
+      p.swingCd = 0; p.stamina = 100;
       sim.swingHit(p, t);
     }
     expect(ship.body.getDamage(0, 0, 0)).toBeCloseTo(8 / 13.33, 3);
@@ -145,7 +145,7 @@ describe('공격 모션 (스윙)', () => {
     const t = T(5, 39, 5, Block.Dirt);
     let broken = false;
     for (let i = 0; i < 400 && !broken; i++) {
-      p.swingCd = 0;
+      p.swingCd = 0; p.stamina = 100;
       const r = sim.swingHit(p, t);
       expect(r.blocked).toBe(false);
       broken = r.broken;

@@ -9,6 +9,26 @@ export const CONFIG = {
     startHour: 8, // 새 게임은 아침 8시에 시작
   },
 
+  /* ---------- 체력·기력 ---------- */
+  vitals: {
+    maxHealth: 100,
+    maxStamina: 100,
+    healthRegen: 0.9, // 초당 (배부를 때, 기력이 남았을 때)
+    staminaRegen: { rest: 16, walk: 9 }, // 초당
+    sprintDrain: 11, // 초당
+    swimDrain: 3.2, // 초당 (헤엄치는 동안)
+    jumpCost: 8,
+    swingCost: 3.5, // 한 번 휘두를 때 (캐기·공격)
+    exhaustedBelow: 1, // 이 아래로 떨어지면 지친 상태가 되어 달리기·점프 불가
+    recoverAt: 25, // 지친 상태는 기력이 이만큼 찰 때까지 이어진다
+    fallSafeSpeed: 14, // 이 속도(m/s)까지 떨어져도 다치지 않는다 (플레이어 중력 28 에서 약 3.5m 높이)
+    fallDamagePerSpeed: 7, // 넘은 속도 1 m/s 당 피해
+    starveDamage: 0.7, // 굶었을 때 초당
+    breathSeconds: 22, // 숨 참는 시간
+    drownDamage: 9, // 숨이 다했을 때 초당
+    respawnCoinLoss: 0.2, // 죽으면 금화 일부를 잃는다
+  },
+
   /* ---------- 생존 ---------- */
   survival: {
     hungerDays: 2.5, // 배부른 상태에서 굶주림까지 걸리는 게임 일수

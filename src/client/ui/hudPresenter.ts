@@ -77,6 +77,7 @@ export class HudPresenter {
     const mounted = p.mounted ? sim.getShip(p.mounted) : undefined;
     const speed = onShip ? onShip.speed : Math.hypot(p.vx, p.vz);
     this.hud.setStatus(speed * KNOTS, p.yaw, p.x, p.y, p.z);
+    this.hud.setVitals(p.health / CONFIG.vitals.maxHealth, p.stamina / CONFIG.vitals.maxStamina, p.breath, p.exhausted, p.headUnder);
     this.hud.setClock(`${sim.clock.label()} · 허기 ${Math.round(p.hunger * 100)}%`);
     this.hud.setJumpMode(!!mounted || !!p.rope || !!p.oar);
     const inv = sim.inventoryOf(p);

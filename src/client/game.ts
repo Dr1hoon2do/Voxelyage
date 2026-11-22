@@ -36,7 +36,7 @@ import { seedFromText } from './util';
 
 export { seedFromText };
 
-type State = 'menu' | 'loading' | 'ready' | 'playing' | 'paused' | 'inv' | 'trade';
+type State = 'menu' | 'loading' | 'ready' | 'playing' | 'paused' | 'inv' | 'trade' | 'dead';
 
 const $ = (id: string) => document.getElementById(id) as HTMLElement;
 
@@ -125,6 +125,7 @@ export class Game implements InputHost {
       this.toggleInventory();
     });
     $('btnInvClose').addEventListener('click', () => this.closeInventory());
+    $('btnRespawn').addEventListener('click', () => this.respawn());
     window.addEventListener('keydown', (e) => {
       if (e.code === 'KeyI' && !e.repeat) this.toggleInventory();
     });
@@ -294,6 +295,26 @@ export class Game implements InputHost {
     this.invUi.render(this.sim.inventoryOf(this.player));
     this.screens.show('scrInv');
   }
+  /* ---------------- 사망 ---------------- */
+  private enterDead(sim: Sim, p: PlayerState): void {
+    this.state = 'dead';
+    this.swing.cancel();
+    this.releaseControls();
+    $('deadCause').textContent = p.hurtCause ? `${p.hurtCause}(으)로 쓰러졌다. 가까운 항구에서 다시 일어난다.` : '다시 일어날 수 있다.';
+    this.screens.show('scrDead');
+    void sim;
+  }
+  private respawn(): void {
+    const sim = this.sim, p = this.player;
+    if (!sim || !p || this.state !== 'dead') return;
+    sim.respawn(p);
+    if (!this.touchMode) this.kb.lock();
+    this.state = 'playing';
+    this.last = performance.now();
+    this.screens.show(null);
+    this.presenter.invalidateHotbar();
+  }
+
   /* ---------------- 거래 ---------------- */
   private openTrade(npcId: number): void {
     if (!this.sim || !this.player) return;
@@ -528,7 +549,7 @@ export class Game implements InputHost {
   /** 현재 세계를 IndexedDB 에 저장 */
   async flush(): Promise<void> {
     const sim = this.sim;
-    if (!sim || (this.state !== 'playing' && this.state !== 'paused' && this.state !== 'inv' && this.state !== 'trade')) return;
+    if (!sim || (this.state !== 'playing' && this.state !== 'paused' && this.state !== 'inv' && this.state !== 'trade' && this.state !== 'dead')) return;
     await this.store.save(sim.snapshot(), sim.world.takeDirty(), sim.world.takeDamageDirty());
   }
 
@@ -560,8 +581,9 @@ export class Game implements InputHost {
       return;
     }
     const playing = this.state === 'playing';
+    if (playing && p.dead) this.enterDead(sim, p);
 
-    if (playing) this.stepSim(sim, dt);
+    if (playing || this.state === 'dead') this.stepSim(sim, dt);
     const alpha = playing ? this.acc / TICK_DT : 1;
     this.physView?.update(sim);
     this.balanceView?.update(sim);
@@ -600,6 +622,8 @@ export class Game implements InputHost {
     for (const n of sim.events.drain()) if (!n.player || n.player === p.id) this.hud.toast(n.text, n.kind === 'bad' ? 'warn' : n.kind);
     this.fishingView?.update(sim, p, this.viewModel, this.fx);
     this.entityViews?.update(sim, now / 1000);
+    // 맞은 뒤 잠시 화면이 붉게 번쩍인다
+    this.hud.setHurt(this.state === 'dead' ? 0.9 : Math.max(0, 1 - (sim.time - p.hurtAt) / 0.7) * 0.8);
     this.presenter.updatePickHint(sim, p, playing, this.touchMode);
     this.presenter.update(now, sim, p, this.settings.get<boolean>('waterlineView'));
     this.gl.render();

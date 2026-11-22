@@ -14,13 +14,14 @@ export class MiningSystem {
    * 쿨다운 중이면 아무 일도 일어나지 않는다. 피해는 블록에 저장되어 중간에 멈춰도 사라지지 않는다.
    * 1 이 되면 부서져 재료가 인벤토리에 들어가고, 재료를 더 들 수 없으면 99.5%에서 멈춘다.
    */
-  swingHit(p: PlayerState, t: Target): { ok: boolean; damage: number; perSwing: number; broken: boolean; blocked: boolean } {
+  swingHit(p: PlayerState, t: Target, strength = 1): { ok: boolean; damage: number; perSwing: number; broken: boolean; blocked: boolean } {
     const inv = this.sim.inventoryOf(p);
     const tool = inv.tool();
     const dur = SWING_TIME[tool.cls];
     if (p.swingCd > 0.05) return { ok: false, damage: 0, perSwing: 0, broken: false, blocked: false };
     p.swingCd = dur;
-    const r = this.applyWork(p, t, dur);
+    if (t.kind === 'entity') return { ok: false, damage: 0, perSwing: 0, broken: false, blocked: false }; // 엔티티를 치는 것은 전투 시스템이 맡는다
+    const r = this.applyWork(p, t, dur * strength);
     return { ok: true, damage: r.damage, perSwing: r.rate * dur, broken: r.broken, blocked: r.blocked };
   }
 

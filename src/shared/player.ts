@@ -46,6 +46,17 @@ export interface PlayerState {
   mass: number;
   /** 허기 0(굶음)~1(배부름). 월드 시계에 따라 줄고 먹으면 찬다 */
   hunger: number;
+  /** 체력 0(죽음)~maxHealth, 기력 0~maxStamina, 숨 0~1 (머리가 물속일 때 줄어든다) */
+  health: number;
+  stamina: number;
+  breath: number;
+  /** 지친 상태: 기력이 바닥나면 켜지고, 어느 정도 찰 때까지 달리기·점프를 못 한다 */
+  exhausted: boolean;
+  /** 죽어 있다 (부활 전까지 조작할 수 없다) */
+  dead: boolean;
+  /** 마지막으로 맞은 때(월드 시간 초)와 원인 — 화면 번쩍임·사망 문구용 */
+  hurtAt: number;
+  hurtCause: string;
   /** 다음 타격까지 남은 시간(초) */
   swingCd: number;
   // 직전 틱 위치 (렌더 보간용)
@@ -76,7 +87,7 @@ export interface PlayerContext {
 export function createPlayer(id = 1, x = 0, y = 0, z = 0): PlayerState {
   return {
     id, x, y, z, vx: 0, vy: 0, vz: 0, yaw: 0, pitch: 0,
-    onGround: false, fly: false, inWater: false, headUnder: false, groundShip: 0, mounted: 0, rope: 0, ropeGroup: 0, ropeKind: 'halyard', oar: 0, oarCell: [0, 0, 0], wetT: 0, speedMul: 1, jumpMul: 1, mass: CONFIG.player.bodyMass, hunger: 1, swingCd: 0,
+    onGround: false, fly: false, inWater: false, headUnder: false, groundShip: 0, mounted: 0, rope: 0, ropeGroup: 0, ropeKind: 'halyard', oar: 0, oarCell: [0, 0, 0], wetT: 0, speedMul: 1, jumpMul: 1, mass: CONFIG.player.bodyMass, hunger: 1, health: CONFIG.vitals.maxHealth, stamina: CONFIG.vitals.maxStamina, breath: 1, exhausted: false, dead: false, hurtAt: -99, hurtCause: '', swingCd: 0,
     px: x, py: y, pz: z,
   };
 }

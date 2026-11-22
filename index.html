@@ -34,6 +34,12 @@
       .bar { height: 6px; background: #12303f; position: relative; overflow: hidden; }
       .bar i { position: absolute; inset: 0; background: linear-gradient(90deg, #4f9ac0, var(--accent)); transform-origin: left; transform: scaleX(0); }
       .bar i.rev { background: var(--bad); transform-origin: right; }
+      .vbar { height: 7px; background: #2a1517; position: relative; overflow: hidden; margin-top: 3px; }
+      .vbar i { position: absolute; inset: 0; background: linear-gradient(90deg, #b8353a, #e0606a); transform-origin: left; }
+      .vbar.st { background: #2a2512; } .vbar.st i { background: linear-gradient(90deg, #c9a02d, #f2d46a); }
+      .vbar.st.tired i { background: #8a7a4a; }
+      .vbar.br { background: #12303f; } .vbar.br i { background: linear-gradient(90deg, #4f9ac0, #9fdcff); }
+      #hurt { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse at center, rgba(160,10,20,0), rgba(160,10,20,.75)); opacity: 0; }
       #wind { display: flex; align-items: center; gap: 8px; }
       #windArrow { width: 0; height: 0; border-left: 7px solid transparent; border-right: 7px solid transparent; border-bottom: 18px solid var(--accent); transition: transform .12s linear; }
       #cross { position: absolute; left: 50%; top: 50%; width: 0; height: 0; }
@@ -156,11 +162,15 @@
     <div id="app">
       <canvas id="c"></canvas>
       <div id="uw"></div>
+      <div id="hurt"></div>
       <div id="hud" hidden>
         <div id="zoneL" class="zone" aria-label="이동 조이스틱 영역"></div>
         <div id="zoneR" class="zone" aria-label="시점 드래그 영역"></div>
         <section id="tl" class="panel" aria-label="상태">
           <div class="big"><span id="spd">0.0</span> <small>노트</small></div>
+          <div class="vbar" title="체력"><i id="hpBar"></i></div>
+          <div class="vbar st" id="stWrap" title="기력"><i id="stBar"></i></div>
+          <div class="vbar br" id="brWrap" title="숨" hidden><i id="brBar"></i></div>
           <small id="clk"></small>
           <small id="hdg">북 0°</small>
           <small id="pos"></small>
@@ -264,6 +274,12 @@
           <div class="ibar"><i id="invBar"></i></div>
           <div id="invBody"></div>
           <div class="stack"><button class="btn" id="btnInvClose" type="button">닫기 (I)</button></div>
+        </div>
+
+        <div class="card" id="scrDead" hidden>
+          <h2>쓰러졌다</h2>
+          <p id="deadCause"></p>
+          <div class="stack"><button class="btn" id="btnRespawn" type="button">다시 일어나기</button></div>
         </div>
 
         <div class="card" id="scrTrade" hidden>

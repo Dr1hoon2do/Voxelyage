@@ -39,6 +39,8 @@ import { SpoilageSystem } from './systems/spoilage';
 import { HungerSystem, type EatResult } from './systems/hunger';
 import { FishingSystem } from './systems/fishing';
 import { StationSystem } from './systems/stations';
+import { VitalsSystem } from './systems/vitals';
+import { Item } from './gameplay/content/itemIds';
 import { EntitySystem } from './systems/entities';
 import { HarborSystem } from './systems/harbors';
 import { Npc } from './npc/npc';
@@ -118,6 +120,9 @@ export class Sim implements PlayerContext {
   readonly hunger = new HungerSystem(this);
   readonly fishing = new FishingSystem(this);
   readonly stations = new StationSystem(this);
+  readonly vitals = new VitalsSystem(this);
+  /** 화폐 아이템 id (사망 시 일부를 잃는다) */
+  readonly coinItem = Item.Coin;
   /** 월드를 돌아다니는 모든 엔티티 (NPC, 이후 동물·물고기 …) */
   readonly entities = new EntitySystem(this);
   readonly harbors = new HarborSystem(this);
@@ -201,11 +206,12 @@ export class Sim implements PlayerContext {
       p.speedMul = (inv ? inv.speedMul() : 1) * this.hunger.speedMul(p); // 짐이 무겁거나 굶주리면 느려진다
       p.jumpMul = inv ? inv.jumpMul() : 1;
       p.mass = CONFIG.player.bodyMass + (inv ? inv.totalMass() : 0);
-      entries.push({ p, input: inputs[i] ?? emptyInput() });
+      entries.push({ p, input: this.vitals.filterInput(p, inputs[i] ?? emptyInput()) });
     }
     // 구조물(선박·잔해)과 플레이어의 물리: 힘 계산, 엔진 적분(지형·구조물·플레이어 충돌 포함), 충격 피해
     this.impacts.apply(this.physics.step(this.ships, dt, env, this, entries, this.drops, this.anchorSystem.list));
     this.dropSystem.age(dt);
+    this.vitals.update(dt, entries);
     this.hunger.update(dt);
     this.spoilage.update(dt);
     this.entities.update(dt);
@@ -294,7 +300,11 @@ export class Sim implements PlayerContext {
   /* ---------------- 위임 (구현은 systems/ 아래 시스템에 있다) ---------------- */
   /** 조준한 블록을 한 번 내려친다 (공격 모션의 타격 순간에 호출) */
   swingHit(p: PlayerState, t: Target): { ok: boolean; damage: number; perSwing: number; broken: boolean; blocked: boolean } {
-    return this.mining.swingHit(p, t);
+    if (p.dead) return { ok: false, damage: 0, perSwing: 0, broken: false, blocked: false };
+    const strong = this.vitals.canWork(p);
+    this.vitals.spend(p, CONFIG.vitals.swingCost);
+    const r = this.mining.swingHit(p, t, strong ? 1 : 0.4); // 지치면 힘이 덜 실린다
+    return r;
   }
   /** 연속으로 dt 초 동안 일을 하는 방식 (스윙이 없는 곳에서 쓴다: 테스트, 자동화) */
   workTarget(p: PlayerState, t: Target, dt: number): { damage: number; rate: number; broken: boolean; blocked: boolean } {
@@ -368,6 +378,33 @@ export class Sim implements PlayerContext {
   /** 조준한 대상에 대한 '사용' 안내 문구 (없으면 null) */
   useHint(player: PlayerState, target: Target): string | null {
     return hintFor({ sim: this, player, target, held: this.inventoryOf(player).held });
+  }
+
+  /** 죽었을 때 다시 일어나는 곳: 가장 가까운 항구(이미 세운 곳), 없으면 시작 지점의 바다 */
+  respawnPoint(p: PlayerState): { x: number; y: number; z: number; ship: number } {
+    let best: { x: number; y: number; z: number } | null = null;
+    let bd = Infinity;
+    for (const e of this.entities.ofType(Npc)) {
+      if (!e.merchant || e.ship) continue;
+      const d = Math.hypot(e.x - p.x, e.z - p.z);
+      if (d < bd) {
+        bd = d;
+        best = { x: e.x, y: e.y, z: e.z + 2.5 };
+      }
+    }
+    if (best) return { ...best, ship: 0 };
+    const s = this.findStart();
+    return { x: s.x + 3.5, y: SEA_LEVEL + 3, z: s.z + 8, ship: 0 };
+  }
+
+  /** 플레이어에게 피해를 준다 (원인은 화면에 표시된다). 죽으면 true */
+  damagePlayer(p: PlayerState, amount: number, cause: string): boolean {
+    return this.vitals.damage(p, amount, cause);
+  }
+
+  /** 죽은 플레이어를 부활시킨다 */
+  respawn(p: PlayerState): void {
+    this.vitals.respawn(p);
   }
 
   /** 레시피대로 만든다 (재료가 모자라거나, 제작대가 멀거나, 결과물이 들어갈 자리가 없으면 아무것도 바꾸지 않는다) */
