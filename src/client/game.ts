@@ -16,6 +16,7 @@ import { AnchorViews } from './render/anchorView';
 import { BalanceView } from './render/balanceView';
 import { FishingView } from './render/fishingView';
 import { EntityViews } from './render/entities/entityViews';
+import { Atmosphere } from './render/atmosphere';
 import { TradeUi } from './ui/tradeUi';
 import { PhysicsDebugView } from './render/physicsDebug';
 import { ChunkManager } from './render/chunkManager';
@@ -72,6 +73,7 @@ export class Game implements InputHost {
   private balanceView: BalanceView | null = null;
   private fishingView: FishingView | null = null;
   private entityViews: EntityViews | null = null;
+  private atmosphere: Atmosphere | null = null;
   private readonly tradeUi: TradeUi;
   private tradeNpc = 0;
   private anomalySeen = 0;
@@ -426,6 +428,7 @@ export class Game implements InputHost {
     this.balanceView = new BalanceView(this.gl.scene);
     this.fishingView = new FishingView(this.gl.scene);
     this.entityViews = new EntityViews(this.gl.scene);
+    this.atmosphere = new Atmosphere(this.gl);
     this.balanceView.setEnabled(this.settings.get<boolean>('balanceView'));
     sim.recorder = this.settings.get<boolean>('diagnostics') ? this.newRecorder() : null;
     this.anomalySeen = 0;
@@ -450,6 +453,8 @@ export class Game implements InputHost {
     this.fishingView = null;
     this.entityViews?.dispose();
     this.entityViews = null;
+    this.atmosphere?.dispose();
+    this.atmosphere = null;
     this.physView = null;
     this.balanceView = null;
     this.chunks?.disposeAll();
@@ -622,6 +627,7 @@ export class Game implements InputHost {
     for (const n of sim.events.drain()) if (!n.player || n.player === p.id) this.hud.toast(n.text, n.kind === 'bad' ? 'warn' : n.kind);
     this.fishingView?.update(sim, p, this.viewModel, this.fx);
     this.entityViews?.update(sim, now / 1000);
+    this.atmosphere?.update(sim, now / 1000, wet);
     // 맞은 뒤 잠시 화면이 붉게 번쩍인다
     this.hud.setHurt(this.state === 'dead' ? 0.9 : Math.max(0, 1 - (sim.time - p.hurtAt) / 0.7) * 0.8);
     this.presenter.updatePickHint(sim, p, playing, this.touchMode);

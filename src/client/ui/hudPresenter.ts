@@ -13,6 +13,7 @@ import { restTrim } from '../../shared/ships/sailRig';
 import type { PlayerState } from '../../shared/player';
 import type { Sim, Target } from '../../shared/sim';
 import { fmtTime } from '../util';
+import { WEATHER_NAME } from '../../shared/systems/weather';
 import type { Hud } from './hud';
 
 const KNOTS = 1.944;
@@ -78,7 +79,7 @@ export class HudPresenter {
     const speed = onShip ? onShip.speed : Math.hypot(p.vx, p.vz);
     this.hud.setStatus(speed * KNOTS, p.yaw, p.x, p.y, p.z);
     this.hud.setVitals(p.health / CONFIG.vitals.maxHealth, p.stamina / CONFIG.vitals.maxStamina, p.breath, p.exhausted, p.headUnder);
-    this.hud.setClock(`${sim.clock.label()} · 허기 ${Math.round(p.hunger * 100)}%`);
+    this.hud.setClock(`${sim.clock.label()} · ${WEATHER_NAME[sim.weather.kind()]} · 허기 ${Math.round(p.hunger * 100)}%`);
     this.hud.setJumpMode(!!mounted || !!p.rope || !!p.oar);
     const inv = sim.inventoryOf(p);
     const wgt = inv.effectiveWeight();
@@ -98,7 +99,7 @@ export class HudPresenter {
     const wr = Math.atan2(-(w.x * Math.cos(p.yaw) - w.z * Math.sin(p.yaw)), -(w.x * vx + w.z * vz));
     const grp = p.rope ? rigged.sailGroupById(p.ropeGroup) : undefined; // 줄을 잡았으면 그 돛, 아니면 배 전체 값
     // 지금 돛 각도로 받는 앞쪽 힘을, 가장 잘 받는 경우(약 0.8·k·V²)에 견준 효율
-    const sp = CONFIG.ship.windSpeed;
+    const sp = sim.windSpeed();
     sailForce(CONFIG.ship.sail, 1, 1, grp?.trim ?? rigged.sailTrim, w.x * sp, w.z * sp, rigged.vx, rigged.vz, fx, fz, rx, rz, SAIL_TMP);
     const eff = Math.max(0, Math.min(1, (SAIL_TMP[0] * fx + SAIL_TMP[1] * fz) / (CONFIG.ship.sail.k * sp * sp * 0.8)));
     const heel = showHeel ? (Math.acos(Math.max(-1, Math.min(1, rigged.R[4]))) * 180) / Math.PI : null;

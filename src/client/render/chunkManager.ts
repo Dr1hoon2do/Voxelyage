@@ -24,6 +24,7 @@ export function toGeometry(m: MeshOut): THREE.BufferGeometry {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(m.positions, 3));
   g.setAttribute('color', new THREE.BufferAttribute(m.colors, 3));
+  g.setAttribute('glow', new THREE.BufferAttribute(m.glow ?? new Float32Array(m.positions.length / 3), 1));
   g.setIndex(new THREE.BufferAttribute(m.indices, 1));
   g.computeBoundingSphere();
   return g;

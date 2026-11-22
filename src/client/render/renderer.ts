@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { BLOCK_LINEAR, Block } from '../../shared/world/blocks';
 import { CONFIG } from '../../shared/core/config';
 import { SEA_LEVEL } from '../../shared/core/constants';
+import { installSceneLight, markGlow, markUnlit } from './lighting';
 
 const lin = (c: [number, number, number]) => new THREE.Color().setRGB(c[0], c[1], c[2]);
 
@@ -28,12 +29,16 @@ export class GameRenderer {
   private under = false;
   private readonly sky = lin(CONFIG.render.sky);
   private readonly deep = lin(CONFIG.render.underwater);
+  /** 낮밤·날씨가 정하는 주변광(곱해진다)과 안개 거리 배율 */
+  private readonly ambient = new THREE.Color(1, 1, 1);
+  private fogScale = 1;
 
   constructor(
     canvas: HTMLCanvasElement,
     touch: boolean,
   ) {
     this.touch = touch;
+    installSceneLight();
     const r = CONFIG.render;
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: touch ? r.antialias.touch : r.antialias.desktop });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, touch ? r.pixelRatio.touch : r.pixelRatio.desktop));
@@ -45,7 +50,7 @@ export class GameRenderer {
     this.scene.fog = new THREE.Fog(this.sky.getHex(), 40, 90);
 
     this.materials = {
-      solid: new THREE.MeshBasicMaterial({ vertexColors: true }),
+      solid: markGlow(new THREE.MeshBasicMaterial({ vertexColors: true })),
       water: new THREE.MeshBasicMaterial({
         vertexColors: true,
         transparent: true,
@@ -54,7 +59,7 @@ export class GameRenderer {
         side: THREE.DoubleSide,
       }),
       // 선체 안쪽(건조 영역)의 부피: 색은 그리지 않고 깊이만 써서, 그 뒤쪽의 물이 그려지지 않게 한다
-      mask: new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: true, transparent: true }),
+      mask: markUnlit(new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: true, transparent: true })),
     };
 
     this.hitBox = new THREE.LineSegments(
@@ -104,13 +109,21 @@ export class GameRenderer {
     if (this.under) {
       fog.near = 1;
       fog.far = 34;
-      fog.color.copy(this.deep);
+      fog.color.copy(this.deep).multiply(this.ambient);
     } else {
-      fog.near = this.viewDist * r.fogNear;
-      fog.far = this.viewDist * r.fogFar;
+      fog.near = this.viewDist * r.fogNear * this.fogScale;
+      fog.far = this.viewDist * r.fogFar * this.fogScale;
       fog.color.copy(this.sky);
     }
     (this.scene.background as THREE.Color).copy(fog.color);
+  }
+
+  /** 낮밤·날씨: 하늘 색, 주변광 색(곱해진다), 안개 거리 배율. 매 프레임 불러도 싸다 */
+  setAtmosphere(sky: THREE.Color, ambient: THREE.Color, fogScale: number): void {
+    this.sky.copy(sky);
+    this.ambient.copy(ambient);
+    this.fogScale = fogScale;
+    this.applyFog();
   }
 
   /** 카메라가 물속(선체 안쪽 제외)이면 시야를 푸르게 흐리게 한다 */

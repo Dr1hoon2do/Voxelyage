@@ -40,6 +40,7 @@ import { HungerSystem, type EatResult } from './systems/hunger';
 import { FishingSystem } from './systems/fishing';
 import { StationSystem } from './systems/stations';
 import { VitalsSystem } from './systems/vitals';
+import { WeatherSystem } from './systems/weather';
 import { Item } from './gameplay/content/itemIds';
 import { EntitySystem } from './systems/entities';
 import { HarborSystem } from './systems/harbors';
@@ -121,6 +122,7 @@ export class Sim implements PlayerContext {
   readonly fishing = new FishingSystem(this);
   readonly stations = new StationSystem(this);
   readonly vitals = new VitalsSystem(this);
+  readonly weather = new WeatherSystem(this);
   /** 화폐 아이템 id (사망 시 일부를 잃는다) */
   readonly coinItem = Item.Coin;
   /** 월드를 돌아다니는 모든 엔티티 (NPC, 이후 동물·물고기 …) */
@@ -174,6 +176,11 @@ export class Sim implements PlayerContext {
     return undefined;
   }
 
+  /** 지금 바람 세기 (m/s): 기본 세기에 날씨(폭풍일수록 세다)를 곱한다 */
+  windSpeed(): number {
+    return CONFIG.ship.windSpeed * this.weather.at().wind;
+  }
+
   /** 바람이 불어가는 방향. angle 은 +X 에서 +Z 쪽으로 잰 값 */
   wind(): { x: number; z: number; angle: number } {
     if (this.windAngleOverride !== null) return { x: Math.cos(this.windAngleOverride), z: Math.sin(this.windAngleOverride), angle: this.windAngleOverride };
@@ -207,7 +214,7 @@ export class Sim implements PlayerContext {
       p.pz = p.z;
     }
     const w = this.wind();
-    const env = { world: this.world, windX: w.x, windZ: w.z, windSpeed: CONFIG.ship.windSpeed };
+    const env = { world: this.world, windX: w.x, windZ: w.z, windSpeed: this.windSpeed() };
     // 플레이어 입력으로 정해지는 값 (짐 무게에 따른 속도·점프·질량)
     const entries: { p: PlayerState; input: PlayerInput }[] = [];
     for (let i = 0; i < this.players.length; i++) {

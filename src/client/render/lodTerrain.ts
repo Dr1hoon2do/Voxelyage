@@ -194,6 +194,7 @@ export class LodTerrain {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
     g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3));
+    g.setAttribute('glow', new THREE.Float32BufferAttribute(new Float32Array(P.length / 3), 1)); // 먼 지형에는 등불 빛이 없다
     g.setIndex(I);
     g.computeBoundingSphere();
     const mesh = new THREE.Mesh(g, this.material);

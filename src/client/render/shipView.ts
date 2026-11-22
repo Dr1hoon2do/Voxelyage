@@ -6,7 +6,6 @@
  */
 import * as THREE from 'three';
 import { BLOCK_ENTITY } from '../../shared/world/blocks';
-import { CONFIG } from '../../shared/core/config';
 import { meshChunk } from '../../shared/world/mesher';
 import type { RopeKind } from '../../shared/ships/sailRig';
 import { OarViews } from './oarView';
@@ -76,6 +75,7 @@ export class ShipViews {
   update(sim: Sim, alpha: number, holding?: { ship: number; group: number; kind: RopeKind }): void {
     const live = new Set<number>();
     const wind = sim.wind();
+    const ws = sim.windSpeed();
     const now = performance.now();
     const dt = Math.min(0.1, (now - this.lastT) / 1000);
     this.lastT = now;
@@ -103,7 +103,7 @@ export class ShipViews {
       );
       v.group.updateMatrixWorld(true);
       v.oars.update(ship, dt);
-      v.sails.update(ship, wind.x * CONFIG.ship.windSpeed, wind.z * CONFIG.ship.windSpeed, holding && holding.ship === ship.id ? holding : undefined);
+      v.sails.update(ship, wind.x * ws, wind.z * ws, holding && holding.ship === ship.id ? holding : undefined);
     }
     for (const [id, v] of this.views) {
       if (live.has(id)) continue;

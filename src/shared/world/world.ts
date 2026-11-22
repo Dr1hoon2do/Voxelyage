@@ -4,6 +4,7 @@
  * 월드 본체와 선박 몸체(로컬 복셀)가 같은 클래스를 쓴다.
  */
 import { Block, BLOCK_SOLID } from './blocks';
+import { isLightSource } from './lampLight';
 import { CHUNK_VOLUME, WORLD_HEIGHT, WORLD_HEIGHT_CHUNKS, crackStage } from '../core/constants';
 
 export const chunkKey = (cx: number, cy: number, cz: number): number =>
@@ -32,6 +33,9 @@ export class Chunk {
 
   /** 블록별 누적 피해 (0~1, 1 = 파괴). 피해가 생긴 청크에만 만들어진다 (같은 인덱스 규칙) */
   damage: Float32Array | null = null;
+
+  /** 이 청크 안의 광원 중심 목록 캐시 (lampLight.ts). 광원 블록이 바뀌면 비운다 */
+  lamps: number[] | null = null;
 }
 
 export interface WorldOptions {
@@ -146,6 +150,13 @@ export class World {
     for (let dy = Math.min(0, oy); dy <= Math.max(0, oy); dy++)
       for (let dz = Math.min(0, oz); dz <= Math.max(0, oz); dz++)
         for (let dx = Math.min(0, ox); dx <= Math.max(0, ox); dx++) if (dx || dy || dz) add(dx, dy, dz);
+    if (isLightSource(old) || isLightSource(id)) {
+      // 광원이 바뀌면 이 청크의 목록을 비우고, 빛이 닿는 이웃 청크도 다시 그린다
+      c.lamps = null;
+      for (let dy = -1; dy <= 1; dy++)
+        for (let dz = -1; dz <= 1; dz++)
+          for (let dx = -1; dx <= 1; dx++) add(dx, dy, dz);
+    }
     this.onBlockChange?.(x, y, z, old, id);
     return true;
   }

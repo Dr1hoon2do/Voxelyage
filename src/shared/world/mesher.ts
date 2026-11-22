@@ -10,11 +10,14 @@ import { CONFIG } from '../core/config';
 import { SEA_LEVEL, WATER_TOP, crackStage } from '../core/constants';
 import { hash3 } from '../core/noise';
 import { chunkKey, type Chunk, type World } from './world';
+import { bakeGlow, lampsAround } from './lampLight';
 
 export interface MeshOut {
   positions: Float32Array;
   colors: Float32Array;
   indices: Uint32Array;
+  /** 정점마다 등불 빛 0~1 (고체 메시만). 밤에 셰이더가 쓴다 */
+  glow?: Float32Array;
 }
 export interface ChunkMeshes {
   solid: MeshOut | null;
@@ -272,5 +275,7 @@ export function meshChunk(world: World, c: Chunk, hide?: Uint8Array, underwaterT
 
   const out = (p: number[], co: number[], i: number[]): MeshOut | null =>
     i.length ? { positions: new Float32Array(p), colors: new Float32Array(co), indices: new Uint32Array(i) } : null;
-  return { solid: out(P, Co, I), water: out(wP, wCo, wI) };
+  const solid = out(P, Co, I);
+  if (solid) solid.glow = bakeGlow(solid.positions, lampsAround(world, c), ox, oy, oz);
+  return { solid, water: out(wP, wCo, wI) };
 }
