@@ -30,7 +30,7 @@ function shadedBox(w: number, h: number, d: number, hex: number, x = 0, y = 0, z
   return m;
 }
 
-type Kind = 'hand' | 'shovel' | 'axe' | 'pick' | 'block';
+type Kind = 'hand' | 'shovel' | 'axe' | 'pick' | 'rod' | 'block';
 const WOOD = 0x8a5a2e;
 const STEEL = 0xaab4bc;
 const DARK = 0x5c6670;
@@ -55,6 +55,16 @@ function buildTool(kind: Kind, hex: number): THREE.Group {
       g.add(shadedBox(0.06, 0.12, 0.06, DARK, -0.23, 0.57, 0));
       g.add(shadedBox(0.06, 0.12, 0.06, DARK, 0.23, 0.57, 0));
       break;
+    case 'rod': {
+      g.add(shadedBox(0.035, 0.5, 0.035, WOOD, 0, 0.25, 0)); // 손잡이 쪽
+      g.add(shadedBox(0.025, 0.5, 0.025, WOOD, 0, 0.74, 0)); // 가는 끝
+      g.add(shadedBox(0.05, 0.08, 0.05, DARK, 0, 0.12, 0.02)); // 릴
+      const tip = new THREE.Object3D();
+      tip.name = 'tip';
+      tip.position.set(0, 1.0, 0);
+      g.add(tip);
+      break;
+    }
     case 'block':
       g.add(shadedBox(0.24, 0.24, 0.24, hex, 0, 0.16, 0));
       break;
@@ -75,6 +85,8 @@ export class ViewModel {
   private readonly holder = new THREE.Group();
   private key = '';
   private current: THREE.Group | null = null;
+  /** 낚싯대를 던질 때 앞으로 휙 젖히는 동작의 남은 시간 (초) */
+  private flickT = 0;
 
   constructor(camera: THREE.Camera) {
     camera.add(this.root);
@@ -130,9 +142,27 @@ export class ViewModel {
         dy = lerp(-0.09, 0, e);
       }
     }
+    // 낚싯대 던지기: 뒤로 젖혔다가 앞으로 휙
+    if (this.flickT > 0) {
+      const k = 1 - this.flickT / 0.5;
+      rx = k < 0.35 ? lerp(-0.35, 0.9, easeOut(k / 0.35)) : lerp(0.9, -0.55, easeInOut((k - 0.35) / 0.65));
+      this.flickT = Math.max(0, this.flickT - 1 / 60);
+    }
     const bob = swing < 0 ? Math.sin(time * 8) * 0.012 * moving : 0;
     this.holder.rotation.set(rx, 0.25, -0.2);
     this.holder.position.set(0, dy + bob, dz);
+  }
+
+  /** 낚싯대를 휙 던지는 동작을 시작한다 */
+  flick(): void {
+    this.flickT = 0.5;
+  }
+
+  /** 낚싯대 끝의 월드 좌표 (줄이 시작되는 곳). 낚싯대가 아니면 손 위치 */
+  tipWorld(out: THREE.Vector3): THREE.Vector3 {
+    const tip = this.current?.getObjectByName('tip') ?? this.holder;
+    tip.updateWorldMatrix(true, false);
+    return out.setFromMatrixPosition(tip.matrixWorld);
   }
 
   setVisible(v: boolean): void {

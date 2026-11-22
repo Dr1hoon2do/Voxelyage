@@ -205,8 +205,7 @@ describe('허기와 먹기', () => {
 describe('낚시', () => {
   function pond() {
     const sim = new Sim(1, { autoGenerate: true, generate: flatGen() });
-    sim.world.ensureChunk(0, 2, 0);
-    sim.world.ensureChunk(0, 1, 0);
+    for (let cz = -3; cz <= 0; cz++) for (let cy = 1; cy <= 3; cy++) sim.world.ensureChunk(0, cy, cz);
     const p = sim.addPlayer(0.5, SEA_LEVEL + 0.5, 0.5);
     const inv = sim.inventoryOf(p);
     inv.add(Item.Backpack, 1);
@@ -214,36 +213,75 @@ describe('낚시', () => {
     inv.held = Item.FishingRod;
     return { sim, p, inv };
   }
+  const hold = (p: { x: number; y: number; z: number; vx: number; vy: number; vz: number }) => {
+    p.x = 0.5; p.z = 0.5; p.y = SEA_LEVEL + 0.5; p.vx = p.vy = p.vz = 0;
+  };
+  const DIR = [0, 0.05, -0.9987];
 
-  it('낚싯대를 들고 물에 던지면 입질이 오고, 때맞춰 당기면 생선을 얻는다', () => {
-    const { sim, p, inv } = pond();
-    const d = [0, -0.35, -0.94];
-    expect(sim.useRod(p, d[0], d[1], d[2])).toBe(true);
-    expect(sim.fishing.castOf(p)?.state).toBe('waiting');
-    p.x = 0.5; p.z = 0.5;
-    let bite = false;
-    for (let i = 0; i < 60 * 14 && !bite; i++) {
+  it('던진 찌는 날아가 포물선을 그리며 떨어지고, 물에 닿으면 수면에 뜬다', () => {
+    const { sim, p } = pond();
+    expect(sim.useRod(p, DIR[0], DIR[1], DIR[2])).toBe(true);
+    const c0 = sim.fishing.castOf(p)!;
+    expect(c0.state).toBe('flying');
+    const startY = c0.y;
+    let maxY = startY, minZ = c0.z;
+    for (let i = 0; i < 60 * 3 && sim.fishing.castOf(p)?.state === 'flying'; i++) {
       sim.tick(TICK_DT, [emptyInput()]);
+      hold(p);
+      const c = sim.fishing.castOf(p);
+      if (c) { maxY = Math.max(maxY, c.y); minZ = Math.min(minZ, c.z); }
+    }
+    const c = sim.fishing.castOf(p)!;
+    expect(c.state).toBe('waiting');
+    expect(maxY).toBeGreaterThan(startY); // 올라갔다가 (포물선)
+    expect(c.z).toBeLessThan(-4); // 멀리 날아갔고
+    expect(c.y).toBeCloseTo(SEA_LEVEL - 0.12, 1); // 수면에 떠 있다
+    expect(c.splashes).toBe(1); // 물보라 신호
+  });
+
+  it('낚싯대를 들고 던지면 입질이 오고, 때맞춰 당기면 생선을 얻는다', () => {
+    const { sim, p, inv } = pond();
+    sim.useRod(p, DIR[0], DIR[1], DIR[2]);
+    let bite = false;
+    for (let i = 0; i < 60 * 20 && !bite; i++) {
+      sim.tick(TICK_DT, [emptyInput()]);
+      hold(p);
       bite = sim.fishing.castOf(p)?.state === 'bite';
-      p.x = 0.5; p.z = 0.5; p.y = SEA_LEVEL + 0.5; p.vx = p.vy = p.vz = 0;
     }
     expect(bite).toBe(true);
-    sim.useRod(p, d[0], d[1], d[2]);
+    sim.useRod(p, DIR[0], DIR[1], DIR[2]);
     expect(inv.count(Item.RawFish)).toBeGreaterThanOrEqual(1);
     expect(sim.events.drain().some((n) => n.text.includes('생선'))).toBe(true);
   });
 
   it('입질을 놓치면 아무것도 못 얻는다. 낚싯대가 아니면 쓰이지 않는다', () => {
     const { sim, p, inv } = pond();
-    sim.useRod(p, 0, -0.35, -0.94);
-    for (let i = 0; i < 60 * 14; i++) {
+    sim.useRod(p, DIR[0], DIR[1], DIR[2]);
+    for (let i = 0; i < 60 * 20; i++) {
       sim.tick(TICK_DT, [emptyInput()]);
-      p.x = 0.5; p.z = 0.5; p.y = SEA_LEVEL + 0.5; p.vx = p.vy = p.vz = 0;
+      hold(p);
     }
     expect(sim.fishing.castOf(p)).toBeUndefined();
     expect(inv.count(Item.RawFish)).toBe(0);
     inv.held = 0;
-    expect(sim.useRod(p, 0, -0.35, -0.94)).toBe(false);
+    expect(sim.useRod(p, DIR[0], DIR[1], DIR[2])).toBe(false);
+  });
+
+  it('땅에 떨어지면 줄을 거둔다. 날아가는 중에 다시 쓰면 거둔다', () => {
+    const { sim, p } = pond();
+    sim.world.setBlock(0, SEA_LEVEL + 1, -2, Block.Stone);
+    sim.world.setBlock(0, SEA_LEVEL, -2, Block.Stone);
+    sim.world.setBlock(0, SEA_LEVEL + 2, -2, Block.Stone);
+    sim.useRod(p, 0, 0.05, -1);
+    for (let i = 0; i < 90; i++) {
+      sim.tick(TICK_DT, [emptyInput()]);
+      hold(p);
+    }
+    expect(sim.fishing.castOf(p)).toBeUndefined();
+    sim.events.drain();
+    sim.useRod(p, DIR[0], DIR[1], DIR[2]);
+    sim.useRod(p, DIR[0], DIR[1], DIR[2]); // 날아가는 중 다시 사용
+    expect(sim.fishing.castOf(p)).toBeUndefined();
   });
 });
 

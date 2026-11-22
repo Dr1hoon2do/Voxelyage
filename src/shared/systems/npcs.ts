@@ -5,6 +5,8 @@
 import { Npc, type NpcSnapshot } from '../npc/npc';
 import { Merchant } from '../npc/merchant';
 import { NPC_KINDS } from '../npc/kinds';
+import { NpcBody } from '../npc/npcBody';
+import { NpcBrain } from '../npc/npcBrain';
 import type { Sim } from '../sim';
 
 const HARBOR_SCAN = 220; // 플레이어 주변 이 거리 안의 항구에 상인을 세운다
@@ -17,10 +19,20 @@ export class NpcSystem {
   /** 이미 상인을 세운 항구 표식 */
   private readonly founded = new Set<string>();
   private t = 0;
+  private bodyCache: NpcBody | null = null;
+  private brainCache: NpcBrain | null = null;
   /** 플레이어 가까이의 항구에 상인을 자동으로 세운다 (사용자 지정 월드 생성기를 쓰는 시험에서는 끈다) */
   autoFound = true;
 
   constructor(private readonly sim: Sim) {}
+
+  // 월드는 Sim 생성자에서 만들어지므로 처음 쓸 때 만든다
+  private get body(): NpcBody {
+    return (this.bodyCache ??= new NpcBody(this.sim.world));
+  }
+  private get brain(): NpcBrain {
+    return (this.brainCache ??= new NpcBrain(this.sim.seed));
+  }
 
   get(id: number): Npc | undefined {
     return this.list.find((n) => n.id === id);
@@ -44,7 +56,22 @@ export class NpcSystem {
     return s ? s.localToWorld(n.x, n.y, n.z, { x: 0, y: 0, z: 0 }) : { x: n.x, y: n.y, z: n.z };
   }
 
+  /** 모든 NPC 를 한 틱 움직인다: 마음이 걸을 방향을 정하고, 몸이 그대로 걷는다 */
+  private simulate(dt: number): void {
+    for (const n of this.list) {
+      if (n.ship) continue;
+      let near: { x: number; z: number; d: number } | null = null;
+      for (const p of this.sim.players) {
+        const d = Math.hypot(p.x - n.x, p.z - n.z);
+        if (d < 12 && Math.abs(p.y - n.y) < 3 && (!near || d < near.d)) near = { x: p.x, z: p.z, d };
+      }
+      const w = this.brain.think(n, dt, near);
+      this.body.step(n, dt, w.vx, w.vz);
+    }
+  }
+
   update(dt: number): void {
+    this.simulate(dt);
     this.t += dt;
     if (this.t < SCAN_EVERY) return;
     this.t = 0;

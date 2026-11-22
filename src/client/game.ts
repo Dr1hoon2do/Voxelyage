@@ -598,7 +598,7 @@ export class Game implements InputHost {
     this.fx.update(dt);
     this.dropsView.update(sim.drops, now / 1000);
     for (const n of sim.events.drain()) if (!n.player || n.player === p.id) this.hud.toast(n.text, n.kind === 'bad' ? 'warn' : n.kind);
-    this.fishingView?.update(sim, p, this.eye, this.dir, now / 1000);
+    this.fishingView?.update(sim, p, this.viewModel, this.fx, now / 1000, dt);
     this.npcViews?.update(sim, now / 1000);
     this.presenter.updatePickHint(sim, p, playing, this.touchMode);
     this.presenter.update(now, sim, p, this.settings.get<boolean>('waterlineView'));

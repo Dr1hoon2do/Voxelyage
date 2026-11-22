@@ -1,9 +1,10 @@
 /**
- * FishingSystem — 낚시. 낚싯대를 들고 물을 향해 '사용'하면 찌를 던지고, 기다리다 입질이 오면 다시 '사용'해서 건져 올린다.
- *   idle → (던지기) waiting → (입질) bite → (건지기) 생선 / 늦으면 놓침
+ * FishingSystem — 낚시. 낚싯대를 들고 '사용'하면 찌를 던진다. 찌는 포물선으로 날아가 물에 닿으면 뜨고,
+ * 기다리다 입질이 오면 다시 '사용'해서 건져 올린다.
+ *   idle → (던지기) flying → (물에 닿음) waiting → (입질) bite → (건지기) 생선 / 늦으면 놓침
  * 너무 일찍 당기면 줄만 감긴다. 상태는 플레이어별이고 저장하지 않는다 (불러오면 처음부터).
  */
-import { Block } from '../world/blocks';
+import { BLOCK_SOLID, Block } from '../world/blocks';
 import { SEA_LEVEL } from '../core/constants';
 import { hash2 } from '../core/noise';
 import { Item } from '../gameplay/content/itemIds';
@@ -11,24 +12,32 @@ import { ITEMS } from '../gameplay/items';
 import type { PlayerState } from '../player';
 import type { Sim } from '../sim';
 
-export type CastState = 'waiting' | 'bite';
+export type CastState = 'flying' | 'waiting' | 'bite';
 
 export interface Cast {
   state: CastState;
-  /** 찌 위치 */
+  /** 찌 위치와 속도 (날아가는 동안 쓴다) */
   x: number;
   y: number;
   z: number;
+  vx: number;
+  vy: number;
+  vz: number;
   /** 지금 상태로 흐른 시간 */
   t: number;
   /** waiting 에서 입질까지 걸리는 시간 */
   biteAt: number;
+  /** 찌가 물에 닿은 횟수 (클라이언트가 물보라를 내는 신호) */
+  splashes: number;
 }
 
-const MAX_CAST = 14;
-const MIN_CAST = 2.5;
+const THROW_SPEED = 13;
+const THROW_LIFT = 1.6;
+const GRAVITY = 14;
+const FLIGHT_MAX = 3.5;
 const BITE_WINDOW = 1.6;
-const LEASH = 9; // 찌에서 이만큼 멀어지면 줄이 풀린다
+const LEASH = 22; // 찌에서 이만큼 멀어지면 줄이 풀린다
+const SURFACE = SEA_LEVEL - 0.12; // 수면(물 윗면) 높이
 
 export class FishingSystem {
   private readonly casts = new Map<number, Cast>();
@@ -52,14 +61,16 @@ export class FishingSystem {
     const cast = this.casts.get(p.id);
     const ev = this.sim.events;
     if (!cast) {
-      const spot = this.findWater(p, dx, dy, dz);
-      if (!spot) {
-        ev.push(p.id, '물을 향해 던져야 한다', 'bad');
-        return true;
-      }
+      // 손에서 찌를 던진다: 시선 방향으로 날아가 포물선을 그리며 떨어진다
       const n = this.seq++;
-      this.casts.set(p.id, { state: 'waiting', ...spot, t: 0, biteAt: 4 + hash2(n, Math.floor(this.sim.time), this.sim.seed) * 9 });
-      ev.push(p.id, '찌를 던졌다');
+      this.casts.set(p.id, {
+        state: 'flying',
+        x: p.x + dx * 0.6, y: p.y + 1.45 + dy * 0.6, z: p.z + dz * 0.6,
+        vx: dx * THROW_SPEED, vy: dy * THROW_SPEED + THROW_LIFT, vz: dz * THROW_SPEED,
+        t: 0,
+        biteAt: 4 + hash2(n, Math.floor(this.sim.time), this.sim.seed) * 9,
+        splashes: 0,
+      });
       return true;
     }
     if (cast.state === 'bite') {
@@ -73,7 +84,7 @@ export class FishingSystem {
       return true;
     }
     this.casts.delete(p.id);
-    ev.push(p.id, '줄을 감았다');
+    if (cast.state === 'waiting') ev.push(p.id, '줄을 감았다');
     return true;
   }
 
@@ -87,9 +98,14 @@ export class FishingSystem {
         continue;
       }
       c.t += dt;
+      if (c.state === 'flying') {
+        this.fly(c, dt, id);
+        continue;
+      }
       if (c.state === 'waiting' && c.t >= c.biteAt) {
         c.state = 'bite';
         c.t = 0;
+        c.splashes++;
         this.sim.events.push(id, '입질이 왔다! 지금 당겨라', 'good');
       } else if (c.state === 'bite' && c.t >= BITE_WINDOW) {
         this.casts.delete(id);
@@ -98,16 +114,33 @@ export class FishingSystem {
     }
   }
 
-  /** 시선 방향으로 가다가 처음 만나는 수면 점 */
-  private findWater(p: PlayerState, dx: number, dy: number, dz: number): { x: number; y: number; z: number } | null {
-    const ox = p.x, oy = p.y + 1.62, oz = p.z;
-    const world = this.sim.world;
-    for (let d = MIN_CAST; d <= MAX_CAST; d += 0.25) {
-      const x = ox + dx * d, y = oy + dy * d, z = oz + dz * d;
-      const b = world.getBlock(Math.floor(x), Math.floor(y), Math.floor(z));
-      if (b === Block.Water) return { x, y: SEA_LEVEL - 0.1, z };
-      if (b > 0 && b !== Block.Water) return null; // 뭍이나 구조물에 먼저 닿았다
+  /** 날아가는 찌: 중력으로 떨어지다 물에 닿으면 뜨고, 뭍이나 구조물에 닿으면 줄을 거둔다 */
+  private fly(c: Cast, dt: number, id: number): void {
+    const steps = 3;
+    const h = dt / steps;
+    for (let i = 0; i < steps; i++) {
+      c.vy -= GRAVITY * h;
+      c.x += c.vx * h;
+      c.y += c.vy * h;
+      c.z += c.vz * h;
+      const b = this.sim.world.getBlock(Math.floor(c.x), Math.floor(c.y), Math.floor(c.z));
+      if (b === Block.Water && c.vy <= 0) {
+        c.state = 'waiting';
+        c.y = SURFACE;
+        c.vx = c.vy = c.vz = 0;
+        c.t = 0;
+        c.splashes++;
+        return;
+      }
+      if (b !== Block.Water && BLOCK_SOLID[b] === 1) {
+        this.casts.delete(id);
+        this.sim.events.push(id, '찌가 물이 아닌 곳에 떨어졌다', 'bad');
+        return;
+      }
     }
-    return null;
+    if (c.t > FLIGHT_MAX) {
+      this.casts.delete(id);
+      this.sim.events.push(id, '찌가 물에 닿지 않았다', 'bad');
+    }
   }
 }
