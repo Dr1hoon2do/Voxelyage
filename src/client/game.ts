@@ -8,6 +8,7 @@ import { FACING_NAME_SHIP, FACING_NAME_WORLD, facingOf, useKind } from '../share
 import { CONFIG } from '../shared/config';
 import { TICK_DT } from '../shared/constants';
 import { ITEMS, type Inventory } from '../shared/items';
+import { RECIPES } from '../shared/recipes';
 import { MATERIAL, SWING_TIME, damagePerSwing, type ToolNeed } from '../shared/materials';
 import { headingOf } from '../shared/math3d';
 import { initPhysics } from '../shared/physics';
@@ -100,6 +101,7 @@ export class Game implements InputHost {
     this.invUi = new InventoryUi(
       () => (this.hotSig = ''),
       (item, n) => this.throwItem(item, n),
+      (id) => this.craftRecipe(id),
     );
     this.viewModel = new ViewModel(this.gl.camera);
     this.fx = new Particles(this.gl.scene);
@@ -186,15 +188,14 @@ export class Game implements InputHost {
   place(): void {
     const sim = this.sim, p = this.player, t = this.target;
     if (!sim || !p || !t || this.state !== 'playing') return;
-    if (useKind(t.id) === 'helm') {
-      if (p.mounted) {
-        this.controls.dismount = true;
-        return;
+    // 등록된 상호작용(조타륜 등)이 먼저 반응한다. 없으면 블록 놓기
+    const use = sim.use(p, t);
+    if (use) {
+      if (use.type === 'dismount') this.controls.dismount = true;
+      else {
+        this.hud.toast(use.text, use.ok ? 'good' : 'warn');
+        if (use.type === 'mounted') this.hud.toast(this.touchMode ? '왼쪽 스틱: 위·아래 = 돛 조절, 좌·우 = 방향타' : 'W·S 돛 조절 / A·D 방향타 / E 내리기');
       }
-      p.fly = false;
-      const r = sim.interactHelm(p, t);
-      this.hud.toast(r.text, r.type === 'failed' ? 'warn' : 'good');
-      if (r.type === 'mounted') this.hud.toast(this.touchMode ? '왼쪽 스틱: 위·아래 = 돛 조절, 좌·우 = 방향타' : 'W·S 돛 조절 / A·D 방향타 / E 내리기');
       return;
     }
     const inv = sim.inventoryOf(p);
@@ -306,7 +307,13 @@ export class Game implements InputHost {
   private async continueGame(): Promise<void> {
     const saved = await this.store.load();
     if (!saved) return;
-    const sim = Sim.restore(saved.snapshot);
+    let sim: Sim;
+    try {
+      sim = Sim.restore(saved.snapshot);
+    } catch (e) {
+      this.hud.toast(e instanceof Error ? e.message : '저장을 읽을 수 없습니다', 'bad');
+      return;
+    }
     sim.world.loadSaved(saved.chunks);
     sim.world.loadSavedDamage(saved.damage);
     const player = sim.players[0] ?? sim.setupNewGame().player;
@@ -579,9 +586,21 @@ export class Game implements InputHost {
     return onShip ? `${FACING_NAME_SHIP[f]} 방향` : `${FACING_NAME_WORLD[f]}쪽`;
   }
 
+  /** 가방 화면에서 레시피를 눌렀다 */
+  private craftRecipe(id: string): void {
+    const sim = this.sim, p = this.player;
+    const r = RECIPES.find((x) => x.id === id);
+    if (!sim || !p || !r) return;
+    const res = sim.craft(p, r);
+    if (res.ok) this.hud.toast(`${r.name}: ${ITEMS[r.output[0]].name} ${r.output[1]}개`, 'good');
+    else this.hud.toast(res.reason === 'full' ? '가방에 자리가 없다' : '재료가 모자라다', 'warn');
+    this.hotSig = '';
+  }
+
   /** 조준한 블록 설명: 이름, 누적 피해, 필요 도구와 지금 도구로 남은 시간 */
   private describeTarget(t: Target, inv: Inventory, dmg: number): string {
-    if (useKind(t.id) === 'helm') return `조타륜 (${this.facingText(t.id, t.kind === 'ship')}) — ${this.touchMode ? '놓기' : '우클릭'}으로 잡기`;
+    const hint = this.sim && this.player ? this.sim.useHint(this.player, t) : null;
+    if (hint) return hint.replace('{사용}', this.touchMode ? '놓기' : '우클릭');
     const m = MATERIAL[t.id];
     const name = BLOCK_INFO[t.id].name;
     if (!m) return name;

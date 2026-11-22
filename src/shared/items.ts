@@ -6,63 +6,15 @@
  *  - 짐이 무거우면 걷는 속도와 점프가 줄고, 한 칸을 놓으려면 정해진 개수의 재료가 필요하다.
  *  - 아이템 질량은 게임 규모에 맞춘 값이다. 흙·돌은 한 칸이 2개(약 36kg)로, 현실의 1.5톤이 아니다.
  */
-import { Block } from './blocks';
 import { CONFIG } from './config';
+import './content/items'; // 아이템 정의를 레지스트리에 올린다
+import { Item } from './content/itemIds';
+import { ITEMS, ITEM_FOR_BLOCK, defineItem, type ItemDef } from './itemRegistry';
 import type { ToolClass } from './materials';
 
-export const Item = {
-  Dirt: 1,
-  Sand: 2,
-  Stone: 3,
-  Plank: 4,
-  Log: 5,
-  Leaves: 6,
-  Cloth: 7,
-  Helm: 8,
-  Lamp: 9,
-  Shovel: 20,
-  Axe: 21,
-  Pickaxe: 22,
-  Backpack: 30,
-} as const;
+export { ITEMS, ITEM_FOR_BLOCK, Item, defineItem };
+export type { ItemDef };
 
-export interface ItemDef {
-  id: number;
-  name: string;
-  /** 하나(1개)의 질량 kg */
-  mass: number;
-  kind: 'material' | 'tool' | 'container';
-  hex: number;
-  /** 재료: 놓을 수 있는 블록과 한 칸에 필요한 개수 */
-  block?: number;
-  perBlock?: number;
-  /** 도구 */
-  tool?: ToolClass;
-  quality?: number;
-  /** 가방 */
-  capacity?: number;
-  reduction?: number;
-}
-
-export const ITEMS: Record<number, ItemDef> = {};
-const def = (d: ItemDef) => (ITEMS[d.id] = d);
-def({ id: Item.Dirt, name: '흙', mass: 18, kind: 'material', hex: 0x8b5a2b, block: Block.Dirt, perBlock: 2 });
-def({ id: Item.Sand, name: '모래', mass: 20, kind: 'material', hex: 0xe0d08a, block: Block.Sand, perBlock: 2 });
-def({ id: Item.Stone, name: '돌', mass: 15, kind: 'material', hex: 0x7d7d80, block: Block.Stone, perBlock: 2 });
-def({ id: Item.Plank, name: '판자', mass: 18, kind: 'material', hex: 0xb8854a, block: Block.Planks, perBlock: 1 });
-def({ id: Item.Log, name: '통나무', mass: 40, kind: 'material', hex: 0x6b4a2a, block: Block.Log, perBlock: 1 });
-def({ id: Item.Leaves, name: '잎', mass: 2, kind: 'material', hex: 0x3f8a2e, block: Block.Leaves, perBlock: 1 });
-def({ id: Item.Cloth, name: '돛천', mass: 3, kind: 'material', hex: 0xece4cf, block: Block.Sail, perBlock: 1 });
-def({ id: Item.Helm, name: '조타륜', mass: 13, kind: 'material', hex: 0x8a5a2e, block: Block.Helm, perBlock: 1 });
-def({ id: Item.Lamp, name: '등불', mass: 3, kind: 'material', hex: 0xffd36a, block: Block.Lamp, perBlock: 1 });
-def({ id: Item.Shovel, name: '삽', mass: 3, kind: 'tool', hex: 0x9aa7b0, tool: 'shovel', quality: 1 });
-def({ id: Item.Axe, name: '도끼', mass: 2.5, kind: 'tool', hex: 0xb86b3a, tool: 'axe', quality: 1 });
-def({ id: Item.Pickaxe, name: '곡괭이', mass: 4, kind: 'tool', hex: 0x6f7c86, tool: 'pick', quality: 1 });
-def({ id: Item.Backpack, name: '배낭', mass: 1.5, kind: 'container', hex: 0x4d6b4a, capacity: 50, reduction: 0.45 });
-
-/** 블록 → 놓을 수 있는 재료 아이템 */
-export const ITEM_FOR_BLOCK: Record<number, number> = {};
-for (const d of Object.values(ITEMS)) if (d.block !== undefined) ITEM_FOR_BLOCK[d.block] = d.id;
 
 export type Contents = Record<number, number>;
 export interface Bag {

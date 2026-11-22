@@ -15,10 +15,14 @@ import {
   type PlayerInput,
   type PlayerState,
 } from './player';
+import { hintFor, useTarget, type UseResult } from './interactions';
+import { craft, type CraftCheck, type Recipe } from './recipes';
+import { SAVE_VERSION, migrateSnapshot } from './saveFormat';
 import { raycastVoxels, type RayHit } from './raycast';
 import { ITEMS, Inventory, starterKit } from './items';
 import { MATERIAL, SWING_TIME, damagePerSecond, impactDamage } from './materials';
 import { Physics, type Impact } from './physics';
+import './content'; // 아이템·레시피·상호작용 정의를 레지스트리에 올린다
 import { DiagnosticRecorder } from './diagnostics';
 import { DROP_LIFETIME, dropLimit, mergeDrops, type Drop, type DropSnapshot } from './drops';
 import { Ship, type ShipSnapshot } from './ship';
@@ -40,6 +44,8 @@ export interface InteractResult {
 }
 
 export interface SimSnapshot {
+  /** 저장 형식 버전 (saveFormat.ts). 없으면 1 */
+  v?: number;
   inventories?: [number, ReturnType<Inventory['snapshot']>][];
   seed: number;
   time: number;
@@ -650,6 +656,21 @@ export class Sim implements PlayerContext {
     return ship.body.setBlock(x, y, z, id);
   }
 
+  /** 조준한 대상을 '사용'한다 (등록된 상호작용 중 첫 번째로 맞는 것). 반응하는 것이 없으면 null → 기본 동작은 블록 놓기 */
+  use(player: PlayerState, target: Target): UseResult | null {
+    return useTarget({ sim: this, player, target, held: this.inventoryOf(player).held });
+  }
+
+  /** 조준한 대상에 대한 '사용' 안내 문구 (없으면 null) */
+  useHint(player: PlayerState, target: Target): string | null {
+    return hintFor({ sim: this, player, target, held: this.inventoryOf(player).held });
+  }
+
+  /** 레시피대로 만든다 (재료가 모자라거나 결과물이 들어갈 자리가 없으면 아무것도 바꾸지 않는다) */
+  craft(player: PlayerState, recipe: Recipe): CraftCheck {
+    return craft(this.inventoryOf(player), recipe);
+  }
+
   /** 조타륜을 눌렀을 때: 선박 위 조타륜이면 탑승, 월드의 조타륜이면 연결된 블록을 선박으로 조립 */
   interactHelm(player: PlayerState, t: Target): InteractResult {
     if (t.kind === 'ship') {
@@ -673,6 +694,7 @@ export class Sim implements PlayerContext {
   /* ---------------- 저장 ---------------- */
   snapshot(): SimSnapshot {
     return {
+      v: SAVE_VERSION,
       seed: this.seed,
       time: this.time,
       nextShipId: this.nextShipId,
@@ -683,12 +705,13 @@ export class Sim implements PlayerContext {
     };
   }
 
-  static restore(s: SimSnapshot, opts: { autoGenerate?: boolean } = {}): Sim {
+  static restore(raw: SimSnapshot, opts: { autoGenerate?: boolean } = {}): Sim {
+    const s = migrateSnapshot<SimSnapshot>(raw); // 오래된 저장은 최신 형식으로 올린다 (더 새 저장이면 오류)
     const sim = new Sim(s.seed, opts);
     sim.time = s.time;
     sim.nextShipId = s.nextShipId;
     sim.ships = s.ships.map((x) => Ship.deserialize(x));
-    sim.players = s.players.map((p) => ({ ...p, speedMul: p.speedMul ?? 1, jumpMul: p.jumpMul ?? 1, mass: p.mass ?? CONFIG.player.bodyMass }));
+    sim.players = s.players.map((p) => ({ ...p }));
     for (const [id, snap] of s.inventories ?? []) sim.inventories.set(id, Inventory.from(snap));
     for (const d of s.drops ?? []) sim.drops.push({ ...d, vx: 0, vy: 0, vz: 0, ship: 0 });
     sim.nextDropId = Math.max(1, ...sim.drops.map((d) => d.id + 1));

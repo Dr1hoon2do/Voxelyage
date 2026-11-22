@@ -1,6 +1,7 @@
 /** 가방 화면: 주머니와 배낭의 내용, 무게, 들기·옮기기·버리기·착용 */
 import { CONFIG } from '../shared/config';
 import { ITEMS, type Contents, type Inventory } from '../shared/items';
+import { canCraft, recipesFor } from '../shared/recipes';
 
 const $ = (id: string) => document.getElementById(id) as HTMLElement;
 const fmt = (kg: number) => (Math.round(kg * 10) / 10).toString();
@@ -9,12 +10,19 @@ export class InventoryUi {
   constructor(
     private readonly onChange: () => void,
     private readonly onDrop: (item: number, n: number) => void = () => {},
+    private readonly onCraft: (recipeId: string) => void = () => {},
   ) {
     $('invBody').addEventListener('click', (e) => {
       const b = (e.target as HTMLElement).closest('button[data-act]') as HTMLButtonElement | null;
       if (!b || !this.inv) return;
       const inv = this.inv;
       const act = b.dataset.act!;
+      if (act === 'craft') {
+        this.onCraft(b.dataset.recipe!);
+        this.render(inv);
+        this.onChange();
+        return;
+      }
       const item = Number(b.dataset.item);
       const from = b.dataset.from === 'pockets' ? 'pockets' : Number(b.dataset.from);
       const n = Number(b.dataset.n ?? 1);
@@ -70,7 +78,20 @@ export class InventoryUi {
         ),
       );
     });
+    parts.push(this.crafting(inv));
     $('invBody').innerHTML = parts.join('');
+  }
+
+  /** 맨손으로 만들 수 있는 것들 */
+  private crafting(inv: Inventory): string {
+    const rows = recipesFor('hand').map((r) => {
+      const ins = r.inputs.map(([i, n]) => `${ITEMS[i].name} ${n}`).join(' + ');
+      const [oi, on] = r.output;
+      const c = canCraft(inv, r);
+      const why = c.ok ? '' : c.reason === 'full' ? '(가방이 가득)' : '(재료 부족)';
+      return `<div class="irow"><span>${r.name} <small>${ins} → ${ITEMS[oi].name} ${on}</small></span><span><button data-act="craft" data-recipe="${r.id}" class="mini" ${c.ok ? '' : 'disabled'}>만들기 ${why}</button></span></div>`;
+    });
+    return `<div class="isec"><h3>제작 <small>맨손</small></h3>${rows.join('') || '<p>만들 수 있는 것이 없다</p>'}</div>`;
   }
 
   private section(title: string, c: Contents, cap: number, id: 'pockets' | number, reduction: number, inv: Inventory, note: string, head = ''): string {

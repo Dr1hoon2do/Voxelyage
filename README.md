@@ -42,6 +42,31 @@ src/client/   Three.js 렌더링, 입력(키보드/마우스/터치), HUD, Index
 tests/        헤드리스 시뮬레이션 테스트
 ```
 
+### 콘텐츠 정의 틀 (`shared/content/`)
+
+콘텐츠는 데이터 한 줄로 더한다. 정의 파일은 `content/index.ts` 가 한꺼번에 불러온다.
+
+| 무엇 | 레지스트리 | 데이터 | 한 줄 예 |
+|---|---|---|---|
+| 아이템 | `itemRegistry.ts` (`defineItem`) | `content/items.ts`, id 는 `content/itemIds.ts` | `defineItem({ id, name, mass, kind, hex, block?, tool?, capacity? … })` |
+| 제작 레시피 | `recipes.ts` (`defineRecipe`, `canCraft`, `craft`) | `content/recipes.ts` | `defineRecipe({ id, name, station, inputs, output })` |
+| 사용(우클릭) | `interactions.ts` (`defineInteraction`) | `content/interactions.ts` | `defineInteraction({ id, priority, match, run, hint? })` |
+
+- 제작은 전부 아니면 전무다 (재료 부족·가방 가득이면 아무것도 바꾸지 않는다). `station` 은 hand/workbench/forge/loom 이고, 맨손 제작만 가방 화면에 연결돼 있다.
+- 상호작용은 우선순위 순으로 보고 처음 맞는 것을 실행한다. 맞는 게 없으면 기본 동작인 블록 놓기. 결과의 `type` 으로 클라이언트가 효과를 정한다.
+- 아이템 id 는 저장에 들어가므로 한 번 쓴 번호는 바꾸지 않는다.
+
+### 저장 형식 (`saveFormat.ts`)
+
+스냅샷에 버전(`v`)이 들어간다. 불러올 때 오래된 저장은 `MIGRATIONS` 를 순서대로 거쳐 올라가고, 더 새 버전은 오류로 알린다.
+저장 형식을 바꾸면 `SAVE_VERSION` 을 올리고 `MIGRATIONS[이전 버전]` 변환을 더한다. 청크·피해 저장소는 `client/save.ts` 의 DB 버전이 따로 관리한다.
+
+### 진단 도구
+
+- 일시정지 메뉴 → **진단 기록 복사**: 마지막 12초의 틱마다 플레이어(위치·속도·접지·입력)·발밑 면 법선·가까운 구조물 상태를 JSON 으로 낸다.
+  순간이동·접지 깜빡임·급경사 질주는 자동으로 표시하고 알림을 띄운다 (`shared/diagnostics.ts`).
+- 일시정지 메뉴 → **물리 보기**: 엔진의 콜라이더를 선으로 겹쳐 그린다 (`client/physicsDebug.ts`).
+
 ### 물리 엔진 (Rapier)
 
 모든 물리(구조물·플레이어·바닥 아이템·월드 청크 지형)는 한 Rapier 세계에서 돈다. 클래스마다 파일이 따로다.
