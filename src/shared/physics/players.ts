@@ -28,6 +28,8 @@ const CENTER = H / 2; // 발에서 캡슐 중심까지
 const STEEP_NY = Math.cos((50 * Math.PI) / 180); // 이 법선 y 보다 가파르면 서지 못한다
 const MU = 1.2; // 발바닥 마찰 계수 (≈ 50°)
 const STEP_UP = 0.4;
+/** 수면 위로 올라설 수 있는 턱의 높이(m) */
+const LEDGE = 1.05;
 const STEP_HEIGHTS = [0.2, 0.3, STEP_UP];
 const SNAP = 0.12; // 이 거리 안의 바닥은 닿은 것으로 본다
 const PROBE_OFFS: ReadonlyArray<readonly [number, number]> = [[0, 0], [0.2, 0], [-0.2, 0], [0, 0.2], [0, -0.2]];
@@ -54,6 +56,8 @@ export interface PlayerRec {
   collider: RAPIER.Collider;
   /** 이 틱에 몸에 줄 힘 (질량 단위 × m/s²) */
   fx: number; fy: number; fz: number;
+  /** 마지막으로 헤엄친 곳의 수면 높이 (물가 턱 오르기용) */
+  surf?: number;
   /** 한 번만 줄 충격량 (점프) */
   ix: number; iy: number; iz: number;
   /** 발판에 가할 반작용 (서브스텝마다) */
@@ -212,16 +216,14 @@ export class PlayerController {
     const C = CONFIG.player;
     rec.body.setGravityScale(0, false);
     const S = waterSurface(ctx.world, f.px, f.py + 0.4, f.pz);
+    rec.surf = S;
+    const ledge = this.ledgeAhead(rec, f, S);
     let target: number;
-    if (input.jump) {
-      // 점프를 누르고 있으면 떠오른다. 수면 근처까지만 오르고, 앞이 막혀 있을 때만 한 칸 높이까지 올라 턱에 올라설 수 있다
-      const cap = f.moving && this.blockedAhead(rec, f.px, f.py, f.pz, f.wx, f.wz, 0) ? S + 1 : S - 0.45;
-      target = f.py < cap ? C.swim.up : 0;
-    } else if (input.down) target = -C.swim.down;
-    else {
-      // 아무것도 누르지 않으면 가라앉는다
-      target = -C.swim.sink;
-    }
+    if (input.jump) target = f.py < (ledge ? S + LEDGE : S - 0.45) ? C.swim.up : 0; // 점프를 누르고 있으면 수면 근처까지 떠오른다
+    else if (input.down) target = -C.swim.down;
+    else target = -C.swim.sink; // 아무것도 누르지 않으면 가라앉는다
+    // 앞에 수면 위 한 칸 이내의 턱(구조물·땅)이 있으면 타고 올라선다
+    if (ledge) target = Math.max(target, C.swim.climb);
     rec.fx = f.m * (f.wantX - f.v.x) * C.swim.accel;
     rec.fz = f.m * (f.wantZ - f.v.z) * C.swim.accel;
     rec.fy = f.m * (target - f.v.y) * 6;
@@ -270,11 +272,24 @@ export class PlayerController {
     }
   }
 
+  /** 앞이 막혀 있고, 수면 위 LEDGE 높이에서는 비어 있으면(= 턱이 그보다 낮다) true */
+  private ledgeAhead(rec: PlayerRec, f: Frame, S: number): boolean {
+    if (!f.moving || !this.blockedAhead(rec, f.px, f.py, f.pz, f.wx, f.wz, 0)) return false;
+    const l = Math.hypot(f.wx, f.wz) || 1;
+    const y = Math.max(f.py, S + LEDGE - 0.05); // 발이 턱 높이까지 올랐다고 쳤을 때
+    return !this.core.world.intersectionWithShape(
+      { x: f.px + (f.wx / l) * 0.3, y: y + CENTER + 0.02, z: f.pz + (f.wz / l) * 0.3 }, this.rot, this.shape,
+      undefined, undefined, rec.collider, rec.body,
+    );
+  }
+
   /** 공중·가파른 면: 약한 공중 제어 */
-  private planAir(_p: PlayerState, rec: PlayerRec, f: Frame): void {
+  private planAir(p: PlayerState, rec: PlayerRec, f: Frame): void {
     const C = CONFIG.player;
     rec.fx = f.m * (f.wantX - f.v.x) * C.airAccel;
     rec.fz = f.m * (f.wantZ - f.v.z) * C.airAccel;
+    // 물에서 막 나온 참이면 턱 위로 올라설 때까지 이어서 오른다
+    if (p.wetT > 0 && rec.surf !== undefined && f.v.y < C.swim.climb && this.ledgeAhead(rec, f, rec.surf)) rec.fy = f.m * (C.swim.climb - f.v.y) * 10;
   }
 
   /* ---------------- 상태 준비 ---------------- */

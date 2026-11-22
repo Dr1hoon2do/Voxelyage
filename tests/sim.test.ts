@@ -316,7 +316,7 @@ describe('선박 위의 플레이어', () => {
     expect(p.y).toBeLessThan(SEA_LEVEL); // 물 밖으로 솟구치지 않는다
   });
 
-  it('물에서는 높은 선체 가장자리를 타고 올라 갑판에 오를 수 없다', () => {
+  it('물에서 수면 위 한 칸 이내의 선체 가장자리는 타고 올라 갑판에 오른다', () => {
     const { sim, ship } = oceanSim();
     run(sim, 8);
     const p = sim.addPlayer();
@@ -329,6 +329,23 @@ describe('선박 위의 플레이어', () => {
     let boarded = false;
     for (let i = 0; i < 360 && !boarded; i++) {
       sim.tick(TICK_DT, [{ ...emptyInput(), moveZ: 1, jump: true }]);
+      if (p.groundShip === ship.id && !p.inWater) boarded = true;
+    }
+    expect(boarded).toBe(true);
+  });
+
+  it('수면에서 한 칸보다 높은 벽은 타고 오르지 못한다', () => {
+    const { sim, ship } = oceanSim();
+    run(sim, 8);
+    const p = sim.addPlayer();
+    const w = ship.localToWorld(8.2, 1.2, 2.5, { x: 0, y: 0, z: 0 }); // 방현재가 있는 높은 현측
+    p.x = w.x;
+    p.y = SEA_LEVEL - 1.6;
+    p.z = w.z;
+    p.yaw = Math.PI / 2;
+    let boarded = false;
+    for (let i = 0; i < 360 && !boarded; i++) {
+      sim.tick(TICK_DT, [{ ...emptyInput(), moveZ: 1 }]);
       if (p.groundShip === ship.id && !p.inWater) boarded = true;
     }
     expect(boarded).toBe(false);
