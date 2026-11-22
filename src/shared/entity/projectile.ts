@@ -29,6 +29,7 @@ export abstract class Projectile extends Entity {
     this.vz = vz;
     this.persistent = false;
     this.solid = false;
+    this.pickable = false;
     this.width = 0.1;
     this.height = 0.1;
   }

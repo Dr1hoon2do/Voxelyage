@@ -4,9 +4,12 @@ import { HumanoidModel } from './humanoidModel';
 
 import { BobberModel } from './bobberModel';
 import { BulletModel, CannonballModel } from './projectileModels';
+import { FishModel, GullModel } from './animalModels';
 
 defineEntityModel('npc', (e) => new HumanoidModel(e));
 defineEntityModel('crew', (e) => new HumanoidModel(e));
 defineEntityModel('bobber', () => new BobberModel());
 defineEntityModel('bullet', () => new BulletModel());
+defineEntityModel('fish', (e) => new FishModel(e));
+defineEntityModel('seagull', () => new GullModel());
 defineEntityModel('cannonball', () => new CannonballModel());

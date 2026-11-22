@@ -44,6 +44,7 @@ import { WeatherSystem } from './systems/weather';
 import { CrewSystem, type CrewCommand } from './systems/crew';
 import { CombatSystem } from './systems/combat';
 import { SeaTraffic, type TrafficSnapshot } from './systems/seaTraffic';
+import { FaunaSystem } from './systems/fauna';
 import { SimEffects } from './systems/effects';
 import type { OrdersSnapshot } from './ships/shipOrders';
 import './entity/crewMember';
@@ -135,6 +136,8 @@ export class Sim implements PlayerContext {
   readonly combat = new CombatSystem(this);
   /** 바다의 NPC 배 (상선·해적선) */
   readonly traffic = new SeaTraffic(this);
+  /** 야생 동물 (물고기 떼, 갈매기) */
+  readonly fauna = new FaunaSystem(this);
   /** 화면에 알릴 순간 효과 (총구 불꽃, 폭발 …) */
   readonly effects = new SimEffects();
   /** 화폐 아이템 id (사망 시 일부를 잃는다) */
@@ -173,6 +176,7 @@ export class Sim implements PlayerContext {
     this.windBase = hash2(seed, 77, 5) * Math.PI * 2;
     this.harbors.auto = !opts.generate;
     this.traffic.auto = !opts.generate;
+    this.fauna.auto = !opts.generate;
   }
 
   /** 엔티티의 충돌 몸을 맞추기 위한 현재 월드 위치들 (찌처럼 몸이 없는 것은 뺀다) */
@@ -248,6 +252,7 @@ export class Sim implements PlayerContext {
     this.hunger.update(dt);
     this.spoilage.update(dt);
     this.traffic.update(dt);
+    this.fauna.update(dt);
     this.crew.update(dt);
     this.entities.update(dt);
     this.harbors.update(dt);

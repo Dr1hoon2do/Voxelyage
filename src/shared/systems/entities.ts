@@ -69,6 +69,7 @@ export class EntitySystem {
   pick(ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, reach: number): { entity: Entity; dist: number } | null {
     let best: { entity: Entity; dist: number } | null = null;
     for (const e of this.list) {
+      if (!e.pickable) continue;
       const w = e.worldPos(this.sim);
       const rx = ox - w.x, rz = oz - w.z, R = e.width / 2;
       const a = dx * dx + dz * dz;

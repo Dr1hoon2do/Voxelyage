@@ -10,6 +10,7 @@ import { BLOCK_SOLID, Block } from '../world/blocks';
 import { SEA_LEVEL } from '../core/constants';
 import { ITEMS } from '../gameplay/items';
 import { Entity, type EntityContext } from './entity';
+import type { Fish } from './fish';
 
 export type BobberState = 'flying' | 'waiting' | 'bite';
 
@@ -26,6 +27,8 @@ export class FishingBobber extends Entity {
   t = 0;
   /** 물에 닿거나 입질이 올 때마다 늘어난다 (클라이언트가 물보라를 내는 신호) */
   splashes = 0;
+  /** 입질한 물고기 (있으면 건질 때 그 물고기가 잡힌다) */
+  fish: Fish | null = null;
 
   constructor(
     id: number,
@@ -48,6 +51,7 @@ export class FishingBobber extends Entity {
     this.height = 0.2;
     this.persistent = false;
     this.solid = false;
+    this.pickable = false;
   }
 
   update(dt: number, ctx: EntityContext): void {
@@ -61,13 +65,22 @@ export class FishingBobber extends Entity {
       return;
     }
     this.t += dt;
+    if (this.fish && this.removed) this.fish.lure = 0;
     if (this.state === 'flying') {
       this.fly(dt, ctx);
-    } else if (this.state === 'waiting' && this.t >= this.biteAt) {
-      this.state = 'bite';
-      this.t = 0;
-      this.splashes++;
-      sim.events.push(this.owner, '입질이 왔다! 지금 당겨라', 'good');
+    } else if (this.state === 'waiting') {
+      // 가까운 물고기를 부른다. 다가와서 찌에 닿으면 문다. 한참 지나도 물고기가 없으면 운 좋게 물릴 수도 있다
+      if (!this.fish || this.fish.removed || this.fish.dead) {
+        this.fish = sim.fauna.nearestFish(this.x, this.y, this.z, 14);
+        if (this.fish) this.fish.lure = this.id;
+      }
+      const near = this.fish ? Math.hypot(this.fish.x - this.x, this.fish.z - this.z) < 0.7 && this.t > 2 : false;
+      if (near || this.t >= this.biteAt + 9) {
+        this.state = 'bite';
+        this.t = 0;
+        this.splashes++;
+        sim.events.push(this.owner, '입질이 왔다! 지금 당겨라', 'good');
+      }
     } else if (this.state === 'bite' && this.t >= BITE_WINDOW) {
       this.removed = true;
       sim.events.push(this.owner, '놓쳤다', 'bad');
