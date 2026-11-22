@@ -251,7 +251,7 @@ describe('돛 구멍과 줄', () => {
   it('줄은 갑판에 매여 있고 아래쪽을 조준하면 잡힌다. 위쪽 높은 곳은 잡히지 않는다', () => {
     const s = sail();
     const e = ropeEnds(s, 'halyard');
-    expect(e.by).toBeCloseTo(3.15);
+    expect(e.by).toBeCloseTo(s.deck + CLEAT_HEIGHT);
     expect(e.ty).toBeGreaterThan(9);
     const hit = rayRope(s, e.bx, e.by + 0.6, e.bz + 3, 0, 0, -1, 10); // 줄 앞 3 m 에서 바라본다
     expect(hit?.kind).toBe('halyard');
@@ -273,11 +273,11 @@ describe('돛 구멍과 줄', () => {
     s.trim = 0;
     const b = ropeEnds(s, 'sheet');
     expect(Math.hypot(a.tx - b.tx, a.tz - b.tz)).toBeGreaterThan(3);
-    expect(ropeEnds(s, 'halyard').tx).toBeCloseTo(s.cx);
+    expect(ropeEnds(s, 'halyard').tx).toBeCloseTo(s.px - MAST_FACE);
   });
 });
 
-import { panelCenter, setPivot, trimRange, SQUARE_SWING } from '../src/shared/ships/sailRig';
+import { CLEAT_HEIGHT, MAST_FACE, panelCenter, setPivot, trimRange, SQUARE_SWING } from '../src/shared/ships/sailRig';
 
 describe('돛의 회전축(돛대)', () => {
   it('기본 배: 돛대(z=5)를 축으로 잡고, 천은 돛대 앞 한 칸에 걸린다', () => {

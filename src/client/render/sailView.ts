@@ -6,7 +6,7 @@
  * 풍향계 블록도 여기서 그린다: 막대 끝의 깃발이 겉보기 바람이 흘러가는 쪽으로 늘어진다.
  */
 import * as THREE from 'three';
-import { ROPE_GRAB_LENGTH, clothHeight, ropeEnds, type RopeKind, type SailGroup } from '../../shared/ships/sailRig';
+import { ROPE_GRAB_LENGTH, clothHeight, panelCenter, ropeEnds, type RopeKind, type SailGroup } from '../../shared/ships/sailRig';
 import type { Ship } from '../../shared/ships/ship';
 
 const SUB = 2; // 칸 하나를 가로·세로 SUB 등분 (불룩함 표현용)
@@ -17,6 +17,8 @@ const SHEET = new THREE.LineBasicMaterial({ color: 0xb08a5a });
 const ROPE_HELD = new THREE.LineBasicMaterial({ color: 0xffd23f });
 const yardGeo = new THREE.BoxGeometry(1, 0.12, 0.12);
 const KNOT_GEO = new THREE.SphereGeometry(0.09, 6, 5);
+const CLEAT_GEO = new THREE.BoxGeometry(0.14, 0.14, 0.14);
+const CLEAT_MAT = new THREE.MeshBasicMaterial({ color: 0x3b2a18 });
 const KNOT_MAT = new THREE.MeshBasicMaterial({ color: 0x8a6a3a });
 const KNOT_HELD = new THREE.MeshBasicMaterial({ color: 0xffd23f });
 
@@ -34,6 +36,7 @@ interface Vane {
 interface Rope {
   line: THREE.Line;
   knot: THREE.Mesh;
+  cleat: THREE.Mesh;
 }
 
 interface Item {
@@ -122,10 +125,12 @@ export class SailViews {
     const yard = new THREE.Mesh(yardGeo, YARD);
     yard.scale.x = g.len + 0.3;
     const mk = (mat: THREE.LineBasicMaterial): Rope => {
-      const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]), mat);
+      const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()]), mat);
       line.frustumCulled = false;
       const knot = new THREE.Mesh(KNOT_GEO, KNOT_MAT);
-      return { line, knot };
+      const cleat = new THREE.Mesh(CLEAT_GEO, CLEAT_MAT);
+      this.root.add(cleat);
+      return { line, knot, cleat };
     };
     const halyard = mk(HALYARD), sheet = mk(SHEET);
     const pivot = new THREE.Group();
@@ -135,7 +140,7 @@ export class SailViews {
   }
 
   private remove(id: number, it: Item): void {
-    this.root.remove(it.pivot, it.halyard.line, it.halyard.knot, it.sheet.line, it.sheet.knot);
+    this.root.remove(it.pivot, it.halyard.line, it.halyard.knot, it.halyard.cleat, it.sheet.line, it.sheet.knot, it.sheet.cleat);
     it.cloth.geometry.dispose();
     it.halyard.line.geometry.dispose();
     it.sheet.line.geometry.dispose();
@@ -176,15 +181,22 @@ export class SailViews {
     pos.needsUpdate = true;
     col.needsUpdate = true;
 
-    this.poseRope(it.halyard, ropeEnds(g, 'halyard'), held === 'halyard', HALYARD);
-    this.poseRope(it.sheet, ropeEnds(g, 'sheet'), held === 'sheet', SHEET);
+    // 할야드는 활대 중앙에서 위의 도르래로 올라갔다가 내려온다 (활대가 올라가면 도르래와 가까워진다)
+    const hy = ropeEnds(g, 'halyard');
+    const yc = panelCenter(g);
+    this.poseRope(it.halyard, hy, held === 'halyard', HALYARD, [yc.x, g.y1 - 0.06, yc.z]);
+    this.poseRope(it.sheet, ropeEnds(g, 'sheet'), held === 'sheet', SHEET, null);
   }
 
   /** 줄: 위 끝(활대)에서 갑판의 매듭까지. 잡을 수 있는 아래 부분에 매듭을 달아 보여 준다 */
-  private poseRope(r: Rope, e: ReturnType<typeof ropeEnds>, held: boolean, mat: THREE.LineBasicMaterial): void {
+  private poseRope(r: Rope, e: ReturnType<typeof ropeEnds>, held: boolean, mat: THREE.LineBasicMaterial, via: [number, number, number] | null): void {
     const p = r.line.geometry.getAttribute('position') as THREE.BufferAttribute;
-    p.setXYZ(0, e.tx, e.ty, e.tz);
-    p.setXYZ(1, e.bx, e.by, e.bz);
+    // via(활대 위 매단 자리) → 위 끝(도르래) → 줄걸이. via 가 없으면 위 끝에서 바로 줄걸이로
+    if (via) p.setXYZ(0, via[0], via[1], via[2]);
+    else p.setXYZ(0, e.tx, e.ty, e.tz);
+    p.setXYZ(1, e.tx, e.ty, e.tz);
+    p.setXYZ(2, e.bx, e.by, e.bz);
+    r.cleat.position.set(e.bx, e.by, e.bz);
     p.needsUpdate = true;
     r.line.material = held ? ROPE_HELD : mat;
     // 매듭: 갑판 쪽에서 위로 ROPE_GRAB_LENGTH 만큼 올라간 자리 (잡는 곳)

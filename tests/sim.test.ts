@@ -218,7 +218,7 @@ describe('선박 위의 플레이어', () => {
   it('할야드를 잡으면 W/S 로 돛을 올리고 내리고, 시트를 잡으면 A/D 로 각도를 돌린다. 달리면 배가 나아간다', () => {
     const { sim, ship } = oceanSim();
     const p = sim.addPlayer();
-    const w = ship.localToWorld(3.5, 3.2, 6.5, { x: 0, y: 0, z: 0 });
+    const w = ship.localToWorld(2.6, 3.2, 6.7, { x: 0, y: 0, z: 0 });
     p.x = w.x;
     p.y = w.y;
     p.z = w.z;
@@ -245,7 +245,11 @@ describe('선박 위의 플레이어', () => {
     expect(g.trim).toBe(trim0);
     run(sim, 0.1, { ...emptyInput(), dismount: true });
     expect(p.rope).toBe(0);
-    // 시트: 각도만 변한다 (뒷바람이라 쉼 자세 = 직각으로 활짝)
+    // 시트: 각도만 변한다 (뒷바람이라 쉼 자세 = 직각으로 활짝). 돛대 반대쪽 줄걸이라 그쪽으로 옮겨 선다
+    const w2 = ship.localToWorld(4.4, 3.2, 6.7, { x: 0, y: 0, z: 0 });
+    p.x = w2.x;
+    p.z = w2.z;
+    run(sim, 0.5);
     const t2 = aimAt('sheet');
     expect(t2?.rope).toBe('sheet');
     expect(sim.use(p, t2!)?.type).toBe('roped');
@@ -258,7 +262,11 @@ describe('선박 위의 플레이어', () => {
     run(sim, 0.1, { ...emptyInput(), dismount: true });
     run(sim, 8);
     expect(ship.forwardSpeed).toBeGreaterThan(1);
-    // 내리기
+    // 내리기 (다시 할야드 쪽으로)
+    const w3 = ship.localToWorld(2.6, 3.2, 6.7, { x: 0, y: 0, z: 0 });
+    p.x = w3.x;
+    p.z = w3.z;
+    run(sim, 0.5);
     const t3 = aimAt('halyard');
     sim.use(p, t3!);
     run(sim, 3.2, { ...emptyInput(), moveZ: -1 });

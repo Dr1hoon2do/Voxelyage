@@ -190,17 +190,24 @@ export function rayPanel(g: SailGroup, ox: number, oy: number, oz: number, dx: n
   return { t, x: g.cells[best], y: g.cells[best + 1], z: g.cells[best + 2], nx, nz };
 }
 
-/** 줄 한 가닥의 양 끝(선박 로컬): top = 위 끝(활대), bottom = 갑판에 매인 곳 */
+/**
+ * 줄 한 가닥의 양 끝(선박 로컬): top = 위 끝, bottom = 돛대에 박은 줄걸이.
+ * 할야드는 활대 중앙 → 돛대 꼭대기 도르래 → 돛대 면을 타고 내려와 줄걸이로 이어진다 (top = 도르래).
+ * 시트는 활대 끝 → 반대쪽 돛대 면의 줄걸이.
+ */
 export function ropeEnds(g: SailGroup, kind: RopeKind): { tx: number; ty: number; tz: number; bx: number; by: number; bz: number } {
-  const aft = g.pz + AFT_OFFSET;
+  if (kind === 'halyard') {
+    const x = g.px - MAST_FACE;
+    return { tx: x, ty: g.y1 + 0.3, tz: g.pz, bx: x, by: g.deck + CLEAT_HEIGHT, bz: g.pz };
+  }
   const c = panelCenter(g);
-  if (kind === 'halyard') return { tx: c.x, ty: g.y1 - 0.06, tz: c.z, bx: g.px - 0.55, by: g.deck + 0.15, bz: aft };
   const e = g.len / 2;
-  return { tx: c.x + Math.sin(g.trim) * e, ty: g.y1 - 0.06, tz: c.z + Math.cos(g.trim) * e, bx: g.px + 0.55, by: g.deck + 0.15, bz: aft };
+  return { tx: c.x + Math.sin(g.trim) * e, ty: g.y1 - 0.06, tz: c.z + Math.cos(g.trim) * e, bx: g.px + MAST_FACE, by: g.deck + CLEAT_HEIGHT, bz: g.pz };
 }
 
-/** 줄을 매는 자리가 돛 회전축에서 선미 쪽으로 떨어진 거리(m) */
-export const AFT_OFFSET = 1.6;
+/** 돛대 면에서 줄이 떨어져 있는 거리(m)와 줄걸이의 갑판 위 높이(m) */
+export const MAST_FACE = 0.6;
+export const CLEAT_HEIGHT = 1.0;
 /** 줄에서 잡을 수 있는 아래쪽 길이(m)와 조준 반지름(m) */
 export const ROPE_GRAB_LENGTH = 1.8;
 export const ROPE_GRAB_RADIUS = 0.3;
