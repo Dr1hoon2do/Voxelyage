@@ -330,6 +330,39 @@ export class Ship {
     return false;
   }
 
+  /**
+   * 월드 구(중심 (wx,wy,wz), 반지름 r)에 가장 가까운 고체 칸 표면의 법선(월드, 칸 바깥쪽)을 out 에 쓴다.
+   * 구가 칸에 닿지 않으면 false. 기운 구조물 면의 경사를 알아내는 데 쓴다.
+   */
+  contactNormal(wx: number, wy: number, wz: number, r: number, out: V3): boolean {
+    if (this.maxX < this.minX) return false;
+    const l = this.worldToLocal(wx, wy, wz, tmpV);
+    const lx = l.x, ly = l.y, lz = l.z;
+    if (lx + r < this.minX || lx - r > this.maxX + 1 || ly + r < this.minY || ly - r > this.maxY + 1 || lz + r < this.minZ || lz - r > this.maxZ + 1) return false;
+    let best = r * r, bx = 0, by = 0, bz = 0, found = false;
+    for (let zz = Math.floor(lz - r); zz <= Math.floor(lz + r); zz++)
+      for (let yy = Math.floor(ly - r); yy <= Math.floor(ly + r); yy++)
+        for (let xx = Math.floor(lx - r); xx <= Math.floor(lx + r); xx++) {
+          if (!this.isSolidCell(xx, yy, zz)) continue;
+          const dx = lx - Math.min(Math.max(lx, xx), xx + 1);
+          const dy = ly - Math.min(Math.max(ly, yy), yy + 1);
+          const dz = lz - Math.min(Math.max(lz, zz), zz + 1);
+          const d2 = dx * dx + dy * dy + dz * dz;
+          if (d2 < best) {
+            best = d2;
+            bx = dx;
+            by = dy;
+            bz = dz;
+            found = true;
+          }
+        }
+    if (!found) return false;
+    const d = Math.sqrt(best);
+    if (d < 1e-6) return this.dirToWorld(0, 1, 0, out) !== null; // 중심이 칸 안: 위쪽으로 본다
+    this.dirToWorld(bx / d, by / d, bz / d, out);
+    return true;
+  }
+
   /** 로컬 좌표의 구(중심, 반지름 r)가 고체 칸과 겹치는가 */
   overlapsSphereLocal(lx: number, ly: number, lz: number, r: number): boolean {
     if (this.maxX < this.minX) return false;

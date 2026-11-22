@@ -7,6 +7,7 @@
  */
 import { CONFIG } from './config';
 import { capsuleCellDist2, yawTwist } from './math3d';
+import type { V3 } from './math3d';
 import type { Ship } from './ship';
 import { Block } from './blocks';
 import { waterSurface } from './water';
@@ -426,9 +427,25 @@ export function stepPlayer(ctx: PlayerContext, p: PlayerState, input: PlayerInpu
   if (p.fly) speed = input.sprint ? C.flySprint : C.fly;
   if (wet) speed *= C.swim.speedMul;
   const acc = wet ? C.swim.accel : p.onGround || p.fly ? C.groundAccel : C.airAccel;
-  const k = Math.min(1, acc * dt);
-  p.vx += (wx * speed - p.vx) * k;
-  p.vz += (wz * speed - p.vz) * k;
+  let k = Math.min(1, acc * dt);
+  // 마찰각보다 가파른 구조물 면에 닿아 있다: 면을 따라 미끄러지고, 오르막으로는 걸어 오를 수 없다
+  const slope = !p.fly && !wet ? steepContact(ctx, p) : null;
+  let twx = wx * speed, twz = wz * speed;
+  let sn: { x: number; y: number; z: number } | null = null;
+  if (slope) {
+    sn = { x: slope.x, y: slope.y, z: slope.z };
+    const h = Math.hypot(sn.x, sn.z);
+    if (h > 1e-6) {
+      const up = -(twx * sn.x + twz * sn.z) / h; // 오르막 방향 성분 (법선의 수평 성분은 내리막을 향한다)
+      if (up > 0) {
+        twx += (sn.x / h) * up;
+        twz += (sn.z / h) * up;
+      }
+    }
+    k *= wl > 0 ? 0.5 : 0; // 가만히 있으면 마찰 없이 미끄러진다
+  }
+  p.vx += (twx - p.vx) * k;
+  p.vz += (twz - p.vz) * k;
 
   if (p.fly) {
     p.vy = ((input.jump ? 1 : 0) - (input.down ? 1 : 0)) * speed * 0.8;
@@ -443,6 +460,18 @@ export function stepPlayer(ctx: PlayerContext, p: PlayerState, input: PlayerInpu
     }
     p.vy += (target - p.vy) * Math.min(1, 6 * dt);
     if (input.jump && !head) p.vy = Math.max(p.vy, C.swim.hop);
+  } else if (sn) {
+    // 면을 따르는 중력 성분만 속도에 더하고, 면 안으로 파고드는 속도는 없앤다 (위치를 밀어내지 않고 속도로 미끄러진다)
+    p.vx += C.gravity * sn.y * sn.x * dt;
+    p.vy += C.gravity * (sn.y * sn.y - 1) * dt;
+    p.vz += C.gravity * sn.y * sn.z * dt;
+    const dn = p.vx * sn.x + p.vy * sn.y + p.vz * sn.z;
+    if (dn < 0) {
+      p.vx -= dn * sn.x;
+      p.vy -= dn * sn.y;
+      p.vz -= dn * sn.z;
+    }
+    if (input.jump && p.onGround) p.vy = C.jump * p.jumpMul;
   } else {
     p.vy = Math.max(-C.maxFall, p.vy - C.gravity * dt);
     if (input.jump && p.onGround) p.vy = C.jump * p.jumpMul;
@@ -454,7 +483,7 @@ export function stepPlayer(ctx: PlayerContext, p: PlayerState, input: PlayerInpu
     return;
   }
 
-  const canStep = wasGround && !wet && !p.fly && p.vy <= 0 && !input.jump;
+  const canStep = wasGround && !wet && !p.fly && p.vy <= 0 && !input.jump && !(sn && sn.y > 0.15); // 가파른 경사는 계단처럼 오르지 못한다 (거의 수직인 벽 가장자리는 턱으로 오른다)
   const wcol: Collide = (x, y, z) => collidesAt(ctx, x, y, z);
   const vcol: Collide = (x, y, z) => collidesAt(ctx, x, y, z, SKIN);
   const bx = moveHorizG(p, wcol, 0, p.vx * dt, canStep);
@@ -470,10 +499,18 @@ export function stepPlayer(ctx: PlayerContext, p: PlayerState, input: PlayerInpu
   let dy = p.vy * dt;
   // 지면 흡착: 직전 틱에 땅(선박 갑판 포함)에 서 있었다면 짧은 거리는 붙어 내려간다.
   // 출렁이는 갑판이 중력보다 빨리 멀어져도 공중으로 떠 버리지 않는다.
-  if (wasGround && !wet && !p.fly && !input.jump && p.vy <= 0) dy = Math.min(dy, -SNAP_DOWN);
+  if (wasGround && !wet && !p.fly && !input.jump && p.vy <= 0 && !sn) dy = Math.min(dy, -SNAP_DOWN);
   if (moveAxisG(p, vcol, 1, dy)) {
-    if (vyBefore < 0) p.onGround = true;
-    p.vy = 0;
+    if (vyBefore < 0 || sn) p.onGround = true; // 가파른 면에 막혔다: 면 위에 닿아 있다 (속도가 면 위쪽을 향해도)
+    if (sn) {
+      // 가파른 면: 수직 속도를 지우지 않고 면 안으로 향하는 성분만 없앤다
+      const dn = p.vx * sn.x + p.vy * sn.y + p.vz * sn.z;
+      if (dn < 0) {
+        p.vx -= dn * sn.x;
+        p.vy -= dn * sn.y;
+        p.vz -= dn * sn.z;
+      }
+    } else p.vy = 0;
   }
 
   // 눕은 구조물 위에서 움직였다면 속도를 월드 기준으로 되돌린다 (아래에서 다시 상대 속도로 바꾼다)
@@ -511,6 +548,24 @@ export function stepPlayer(ctx: PlayerContext, p: PlayerState, input: PlayerInpu
     p.vz = lv.z;
     p.groundShip = ground.id;
   } else p.groundShip = 0;
+}
+
+/** 가파르다고 보는 면의 법선 y 한계 (cos 50°) */
+const STEEP_NY = Math.cos((50 * Math.PI) / 180);
+const nrm = { x: 0, y: 0, z: 0 };
+
+/**
+ * 발 바로 밑에 닿은 구조물 면이 마찰각보다 가파르면 그 법선을 돌려준다 (아니면 null).
+ * 월드 좌표계로 움직이는 동안(누운 구조물 등) 경사 미끄러짐과 끼임 처리의 기준이 된다.
+ */
+function steepContact(ctx: PlayerContext, p: PlayerState): V3 | null {
+  for (const s of ctx.ships) {
+    if (Math.hypot(p.x - s.x, p.y - s.y, p.z - s.z) > s.radius + 3) continue;
+    if (!tiltedFrame(s)) continue; // 70° 이하로 기운 구조물은 로컬 좌표계에서 미끄러진다 (stepOnShip)
+    if (!s.contactNormal(p.x, p.y + HALF, p.z, HALF + 0.06, nrm)) continue;
+    if (nrm.y < STEEP_NY && nrm.y > -0.05) return nrm;
+  }
+  return null;
 }
 
 /** 걸어서 막힌 쪽에 구조물이 있으면 그것을 민다 (벽·지형에는 아무 일도 없다). (dx,dz) = 가려던 방향 */

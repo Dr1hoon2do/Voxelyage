@@ -310,3 +310,47 @@ describe('옆으로 누운 구조물 위', () => {
     expect(Math.abs(p.y - top)).toBeLessThan(0.1); // 통나무 위에 계속 서 있다
   });
 });
+
+describe('70° 넘게 가파른 구조물 면 (월드 좌표계)', () => {
+  it('붙어 있으면 위치가 밀려나 순간이동하지 않고 속도로 매끄럽게 미끄러진다 (75° 에서 멈춰 붙지도 않는다)', () => {
+    for (const deg of [75, 85]) {
+      const sim = new Sim(1, { autoGenerate: true, generate: gen() });
+      sim.world.ensureChunk(0, 2, 0);
+      const s = new Ship(sim.nextShipId++);
+      for (let x = 0; x < 20; x++) for (let z = 0; z < 4; z++) for (let y = 0; y < 2; y++) s.body.setBlock(x, y, z, Block.Planks);
+      s.debris = true;
+      s.noSolidify = true;
+      s.placeAt(8, 70, 8);
+      const a = (deg * Math.PI) / 180;
+      s.q.set(0, 0, Math.sin(a / 2), Math.cos(a / 2));
+      s.updateR();
+      s.pq.copy(s.q);
+      sim.ships.push(s);
+      const hold = (): void => {
+        s.asleep = true;
+        s.vx = s.vy = s.vz = s.wx = s.wy = s.wz = 0;
+      };
+      const at = s.localToWorld(16, 2.0, 2, { x: 0, y: 0, z: 0 });
+      const n = s.dirToWorld(0, 1, 0, { x: 0, y: 0, z: 0 });
+      const p = sim.addPlayer(at.x + n.x * 0.32, at.y + n.y * 0.32 - 0.3, at.z + n.z * 0.32); // 면에 바짝 붙여 놓는다
+      let prev = { x: p.x, y: p.y, z: p.z };
+      let prevD = 0;
+      let teleports = 0;
+      let drops = 0;
+      let total = 0;
+      for (let i = 0; i < 50; i++) {
+        hold();
+        sim.tick(TICK_DT, [emptyInput()]);
+        const d = Math.hypot(p.x - prev.x, p.y - prev.y, p.z - prev.z);
+        prev = { x: p.x, y: p.y, z: p.z };
+        total += d;
+        if (d > prevD + 0.05) teleports++; // 한 틱에 갑자기 크게 옮겨짐
+        if (i > 3 && d < prevD * 0.7) drops++; // 속도가 갑자기 죽음 (멈췄다 다시 떨어짐)
+        prevD = d;
+      }
+      expect(teleports).toBe(0);
+      expect(drops).toBe(0);
+      expect(total).toBeGreaterThan(1.5); // 붙어서 멈추지도 않는다
+    }
+  });
+});
