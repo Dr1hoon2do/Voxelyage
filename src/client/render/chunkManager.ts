@@ -157,7 +157,7 @@ export class ChunkManager {
   }
 
   private build(c: Chunk): void {
-    const m = meshChunk(this.world, c);
+    const m = meshChunk(this.world, c, undefined, true);
     this.dispose(c.k);
     const e: Entry = { solid: null, water: null };
     const place = (g: THREE.BufferGeometry, mat: THREE.Material, order: number) => {

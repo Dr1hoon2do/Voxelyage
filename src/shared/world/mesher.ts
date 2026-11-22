@@ -7,7 +7,7 @@
 import { BLOCK_INFO, BLOCK_LINEAR, Block, hexToLinear } from './blocks';
 import { BLOCK_FULL, BLOCK_MODEL } from './blockmodels';
 import { CONFIG } from '../core/config';
-import { WATER_TOP, crackStage } from '../core/constants';
+import { SEA_LEVEL, WATER_TOP, crackStage } from '../core/constants';
 import { hash3 } from '../core/noise';
 import { chunkKey, type Chunk, type World } from './world';
 
@@ -150,7 +150,7 @@ const tmpC = [0, 0, 0];
 const ao = [0, 0, 0, 0];
 
 /** hide: 그리지 않을 블록 표(id 로 찾는 0/1, 선박의 돛·풍향계처럼 따로 그리는 것). 이웃 면 가림 계산에서도 빈 칸으로 본다 */
-export function meshChunk(world: World, c: Chunk, hide?: Uint8Array): ChunkMeshes {
+export function meshChunk(world: World, c: Chunk, hide?: Uint8Array, underwaterTint = false): ChunkMeshes {
   buildPad(world, c);
   if (hide) for (let i = 0; i < pad.length; i++) if (hide[pad[i]]) pad[i] = 0;
   const d = c.data;
@@ -231,7 +231,12 @@ export function meshChunk(world: World, c: Chunk, hide?: Uint8Array): ChunkMeshe
               k = SH[f] * AOF[ao[v]];
             }
             P.push(lx + fc[v][0], ly + fc[v][1], lz + fc[v][2]);
-            Co.push(tmpC[0] * k, tmpC[1] * k, tmpC[2] * k);
+            // 물속 깊이만큼 수면 색으로 물들인다: 반투명 물 너머로 해저가 선명하게 비치지 않게 (깊을수록 물과 같은 색)
+            const dep = underwaterTint ? SEA_LEVEL - (oy + ly + fc[v][1]) : 0;
+            if (dep > 0) {
+              const m = Math.min(0.97, 1 - Math.exp(-dep * 0.16));
+              Co.push(tmpC[0] * k + (wr * 0.95 - tmpC[0] * k) * m, tmpC[1] * k + (wg * 0.95 - tmpC[1] * k) * m, tmpC[2] * k + (wb * 0.95 - tmpC[2] * k) * m);
+            } else Co.push(tmpC[0] * k, tmpC[1] * k, tmpC[2] * k);
           }
           // 대각선을 AO 가 자연스러운 쪽으로 뒤집는다
           if (ao[0] + ao[2] > ao[1] + ao[3]) I.push(nv, nv + 1, nv + 2, nv, nv + 2, nv + 3);
