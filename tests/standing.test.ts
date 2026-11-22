@@ -163,13 +163,35 @@ describe('가파르게 기운 구조물 위', () => {
 
   it('가파른 면을 미끄러질 때 뚝뚝 끊기지 않고 속도가 매끄럽게 붙는다 (월드↔구조물 모드를 오가지 않는다)', () => {
     for (const deg of [55, 65]) {
-      const { sim, s, p } = setup(deg, 0);
-      for (let i = 0; i < 10; i++) sim.tick(TICK_DT, [emptyInput()]); // 내려앉기
+      const sim = new Sim(1, { autoGenerate: true, generate: gen() });
+      sim.world.ensureChunk(0, 2, 0);
+      const s = new Ship(sim.nextShipId++);
+      for (let x = 0; x < 20; x++) for (let z = 0; z < 4; z++) s.body.setBlock(x, 0, z, Block.Planks);
+      s.debris = true;
+      s.noSolidify = true;
+      s.placeAt(8, 60, 8);
+      const a = (deg * Math.PI) / 180;
+      s.q.set(0, 0, Math.sin(a / 2), Math.cos(a / 2));
+      s.updateR();
+      s.pq.copy(s.q);
+      sim.ships.push(s);
+      // 구조물은 공중에 고정해 둔다 (플레이어 무게로 구조물이 움직이거나 떨어지지 않게)
+      const hold = (): void => {
+        s.asleep = true;
+        s.vx = s.vy = s.vz = s.wx = s.wy = s.wz = 0;
+      };
+      const at = s.localToWorld(15, 1, 2, { x: 0, y: 0, z: 0 });
+      const p = sim.addPlayer(at.x, at.y + 0.02, at.z);
+      for (let i = 0; i < 12; i++) {
+        hold();
+        sim.tick(TICK_DT, [emptyInput()]); // 내려앉기
+      }
       let prev = localX(s, p);
       let prevD = 0;
       let drops = 0;
       let airborne = 0;
       for (let i = 0; i < 60; i++) {
+        hold();
         sim.tick(TICK_DT, [emptyInput()]);
         const x = localX(s, p);
         const d = prev - x;
