@@ -12,7 +12,9 @@ import { MATERIAL, SWING_TIME, damagePerSwing, type ToolNeed } from '../shared/m
 import { headingOf } from '../shared/math3d';
 import { initPhysics } from '../shared/physics';
 import { emptyInput, inWater, type PlayerInput, type PlayerState } from '../shared/player';
+import { DiagnosticRecorder } from '../shared/diagnostics';
 import { Sim, type Target } from '../shared/sim';
+import { PhysicsDebugView } from './physicsDebug';
 import { ChunkManager } from './chunkManager';
 import { GameRenderer } from './renderer';
 import { DropsView, IMPACT, Particles, ViewModel } from './effects';
@@ -25,7 +27,7 @@ import { ShipViews } from './shipView';
 type State = 'menu' | 'loading' | 'ready' | 'playing' | 'paused' | 'inv';
 
 const $ = (id: string) => document.getElementById(id) as HTMLElement;
-const SCREENS = ['scrTitle', 'scrNew', 'scrLoad', 'scrPause', 'scrHow', 'scrInv'];
+const SCREENS = ['scrTitle', 'scrNew', 'scrLoad', 'scrPause', 'scrHow', 'scrInv', 'scrDiag'];
 const NEED_NAME: Record<ToolNeed, string> = { shovel: '삽', axe: '도끼', pick: '곡괭이', any: '맨손 가능' };
 
 /** 남은 시간(초)을 사람이 읽는 말로 */
@@ -75,6 +77,8 @@ export class Game implements InputHost {
   private swing: { t: number; dur: number; hit: boolean } | null = null;
   /** 누르고 있으면 이어서 휘두른다 (설정에서 끌 수 있다) */
   private autoSwing = true;
+  private physView: PhysicsDebugView | null = null;
+  private anomalySeen = 0;
   /** 타격 순간의 반응: 조준 상자 번쩍임(0~1)과 화면이 살짝 숙는 정도(rad) */
   private hitFlash = 0;
   private kick = 0;
@@ -278,6 +282,9 @@ export class Game implements InputHost {
     $('btnStart').addEventListener('click', () => this.start());
     $('btnResume').addEventListener('click', () => this.resume());
     $('btnSaveQuit').addEventListener('click', () => void this.saveQuit());
+    $('btnPhysView').addEventListener('click', () => this.togglePhysicsView());
+    $('btnDiag').addEventListener('click', () => this.showDiagnostics());
+    $('btnDiagClose').addEventListener('click', () => this.show('scrPause'));
   }
 
   private async boot(): Promise<void> {
@@ -313,6 +320,11 @@ export class Game implements InputHost {
     player.mounted = 0;
     this.chunks = new ChunkManager(this.gl.scene, sim.world, this.gl.materials);
     this.ships = new ShipViews(this.gl.scene, this.gl.materials);
+    this.physView?.dispose();
+    this.physView = new PhysicsDebugView(this.gl.scene);
+    sim.recorder = new DiagnosticRecorder();
+    sim.recorder.meta = this.diagMeta();
+    this.anomalySeen = 0;
     const r = CONFIG.render;
     const h = this.touchMode ? r.viewRadius.touch : r.viewRadius.desktop;
     const v = this.touchMode ? r.viewHeight.touch : r.viewHeight.desktop;
@@ -326,6 +338,8 @@ export class Game implements InputHost {
   }
 
   private teardown(): void {
+    this.physView?.dispose();
+    this.physView = null;
     this.chunks?.disposeAll();
     this.ships?.disposeAll();
     this.chunks = null;
@@ -369,6 +383,48 @@ export class Game implements InputHost {
     this.state = 'playing';
     this.last = performance.now();
     this.show(null);
+  }
+
+  /** 진단 기록에 붙는 기기 정보 */
+  private diagMeta(): Record<string, unknown> {
+    return {
+      ua: navigator.userAgent,
+      touch: this.touchMode,
+      screen: `${window.innerWidth}x${window.innerHeight}@${window.devicePixelRatio}`,
+      seed: this.sim?.seed,
+    };
+  }
+
+  /** 이상 동작이 감지되면 알려 준다 (일시정지 메뉴에서 기록을 복사할 수 있다) */
+  private checkAnomaly(sim: Sim): void {
+    const rec = sim.recorder;
+    if (!rec || rec.anomalies.length === this.anomalySeen) return;
+    this.anomalySeen = rec.anomalies.length;
+    const a = rec.anomalies[rec.anomalies.length - 1];
+    this.hud.toast(`이상 동작 감지: ${a.detail} — 일시정지 메뉴에서 진단 복사`, 'bad');
+  }
+
+  private togglePhysicsView(): void {
+    const on = this.physView?.toggle() ?? false;
+    $('btnPhysView').textContent = on ? '물리 보기 끄기' : '물리 보기 (콜라이더)';
+  }
+
+  /** 진단 기록 JSON 을 보여 주고 복사한다 (클립보드가 막힌 곳을 위해 선택 가능한 상자도 둔다) */
+  private showDiagnostics(): void {
+    const rec = this.sim?.recorder;
+    if (!rec) return;
+    rec.meta = this.diagMeta();
+    const text = rec.export();
+    const ta = $('diagText') as HTMLTextAreaElement;
+    ta.value = text;
+    $('diagInfo').textContent = `틱 ${rec.currentTick} · 이상 ${rec.anomalies.length}건 · ${(text.length / 1024).toFixed(0)} KB`;
+    this.show('scrDiag');
+    ta.focus();
+    ta.select();
+    void navigator.clipboard?.writeText(text).then(
+      () => this.hud.toast('진단 기록을 복사했습니다', 'good'),
+      () => this.hud.toast('상자의 글을 길게 눌러 복사하세요'),
+    );
   }
 
   private async saveQuit(): Promise<void> {
@@ -433,6 +489,8 @@ export class Game implements InputHost {
       if (steps === 5) this.acc = 0;
     }
     const alpha = playing ? this.acc / TICK_DT : 1;
+    this.physView?.update(sim);
+    this.checkAnomaly(sim);
 
     // 카메라 (보간)
     const ex = p.px + (p.x - p.px) * alpha;

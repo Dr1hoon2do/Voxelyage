@@ -69,6 +69,19 @@ export interface PlayerRec {
   ground: Ship | null;
   /** 직전 틱 발판 속도 (발판 가속도를 앞먹임하려고) */
   gvPrev: [number, number, number] | null;
+  /** 이번 틱의 발밑 판정 (진단 기록용) */
+  info: GroundInfo;
+}
+
+/** 발밑 판정 요약 (진단 기록·디버그용) */
+export interface GroundInfo {
+  touching: boolean;
+  walkable: boolean;
+  nx: number; ny: number; nz: number;
+  /** 가파른 면에 닿아 막힌 수 */
+  walls: number;
+  /** 바닥이 구조물이면 그 id (아니면 0) */
+  ship: number;
 }
 
 /** plan 안에서 방식별 메서드로 넘기는 한 틱의 값 묶음 */
@@ -130,6 +143,12 @@ export class PlayerController {
     this.wakeNearbyShips(rec, px, py, pz);
 
     const ground = this.probeGround(rec, px, py, pz);
+    const gi = rec.info;
+    gi.touching = ground.touching;
+    gi.walkable = ground.walkable;
+    gi.nx = ground.n.x; gi.ny = ground.n.y; gi.nz = ground.n.z;
+    gi.walls = ground.walls.length;
+    gi.ship = ground.ship ? ground.ship.id : 0;
     const C = CONFIG.player;
     // 구조물 위에 서 있을 때는 물이 가슴(0.8m)까지 차야 헤엄친다 (수면 근처에서 출렁이는 구조물 위에서 떨리지 않게)
     const wetY = ground.walkable && ground.ship ? 0.8 : 0.4;
@@ -277,7 +296,7 @@ export class PlayerController {
       body,
     );
     registry.set(collider.handle, { kind: 'player', player: p });
-    rec = { body, collider, fx: 0, fy: 0, fz: 0, ix: 0, iy: 0, iz: 0, react: null, reactImp: null, last: [p.x, p.y, p.z], mass: m, disabled: false, waiting: false, ground: null, gvPrev: null };
+    rec = { body, collider, fx: 0, fy: 0, fz: 0, ix: 0, iy: 0, iz: 0, react: null, reactImp: null, last: [p.x, p.y, p.z], mass: m, disabled: false, waiting: false, ground: null, gvPrev: null, info: { touching: false, walkable: false, nx: 0, ny: 1, nz: 0, walls: 0, ship: 0 } };
     this.recs.set(p, rec);
     return rec;
   }

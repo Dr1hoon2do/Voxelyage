@@ -19,6 +19,7 @@ import { raycastVoxels, type RayHit } from './raycast';
 import { ITEMS, Inventory, starterKit } from './items';
 import { MATERIAL, SWING_TIME, damagePerSecond, impactDamage } from './materials';
 import { Physics, type Impact } from './physics';
+import { DiagnosticRecorder } from './diagnostics';
 import { DROP_LIFETIME, dropLimit, mergeDrops, type Drop, type DropSnapshot } from './drops';
 import { Ship, type ShipSnapshot } from './ship';
 import { SLOOP, assembleShip, buildSloop, extractBody } from './shipBuilder';
@@ -52,6 +53,8 @@ export class Sim implements PlayerContext {
   readonly gen: WorldGen;
   readonly world: World;
   readonly physics: Physics;
+  /** 진단 기록 (켜 두면 틱마다 상태를 링 버퍼에 남긴다) */
+  recorder: DiagnosticRecorder | null = null;
   readonly water: WaterFill;
   ships: Ship[] = [];
   players: PlayerState[] = [];
@@ -145,6 +148,7 @@ export class Sim implements PlayerContext {
     // 구조물(선박·잔해)과 플레이어의 물리: 힘 계산, 엔진 적분(지형·구조물·플레이어 충돌 포함), 충격 피해
     this.applyPhysicsImpacts(this.physics.step(this.ships, dt, env, this, entries, this.drops));
     this.ageDrops(dt);
+    this.recorder?.record(this, inputs[0]);
     // 가만히 놓인 잔해는 월드 블록으로 다시 굳는다
     for (const s of [...this.ships]) if (s.debris && s.asleep && !s.noSolidify && !s.floating) this.trySolidify(s);
     if (this.ships.some((s) => s.empty)) this.ships = this.ships.filter((s) => !s.empty);
