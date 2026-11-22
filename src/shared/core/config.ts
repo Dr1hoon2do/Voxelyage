@@ -81,13 +81,13 @@ export const CONFIG = {
 
   /* ---------- 렌더링 ---------- */
   render: {
-    viewRadius: { desktop: 6, touch: 4 }, // 수평 청크 반경
+    viewRadius: { desktop: 8, touch: 5 }, // 정밀 청크가 그려지는 수평 청크 반경 (그 너머는 먼 지형 LOD: client/render/lodTerrain.ts)
     viewHeight: { desktop: 2, touch: 2 }, // 수직 청크 반경
     pixelRatio: { desktop: 1.5, touch: 1.25 },
     antialias: { desktop: true, touch: false },
     fov: 72,
     near: 0.08,
-    far: 600,
+    far: 600, // 카메라 먼 평면의 최소값 (보이는 거리에 맞춰 더 늘어난다)
     sky: [0.55, 0.74, 0.92] as [number, number, number],
     underwater: [0.05, 0.24, 0.4] as [number, number, number],
     fogNear: 0.5,

@@ -29,7 +29,7 @@ export const SETTING_DEFS: SettingDef[] = [
   { key: 'lookScale', section: '조작', label: '시점 감도', type: 'range', default: 1, min: sensLo, max: sensHi, step: 0.05, format: (v) => `×${v.toFixed(2)}` },
   { key: 'autoSwing', section: '조작', label: '누르고 있으면 계속 휘두르기', type: 'toggle', default: true },
 
-  { key: 'viewDistance', section: '화면', label: '시야 거리', hint: '멀수록 먼 곳까지 보이지만 느려진다. 다음에 세계를 열 때 적용된다', type: 'choice', default: 'normal', choices: [['near', '가깝게'], ['normal', '보통'], ['far', '멀리']] },
+  { key: 'viewDistance', section: '화면', label: '시야 거리', hint: '먼 섬은 단순한 모양으로 그린다. 멀수록 항해에는 좋지만 조금 느려진다', type: 'choice', default: '32', choices: [['24', '24청크 (약 380m)'], ['32', '32청크 (약 510m)'], ['48', '48청크 (약 770m)'], ['64', '64청크 (약 1km)'], ['96', '96청크 (약 1.5km)']] },
   { key: 'renderScale', section: '화면', label: '해상도 배율', hint: '낮추면 화면이 거칠어지지만 빨라진다', type: 'range', default: 1, min: 0.5, max: 1.5, step: 0.05, format: (v) => `×${v.toFixed(2)}` },
   { key: 'showCoords', section: '화면', label: '좌표 표시', type: 'toggle', default: true },
 

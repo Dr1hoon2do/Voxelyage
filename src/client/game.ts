@@ -16,6 +16,7 @@ import { AnchorViews } from './render/anchorView';
 import { BalanceView } from './render/balanceView';
 import { PhysicsDebugView } from './render/physicsDebug';
 import { ChunkManager } from './render/chunkManager';
+import { LodTerrain } from './render/lodTerrain';
 import { GameRenderer } from './render/renderer';
 import { DropsView, Particles, ViewModel } from './render/effects';
 import { Hud } from './ui/hud';
@@ -35,8 +36,6 @@ export { seedFromText };
 type State = 'menu' | 'loading' | 'ready' | 'playing' | 'paused' | 'inv';
 
 const $ = (id: string) => document.getElementById(id) as HTMLElement;
-/** 시야 거리 설정 → 청크 반경 배율 */
-const VIEW_SCALE: Record<string, number> = { near: 0.67, normal: 1, far: 1.5 };
 
 export class Game implements InputHost {
   readonly canvas = $('c') as HTMLCanvasElement;
@@ -61,6 +60,9 @@ export class Game implements InputHost {
   sim: Sim | null = null;
   player: PlayerState | null = null;
   private chunks: ChunkManager | null = null;
+  private lod: LodTerrain | null = null;
+  /** 정밀 청크가 그려지는 수평 청크 반경 */
+  private detailRadius = 8;
   private ships: ShipViews | null = null;
   private anchorViews: AnchorViews | null = null;
   private physView: PhysicsDebugView | null = null;
@@ -160,8 +162,17 @@ export class Game implements InputHost {
       case 'diagnostics':
         if (this.sim) this.sim.recorder = value ? this.newRecorder() : null;
         break;
-      // viewDistance 는 세계를 열 때(begin) 읽는다
+      case 'viewDistance':
+        this.applyViewDistance();
+        break;
     }
+  }
+
+  /** 보이는 거리 설정(청크)을 먼 지형·안개·카메라에 반영한다 */
+  private applyViewDistance(): void {
+    const far = Math.max(this.detailRadius, Number(this.settings.get<string>('viewDistance')) || 32);
+    this.lod?.setFarChunks(far);
+    this.gl.setViewDistance(this.detailRadius * 16, far * 16);
   }
 
   private newRecorder(): DiagnosticRecorder {
@@ -348,11 +359,12 @@ export class Game implements InputHost {
     sim.recorder = this.settings.get<boolean>('diagnostics') ? this.newRecorder() : null;
     this.anomalySeen = 0;
     const r = CONFIG.render;
-    const k = VIEW_SCALE[this.settings.get<string>('viewDistance')] ?? 1;
-    const h = Math.max(2, Math.round((this.touchMode ? r.viewRadius.touch : r.viewRadius.desktop) * k));
+    const h = this.touchMode ? r.viewRadius.touch : r.viewRadius.desktop;
     const v = this.touchMode ? r.viewHeight.touch : r.viewHeight.desktop;
+    this.detailRadius = h;
     this.chunks.setViewDistance(h, v);
-    this.gl.setViewDistance(h * 16);
+    this.lod = new LodTerrain(this.gl.scene, sim.gen, this.gl.materials.solid);
+    this.applyViewDistance();
     this.state = 'loading';
     this.acc = 0;
     $('loadBox').hidden = false;
@@ -366,6 +378,8 @@ export class Game implements InputHost {
     this.physView = null;
     this.balanceView = null;
     this.chunks?.disposeAll();
+    this.lod?.dispose();
+    this.lod = null;
     this.ships?.disposeAll();
     this.anchorViews?.disposeAll();
     this.chunks = null;
@@ -516,6 +530,7 @@ export class Game implements InputHost {
     // 월드·선박 메시
     const b = CONFIG.render.streamBudgetMs;
     this.chunks.stream(p.x, p.y, p.z, this.state === 'loading' ? b.loading : playing ? b.play : b.menu);
+    this.lod?.update(p.x, p.z, Math.floor(p.x) >> 4, Math.floor(p.z) >> 4, this.detailRadius, this.state === 'loading' ? 6 : playing ? 3 : 5);
     this.ships.update(sim, alpha, p.rope ? { ship: p.rope, group: p.ropeGroup, kind: p.ropeKind } : undefined);
     this.anchorViews?.update(sim.anchors, this.ships, (id) => sim.getShip(id));
 

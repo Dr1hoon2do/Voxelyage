@@ -46,12 +46,21 @@ src/client/   Three.js 렌더링, 입력, HUD, 저장
   swing.ts      휘두르기 상태 머신
   util.ts       fmtTime · seedFromText
   settings/     settings.ts (SETTING_DEFS 한 줄 = 설정 한 항목, 저장, onChange)
-  render/       renderer · chunkManager · shipView · sailView(돛 천·줄·풍향계) · oarView · anchorView · effects · physicsDebug · balanceView(무게중심·부력중심)
+  render/       renderer · chunkManager · lodTerrain(먼 섬 LOD) · shipView · sailView(돛 천·줄·풍향계) · oarView · anchorView · effects · physicsDebug · balanceView(무게중심·부력중심)
   ui/           hud · hudPresenter(무엇을 보일지) · inventoryUi · screens(화면 전환) · settingsScreen
   input/        input (키보드·마우스·터치)
   storage/      save (IndexedDB)
 tests/        헤드리스 시뮬레이션 테스트
 ```
+
+### 시야 거리와 먼 지형 (LOD)
+
+- 가까운 곳(데스크톱 8청크, 터치 5청크)은 지금처럼 청크를 정밀하게 만들어 그린다 (`ChunkManager`).
+- 그 너머는 `LodTerrain` 이 월드 생성기의 지표 높이(`WorldGen.surfaceAt`)만으로 높이 격자 메시를 만든다. 청크를 만들지 않아서 아주 싸다 (64청크 범위가 약 24ms, 삼각형 3천 개 안팎).
+  타일(128 블록)마다 샘플 간격이 거리에 따라 4 → 8 → 16 블록으로 성기어진다. 정밀 청크 구역은 뚫어 두어 겹치지 않는다.
+- 물은 그리지 않는다. 먼바다 판(`renderer.ts`)이 덮고, 색은 정밀 구역의 반투명 물과 이어지도록 맞춘다. 물속 지형은 수면 바로 아래에서 평평하게 잘라 그린다 (가까운 물을 통해 물속 비탈이 비치는 것을 막으려고).
+- 나무와 플레이어가 바꾼 블록은 먼 지형에 반영하지 않는다.
+- 설정 → 화면 → ‘시야 거리’ 로 24 / 32 / 48 / 64 / 96 청크를 고른다 (기본 32청크 ≈ 510 m). 안개와 카메라 먼 평면이 거기에 맞춰진다.
 
 ### 설정 (`client/settings/settings.ts`)
 

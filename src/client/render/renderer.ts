@@ -1,9 +1,20 @@
 /** GameRenderer — Three.js 장면, 카메라, 안개, 조준 상자, 먼바다 */
 import * as THREE from 'three';
+import { BLOCK_LINEAR, Block } from '../../shared/world/blocks';
 import { CONFIG } from '../../shared/core/config';
 import { SEA_LEVEL } from '../../shared/core/constants';
 
 const lin = (c: [number, number, number]) => new THREE.Color().setRGB(c[0], c[1], c[2]);
+
+/**
+ * 먼바다 판의 색: 정밀 청크의 반투명 물은 바닥(돌)이 비쳐 보이므로 '물 × 불투명도 + 바닥 × 나머지' 로 맞춰,
+ * 두 구역의 경계에 색 줄이 생기지 않게 한다.
+ */
+function farSeaColor(): THREE.Color {
+  const w = CONFIG.render.waterColor, o = CONFIG.render.waterOpacity;
+  const s = (i: number) => BLOCK_LINEAR[Block.Stone * 3 + i];
+  return new THREE.Color().setRGB(w[0] * o + s(0) * (1 - o), w[1] * o + s(1) * (1 - o), w[2] * o + s(2) * (1 - o));
+}
 
 export class GameRenderer {
   readonly renderer: THREE.WebGLRenderer;
@@ -57,7 +68,7 @@ export class GameRenderer {
     // 청크가 로드된 범위 밖의 먼바다: 안개에 완전히 묻히는 거리에서 수면과 이어진다
     this.ring = new THREE.Mesh(
       new THREE.RingGeometry(1, 4000, 48, 1).rotateX(-Math.PI / 2),
-      new THREE.MeshBasicMaterial({ color: lin(r.waterColor).multiplyScalar(0.9), side: THREE.DoubleSide }),
+      new THREE.MeshBasicMaterial({ color: farSeaColor(), side: THREE.DoubleSide }),
     );
     this.ring.position.y = SEA_LEVEL - 0.12;
     this.scene.add(this.ring);
@@ -73,12 +84,17 @@ export class GameRenderer {
     this.resize();
   }
 
-  /** 청크 시야 반경(블록)에 맞춰 안개와 먼바다를 맞춘다 */
-  setViewDistance(blocks: number): void {
-    this.viewDist = blocks;
+  /**
+   * detailBlocks: 정밀 청크가 그려지는 반경(블록) — 먼바다 판은 이 너머에서 시작한다.
+   * farBlocks: 먼 지형(LOD)까지 포함한 보이는 거리(블록) — 안개와 카메라 먼 평면을 맞춘다.
+   */
+  setViewDistance(detailBlocks: number, farBlocks = detailBlocks): void {
+    this.viewDist = farBlocks;
     this.ring.scale.setScalar(1);
     this.ring.geometry.dispose();
-    this.ring.geometry = new THREE.RingGeometry(blocks * 0.97, 4000, 48, 1).rotateX(-Math.PI / 2);
+    this.ring.geometry = new THREE.RingGeometry(detailBlocks * 0.97, Math.max(4000, farBlocks * 3), 48, 1).rotateX(-Math.PI / 2);
+    this.camera.far = Math.max(CONFIG.render.far, farBlocks * 1.6);
+    this.camera.updateProjectionMatrix();
     this.applyFog();
   }
 
