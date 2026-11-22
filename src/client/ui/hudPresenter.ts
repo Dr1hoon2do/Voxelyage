@@ -86,11 +86,11 @@ export class HudPresenter {
     }
     const w = sim.wind();
     const h = headingOf(rigged.q);
-    // 선수 방향·우현 방향 성분으로 화면 속 화살표 각도를 만든다 (위 = 순풍)
     const fx = -Math.sin(h), fz = -Math.cos(h);
     const rx = Math.cos(h), rz = -Math.sin(h);
-    const along = w.x * fx + w.z * fz;
-    const across = w.x * rx + w.z * rz;
+    // 화살표: 플레이어가 바라보는 방향 기준으로 바람이 '오는 쪽'을 가리킨다 (위 = 정면에서 불어옴)
+    const vx = -Math.sin(p.yaw), vz = -Math.cos(p.yaw);
+    const wr = Math.atan2(-(w.x * Math.cos(p.yaw) - w.z * Math.sin(p.yaw)), -(w.x * vx + w.z * vz));
     const grp = p.rope ? rigged.sailGroupById(p.ropeGroup) : undefined; // 줄을 잡았으면 그 돛, 아니면 배 전체 값
     // 지금 돛 각도로 받는 앞쪽 힘을, 가장 잘 받는 경우(약 0.8·k·V²)에 견준 효율
     const sp = CONFIG.ship.windSpeed;
@@ -99,6 +99,6 @@ export class HudPresenter {
     const heel = showHeel ? (Math.acos(Math.max(-1, Math.min(1, rigged.R[4]))) * 180) / Math.PI : null;
     const anchor = sim.anchorSystem.anchorOf(rigged.id);
     const anchorText = anchor ? (anchor.hoisting ? '닻 감는 중' : '닻 내림') : null;
-    this.hud.setShip(true, grp?.set ?? rigged.sailSet, eff, Math.atan2(across, along), ((grp ?? rigged.sailGroups[0]) ? (grp?.trim ?? rigged.sailTrim) - restTrim((grp ?? rigged.sailGroups[0]).axis) : 0), rigged.steer, rigged.rudders.length > 0, heel, anchorText);
+    this.hud.setShip(true, grp?.set ?? rigged.sailSet, eff, wr, ((grp ?? rigged.sailGroups[0]) ? (grp?.trim ?? rigged.sailTrim) - restTrim((grp ?? rigged.sailGroups[0]).axis) : 0), rigged.steer, rigged.rudders.length > 0, heel, anchorText);
   }
 }
