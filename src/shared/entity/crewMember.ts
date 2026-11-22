@@ -27,6 +27,8 @@ export interface CrewLook {
 
 export class CrewMember extends LivingEntity {
   readonly type = 'crew';
+  /** 이 선원이 원래 속한 배 (승선해 다른 배에 가 있어도 그대로). 0 = 없음 */
+  home = 0;
   /** 지금 맡은 자리 id ('helm' | 'sail:3' | 'oar:x,y,z' | 'anchor') */
   station: string | null = null;
   private path: Cell[] | null = null;
@@ -49,6 +51,7 @@ export class CrewMember extends LivingEntity {
     team = 'player',
   ) {
     super(id, x, y, z, yaw, ship, name);
+    this.home = ship;
     this.team = team;
     this.maxHealth = this.health = 70;
     this.lastX = x;
@@ -57,14 +60,19 @@ export class CrewMember extends LivingEntity {
 
   /** 모습 색: 같은 편은 같은 옷 */
   get look(): CrewLook {
-    return this.team === 'pirate'
-      ? { skin: 0xc79a74, shirt: 0x5a2a2a, pants: 0x2a2a30, hat: 0x1d1d22 }
-      : { skin: 0xd9a37a, shirt: 0x2f7a6a, pants: 0x3a3a46, hat: 0xb83a3a };
+    if (this.team === 'pirate') return { skin: 0xc79a74, shirt: 0x5a2a2a, pants: 0x2a2a30, hat: 0x1d1d22 };
+    if (this.team === 'merchant') return { skin: 0xd9a37a, shirt: 0x8a6a3a, pants: 0x4a3b2a, hat: 0xd8c9a0 };
+    return { skin: 0xd9a37a, shirt: 0x2f7a6a, pants: 0x3a3a46, hat: 0xb83a3a };
   }
 
   /** 죽으면 해적은 전리품(금화·탄약)을 떨어뜨린다 */
   protected onDeath(sim: Sim): void {
     this.removed = true;
+    if (this.team === 'merchant') {
+      const w = this.worldPos(sim);
+      sim.spawnDrop(Item.Coin, 5 + Math.floor(hash2(this.id, 5, sim.seed) * 15), w.x, w.y + 1, w.z, 0.3, 1.6, 0.2);
+      if (hash2(this.id, 9, sim.seed) < 0.5) sim.spawnDrop(Item.SmokedFish, 2, w.x, w.y + 1, w.z, -0.2, 1.5, 0.3);
+    }
     if (this.team === 'pirate') {
       const w = this.worldPos(sim);
       const n = Math.floor(8 + hash2(this.id, 5, sim.seed) * 30);
@@ -72,7 +80,7 @@ export class CrewMember extends LivingEntity {
       if (hash2(this.id, 6, sim.seed) < 0.6) sim.spawnDrop(Item.Bullet, 4 + Math.floor(hash2(this.id, 7, sim.seed) * 8), w.x, w.y + 1, w.z, -0.3, 1.6, 0.3);
       if (hash2(this.id, 8, sim.seed) < 0.35) sim.spawnDrop(Item.Gunpowder, 2, w.x, w.y + 1, w.z, 0.1, 1.5, -0.4);
     }
-    sim.events.push(this.owner, `${this.name} 선원이 쓰러졌다`, this.team === 'pirate' ? '' : 'bad');
+    if (this.owner) sim.events.push(this.owner, `${this.name} 선원이 쓰러졌다`, 'bad');
   }
 
   describe(): string | null {
@@ -167,12 +175,13 @@ export class CrewMember extends LivingEntity {
   }
 
   snapshot(): CrewSnapshot {
-    return { ...super.snapshot(), owner: this.owner, station: this.station };
+    return { ...super.snapshot(), owner: this.owner, station: this.station, home: this.home };
   }
 
   static from(s: CrewSnapshot): CrewMember {
     const c = new CrewMember(s.id, s.owner, s.ship, s.name, s.x, s.y, s.z, s.yaw, typeof s.team === 'string' ? s.team : 'player');
     c.restoreLiving(s);
+    c.home = typeof s.home === 'number' ? s.home : s.ship;
     return c;
   }
 }
@@ -180,6 +189,7 @@ export class CrewMember extends LivingEntity {
 export interface CrewSnapshot extends EntitySnapshot {
   owner: number;
   station: string | null;
+  home?: number;
 }
 
 const STATION_NAME: Record<string, string> = { helm: '조타', sail: '돛', oar: '노', anchor: '닻' };

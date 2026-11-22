@@ -87,7 +87,7 @@ describe('닻', () => {
     const a = sim.dropAnchor(ship, 5, 3, 9, 22);
     run(sim, 5);
     const snap = JSON.parse(JSON.stringify(sim.snapshot()));
-    expect(snap.v).toBe(7);
+    expect(snap.v).toBe(8);
     const back = Sim.restore(snap, { autoGenerate: true });
     expect(back.anchors.length).toBe(1);
     expect(back.anchors[0].ship).toBe(a.ship);

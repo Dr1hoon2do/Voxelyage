@@ -6,7 +6,7 @@ import { MAST_FACE } from './sailRig';
 import { DeckNav, type Cell } from './deckNav';
 import type { Ship } from './ship';
 
-export type StationKind = 'helm' | 'sail' | 'oar' | 'anchor';
+export type StationKind = 'helm' | 'sail' | 'oar' | 'anchor' | 'cannon';
 
 export interface Station {
   /** 'helm' | 'sail:<그룹 id>' | 'oar:x,y,z' | 'anchor' */
@@ -42,6 +42,11 @@ export function stationsOf(ship: Ship): Station[] {
     const cell: Cell = [ship.oars[i], ship.oars[i + 1], ship.oars[i + 2]];
     const st = nav.nearestWalkable(cell[0] + 0.5, cell[1] - 1, cell[2] + 0.5, 2);
     if (st) list.push({ id: `oar:${cell.join(',')}`, kind: 'oar', stand: st, look: [cell[0] + 0.5, cell[2] + 0.5], cell });
+  }
+  for (let i = 0; i < ship.cannonCells.length; i += 3) {
+    const cell: Cell = [ship.cannonCells[i], ship.cannonCells[i + 1], ship.cannonCells[i + 2]];
+    const st = nav.nearestWalkable(cell[0] + 0.5, cell[1], cell[2] + 0.5, 2);
+    if (st) list.push({ id: `cannon:${cell.join(',')}`, kind: 'cannon', stand: st, look: [cell[0] + 0.5, cell[2] + 0.5], cell });
   }
   if (ship.anchorCells.length) {
     const c: Cell = [ship.anchorCells[0], ship.anchorCells[1], ship.anchorCells[2]];

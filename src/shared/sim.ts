@@ -43,6 +43,7 @@ import { VitalsSystem } from './systems/vitals';
 import { WeatherSystem } from './systems/weather';
 import { CrewSystem, type CrewCommand } from './systems/crew';
 import { CombatSystem } from './systems/combat';
+import { SeaTraffic, type TrafficSnapshot } from './systems/seaTraffic';
 import { SimEffects } from './systems/effects';
 import type { OrdersSnapshot } from './ships/shipOrders';
 import './entity/crewMember';
@@ -91,6 +92,7 @@ export interface SimSnapshot {
   entities?: EntitySnapshot[];
   nextEntityId?: number;
   crewOrders?: OrdersSnapshot[];
+  traffic?: TrafficSnapshot[];
   /** 상인을 이미 세운 항구 표식 */
   harbors?: string[];
 }
@@ -131,6 +133,8 @@ export class Sim implements PlayerContext {
   readonly weather = new WeatherSystem(this);
   readonly crew = new CrewSystem(this);
   readonly combat = new CombatSystem(this);
+  /** 바다의 NPC 배 (상선·해적선) */
+  readonly traffic = new SeaTraffic(this);
   /** 화면에 알릴 순간 효과 (총구 불꽃, 폭발 …) */
   readonly effects = new SimEffects();
   /** 화폐 아이템 id (사망 시 일부를 잃는다) */
@@ -168,6 +172,7 @@ export class Sim implements PlayerContext {
     };
     this.windBase = hash2(seed, 77, 5) * Math.PI * 2;
     this.harbors.auto = !opts.generate;
+    this.traffic.auto = !opts.generate;
   }
 
   /** 엔티티의 충돌 몸을 맞추기 위한 현재 월드 위치들 (찌처럼 몸이 없는 것은 뺀다) */
@@ -242,6 +247,7 @@ export class Sim implements PlayerContext {
     this.vitals.update(dt, entries);
     this.hunger.update(dt);
     this.spoilage.update(dt);
+    this.traffic.update(dt);
     this.crew.update(dt);
     this.entities.update(dt);
     this.harbors.update(dt);
@@ -512,6 +518,7 @@ export class Sim implements PlayerContext {
       entities: this.entities.snapshot().entities,
       nextEntityId: this.entities.nextId,
       crewOrders: this.crew.snapshot(),
+      traffic: this.traffic.snapshot(),
       harbors: this.harbors.snapshot(),
       drops: this.drops.filter((d) => !d.ship).map((d) => ({ id: d.id, item: d.item, n: d.n, x: d.x, y: d.y, z: d.z, age: d.age })),
     };
@@ -535,6 +542,7 @@ export class Sim implements PlayerContext {
     sim.entities.restore(s.entities, s.nextEntityId);
     sim.harbors.restore(s.harbors);
     sim.crew.restore(s.crewOrders);
+    sim.traffic.restore(s.traffic);
     return sim;
   }
 }

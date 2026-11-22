@@ -18,7 +18,7 @@ import type { PlayerState } from '../player';
 import type { Sim } from '../sim';
 
 export type CrewCommand =
-  | { type: 'sails_full' | 'sails_furl' | 'anchor_drop' | 'anchor_raise' | 'row_fwd' | 'row_back' | 'row_stop' | 'halt' }
+  | { type: 'sails_full' | 'sails_furl' | 'anchor_drop' | 'anchor_raise' | 'row_fwd' | 'row_back' | 'row_stop' | 'halt' | 'fire_on' | 'fire_off' }
   | { type: 'goto'; x: number; z: number };
 
 export interface CrewResult {
@@ -86,6 +86,8 @@ export class CrewSystem {
       case 'row_fwd': o.rowing = 'fwd'; text = '노를 저어라!'; break;
       case 'row_back': o.rowing = 'back'; text = '거꾸로 저어라!'; break;
       case 'row_stop': o.rowing = 'off'; text = '노를 멈춰라!'; break;
+      case 'fire_on': o.fire = true; text = '대포 사격 개시!'; break;
+      case 'fire_off': o.fire = false; text = '사격 중지!'; break;
       case 'halt': Object.assign(o, newOrders(), { sails: 'furl' as const, team: o.team }); text = '멈춰라! 돛을 접고 대기한다'; break;
       case 'goto':
         o.goto = { x: cmd.x, z: cmd.z };
@@ -172,6 +174,7 @@ export class CrewSystem {
     const needed: Station[] = [];
     const want = (s: Station) => needed.push(s);
     const anchorJob = o.anchor !== 'keep' || (!!o.goto && anchored);
+    for (const s of stations) if (s.kind === 'cannon' && o.fire) want(s);
     for (const s of stations) if (s.kind === 'anchor' && anchorJob) want(s);
     for (const s of stations) if (s.kind === 'helm' && !!o.goto && !playerAtHelm && !anchored) want(s);
     const rowOnly = !!d && d.rowOnly;
@@ -219,7 +222,7 @@ export class CrewSystem {
   }
 
   /** 선원이 자리에 도착해 있는 동안 매 틱: 그 자리의 일을 사람 속도로 한다. 몸짓 이름을 돌려준다 */
-  operate(_crew: CrewMember, ship: Ship, st: Station, dt: number): string {
+  operate(crew: CrewMember, ship: Ship, st: Station, dt: number): string {
     const o = this.ordersOf(ship.id);
     const d = this.desired.get(ship.id);
     const S = CONFIG.ship.sail;
@@ -254,6 +257,10 @@ export class CrewSystem {
         ship.setOarCmd(st.cell[0], st.cell[1], st.cell[2], row);
         return row !== 0 ? 'row' : 'none';
       }
+      case 'cannon': {
+        if (!st.cell) return 'none';
+        return this.operateCannon(crew, ship, st.cell);
+      }
       case 'anchor': {
         const a = this.sim.anchorSystem.anchorOf(ship.id);
         if (o.anchor === 'drop' && !a && st.cell) {
@@ -272,9 +279,41 @@ export class CrewSystem {
     }
   }
 
+  /** 포수: 장전하고(플레이어 선원은 주인의 포탄·화약을 쓴다) 가까운 적을 겨눠 쏜다 */
+  private operateCannon(crew: CrewMember, ship: Ship, cell: Cell): string {
+    const sim = this.sim;
+    const [cx, cy, cz] = cell;
+    if (!sim.combat.cannonReady(ship.id, cx, cy, cz) && !sim.combat.cannonLoaded({ kind: 'ship', ship, x: cx, y: cy, z: cz, nx: 0, ny: 0, nz: 0, dist: 0, id: 0 })) {
+      // 장전: 해적 같은 AI 는 그냥 채우고, 플레이어 선원은 주인의 인벤토리를 쓴다
+      if (crew.team === 'player') {
+        const owner = sim.players.find((p) => p.id === crew.owner);
+        if (!owner) return 'none';
+        const inv = sim.inventoryOf(owner);
+        if (!inv.has(Item.Cannonball) || !inv.has(Item.Gunpowder)) return 'none';
+        inv.remove(Item.Cannonball, 1);
+        inv.remove(Item.Gunpowder, 1);
+      }
+      sim.combat.loadCannon(ship.id, cx, cy, cz);
+      return 'pull';
+    }
+    const from = ship.localToWorld(cx + 0.5, cy + 0.5, cz + 0.5, { x: 0, y: 0, z: 0 });
+    const foe = sim.combat.nearestFoe(crew.team, from.x, from.y, from.z, 115, crew.id);
+    if (!foe) return 'none';
+    // 목표의 속도(배 위에 있으면 그 배의 속도)만큼 앞질러 겨눈다
+    const R0 = Math.hypot(foe.x - from.x, foe.z - from.z);
+    const t = R0 / 40;
+    const tx = foe.x + foe.vx * t, tz = foe.z + foe.vz * t, ty = foe.y + 1;
+    const dx = tx - from.x, dz = tz - from.z, R = Math.hypot(dx, dz) || 1;
+    const v = 46, g = 14;
+    const elev = Math.atan2(ty - from.y, R) + 0.5 * Math.asin(Math.min(0.95, (g * R) / (v * v)));
+    const hx = dx / R, hz = dz / R;
+    const fired = sim.combat.crewFireCannon(ship.id, cx, cy, cz, ship, Math.cos(elev) * hx, Math.sin(elev), Math.cos(elev) * hz, crew.team, crew.id);
+    return fired ? 'pull' : 'aim';
+  }
+
   /* ---------------- 저장 ---------------- */
   snapshot(): OrdersSnapshot[] {
-    return [...this.orders].map(([ship, o]) => ({ ship, sails: o.sails, rowing: o.rowing, goto: o.goto }));
+    return [...this.orders].map(([ship, o]) => ({ ship, sails: o.sails, rowing: o.rowing, goto: o.goto, team: o.team, fire: o.fire }));
   }
 
   restore(list: OrdersSnapshot[] | undefined): void {
@@ -284,6 +323,8 @@ export class CrewSystem {
       o.sails = s.sails;
       o.rowing = s.rowing;
       o.goto = s.goto;
+      o.team = s.team ?? 'player';
+      o.fire = !!s.fire;
       o.origin = null; // 불러온 뒤에는 현재 위치에서 다시 기준 항로를 잡는다
     }
   }

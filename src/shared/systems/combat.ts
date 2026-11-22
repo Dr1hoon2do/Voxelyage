@@ -45,6 +45,9 @@ export interface Foe {
   x: number;
   y: number;
   z: number;
+  /** 월드 속도 (배 위에 있으면 배의 속도) — 앞질러 겨눌 때 쓴다 */
+  vx: number;
+  vz: number;
   dist: number;
 }
 
@@ -141,13 +144,19 @@ export class CombatSystem {
       if (!(e instanceof LivingEntity) || e.removed || e.dead || e.id === excludeEntity || !isHostile(team, e.team)) continue;
       const w = e.worldPos(this.sim);
       const d = Math.hypot(w.x - x, w.y - y, w.z - z);
-      if (d < range && (!best || d < best.dist)) best = { kind: 'entity', entity: e, x: w.x, y: w.y, z: w.z, dist: d };
+      if (d < range && (!best || d < best.dist)) {
+        const sh = e.ship ? this.sim.getShip(e.ship) : undefined;
+        best = { kind: 'entity', entity: e, x: w.x, y: w.y, z: w.z, vx: (sh?.vx ?? 0) + (sh ? 0 : e.vx), vz: (sh?.vz ?? 0) + (sh ? 0 : e.vz), dist: d };
+      }
     }
     if (isHostile(team, 'player')) {
       for (const p of this.sim.players) {
         if (p.dead) continue;
         const d = Math.hypot(p.x - x, p.y - y, p.z - z);
-        if (d < range && (!best || d < best.dist)) best = { kind: 'player', player: p, x: p.x, y: p.y, z: p.z, dist: d };
+        if (d < range && (!best || d < best.dist)) {
+          const sh = p.groundShip ? this.sim.getShip(p.groundShip) : undefined;
+          best = { kind: 'player', player: p, x: p.x, y: p.y, z: p.z, vx: sh ? sh.vx : p.vx, vz: sh ? sh.vz : p.vz, dist: d };
+        }
       }
     }
     return best;

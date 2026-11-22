@@ -133,6 +133,8 @@ export class Ship {
   oarCmd = new Float32Array(0);
   /** 닻 블록 칸들 (x,y,z 반복) */
   anchorCells = new Int32Array(0);
+  /** 대포 블록 칸들 (x,y,z 반복) */
+  cannonCells = new Int32Array(0);
   vanes = new Int32Array(0);
   buoy = new Float32Array(0); // 부력을 받는 칸의 중심 (로컬, 절대)
   nBuoy = 0;
@@ -205,6 +207,13 @@ export class Ship {
     this.y = oy + this.comY;
     this.z = oz + this.comZ;
     this.vx = this.vy = this.vz = this.wx = this.wy = this.wz = 0;
+    this.savePrev();
+  }
+
+  /** 뱃머리를 heading(rad, headingOf 규약)으로 돌려 놓는다 (무게중심은 그대로). 배치 직후에 쓴다 */
+  setHeading(h: number): void {
+    this.q.set(0, Math.sin(h / 2), 0, Math.cos(h / 2));
+    this.updateR();
     this.savePrev();
   }
 
@@ -405,6 +414,7 @@ export class Ship {
     const oars: number[] = [];
     const vanes: number[] = [];
     const anchorBlocks: number[] = [];
+    const cannonBlocks: number[] = [];
     let M = 0, mx = 0, my = 0, mz = 0, sxx = 0, syy = 0, szz = 0, sxy = 0, sxz = 0, syz = 0;
     let minX = Infinity, minY = Infinity, minZ = Infinity, maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
     let helm: [number, number, number] | null = null;
@@ -435,6 +445,7 @@ export class Ship {
         if (id === Block.Oar) oars.push(lx, ly, lz);
         if (id === Block.Vane) vanes.push(lx, ly, lz);
         if (id === Block.Anchor) anchorBlocks.push(lx, ly, lz);
+        if (id === Block.Cannon) cannonBlocks.push(lx, ly, lz);
         if (isHelm(id) && !helm) {
           helm = [lx, ly, lz];
           helmFacing = facingOf(id);
@@ -461,6 +472,7 @@ export class Ship {
     this.oarCmd = new Float32Array(oars.length / 3);
     this.vanes = Int32Array.from(vanes);
     this.anchorCells = Int32Array.from(anchorBlocks);
+    this.cannonCells = Int32Array.from(cannonBlocks);
     this.helm = helm;
     this.helmFacing = helmFacing;
     this.mass = M;

@@ -82,7 +82,7 @@ export class HudPresenter {
     const ncrew = cship ? sim.crew.crewOf(cship.id).length : 0;
     if (cship && ncrew) {
       const o = sim.crew.ordersOf(cship.id);
-      this.hud.setCrewBar(ncrew, cship.sailGroups.some((g) => g.set > 0.3), !!sim.anchorSystem.anchorOf(cship.id), o.rowing !== 'off', !!o.goto);
+      this.hud.setCrewBar(ncrew, cship.sailGroups.some((g) => g.set > 0.3), !!sim.anchorSystem.anchorOf(cship.id), o.rowing !== 'off', !!o.goto, o.fire);
     } else this.hud.setCrewBar(0, false, false, false, false);
     this.hud.setVitals(p.health / CONFIG.vitals.maxHealth, p.stamina / CONFIG.vitals.maxStamina, p.breath, p.exhausted, p.headUnder);
     this.hud.setClock(`${sim.clock.label()} · ${WEATHER_NAME[sim.weather.kind()]} · 허기 ${Math.round(p.hunger * 100)}%`);

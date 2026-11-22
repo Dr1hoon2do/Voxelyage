@@ -18,6 +18,7 @@ export class Hud {
     cbSails: $('cbSails'),
     cbAnchor: $('cbAnchor'),
     cbRow: $('cbRow'),
+    cbFire: $('cbFire'),
     hdg: $('hdg'),
     pos: $('pos'),
     shipPanel: $('shipPanel'),
@@ -76,7 +77,7 @@ export class Hud {
   }
 
   /** 선원 지시 막대: 선원이 있는 배 위에 있을 때만 보인다. 상태에 맞게 단추 이름이 바뀐다 */
-  setCrewBar(crew: number, sailsUp: boolean, anchored: boolean, rowing: boolean, goto: boolean): void {
+  setCrewBar(crew: number, sailsUp: boolean, anchored: boolean, rowing: boolean, goto: boolean, firing = false): void {
     this.el.crewBar.classList.toggle('show', crew > 0);
     if (crew <= 0) return;
     this.el.crewInfo.textContent = `선원 ${crew}명${goto ? ' · 이동 중' : ''}`;
@@ -84,6 +85,8 @@ export class Hud {
     (this.el.cbAnchor.lastElementChild as HTMLElement).textContent = anchored ? '닻 올려라' : '닻 내려라';
     (this.el.cbRow.lastElementChild as HTMLElement).textContent = rowing ? '노 멈춰라' : '노 저어라';
     this.el.cbRow.classList.toggle('on', rowing);
+    (this.el.cbFire.lastElementChild as HTMLElement).textContent = firing ? '사격 중지' : '대포 사격';
+    this.el.cbFire.classList.toggle('on', firing);
   }
 
   /** 맞았을 때 화면 가장자리가 붉게 번쩍인다 (0~1) */

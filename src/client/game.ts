@@ -133,7 +133,7 @@ export class Game implements InputHost {
     });
     $('btnInvClose').addEventListener('click', () => this.closeInventory());
     $('btnRespawn').addEventListener('click', () => this.respawn());
-    for (const [id, k] of [['cbSails', 'sails'], ['cbAnchor', 'anchor'], ['cbRow', 'row'], ['cbGoto', 'goto'], ['cbHalt', 'halt']] as const) {
+    for (const [id, k] of [['cbSails', 'sails'], ['cbAnchor', 'anchor'], ['cbRow', 'row'], ['cbFire', 'fire'], ['cbGoto', 'goto'], ['cbHalt', 'halt']] as const) {
       $(id).addEventListener('pointerdown', (e) => {
         e.preventDefault();
         this.crewCommand(k);
@@ -738,7 +738,7 @@ export class Game implements InputHost {
   }
 
   /** 선원에게 지시한다 (키 V·X·C·G·B 또는 화면 단추) */
-  crewCommand(kind: 'sails' | 'anchor' | 'row' | 'goto' | 'halt'): void {
+  crewCommand(kind: 'sails' | 'anchor' | 'row' | 'goto' | 'halt' | 'fire'): void {
     const sim = this.sim, p = this.player;
     if (!sim || !p || this.state !== 'playing') return;
     const ship = sim.crew.shipOf(p);
@@ -753,6 +753,7 @@ export class Game implements InputHost {
       case 'anchor': cmd = { type: sim.anchorSystem.anchorOf(ship.id) ? 'anchor_raise' : 'anchor_drop' }; break;
       case 'row': cmd = { type: o.rowing === 'off' ? 'row_fwd' : 'row_stop' }; break;
       case 'halt': cmd = { type: 'halt' }; break;
+      case 'fire': cmd = { type: o.fire ? 'fire_off' : 'fire_on' }; break;
       case 'goto': {
         const g = this.aimPoint(sim);
         if (!g) {
