@@ -161,6 +161,25 @@ describe('나무 쓰러뜨리기', () => {
     return { sim, p, logs: count(sim.world, Block.Log), leaves: count(sim.world, Block.Leaves) };
   }
 
+  it('잎이 언덕(땅 블록)에 닿아 있어도 줄기를 베면 잎까지 한 덩어리로 쓰러진다 (잎이 허공에 남지 않는다)', () => {
+    const { sim, p, leaves } = fell();
+    // 가장 낮은 잎 한 칸 옆에 돌을 붙인다 (비탈에 닿은 수관)
+    let target: [number, number, number] | null = null;
+    for (let y = 40; y < 60 && !target; y++)
+      for (let z = -3; z <= 3 && !target; z++)
+        for (let x = -3; x <= 3; x++)
+          if (sim.world.getBlock(x, y, z) === Block.Leaves && sim.world.getBlock(x, y - 1, z) === Block.Air) {
+            target = [x, y, z];
+            break;
+          }
+    expect(target).not.toBeNull();
+    const [lx, ly, lz] = target!;
+    sim.world.setBlock(lx, ly - 1, lz, Block.Stone); // 잎 바로 아래에 땅 블록
+    sim.breakTarget(T(0, 41, 0, Block.Log), p);
+    expect(count(sim.world, Block.Leaves)).toBe(0); // 잎이 땅에 붙어 남지 않는다
+    expect(sim.ships.reduce((n, s) => n + s.solid.length / 3, 0)).toBeGreaterThanOrEqual(4 + leaves - 1);
+  });
+
   it('줄기를 베면 위쪽이 하나의 잔해로 떨어져 나온다', () => {
     const { sim, p, logs, leaves } = fell();
     expect(logs).toBe(6);

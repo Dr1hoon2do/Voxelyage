@@ -118,6 +118,9 @@ export function findUnsupported(world: World, seeds: ReadonlyArray<readonly [num
     for (const [dx, dy, dz] of D6) {
       const nb = world.getBlock(x + dx, y + dy, z + dz);
       if (nb !== -1 && !isAnchor(nb)) continue;
+      // 잎은 땅에 직접 붙어 있지 못한다: 통나무를 거쳐서만 지탱된다 (언덕에 닿은 잎이 쓰러진 나무의 잎을 허공에 붙잡아 두지 않게).
+      // 아직 로드되지 않은 칸(-1)은 경계 보호용 앵커라서 그대로 둔다
+      if (nb !== -1 && isLeaf(world.getBlock(x, y, z))) continue;
       if (dy !== -1 && BLOCK_BASE[world.getBlock(x, y, z)] === Block.Log) continue; // 통나무는 땅에 박혀 서야 한다: 비탈 옆면에 닿아도 받쳐지지 않는다
       const cost = dy === -1 ? c.v : dy === 1 ? c.hang : c.h;
       best = Math.max(best, 1 - cost);
