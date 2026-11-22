@@ -1,0 +1,106 @@
+import { describe, expect, it } from 'vitest';
+import { Block } from '../src/shared/blocks';
+import { SEA_LEVEL, SEA_Y, TICK_DT } from '../src/shared/constants';
+import { emptyInput } from '../src/shared/player';
+import { Ship } from '../src/shared/ship';
+import { buildSloop } from '../src/shared/shipBuilder';
+import { Sim } from '../src/shared/sim';
+
+/** 평평한 바다: y < 24 는 돌, 24..SEA_Y 는 물 (깊이 16 m) */
+function ocean() {
+  return (_cx: number, cy: number, _cz: number): Uint8Array => {
+    const d = new Uint8Array(4096);
+    for (let ly = 0; ly < 16; ly++)
+      for (let lz = 0; lz < 16; lz++)
+        for (let lx = 0; lx < 16; lx++) {
+          const y = cy * 16 + ly;
+          d[lx + (lz << 4) + (ly << 8)] = y < 24 ? Block.Stone : y <= SEA_Y ? Block.Water : 0;
+        }
+    return d;
+  };
+}
+
+function setup() {
+  const sim = new Sim(1, { autoGenerate: true, generate: ocean() });
+  const ship = new Ship(sim.nextShipId++);
+  buildSloop(ship);
+  ship.placeAt(-3, SEA_LEVEL - 2.1, -5);
+  sim.ships.push(ship);
+  sim.windAngleOverride = -Math.PI / 2; // 선수 쪽으로 부는 뒷바람
+  return { sim, ship };
+}
+const run = (sim: Sim, secs: number) => {
+  for (let i = 0; i < Math.round(secs / TICK_DT); i++) sim.tick(TICK_DT, [emptyInput()]);
+};
+
+describe('닻', () => {
+  it('닻을 내리면 바닥까지 가라앉아 가만히 있는다', () => {
+    const { sim, ship } = setup();
+    run(sim, 2);
+    const a = sim.dropAnchor(ship, 5, 3, 9, 22);
+    run(sim, 8);
+    expect(a.y).toBeLessThan(26); // 바닥(y=24) 근처까지 내려갔다
+    expect(a.y).toBeGreaterThan(24);
+    const body = sim.physics.anchors.bodyOf(a.id)!;
+    expect(Math.hypot(a.vx, a.vy, a.vz)).toBeLessThan(0.5);
+    expect(body).toBeDefined();
+  });
+
+  it('돛을 펴도 닻을 내린 배는 로프 길이 안에 묶여 있다', () => {
+    const free = setup();
+    free.ship.throttle = 1;
+    run(free.sim, 2);
+    const p0 = { x: free.ship.x, z: free.ship.z };
+    run(free.sim, 20);
+    const driftFree = Math.hypot(free.ship.x - p0.x, free.ship.z - p0.z);
+    expect(driftFree).toBeGreaterThan(30); // 닻 없이는 멀리 나아간다
+
+    const { sim, ship } = setup();
+    run(sim, 2);
+    const q0 = { x: ship.x, z: ship.z };
+    sim.dropAnchor(ship, 5, 3, 9, 22);
+    run(sim, 5);
+    ship.throttle = 1;
+    run(sim, 20);
+    const drift = Math.hypot(ship.x - q0.x, ship.z - q0.z);
+    expect(drift).toBeLessThan(driftFree * 0.5);
+    expect(drift).toBeLessThan(30);
+  });
+
+  it('닻을 올리면 다시 자유롭게 움직인다', () => {
+    const { sim, ship } = setup();
+    run(sim, 2);
+    sim.dropAnchor(ship, 5, 3, 9, 22);
+    run(sim, 5);
+    ship.throttle = 1;
+    run(sim, 10);
+    const held = ship.speed;
+    expect(sim.raiseAnchor(ship.id)).toBe(true);
+    run(sim, 10);
+    expect(sim.anchors.length).toBe(0);
+    expect(ship.speed).toBeGreaterThan(held + 1);
+  });
+
+  it('저장하고 불러와도 닻이 이어진다', () => {
+    const { sim, ship } = setup();
+    run(sim, 2);
+    const a = sim.dropAnchor(ship, 5, 3, 9, 22);
+    run(sim, 5);
+    const snap = JSON.parse(JSON.stringify(sim.snapshot()));
+    expect(snap.v).toBe(3);
+    const back = Sim.restore(snap, { autoGenerate: true });
+    expect(back.anchors.length).toBe(1);
+    expect(back.anchors[0].ship).toBe(a.ship);
+    expect(back.anchors[0].length).toBe(22);
+  });
+
+  it('구조물이 사라지면 닻도 없어진다', () => {
+    const { sim, ship } = setup();
+    sim.dropAnchor(ship, 5, 3, 9);
+    run(sim, 1);
+    sim.ships = [];
+    run(sim, 1);
+    expect(sim.anchors.length).toBe(0);
+    expect(sim.physics.anchors.count).toBe(0);
+  });
+});

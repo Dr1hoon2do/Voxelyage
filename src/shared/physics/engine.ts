@@ -6,6 +6,7 @@
  *   ShipBodies        구조물 → 복합 콜라이더 동적 강체     (shipBodies.ts)
  *   PlayerController  플레이어 → 캡슐 강체 + 이동 컨트롤러 (players.ts)
  *   DropBodies        바닥 아이템 → 작은 공 강체           (dropBodies.ts)
+ *   AnchorBodies      닻 → 공 강체 + 로프 관절             (anchorBodies.ts)
  *   ImpactCollector   충돌 충격 수집                       (impacts.ts)
  *   SleepManager      구조물 잠들기 결정                   (sleep.ts)
  *
@@ -18,11 +19,13 @@
  *   5) 마무리 (플레이어·아이템 상태, 잠들기 결정, 지형 정리)
  */
 import RAPIER from '@dimforge/rapier3d-compat';
+import type { Anchor } from '../anchors';
 import { CONFIG } from '../config';
 import type { Drop } from '../drops';
 import type { PlayerContext, PlayerInput, PlayerState } from '../player';
 import type { Ship, ShipEnv } from '../ship';
 import type { World } from '../world';
+import { AnchorBodies } from './anchorBodies';
 import type { PhysicsCore } from './core';
 import { DropBodies } from './dropBodies';
 import { ImpactCollector, type Impact } from './impacts';
@@ -45,6 +48,7 @@ export class Physics implements PhysicsCore {
   readonly ships: ShipBodies;
   readonly players: PlayerController;
   readonly drops: DropBodies;
+  readonly anchors: AnchorBodies;
   private readonly impacts: ImpactCollector;
   private readonly sleeper: SleepManager;
   private readonly forces = new Float64Array(6);
@@ -56,6 +60,7 @@ export class Physics implements PhysicsCore {
     this.ships = new ShipBodies(this.world, this.registry);
     this.players = new PlayerController(this);
     this.drops = new DropBodies(this);
+    this.anchors = new AnchorBodies(this);
     this.impacts = new ImpactCollector(this);
     this.sleeper = new SleepManager(this.ships);
   }
@@ -73,6 +78,7 @@ export class Physics implements PhysicsCore {
     ctx?: PlayerContext,
     players: { p: PlayerState; input: PlayerInput }[] = [],
     drops: readonly Drop[] = [],
+    anchors: readonly Anchor[] = [],
   ): Impact[] {
     this.terrain.beginTick();
     const { present, loaded } = this.prepareShips(ships, env);
@@ -91,10 +97,12 @@ export class Physics implements PhysicsCore {
     const carrying = new Set<Ship>();
     this.drops.prune(drops);
     this.drops.plan(drops, carrying);
+    this.anchors.prune(anchors);
+    this.anchors.plan(anchors, carrying);
     for (const e of live) if (e.rec.ground && !e.rec.ground.pinned) carrying.add(e.rec.ground);
 
     const active = this.wakeAndWatch(loaded);
-    const impacts = this.integrate(active, live, dt, env);
+    const impacts = this.integrate(active, live, dt, env, anchors);
     this.restShips(active, present, carrying, dt);
     this.terrain.sweep();
     return impacts;
@@ -144,7 +152,7 @@ export class Physics implements PhysicsCore {
   }
 
   /** 4) 서브스텝: 힘 계산 → 엔진 한 걸음 → 충격 수집 → 상태 가져오기 */
-  private integrate(active: Ship[], live: LivePlayer[], dt: number, env: ShipEnv): Impact[] {
+  private integrate(active: Ship[], live: LivePlayer[], dt: number, env: ShipEnv, anchors: readonly Anchor[]): Impact[] {
     const out: Impact[] = [];
     const sub = CONFIG.ship.substeps;
     this.world.timestep = dt / sub;
@@ -157,12 +165,14 @@ export class Physics implements PhysicsCore {
       }
       for (const e of live) this.players.applyForces(e.rec, k === 0);
       this.drops.applyForces();
+      this.anchors.applyForces();
       this.world.step(this.impacts.queue);
       this.impacts.collect(out);
       for (const s of active) this.ships.pull(s, this.ships.get(s)!);
     }
     for (const e of live) this.players.finish(e.p, e.rec);
     this.drops.finish();
+    this.anchors.finish(anchors);
     return out;
   }
 

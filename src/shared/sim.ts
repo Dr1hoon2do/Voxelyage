@@ -22,11 +22,13 @@ import { Inventory, starterKit } from './items';
 import { Physics } from './physics';
 import './content'; // 아이템·레시피·상호작용 정의를 레지스트리에 올린다
 import { DiagnosticRecorder } from './diagnostics';
+import type { Anchor, AnchorSnapshot } from './anchors';
 import type { Drop, DropSnapshot } from './drops';
 import { Ship, type ShipSnapshot } from './ship';
 import { SLOOP, buildSloop } from './shipBuilder';
 import { BuildingSystem } from './systems/building';
 import { CollapseSystem } from './systems/collapse';
+import { AnchorSystem } from './systems/anchoring';
 import { DropSystem } from './systems/dropSystem';
 import { ImpactSystem } from './systems/impacts';
 import { MiningSystem } from './systems/mining';
@@ -55,6 +57,7 @@ export interface SimSnapshot {
   ships: ShipSnapshot[];
   players: PlayerState[];
   drops?: DropSnapshot[];
+  anchors?: AnchorSnapshot[];
 }
 
 export class Sim implements PlayerContext {
@@ -77,6 +80,7 @@ export class Sim implements PlayerContext {
   readonly building = new BuildingSystem(this);
   readonly collapse = new CollapseSystem(this);
   readonly dropSystem = new DropSystem(this);
+  readonly anchorSystem = new AnchorSystem(this);
   private readonly impacts = new ImpactSystem(this);
 
   constructor(
@@ -155,12 +159,13 @@ export class Sim implements PlayerContext {
       entries.push({ p, input: inputs[i] ?? emptyInput() });
     }
     // 구조물(선박·잔해)과 플레이어의 물리: 힘 계산, 엔진 적분(지형·구조물·플레이어 충돌 포함), 충격 피해
-    this.impacts.apply(this.physics.step(this.ships, dt, env, this, entries, this.drops));
+    this.impacts.apply(this.physics.step(this.ships, dt, env, this, entries, this.drops, this.anchorSystem.list));
     this.dropSystem.age(dt);
     this.recorder?.record(this, inputs[0]);
     // 가만히 놓인 잔해는 월드 블록으로 다시 굳는다
     for (const s of [...this.ships]) if (s.debris && s.asleep && !s.noSolidify && !s.floating) this.collapse.trySolidify(s);
     if (this.ships.some((s) => s.empty)) this.ships = this.ships.filter((s) => !s.empty);
+    this.anchorSystem.prune();
     this.water.step(CONFIG.world.waterFillPerTick);
   }
 
@@ -251,6 +256,16 @@ export class Sim implements PlayerContext {
   interactHelm(player: PlayerState, t: Target): InteractResult {
     return this.building.interactHelm(player, t);
   }
+  /** 닻을 내린다 (구조물 로컬 칸 좌표에서). 올리기는 raiseAnchor */
+  dropAnchor(ship: Ship, lx: number, ly: number, lz: number, length?: number): Anchor {
+    return this.anchorSystem.drop(ship, lx, ly, lz, length);
+  }
+  raiseAnchor(shipId: number): boolean {
+    return this.anchorSystem.raiseOf(shipId);
+  }
+  get anchors(): Anchor[] {
+    return this.anchorSystem.list;
+  }
   /** 바닥 아이템 목록 */
   get drops(): Drop[] {
     return this.dropSystem.list;
@@ -306,6 +321,7 @@ export class Sim implements PlayerContext {
       ships: this.ships.map((s) => s.serialize()),
       players: this.players.map((p) => ({ ...p })),
       inventories: [...this.inventories].map(([id, inv]) => [id, inv.snapshot()]),
+      anchors: this.anchorSystem.snapshot(),
       drops: this.drops.filter((d) => !d.ship).map((d) => ({ id: d.id, item: d.item, n: d.n, x: d.x, y: d.y, z: d.z, age: d.age })),
     };
   }
@@ -320,6 +336,7 @@ export class Sim implements PlayerContext {
     for (const [id, snap] of s.inventories ?? []) sim.inventories.set(id, Inventory.from(snap));
     for (const d of s.drops ?? []) sim.drops.push({ ...d, vx: 0, vy: 0, vz: 0, ship: 0 });
     sim.dropSystem.nextId = Math.max(1, ...sim.drops.map((d) => d.id + 1));
+    sim.anchorSystem.restore(s.anchors);
     return sim;
   }
 }

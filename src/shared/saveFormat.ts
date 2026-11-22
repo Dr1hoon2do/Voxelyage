@@ -10,7 +10,7 @@
  * 청크(지형 수정)·피해는 IndexedDB 의 별도 저장소라서 client/save.ts 의 DB 버전이 따로 관리한다.
  */
 
-export const SAVE_VERSION = 2;
+export const SAVE_VERSION = 3;
 
 export class SaveTooNewError extends Error {
   constructor(readonly found: number) {
@@ -32,6 +32,8 @@ const MIGRATIONS: Record<number, (s: Raw) => Raw> = {
       inventories: s.inventories ?? [],
     };
   },
+  // 2 → 3: 닻 목록 (예전 저장에는 없다)
+  2: (s) => ({ ...s, anchors: s.anchors ?? [] }),
 };
 
 /** 어떤 버전의 스냅샷이든 최신 형식으로 올린다 (원본은 건드리지 않는다) */
