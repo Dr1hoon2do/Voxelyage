@@ -12,6 +12,7 @@ export class GameRenderer {
   readonly materials: { solid: THREE.MeshBasicMaterial; water: THREE.MeshBasicMaterial; mask: THREE.MeshBasicMaterial };
   readonly hitBox: THREE.LineSegments;
   private readonly ring: THREE.Mesh;
+  private readonly touch: boolean;
   private viewDist = 96;
   private under = false;
   private readonly sky = lin(CONFIG.render.sky);
@@ -21,6 +22,7 @@ export class GameRenderer {
     canvas: HTMLCanvasElement,
     touch: boolean,
   ) {
+    this.touch = touch;
     const r = CONFIG.render;
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: touch ? r.antialias.touch : r.antialias.desktop });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, touch ? r.pixelRatio.touch : r.pixelRatio.desktop));
@@ -61,6 +63,13 @@ export class GameRenderer {
     this.scene.add(this.ring);
 
     window.addEventListener('resize', () => this.resize());
+    this.resize();
+  }
+
+  /** 해상도 배율 (설정). 기기 기본 픽셀 비율 상한에 곱한다 */
+  setRenderScale(scale: number): void {
+    const r = CONFIG.render;
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, (this.touch ? r.pixelRatio.touch : r.pixelRatio.desktop) * scale));
     this.resize();
   }
 

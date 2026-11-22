@@ -1,0 +1,100 @@
+/**
+ * HUD 에 보여 줄 값을 게임 상태에서 만들어 Hud 에 넘긴다 (조준 설명, 상태, 배 패널, 핫바).
+ * Hud 는 화면 요소만 다루고, 무엇을 보일지는 여기서 정한다.
+ */
+import { BLOCK_INFO } from '../../shared/world/blocks';
+import { CONFIG } from '../../shared/core/config';
+import { headingOf } from '../../shared/core/math3d';
+import { ITEMS, type Inventory } from '../../shared/gameplay/items';
+import { MATERIAL, SWING_TIME, damagePerSwing, type ToolNeed } from '../../shared/world/materials';
+import { sailForce } from '../../shared/ships/sail';
+import type { PlayerState } from '../../shared/player';
+import type { Sim, Target } from '../../shared/sim';
+import { fmtTime } from '../util';
+import type { Hud } from './hud';
+
+const KNOTS = 1.944;
+const NEED_NAME: Record<ToolNeed, string> = { shovel: '삽', axe: '도끼', pick: '곡괭이', any: '맨손 가능' };
+const SAIL_TMP = new Float64Array(2);
+
+/** 손에 들 수 있는 것: [맨손(0), ...도구와 재료] */
+export const holdList = (inv: Inventory): number[] => [0, ...inv.holdable()];
+
+/** 조준한 블록 설명: 이름, 누적 피해, 필요 도구와 지금 도구로 남은 시간 */
+export function describeTarget(sim: Sim, p: PlayerState, t: Target, inv: Inventory, dmg: number, touch: boolean): string {
+  const hint = sim.useHint(p, t);
+  if (hint) return hint.replace('{사용}', touch ? '놓기' : '우클릭');
+  const m = MATERIAL[t.id];
+  const name = BLOCK_INFO[t.id].name;
+  if (!m) return name;
+  const tool = inv.tool();
+  const per = damagePerSwing(t.id, tool.cls, tool.quality);
+  const swings = Math.ceil((1 - Math.min(1, dmg)) / per - 1e-6);
+  const left = swings * SWING_TIME[tool.cls];
+  const hurt = dmg > 0.005 ? ` · 피해 ${Math.round(dmg * 100)}%` : '';
+  return `${name}${hurt}\n${NEED_NAME[m.tool]} · ${Number.isFinite(left) && left < 36000 ? `남은 타격 ${swings}회 (약 ${fmtTime(left)})` : '사실상 불가능'}`;
+}
+
+export class HudPresenter {
+  private hotSig = '';
+  private t = 0;
+
+  constructor(private readonly hud: Hud) {}
+
+  /** 핫바를 다음 갱신 때 다시 그린다 */
+  invalidateHotbar(): void {
+    this.hotSig = '';
+  }
+
+  syncHotbar(inv: Inventory): void {
+    const list = holdList(inv);
+    const sig = `${list.join(',')}|${inv.held}|${list.map((id) => (id ? inv.count(id) : 0)).join(',')}`;
+    if (sig === this.hotSig) return;
+    this.hotSig = sig;
+    const entries = list.map((id) => (id === 0 ? { name: '맨손', hex: 0xd9b38c, count: 0 } : { name: ITEMS[id].name, hex: ITEMS[id].hex, count: inv.count(id) }));
+    this.hud.setHotbar(entries, Math.max(0, list.indexOf(inv.held)));
+  }
+
+  /** 가까운 바닥 아이템 줍기 안내 */
+  updatePickHint(sim: Sim, p: PlayerState, playing: boolean, touch: boolean): void {
+    const d = playing && !p.mounted ? sim.nearestDrop(p) : null;
+    if (!d) {
+      this.hud.setPick('', touch);
+      return;
+    }
+    this.hud.setPick(`${ITEMS[d.item]?.name ?? '아이템'} ×${d.n} 줍기`, touch);
+  }
+
+  /** 상태줄·가방 무게·핫바·배 패널 (0.1초에 한 번) */
+  update(now: number, sim: Sim, p: PlayerState, showHeel: boolean): void {
+    if (now - this.t < 100) return;
+    this.t = now;
+    const onShip = sim.getShip(p.mounted || p.groundShip);
+    const mounted = p.mounted ? sim.getShip(p.mounted) : undefined;
+    const speed = onShip ? onShip.speed : Math.hypot(p.vx, p.vz);
+    this.hud.setStatus(speed * KNOTS, p.yaw, p.x, p.y, p.z);
+    this.hud.setJumpMode(!!mounted || !!p.rope);
+    const inv = sim.inventoryOf(p);
+    const wgt = inv.effectiveWeight();
+    this.hud.setWeight(`짐 ${wgt.toFixed(1)} kg · 속도 ${Math.round(inv.speedMul() * 100)}%`, wgt > CONFIG.inventory.comfort);
+    this.syncHotbar(inv);
+    const rigged = mounted ?? (p.rope ? sim.getShip(p.rope) : undefined);
+    if (!rigged) {
+      this.hud.setShip(false);
+      return;
+    }
+    const w = sim.wind();
+    const h = headingOf(rigged.q);
+    // 선수 방향·우현 방향 성분으로 화면 속 화살표 각도를 만든다 (위 = 순풍)
+    const fx = -Math.sin(h), fz = -Math.cos(h);
+    const rx = Math.cos(h), rz = -Math.sin(h);
+    const along = w.x * fx + w.z * fz;
+    const across = w.x * rx + w.z * rz;
+    // 지금 돛 각도로 받는 앞쪽 힘을, 가장 잘 받는 경우(약 0.8·k·V²)에 견준 효율
+    const sp = CONFIG.ship.windSpeed;
+    sailForce(CONFIG.ship.sail, 1, 1, rigged.sailTrim, w.x * sp, w.z * sp, rigged.vx, rigged.vz, fx, fz, rx, rz, SAIL_TMP);
+    const eff = Math.max(0, Math.min(1, (SAIL_TMP[0] * fx + SAIL_TMP[1] * fz) / (CONFIG.ship.sail.k * sp * sp * 0.8)));
+    const heel = showHeel ? (Math.acos(Math.max(-1, Math.min(1, rigged.R[4]))) * 180) / Math.PI : null;
+    this.hud.setShip(true, rigged.sailSet, eff, Math.atan2(across, along), rigged.sailTrim, rigged.steer, rigged.rudders.length > 0, heel);
+  }
+}

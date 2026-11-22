@@ -3,113 +3,91 @@
  * 상태: menu → loading → ready → playing ⇄ paused
  */
 import * as THREE from 'three';
-import { BLOCK_INFO } from '../shared/world/blocks';
-import { FACING_NAME_SHIP, FACING_NAME_WORLD, facingOf, useKind } from '../shared/world/blockmodels';
-import { sailForce } from '../shared/ships/sail';
+import { useKind, facingOf, FACING_NAME_SHIP, FACING_NAME_WORLD } from '../shared/world/blockmodels';
 import { CONFIG } from '../shared/core/config';
 import { TICK_DT } from '../shared/core/constants';
-import { ITEMS, type Inventory } from '../shared/gameplay/items';
+import { ITEMS } from '../shared/gameplay/items';
 import { RECIPES } from '../shared/gameplay/recipes';
-import { MATERIAL, SWING_TIME, damagePerSwing, type ToolNeed } from '../shared/world/materials';
-import { headingOf } from '../shared/core/math3d';
 import { initPhysics } from '../shared/physics';
 import { emptyInput, inWater, type PlayerInput, type PlayerState } from '../shared/player';
 import { DiagnosticRecorder } from '../shared/diagnostics';
 import { Sim, type Target } from '../shared/sim';
+import { BalanceView } from './render/balanceView';
 import { PhysicsDebugView } from './render/physicsDebug';
 import { ChunkManager } from './render/chunkManager';
 import { GameRenderer } from './render/renderer';
-import { DropsView, IMPACT, Particles, ViewModel } from './render/effects';
+import { DropsView, Particles, ViewModel } from './render/effects';
 import { Hud } from './ui/hud';
+import { HudPresenter, describeTarget, holdList } from './ui/hudPresenter';
 import { InventoryUi } from './ui/inventoryUi';
+import { Screens } from './ui/screens';
+import { buildSettingsUi } from './ui/settingsScreen';
 import { Controls, KeyboardMouseInput, TouchInput, type InputHost } from './input/input';
+import { Settings, type SettingValue } from './settings/settings';
 import { SaveStore } from './storage/save';
 import { ShipViews } from './render/shipView';
+import { SwingController } from './swing';
+import { seedFromText } from './util';
+
+export { seedFromText };
 
 type State = 'menu' | 'loading' | 'ready' | 'playing' | 'paused' | 'inv';
 
 const $ = (id: string) => document.getElementById(id) as HTMLElement;
-const SCREENS = ['scrTitle', 'scrNew', 'scrLoad', 'scrPause', 'scrHow', 'scrInv', 'scrDiag'];
-const NEED_NAME: Record<ToolNeed, string> = { shovel: '삽', axe: '도끼', pick: '곡괭이', any: '맨손 가능' };
-
-/** 남은 시간(초)을 사람이 읽는 말로 */
-function fmtTime(s: number): string {
-  if (!Number.isFinite(s) || s > 36000) return '사실상 불가능';
-  if (s < 90) return `${Math.ceil(s)}초`;
-  if (s < 5400) return `${Math.floor(s / 60)}분 ${Math.round(s % 60)}초`;
-  return `${Math.floor(s / 3600)}시간 ${Math.round((s % 3600) / 60)}분`;
-}
-const KNOTS = 1.944;
-
-/** 입력 문자열 → 시드 정수. 비우면 무작위, 숫자면 그 숫자, 글자면 해시 */
-export function seedFromText(text: string): number {
-  const t = text.trim();
-  if (!t) return (Math.random() * 4294967296) | 0;
-  if (/^-?\d{1,10}$/.test(t)) return Number(t) | 0;
-  let h = 0;
-  for (let i = 0; i < t.length; i++) h = (Math.imul(31, h) + t.charCodeAt(i)) | 0;
-  return h;
-}
-
-const SAIL_TMP = new Float64Array(2);
+/** 시야 거리 설정 → 청크 반경 배율 */
+const VIEW_SCALE: Record<string, number> = { near: 0.67, normal: 1, far: 1.5 };
 
 export class Game implements InputHost {
   readonly canvas = $('c') as HTMLCanvasElement;
   readonly controls = new Controls();
+  readonly settings = new Settings();
   touchMode = false;
   state: State = 'menu';
 
   private readonly gl: GameRenderer;
   private readonly hud: Hud;
+  private readonly presenter: HudPresenter;
+  private readonly screens = new Screens();
   private readonly kb: KeyboardMouseInput;
   private readonly touch: TouchInput;
   private readonly store = new SaveStore();
+  private readonly invUi: InventoryUi;
+  private readonly viewModel: ViewModel;
+  private readonly fx: Particles;
+  private readonly dropsView: DropsView;
+  private readonly swing: SwingController;
 
   sim: Sim | null = null;
   player: PlayerState | null = null;
   private chunks: ChunkManager | null = null;
   private ships: ShipViews | null = null;
-  /** 시점 감도 배율 (마우스·터치 공통). 설정에서 바꾸고 기기에 기억한다 */
-  lookScale = 1;
-  private readonly invUi: InventoryUi;
-  private hotSig = '';
-  private fullToastAt = 0;
-  private readonly viewModel: ViewModel;
-  private readonly fx: Particles;
-  private readonly dropsView: DropsView;
-  /** 휘두르는 중이면 진행 상태 (t: 경과 시간, hit: 타격이 이미 일어났는가) */
-  private swing: { t: number; dur: number; hit: boolean } | null = null;
-  /** 누르고 있으면 이어서 휘두른다 (설정에서 끌 수 있다) */
-  private autoSwing = true;
   private physView: PhysicsDebugView | null = null;
+  private balanceView: BalanceView | null = null;
   private anomalySeen = 0;
-  /** 타격 순간의 반응: 조준 상자 번쩍임(0~1)과 화면이 살짝 숙는 정도(rad) */
-  private hitFlash = 0;
-  private kick = 0;
+  private fullToastAt = 0;
 
   private acc = 0;
   private last = performance.now();
-  private hudT = 0;
-  private frames = 0;
   private target: Target | null = null;
   private hasSave = false;
   private readonly dir = new THREE.Vector3();
+  private readonly eye = new THREE.Vector3();
   private readonly tmp = new THREE.Vector3();
 
   constructor() {
     this.touchMode = TouchInput.isTouchDevice();
-    this.loadSensitivity();
     this.gl = new GameRenderer(this.canvas, this.touchMode);
     this.hud = new Hud((i) => this.selectSlot(i));
+    this.presenter = new HudPresenter(this.hud);
     this.invUi = new InventoryUi(
-      () => (this.hotSig = ''),
+      () => this.presenter.invalidateHotbar(),
       (item, n) => this.throwItem(item, n),
       (id) => this.craftRecipe(id),
     );
     this.viewModel = new ViewModel(this.gl.camera);
     this.fx = new Particles(this.gl.scene);
     this.dropsView = new DropsView(this.gl.scene);
-    this.loadSwingSetting();
+    this.swing = new SwingController(this.controls, this.fx);
     this.kb = new KeyboardMouseInput(this);
     this.touch = new TouchInput(this);
     if (this.touchMode) document.body.classList.add('touch');
@@ -123,6 +101,7 @@ export class Game implements InputHost {
       },
       true,
     );
+    this.initSettings();
     this.wireMenu();
     $('btnInv').addEventListener('pointerdown', (e) => {
       e.preventDefault();
@@ -146,6 +125,49 @@ export class Game implements InputHost {
     void this.boot();
   }
 
+  /** 시점 감도 배율 (마우스·터치 공통) */
+  get lookScale(): number {
+    return this.settings.get<number>('lookScale');
+  }
+
+  /* ---------------- 설정 ---------------- */
+  private initSettings(): void {
+    buildSettingsUi($('setBody'), this.settings, this.touchMode);
+    for (const key of ['autoSwing', 'renderScale', 'showCoords']) this.applySetting(key, this.settings.get(key));
+    this.settings.onChange((k, v) => this.applySetting(k, v));
+  }
+
+  /** 설정 값이 정해지거나 바뀌었을 때 그 값을 쓰는 곳에 반영한다 */
+  private applySetting(key: string, value: SettingValue): void {
+    switch (key) {
+      case 'autoSwing':
+        this.swing.auto = !!value;
+        break;
+      case 'renderScale':
+        this.gl.setRenderScale(Number(value));
+        break;
+      case 'showCoords':
+        this.hud.setCoordsVisible(!!value);
+        break;
+      case 'physicsView':
+        this.physView?.setEnabled(!!value);
+        break;
+      case 'balanceView':
+        this.balanceView?.setEnabled(!!value);
+        break;
+      case 'diagnostics':
+        if (this.sim) this.sim.recorder = value ? this.newRecorder() : null;
+        break;
+      // viewDistance 는 세계를 열 때(begin) 읽는다
+    }
+  }
+
+  private newRecorder(): DiagnosticRecorder {
+    const r = new DiagnosticRecorder();
+    r.meta = this.diagMeta();
+    return r;
+  }
+
   /* ---------------- InputHost ---------------- */
   get isPlaying(): boolean {
     return this.state === 'playing';
@@ -153,6 +175,7 @@ export class Game implements InputHost {
   setTouchMode(on: boolean): void {
     this.touchMode = on;
     document.body.classList.toggle('touch', on);
+    buildSettingsUi($('setBody'), this.settings, on);
   }
   turn(dYaw: number, dPitch: number): void {
     const p = this.player;
@@ -161,22 +184,18 @@ export class Game implements InputHost {
     p.yaw += dYaw;
     p.pitch = Math.max(-L, Math.min(L, p.pitch + dPitch));
   }
-  /** 손에 들 수 있는 것: [맨손(0), ...도구와 재료] */
-  private holdList(inv: Inventory): number[] {
-    return [0, ...inv.holdable()];
-  }
   selectSlot(i: number): void {
     if (!this.sim || !this.player) return;
     const inv = this.sim.inventoryOf(this.player);
-    const list = this.holdList(inv);
+    const list = holdList(inv);
     if (i < 0 || i >= list.length) return;
     inv.held = list[i];
-    this.hotSig = '';
+    this.presenter.invalidateHotbar();
   }
   cycleSlot(d: number): void {
     if (!this.sim || !this.player) return;
     const inv = this.sim.inventoryOf(this.player);
-    const list = this.holdList(inv);
+    const list = holdList(inv);
     const cur = Math.max(0, list.indexOf(inv.held));
     this.selectSlot((cur + d + list.length) % list.length);
   }
@@ -187,7 +206,7 @@ export class Game implements InputHost {
     this.controls.dismount = true;
   }
 
-  /** 조준한 곳에 블록을 놓는다. 조타륜이면 잡거나(배 위) 배로 조립(땅 위) */
+  /** 조준한 곳에 블록을 놓는다. 조타륜·돛이면 잡거나(배 위) 배로 조립(땅 위) */
   place(): void {
     const sim = this.sim, p = this.player, t = this.target;
     if (!sim || !p || !t || this.state !== 'playing') return;
@@ -217,31 +236,10 @@ export class Game implements InputHost {
     }
   }
 
-  /* ---------------- 시점 감도 ---------------- */
-  private loadSensitivity(): void {
-    try {
-      const v = Number(localStorage.getItem('voxelyage.sens'));
-      const [lo, hi] = CONFIG.touch.sensRange;
-      if (Number.isFinite(v) && v >= lo && v <= hi) this.lookScale = v;
-    } catch {
-      /* 저장소를 못 쓰면 기본값 */
-    }
-    const input = $('sens') as HTMLInputElement;
-    const label = $('sensVal');
-    const [lo, hi] = CONFIG.touch.sensRange;
-    input.min = String(lo);
-    input.max = String(hi);
-    input.value = String(this.lookScale);
-    label.textContent = `×${this.lookScale.toFixed(2)}`;
-    input.addEventListener('input', () => {
-      this.lookScale = Number(input.value);
-      label.textContent = `×${this.lookScale.toFixed(2)}`;
-      try {
-        localStorage.setItem('voxelyage.sens', String(this.lookScale));
-      } catch {
-        /* 무시 */
-      }
-    });
+  /** 방향 블록이 보는 쪽: 배 위에서는 선수·우현·선미·좌현, 땅 위에서는 동서남북 */
+  private facingText(id: number, onShip: boolean): string {
+    const f = facingOf(id);
+    return onShip ? `${FACING_NAME_SHIP[f]} 방향` : `${FACING_NAME_WORLD[f]}쪽`;
   }
 
   /* ---------------- 가방 ---------------- */
@@ -252,44 +250,47 @@ export class Game implements InputHost {
   private openInventory(): void {
     if (!this.sim || !this.player) return;
     this.state = 'inv';
-    this.swing = null;
-    this.controls.clearKeys();
-    this.controls.resetTouch();
-    this.touch.releaseAll();
-    if (document.pointerLockElement) document.exitPointerLock();
+    this.swing.cancel();
+    this.releaseControls();
     this.invUi.render(this.sim.inventoryOf(this.player));
-    this.show('scrInv');
+    this.screens.show('scrInv');
   }
   private closeInventory(): void {
     if (this.state !== 'inv') return;
     if (!this.touchMode) this.kb.lock();
     this.state = 'playing';
     this.last = performance.now();
-    this.show(null);
+    this.screens.show(null);
+  }
+
+  /** 눌린 키·스틱을 놓고 포인터 잠금을 푼다 (메뉴·가방을 열 때) */
+  private releaseControls(): void {
+    this.controls.clearKeys();
+    this.controls.resetTouch();
+    this.touch.releaseAll();
+    if (document.pointerLockElement) document.exitPointerLock();
   }
 
   /* ---------------- 메뉴 ---------------- */
-  private show(id: string | null): void {
-    $('screen').hidden = id === null;
-    for (const s of SCREENS) $(s).hidden = s !== id;
-  }
-
   private wireMenu(): void {
-    $('btnContinue').addEventListener('click', () => void this.continueGame());
-    $('btnNew').addEventListener('click', () => {
+    const on = (id: string, f: () => void) => $(id).addEventListener('click', f);
+    on('btnContinue', () => void this.continueGame());
+    on('btnNew', () => {
       $('newWarn').hidden = !this.hasSave;
-      this.show('scrNew');
+      this.screens.show('scrNew');
     });
-    $('btnHow').addEventListener('click', () => this.show('scrHow'));
-    $('btnHowBack').addEventListener('click', () => this.show('scrTitle'));
-    $('btnNewBack').addEventListener('click', () => this.show('scrTitle'));
-    $('btnNewGo').addEventListener('click', () => void this.newGame(seedFromText(($('inSeed') as HTMLInputElement).value)));
-    $('btnStart').addEventListener('click', () => this.start());
-    $('btnResume').addEventListener('click', () => this.resume());
-    $('btnSaveQuit').addEventListener('click', () => void this.saveQuit());
-    $('btnPhysView').addEventListener('click', () => this.togglePhysicsView());
-    $('btnDiag').addEventListener('click', () => this.showDiagnostics());
-    $('btnDiagClose').addEventListener('click', () => this.show('scrPause'));
+    on('btnHow', () => this.screens.show('scrHow'));
+    on('btnHowBack', () => this.screens.show('scrTitle'));
+    on('btnNewBack', () => this.screens.show('scrTitle'));
+    on('btnNewGo', () => void this.newGame(seedFromText(($('inSeed') as HTMLInputElement).value)));
+    on('btnStart', () => this.start());
+    on('btnResume', () => this.resume());
+    on('btnSaveQuit', () => void this.saveQuit());
+    on('btnSettings', () => this.screens.openSettings());
+    on('btnSettingsPause', () => this.screens.openSettings());
+    on('btnSettingsBack', () => this.screens.closeSettings());
+    on('btnDiag', () => this.showDiagnostics());
+    on('btnDiagClose', () => this.screens.show('scrPause'));
   }
 
   private async boot(): Promise<void> {
@@ -297,7 +298,7 @@ export class Game implements InputHost {
     const saved = await this.store.load();
     this.hasSave = !!saved;
     ($('btnContinue') as HTMLButtonElement).hidden = !saved;
-    this.show('scrTitle');
+    this.screens.show('scrTitle');
   }
 
   private async newGame(seed: number): Promise<void> {
@@ -329,15 +330,18 @@ export class Game implements InputHost {
     this.sim = sim;
     this.player = player;
     player.mounted = 0;
+    player.rope = 0;
     this.chunks = new ChunkManager(this.gl.scene, sim.world, this.gl.materials);
     this.ships = new ShipViews(this.gl.scene, this.gl.materials);
-    this.physView?.dispose();
     this.physView = new PhysicsDebugView(this.gl.scene);
-    sim.recorder = new DiagnosticRecorder();
-    sim.recorder.meta = this.diagMeta();
+    this.physView.setEnabled(this.settings.get<boolean>('physicsView'));
+    this.balanceView = new BalanceView(this.gl.scene);
+    this.balanceView.setEnabled(this.settings.get<boolean>('balanceView'));
+    sim.recorder = this.settings.get<boolean>('diagnostics') ? this.newRecorder() : null;
     this.anomalySeen = 0;
     const r = CONFIG.render;
-    const h = this.touchMode ? r.viewRadius.touch : r.viewRadius.desktop;
+    const k = VIEW_SCALE[this.settings.get<string>('viewDistance')] ?? 1;
+    const h = Math.max(2, Math.round((this.touchMode ? r.viewRadius.touch : r.viewRadius.desktop) * k));
     const v = this.touchMode ? r.viewHeight.touch : r.viewHeight.desktop;
     this.chunks.setViewDistance(h, v);
     this.gl.setViewDistance(h * 16);
@@ -345,12 +349,14 @@ export class Game implements InputHost {
     this.acc = 0;
     $('loadBox').hidden = false;
     $('startBox').hidden = true;
-    this.show('scrLoad');
+    this.screens.show('scrLoad');
   }
 
   private teardown(): void {
     this.physView?.dispose();
+    this.balanceView?.dispose();
     this.physView = null;
+    this.balanceView = null;
     this.chunks?.disposeAll();
     this.ships?.disposeAll();
     this.chunks = null;
@@ -372,19 +378,16 @@ export class Game implements InputHost {
     } else this.kb.lock();
     this.state = 'playing';
     this.last = performance.now();
-    this.show(null);
+    this.screens.show(null);
     this.hud.toast(this.touchMode ? '조타륜을 바라보고 ‘놓기’로 잡으세요' : '조타륜을 바라보고 우클릭으로 잡으세요', 'good');
   }
 
   pause(): void {
     if (this.state !== 'playing') return;
     this.state = 'paused';
-    this.swing = null;
-    this.controls.clearKeys();
-    this.controls.resetTouch();
-    this.touch.releaseAll();
-    if (document.pointerLockElement) document.exitPointerLock();
-    this.show('scrPause');
+    this.swing.cancel();
+    this.releaseControls();
+    this.screens.show('scrPause');
     void this.flush();
   }
 
@@ -393,7 +396,7 @@ export class Game implements InputHost {
     if (!this.touchMode) this.kb.lock();
     this.state = 'playing';
     this.last = performance.now();
-    this.show(null);
+    this.screens.show(null);
   }
 
   /** 진단 기록에 붙는 기기 정보 */
@@ -415,21 +418,19 @@ export class Game implements InputHost {
     this.hud.toast(`이상 동작 감지: ${a.detail} — 일시정지 메뉴에서 진단 복사`, 'bad');
   }
 
-  private togglePhysicsView(): void {
-    const on = this.physView?.toggle() ?? false;
-    $('btnPhysView').textContent = on ? '물리 보기 끄기' : '물리 보기 (콜라이더)';
-  }
-
   /** 진단 기록 JSON 을 보여 주고 복사한다 (클립보드가 막힌 곳을 위해 선택 가능한 상자도 둔다) */
   private showDiagnostics(): void {
     const rec = this.sim?.recorder;
-    if (!rec) return;
+    if (!rec) {
+      this.hud.toast('진단 기록이 꺼져 있다 (설정 → 개발)', 'warn');
+      return;
+    }
     rec.meta = this.diagMeta();
     const text = rec.export();
     const ta = $('diagText') as HTMLTextAreaElement;
     ta.value = text;
     $('diagInfo').textContent = `틱 ${rec.currentTick} · 이상 ${rec.anomalies.length}건 · ${(text.length / 1024).toFixed(0)} KB`;
-    this.show('scrDiag');
+    this.screens.show('scrDiag');
     ta.focus();
     ta.select();
     void navigator.clipboard?.writeText(text).then(
@@ -480,35 +481,20 @@ export class Game implements InputHost {
       this.gl.render();
       return;
     }
-    const C = CONFIG.player;
     const playing = this.state === 'playing';
 
-    if (playing) {
-      // 시점 스틱(터치)은 프레임마다 적용
-      const c = this.controls;
-      if (this.touchMode) {
-        const arrowY = (c.keys.ArrowLeft ? 1 : 0) - (c.keys.ArrowRight ? 1 : 0);
-        if (arrowY) this.turn(arrowY * 1.8 * dt, 0);
-      }
-      this.acc += dt;
-      let steps = 0;
-      while (this.acc >= TICK_DT && steps < 5) {
-        sim.tick(TICK_DT, [this.sampleInput()]);
-        this.acc -= TICK_DT;
-        steps++;
-      }
-      if (steps === 5) this.acc = 0;
-    }
+    if (playing) this.stepSim(sim, dt);
     const alpha = playing ? this.acc / TICK_DT : 1;
     this.physView?.update(sim);
+    this.balanceView?.update(sim);
     this.checkAnomaly(sim);
 
     // 카메라 (보간)
     const ex = p.px + (p.x - p.px) * alpha;
-    const ey = p.py + (p.y - p.py) * alpha + C.eye;
+    const ey = p.py + (p.y - p.py) * alpha + CONFIG.player.eye;
     const ez = p.pz + (p.z - p.pz) * alpha;
-    this.kick *= Math.exp(-dt * 16); // 타격 반응은 빠르게 가라앉는다
-    this.gl.placeCamera(ex, ey, ez, p.yaw, p.pitch + this.kick, this.controls.sprint && playing);
+    this.gl.placeCamera(ex, ey, ez, p.yaw, p.pitch + this.swing.kick, this.controls.sprint && playing);
+    this.eye.set(ex, ey, ez);
 
     // 물속/선체 안 판정 → 시야 효과
     const wet = inWater(sim, ex, ey, ez);
@@ -522,33 +508,52 @@ export class Game implements InputHost {
     this.chunks.stream(p.x, p.y, p.z, this.state === 'loading' ? b.loading : playing ? b.play : b.menu);
     this.ships.update(sim, alpha);
 
-    if (this.state === 'loading') {
-      const ratio = this.chunks.loadedRatio(p.x, p.y, p.z);
-      ($('loadBar') as HTMLElement).style.transform = `scaleX(${ratio})`;
-      if (ratio >= 0.9) {
-        this.state = 'ready';
-        $('loadBox').hidden = true;
-        $('startBox').hidden = false;
-      }
-    }
+    if (this.state === 'loading') this.updateLoading(p);
 
     if (playing) {
-      this.interact(dt, ex, ey, ez);
-      this.updateSwing(dt, ex, ey, ez, p);
-    } else this.swing = null;
+      this.aim(dt, sim, p);
+      this.swing.update(dt, sim, p, this.target, this.eye, this.dir);
+    } else this.swing.cancel();
     this.updateViewModel(now, p, playing);
     this.fx.update(dt);
     this.dropsView.update(sim.drops, now / 1000);
-    this.updatePickHint(sim, p, playing);
-    this.updateHud(now, sim, p);
+    this.presenter.updatePickHint(sim, p, playing, this.touchMode);
+    this.presenter.update(now, sim, p, this.settings.get<boolean>('waterlineView'));
     this.gl.render();
   }
 
-  /** 조준 대상 찾기, 하이라이트, 채굴 */
-  private interact(dt: number, ex: number, ey: number, ez: number): void {
-    const sim = this.sim!;
+  /** 고정 틱으로 시뮬레이션을 돌린다 (한 프레임에 최대 5틱) */
+  private stepSim(sim: Sim, dt: number): void {
+    const c = this.controls;
+    if (this.touchMode) {
+      // 시점 스틱(터치)은 프레임마다 적용
+      const arrowY = (c.keys.ArrowLeft ? 1 : 0) - (c.keys.ArrowRight ? 1 : 0);
+      if (arrowY) this.turn(arrowY * 1.8 * dt, 0);
+    }
+    this.acc += dt;
+    let steps = 0;
+    while (this.acc >= TICK_DT && steps < 5) {
+      sim.tick(TICK_DT, [this.sampleInput()]);
+      this.acc -= TICK_DT;
+      steps++;
+    }
+    if (steps === 5) this.acc = 0;
+  }
+
+  private updateLoading(p: PlayerState): void {
+    const ratio = this.chunks!.loadedRatio(p.x, p.y, p.z);
+    ($('loadBar') as HTMLElement).style.transform = `scaleX(${ratio})`;
+    if (ratio >= 0.9) {
+      this.state = 'ready';
+      $('loadBox').hidden = true;
+      $('startBox').hidden = false;
+    }
+  }
+
+  /** 조준 대상 찾기, 하이라이트, 설명 */
+  private aim(dt: number, sim: Sim, p: PlayerState): void {
     const d = this.gl.lookDirection(this.dir);
-    const t = sim.pick(ex, ey, ez, d.x, d.y, d.z, CONFIG.player.reach);
+    const t = sim.pick(this.eye.x, this.eye.y, this.eye.z, d.x, d.y, d.z, CONFIG.player.reach);
     this.target = t;
     const box = this.gl.hitBox;
     if (!t) {
@@ -571,23 +576,16 @@ export class Game implements InputHost {
       box.quaternion.identity();
     }
     // 타격 순간 조준 상자가 노랗게 번쩍이며 살짝 커진다
-    this.hitFlash = Math.max(0, this.hitFlash - dt * 5);
+    const sw = this.swing;
+    sw.hitFlash = Math.max(0, sw.hitFlash - dt * 5);
     const mat = box.material as THREE.LineBasicMaterial;
-    mat.color.setRGB(1, 1 - 0.25 * this.hitFlash, 1 - 0.75 * this.hitFlash);
-    box.scale.setScalar(1 + 0.06 * this.hitFlash);
-    const p = this.player!;
+    mat.color.setRGB(1, 1 - 0.25 * sw.hitFlash, 1 - 0.75 * sw.hitFlash);
+    box.scale.setScalar(1 + 0.06 * sw.hitFlash);
     const inv = sim.inventoryOf(p);
     const body = t.kind === 'ship' ? t.ship!.body : sim.world;
     const dmg = body.getDamage(t.x, t.y, t.z);
-
     this.hud.setMine(Math.min(1, dmg));
-    this.hud.setTarget(this.describeTarget(t, inv, dmg));
-  }
-
-  /** 방향 블록이 보는 쪽: 배 위에서는 선수·우현·선미·좌현, 땅 위에서는 동서남북 */
-  private facingText(id: number, onShip: boolean): string {
-    const f = facingOf(id);
-    return onShip ? `${FACING_NAME_SHIP[f]} 방향` : `${FACING_NAME_WORLD[f]}쪽`;
+    this.hud.setTarget(describeTarget(sim, p, t, inv, dmg, this.touchMode));
   }
 
   /** 가방 화면에서 레시피를 눌렀다 */
@@ -598,87 +596,7 @@ export class Game implements InputHost {
     const res = sim.craft(p, r);
     if (res.ok) this.hud.toast(`${r.name}: ${ITEMS[r.output[0]].name} ${r.output[1]}개`, 'good');
     else this.hud.toast(res.reason === 'full' ? '가방에 자리가 없다' : '재료가 모자라다', 'warn');
-    this.hotSig = '';
-  }
-
-  /** 조준한 블록 설명: 이름, 누적 피해, 필요 도구와 지금 도구로 남은 시간 */
-  private describeTarget(t: Target, inv: Inventory, dmg: number): string {
-    const hint = this.sim && this.player ? this.sim.useHint(this.player, t) : null;
-    if (hint) return hint.replace('{사용}', this.touchMode ? '놓기' : '우클릭');
-    const m = MATERIAL[t.id];
-    const name = BLOCK_INFO[t.id].name;
-    if (!m) return name;
-    const tool = inv.tool();
-    const per = damagePerSwing(t.id, tool.cls, tool.quality);
-    const swings = Math.ceil((1 - Math.min(1, dmg)) / per - 1e-6);
-    const left = swings * SWING_TIME[tool.cls];
-    const hurt = dmg > 0.005 ? ` · 피해 ${Math.round(dmg * 100)}%` : '';
-    return `${name}${hurt}\n${NEED_NAME[m.tool]} · ${Number.isFinite(left) && left < 36000 ? `남은 타격 ${swings}회 (약 ${fmtTime(left)})` : '사실상 불가능'}`;
-  }
-
-  /* ---------------- 휘두르기 (공격 모션) ---------------- */
-  private loadSwingSetting(): void {
-    try {
-      this.autoSwing = localStorage.getItem('voxelyage.autoSwing') !== '0';
-    } catch {
-      /* 기본값 */
-    }
-    const cb = $('autoSwing') as HTMLInputElement;
-    cb.checked = this.autoSwing;
-    cb.addEventListener('change', () => {
-      this.autoSwing = cb.checked;
-      try {
-        localStorage.setItem('voxelyage.autoSwing', cb.checked ? '1' : '0');
-      } catch {
-        /* 무시 */
-      }
-    });
-  }
-
-  /**
-   * 휘두르기 상태 머신. 버튼을 누르면(또는 누르고 있으면) 한 번 휘두르는 모션이 시작되고,
-   * 모션의 타격 지점(IMPACT)에서 그 순간 조준하고 있는 블록에 한 번 내려친다. 빗나가면 헛스윙이다.
-   */
-  private updateSwing(dt: number, ex: number, ey: number, ez: number, p: PlayerState): void {
-    const sim = this.sim!;
-    const c = this.controls;
-    const edge = c.attackEdge;
-    c.attackEdge = false;
-    if (p.mounted || p.rope) {
-      this.swing = null; // 조타·줄 당기는 중에는 휘두르지 않는다
-      return;
-    }
-    if (!this.swing && (edge || (c.mining && this.autoSwing))) {
-      this.swing = { t: 0, dur: SWING_TIME[sim.inventoryOf(p).tool().cls], hit: false };
-    }
-    const s = this.swing;
-    if (!s) return;
-    s.t += dt;
-    if (!s.hit && s.t >= s.dur * IMPACT) {
-      s.hit = true;
-      this.resolveHit(ex, ey, ez, p);
-    }
-    if (s.t >= s.dur) this.swing = null;
-  }
-
-  /** 타격 순간: 조준한 블록에 피해를 주고 반응(파편, 번쩍임, 화면 흔들림)을 낸다 */
-  private resolveHit(ex: number, ey: number, ez: number, p: PlayerState): void {
-    const sim = this.sim!;
-    const t = this.target;
-    const m = t ? MATERIAL[t.id] : undefined;
-    if (!t || !m) {
-      this.kick = -0.006; // 헛스윙: 손맛이 약하다
-      return;
-    }
-    const yieldInfo = m.yield;
-    const color = BLOCK_INFO[t.id].hex;
-    const r = sim.swingHit(p, t);
-    if (!r.ok) return;
-    const d = this.dir;
-    this.fx.burst(ex + d.x * t.dist, ey + d.y * t.dist, ez + d.z * t.dist, color, -d.x, -d.y, -d.z, r.broken ? 12 : 6);
-    this.hitFlash = 1;
-    this.kick = r.broken ? -0.03 : -0.014;
-    void yieldInfo;
+    this.presenter.invalidateHotbar();
   }
 
   /** 상호작용 버튼: 가까운 바닥 아이템을 줍는다 */
@@ -689,7 +607,7 @@ export class Game implements InputHost {
     const r = sim.collectDrops(p);
     if (r.picked.length) {
       this.hud.toast(r.picked.map(([it, n]) => `+ ${ITEMS[it].name} ×${n}`).join('  '), 'good');
-      this.hotSig = '';
+      this.presenter.invalidateHotbar();
     }
     if (r.left > 0 && performance.now() - this.fullToastAt > 1500) {
       this.fullToastAt = performance.now();
@@ -704,61 +622,11 @@ export class Game implements InputHost {
     sim.dropItem(p, item, n, -Math.sin(p.yaw), -Math.cos(p.yaw));
   }
 
-  private updatePickHint(sim: Sim, p: PlayerState, playing: boolean): void {
-    const d = playing && !p.mounted ? sim.nearestDrop(p) : null;
-    if (!d) {
-      this.hud.setPick('', this.touchMode);
-      return;
-    }
-    const name = ITEMS[d.item]?.name ?? '아이템';
-    this.hud.setPick(`${name} ×${d.n} 줍기`, this.touchMode);
-  }
-
   private updateViewModel(now: number, p: PlayerState, playing: boolean): void {
     const vm = this.viewModel;
-    vm.setVisible(playing && !p.mounted);
+    vm.setVisible(playing && !p.mounted && !p.rope);
     if (!playing || !this.sim) return;
     vm.setHeld(this.sim.inventoryOf(p).held);
-    const s = this.swing;
-    vm.update(s ? Math.min(1, s.t / s.dur) : -1, Math.min(1, Math.hypot(p.vx, p.vz) / 5), now / 1000);
-  }
-
-  private syncHotbar(inv: Inventory): void {
-    const list = this.holdList(inv);
-    const sig = `${list.join(',')}|${inv.held}|${list.map((id) => (id ? inv.count(id) : 0)).join(',')}`;
-    if (sig === this.hotSig) return;
-    this.hotSig = sig;
-    const entries = list.map((id) => (id === 0 ? { name: '맨손', hex: 0xd9b38c, count: 0 } : { name: ITEMS[id].name, hex: ITEMS[id].hex, count: inv.count(id) }));
-    this.hud.setHotbar(entries, Math.max(0, list.indexOf(inv.held)));
-  }
-
-  private updateHud(now: number, sim: Sim, p: PlayerState): void {
-    this.frames++;
-    if (now - this.hudT < 100) return;
-    this.hudT = now;
-    const onShip = sim.getShip(p.mounted || p.groundShip);
-    const mounted = p.mounted ? sim.getShip(p.mounted) : undefined;
-    const speed = onShip ? onShip.speed : Math.hypot(p.vx, p.vz);
-    this.hud.setStatus(speed * KNOTS, p.yaw, p.x, p.y, p.z);
-    this.hud.setJumpMode(!!mounted || !!p.rope);
-    const inv = sim.inventoryOf(p);
-    const wgt = inv.effectiveWeight();
-    this.hud.setWeight(`짐 ${wgt.toFixed(1)} kg · 속도 ${Math.round(inv.speedMul() * 100)}%`, wgt > CONFIG.inventory.comfort);
-    this.syncHotbar(inv);
-    const rigged = mounted ?? (p.rope ? sim.getShip(p.rope) : undefined);
-    if (rigged) {
-      const w = sim.wind();
-      const h = headingOf(rigged.q);
-      // 선수 방향·우현 방향 성분으로 화면 속 화살표 각도를 만든다 (위 = 순풍)
-      const fx = -Math.sin(h), fz = -Math.cos(h);
-      const rx = Math.cos(h), rz = -Math.sin(h);
-      const along = w.x * fx + w.z * fz;
-      const across = w.x * rx + w.z * rz;
-      // 지금 돛 각도로 받는 앞쪽 힘을, 가장 잘 받는 경우(약 0.8·k·V²)에 견준 효율
-      const sp = CONFIG.ship.windSpeed, sf = SAIL_TMP;
-      sailForce(CONFIG.ship.sail, 1, 1, rigged.sailTrim, w.x * sp, w.z * sp, rigged.vx, rigged.vz, fx, fz, rx, rz, sf);
-      const eff = Math.max(0, Math.min(1, (sf[0] * fx + sf[1] * fz) / (CONFIG.ship.sail.k * sp * sp * 0.8)));
-      this.hud.setShip(true, rigged.sailSet, eff, Math.atan2(across, along), rigged.sailTrim, rigged.steer, rigged.rudders.length > 0);
-    } else this.hud.setShip(false);
+    vm.update(this.swing.progress(), Math.min(1, Math.hypot(p.vx, p.vz) / 5), now / 1000);
   }
 }

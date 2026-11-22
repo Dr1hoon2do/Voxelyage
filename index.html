@@ -77,6 +77,17 @@
       .check { display: flex; align-items: center; gap: 10px; color: var(--text); font-size: 14px; cursor: pointer; }
       .check input { width: 20px; height: 20px; accent-color: var(--accent); margin: 0; }
       .field input[type=range] { padding: 0; border: 0; background: transparent; accent-color: var(--accent); height: 28px; }
+      /* 설정 화면 */
+      #setBody { display: flex; flex-direction: column; gap: 16px; max-height: 58vh; overflow-y: auto; padding-right: 6px; -webkit-overflow-scrolling: touch; }
+      #setBody h3 { margin: 0 0 6px; font-size: 13px; letter-spacing: .08em; color: var(--accent); text-transform: uppercase; }
+      .srow { display: flex; flex-direction: column; gap: 4px; padding: 8px 0; border-bottom: 1px solid #12303f; }
+      .srow label { display: flex; align-items: center; gap: 10px; justify-content: space-between; color: var(--text); font-size: 14px; }
+      .srow label b { color: var(--accent); font-weight: 700; }
+      .srow.toggle label { justify-content: flex-start; cursor: pointer; }
+      .srow input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--accent); margin: 0; }
+      .srow input[type=range] { accent-color: var(--accent); height: 28px; width: 100%; }
+      .srow select { font: 15px system-ui, sans-serif; color: var(--text); background: #0a1b26; border: 1px solid var(--line); padding: 8px 10px; border-radius: 0; }
+      .srow small { color: var(--mist); font-size: 12px; line-height: 1.4; }
       .track { height: 3px; background: #12303f; }
       #loadBar { height: 3px; background: var(--accent); transform-origin: left; transform: scaleX(0); transition: transform .2s; }
 
@@ -183,6 +194,7 @@
             <button class="btn" id="btnContinue" type="button">이어서 항해하기</button>
             <button class="btn" id="btnNew" type="button">새 세계</button>
             <button class="btn ghost" id="btnHow" type="button">조작법</button>
+            <button class="btn ghost" id="btnSettings" type="button">설정</button>
           </div>
         </div>
 
@@ -225,13 +237,17 @@
         <div class="card" id="scrPause" hidden>
           <h1>잠시 <em>정박</em></h1>
           <div class="stack">
-            <label class="check" for="autoSwing"><input id="autoSwing" type="checkbox" /><span>누르고 있으면 계속 휘두르기</span></label>
-            <label class="field" for="sens"><span>시점 감도 <b id="sensVal" style="color:var(--accent)"></b></span><input id="sens" type="range" step="0.05" /></label>
             <button class="btn" id="btnResume" type="button">계속하기</button>
-            <button class="btn ghost" id="btnPhysView" type="button">물리 보기 (콜라이더)</button>
+            <button class="btn ghost" id="btnSettingsPause" type="button">설정</button>
             <button class="btn ghost" id="btnDiag" type="button">진단 기록 복사</button>
             <button class="btn ghost" id="btnSaveQuit" type="button">저장하고 나가기</button>
           </div>
+        </div>
+
+        <div class="card" id="scrSettings" hidden>
+          <h2>설정</h2>
+          <div id="setBody"></div>
+          <div class="stack"><button class="btn" id="btnSettingsBack" type="button">돌아가기</button></div>
         </div>
 
         <div class="card" id="scrDiag" hidden>

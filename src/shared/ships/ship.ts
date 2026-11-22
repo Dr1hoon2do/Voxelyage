@@ -79,6 +79,12 @@ export class Ship {
   sailTrim = 0;
   steer = 0;
 
+  /** 부력 중심(질량중심에서 월드 방향으로 잰 오프셋)과 부력 합 — 마지막 힘 계산 결과 (표시용) */
+  cbx = 0;
+  cby = 0;
+  cbz = 0;
+  buoyTotal = 0;
+
   // 질량 특성 (refresh 로 갱신)
   mass = 0;
   comX = 0;
@@ -535,6 +541,7 @@ export class Ship {
     const buoy = this.buoy;
     const n = this.nBuoy;
     let sub = 0;
+    let bsx = 0, bsy = 0, bsz = 0, bsum = 0;
     if (this.surf.length < n) {
       this.surf = new Float64Array(n);
       this.surfStale = true;
@@ -559,6 +566,10 @@ export class Ship {
       Fy += fb;
       Tx -= rz * fb;
       Tz += rx * fb;
+      bsx += rx * fb;
+      bsy += ry * fb;
+      bsz += rz * fb;
+      bsum += fb;
       const vix = this.vx + (this.wy * rz - this.wz * ry);
       const viy = this.vy + (this.wz * rx - this.wx * rz);
       const viz = this.vz + (this.wx * ry - this.wy * rx);
@@ -577,6 +588,12 @@ export class Ship {
       Tz += rx * fdy - ry * fdx;
     }
     this.submerged = n ? sub / n : 0;
+    this.buoyTotal = bsum;
+    if (bsum > 0) {
+      this.cbx = bsx / bsum;
+      this.cby = bsy / bsum;
+      this.cbz = bsz / bsum;
+    } else this.cbx = this.cby = this.cbz = 0;
 
     // 돛: 칸마다 판으로 보고 겉보기 바람(참바람 - 그 점의 속도)에서 힘을 구한다 (sail.ts)
     if (this.sailSet > 0 && this.sails.length) {

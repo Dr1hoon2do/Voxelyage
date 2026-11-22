@@ -25,6 +25,11 @@ export class PhysicsDebugView {
     return this.enabled;
   }
 
+  setEnabled(on: boolean): void {
+    this.enabled = on;
+    this.lines.visible = on;
+  }
+
   toggle(): boolean {
     this.enabled = !this.enabled;
     this.lines.visible = this.enabled;

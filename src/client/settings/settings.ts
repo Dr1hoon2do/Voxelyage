@@ -1,0 +1,111 @@
+/**
+ * 설정: 정의(SETTING_DEFS)와 저장소(Settings).
+ *
+ * 새 설정은 SETTING_DEFS 에 한 줄 더하면 설정 화면(ui/settingsScreen.ts)에 자동으로 나타나고,
+ * 기기(localStorage)에 기억된다. 값이 바뀌면 onChange 로 알려 주므로 쓰는 쪽에서 반응한다.
+ */
+import { CONFIG } from '../../shared/core/config';
+
+export type SettingValue = boolean | number | string;
+
+interface Base {
+  key: string;
+  label: string;
+  /** 설정 화면의 묶음 이름 */
+  section: string;
+  /** 짧은 설명 (라벨 밑에 작게) */
+  hint?: string;
+  /** 터치 기기에서만(true) / 데스크톱에서만(false) 보인다. 없으면 모두 */
+  touch?: boolean;
+}
+export interface ToggleDef extends Base { type: 'toggle'; default: boolean }
+export interface RangeDef extends Base { type: 'range'; default: number; min: number; max: number; step: number; format?: (v: number) => string }
+export interface ChoiceDef extends Base { type: 'choice'; default: string; choices: [value: string, label: string][] }
+export type SettingDef = ToggleDef | RangeDef | ChoiceDef;
+
+const [sensLo, sensHi] = CONFIG.touch.sensRange;
+
+export const SETTING_DEFS: SettingDef[] = [
+  { key: 'lookScale', section: '조작', label: '시점 감도', type: 'range', default: 1, min: sensLo, max: sensHi, step: 0.05, format: (v) => `×${v.toFixed(2)}` },
+  { key: 'autoSwing', section: '조작', label: '누르고 있으면 계속 휘두르기', type: 'toggle', default: true },
+
+  { key: 'viewDistance', section: '화면', label: '시야 거리', hint: '멀수록 먼 곳까지 보이지만 느려진다. 다음에 세계를 열 때 적용된다', type: 'choice', default: 'normal', choices: [['near', '가깝게'], ['normal', '보통'], ['far', '멀리']] },
+  { key: 'renderScale', section: '화면', label: '해상도 배율', hint: '낮추면 화면이 거칠어지지만 빨라진다', type: 'range', default: 1, min: 0.5, max: 1.5, step: 0.05, format: (v) => `×${v.toFixed(2)}` },
+  { key: 'showCoords', section: '화면', label: '좌표 표시', type: 'toggle', default: true },
+
+  { key: 'balanceView', section: '배 만들기', label: '무게중심·부력중심 보기', hint: '노란 점 = 무게중심, 파란 점 = 부력중심. 둘이 어긋날수록 배가 기운다', type: 'toggle', default: false },
+  { key: 'waterlineView', section: '배 만들기', label: '배 기울기 표시', hint: '조종 중 기운 각도를 화면에 보인다', type: 'toggle', default: true },
+
+  { key: 'physicsView', section: '개발', label: '물리 콜라이더 보기', type: 'toggle', default: false },
+  { key: 'diagnostics', section: '개발', label: '진단 기록', hint: '이상 동작(순간이동 등)을 감지해 알려 주고 일시정지 메뉴에서 복사할 수 있다', type: 'toggle', default: true },
+];
+
+const STORE_KEY = 'voxelyage.settings';
+
+export class Settings {
+  private readonly v: Record<string, SettingValue> = {};
+  private readonly listeners: ((key: string, value: SettingValue) => void)[] = [];
+
+  constructor() {
+    for (const d of SETTING_DEFS) this.v[d.key] = d.default;
+    this.load();
+  }
+
+  get<T extends SettingValue>(key: string): T {
+    return this.v[key] as T;
+  }
+
+  set(key: string, value: SettingValue): void {
+    const def = SETTING_DEFS.find((d) => d.key === key);
+    if (!def) return;
+    const next = this.clean(def, value);
+    if (this.v[key] === next) return;
+    this.v[key] = next;
+    this.save();
+    for (const f of this.listeners) f(key, next);
+  }
+
+  /** 값이 바뀔 때마다 부른다 */
+  onChange(f: (key: string, value: SettingValue) => void): void {
+    this.listeners.push(f);
+  }
+
+  /** 정의에 맞게 값을 다듬는다 (범위·선택지 밖이면 기본값) */
+  private clean(d: SettingDef, value: SettingValue): SettingValue {
+    switch (d.type) {
+      case 'toggle':
+        return !!value;
+      case 'range': {
+        const n = Number(value);
+        return Number.isFinite(n) ? Math.min(d.max, Math.max(d.min, n)) : d.default;
+      }
+      case 'choice':
+        return d.choices.some(([v]) => v === value) ? value : d.default;
+    }
+  }
+
+  private load(): void {
+    try {
+      const raw = localStorage.getItem(STORE_KEY);
+      if (raw) {
+        const o = JSON.parse(raw) as Record<string, SettingValue>;
+        for (const d of SETTING_DEFS) if (d.key in o) this.v[d.key] = this.clean(d, o[d.key]);
+      } else {
+        // 예전 버전이 따로 저장하던 값을 가져온다
+        const sens = Number(localStorage.getItem('voxelyage.sens'));
+        if (Number.isFinite(sens) && sens > 0) this.v.lookScale = this.clean(SETTING_DEFS[0], sens);
+        if (localStorage.getItem('voxelyage.autoSwing') === '0') this.v.autoSwing = false;
+      }
+    } catch {
+      /* 저장소를 못 쓰면 기본값 */
+    }
+  }
+
+  private save(): void {
+    try {
+      localStorage.setItem(STORE_KEY, JSON.stringify(this.v));
+    } catch {
+      /* 무시 */
+    }
+  }
+}

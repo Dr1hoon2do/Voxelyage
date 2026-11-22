@@ -27,27 +27,35 @@ PC: `WASD` 이동 · `Space` 점프/수영 · `Shift` 달리기 · `C` 아래로
 
 ```
 src/shared/   DOM/Three.js 의존 금지 → 서버(Node)에서도 그대로 실행
-  world.ts          Chunk/World (월드와 선박 몸체 공용)
-  worldgen.ts       해저 + 여울 + 바다 물 채우기, structures/island.ts (섬, 나무)
-  structures.ts     지역 격자 구조물 플래너 (대구멍 강하와 동일 방식)
-  water.ts          수면 높이 조회, 물 번짐(WaterFill)
-  mesher.ts         18³ 패딩 면 컬링 + AO, solid/water 메시 분리
-  anchors.ts        닻 데이터 (움직임은 physics/anchorBodies.ts)
-  sail.ts           돛 힘 모델(겉보기 바람, 받음각, 뒤로 걸기)
-  ship.ts           구조물(선박·잔해): 블록 몸체, 질량·관성, 부력·항력·돛·방향타 힘 계산, 선체 안쪽(건조) 판정
-  shipBuilder.ts    시작 돛배, 월드 구조물 → 선박 조립
-  player.ts         플레이어 상태·입력 타입, 물속 판정
-  drops.ts          바닥 아이템 더미 데이터·병합 규칙
-  physics/          물리 엔진(Rapier) 연결 — 아래 표
-  sim.ts            Sim: 월드+선박+플레이어+바람, 틱 진행, 조준(pick), 스냅샷. 아래 시스템들로 위임한다
-  systems/          mining(캐기) · building(놓기·조타륜 조립) · collapse(구조 붕괴·갈라짐·굳히기) · dropSystem(바닥 아이템) · impacts(충돌 피해)
-src/client/   Three.js 렌더링, 입력(키보드/마우스/터치), HUD, IndexedDB 저장
+  core/         config(조절 값) · constants · math3d · noise
+  world/        blocks · blockmodels(방향·사용 종류) · materials(캐기) · world(Chunk/World, 월드·배 공용) ·
+                worldgen(해저·섬) · structures(+island) · structure(지탱 규칙) · water · mesher · raycast
+  gameplay/     items(인벤토리) · itemRegistry · recipes · interactions · drops, content/(아이템·레시피·사용 데이터)
+  ships/        ship(구조물: 질량·부력·항력·돛·방향타 힘) · shipBuilder(시작 배·조립) · sail(돛 힘 모델) · anchors
+  physics/      물리 엔진(Rapier) 연결 — 아래 표
+  systems/      mining · building · collapse · dropSystem · impacts · anchoring (Sim 이 위임하는 규칙들)
+  sim.ts        Sim: 월드+선박+플레이어+바람, 틱 진행, 조준(pick), 스냅샷
+  player.ts · diagnostics.ts · saveFormat.ts
+src/client/   Three.js 렌더링, 입력, HUD, 저장
+  game.ts       Game: 상태(메뉴·로딩·플레이·일시정지)와 루프. 아래 모듈들을 엮기만 한다
+  swing.ts      휘두르기 상태 머신
+  util.ts       fmtTime · seedFromText
+  settings/     settings.ts (SETTING_DEFS 한 줄 = 설정 한 항목, 저장, onChange)
+  render/       renderer · chunkManager · shipView · effects · physicsDebug · balanceView(무게중심·부력중심)
+  ui/           hud · hudPresenter(무엇을 보일지) · inventoryUi · screens(화면 전환) · settingsScreen
+  input/        input (키보드·마우스·터치)
+  storage/      save (IndexedDB)
 tests/        헤드리스 시뮬레이션 테스트
 ```
 
-### 콘텐츠 정의 틀 (`shared/content/`)
+### 설정 (`client/settings/settings.ts`)
 
-콘텐츠는 데이터 한 줄로 더한다. 정의 파일은 `content/index.ts` 가 한꺼번에 불러온다.
+`SETTING_DEFS` 에 정의 한 줄(`toggle`/`range`/`choice`)을 더하면 설정 화면(메인 메뉴·일시정지 메뉴의 ‘설정’)에 자동으로 나타나고 기기에 기억된다.
+값이 바뀌면 `Game.applySetting` 이 그 값을 쓰는 곳에 반영한다.
+
+### 콘텐츠 정의 틀 (`shared/gameplay/`)
+
+콘텐츠는 데이터 한 줄로 더한다. 정의 파일은 `gameplay/content/index.ts` 가 한꺼번에 불러온다.
 
 | 무엇 | 레지스트리 | 데이터 | 한 줄 예 |
 |---|---|---|---|
@@ -62,7 +70,7 @@ tests/        헤드리스 시뮬레이션 테스트
 ### 저장 형식 (`saveFormat.ts`)
 
 스냅샷에 버전(`v`)이 들어간다. 불러올 때 오래된 저장은 `MIGRATIONS` 를 순서대로 거쳐 올라가고, 더 새 버전은 오류로 알린다.
-저장 형식을 바꾸면 `SAVE_VERSION` 을 올리고 `MIGRATIONS[이전 버전]` 변환을 더한다. 청크·피해 저장소는 `client/save.ts` 의 DB 버전이 따로 관리한다.
+저장 형식을 바꾸면 `SAVE_VERSION` 을 올리고 `MIGRATIONS[이전 버전]` 변환을 더한다. 청크·피해 저장소는 `client/storage/save.ts` 의 DB 버전이 따로 관리한다.
 
 ### 진단 도구
 
