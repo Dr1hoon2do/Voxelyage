@@ -70,6 +70,8 @@ export class Sim implements PlayerContext {
   time = 0;
   nextShipId = 1;
   private readonly windBase: number;
+  /** 바람 방향을 고정한다 (테스트·연출용, rad: +X 에서 +Z 쪽으로 잰 값). null 이면 시간에 따라 서서히 돈다 */
+  windAngleOverride: number | null = null;
   /** 시스템들: 구현은 systems/ 아래에 있고, 여기서는 연결만 한다 */
   readonly mining = new MiningSystem(this);
   readonly building = new BuildingSystem(this);
@@ -110,6 +112,7 @@ export class Sim implements PlayerContext {
 
   /** 바람이 불어가는 방향. angle 은 +X 에서 +Z 쪽으로 잰 값 */
   wind(): { x: number; z: number; angle: number } {
+    if (this.windAngleOverride !== null) return { x: Math.cos(this.windAngleOverride), z: Math.sin(this.windAngleOverride), angle: this.windAngleOverride };
     const c = CONFIG.ship.wind;
     const a = this.windBase + c.turnA * Math.sin(this.time * 0.021) + c.turnB * Math.sin(this.time * 0.053 + 1.7);
     return { x: Math.cos(a), z: Math.sin(a), angle: a };
@@ -139,7 +142,7 @@ export class Sim implements PlayerContext {
       p.pz = p.z;
     }
     const w = this.wind();
-    const env = { world: this.world, windX: w.x, windZ: w.z };
+    const env = { world: this.world, windX: w.x, windZ: w.z, windSpeed: CONFIG.ship.windSpeed };
     // 플레이어 입력으로 정해지는 값 (짐 무게에 따른 속도·점프·질량)
     const entries: { p: PlayerState; input: PlayerInput }[] = [];
     for (let i = 0; i < this.players.length; i++) {

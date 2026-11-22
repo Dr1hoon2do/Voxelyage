@@ -18,6 +18,7 @@ import { CONFIG } from './config';
 import { SEA_LEVEL } from './constants';
 import { Quat, invert3, type V3 } from './math3d';
 import { raycastVoxels, type RayHit } from './raycast';
+import { sailForce } from './sail';
 import { waterSurface } from './water';
 import { World } from './world';
 
@@ -29,6 +30,8 @@ export interface ShipEnv {
   /** 바람이 불어가는 방향 (XZ 평면 단위벡터) */
   windX: number;
   windZ: number;
+  /** 바람 속도 (m/s) */
+  windSpeed: number;
 }
 
 export interface ShipSnapshot {
@@ -475,23 +478,17 @@ export class Ship {
    * 물리 틱 시작 준비: 바뀐 몸체를 다시 계산하고, 보간용 이전 포즈를 저장하고, 깨울 일이 있으면 깨운다.
    * 몸체의 적분과 충돌은 Physics(Rapier)가 하고, 이 클래스는 힘(부력·항력·돛·하중)만 계산한다.
    */
-  prepare(env: ShipEnv): void {
+  prepare(): void {
     if (this.dirty) this.refresh();
     this.savePrev();
     if (this.mass <= 0) return;
     if (this.asleep && (this.throttle !== 0 || this.steer !== 0)) this.wake();
     if (this.asleep) return; // freeze: 가만히 있는 선박은 계산하지 않는다
-    // 돛 효율: 바람을 등지면 1, 맞바람이면 0.35
-    const fwd = this.forward(tmpV);
-    const fl = Math.hypot(fwd.x, fwd.z) || 1;
-    const dot = (env.windX * fwd.x + env.windZ * fwd.z) / fl;
-    this.windEff = 0.35 + 0.65 * (0.5 + 0.5 * dot);
     this.surfStale = true;
   }
 
-  /** 이 틱의 바람 효율 (prepare 에서 정한다) */
-  windEff = 1;
   /** 칸마다 수면 높이 캐시 (한 틱 안에서는 물이 바뀌지 않으니 서브스텝끼리 다시 조회하지 않는다) */
+  private readonly sailF = new Float64Array(2);
   private surf = new Float64Array(0);
   private surfStale = true;
 
@@ -521,7 +518,6 @@ export class Ship {
     const R = this.R;
     const world = env.world;
     const g = C.gravity;
-    const windEff = this.windEff;
     const comX = this.comX, comY = this.comY, comZ = this.comZ;
     let Fx = 0, Fy = 0, Fz = 0, Tx = 0, Ty = 0, Tz = 0;
 
@@ -572,24 +568,30 @@ export class Ship {
     }
     this.submerged = n ? sub / n : 0;
 
-    // 돛 추진력
+    // 돛: 칸마다 판으로 보고 겉보기 바람(참바람 - 그 점의 속도)에서 힘을 구한다 (sail.ts)
     if (this.throttle !== 0 && this.sails.length) {
-      // 돛 힘은 수평으로만 민다 (선체가 기울었을 때 아래로 파고드는 되먹임을 막는다)
-      const th = this.throttle * C.sailThrust * windEff;
+      // 선수(-z 로컬)와 우현(+x 로컬)의 수평 단위벡터
       const hl = Math.hypot(R[2], R[8]) || 1;
-      const fx = (-R[2] / hl) * th, fy = 0, fz = (-R[8] / hl) * th;
+      const fdx = -R[2] / hl, fdz = -R[8] / hl;
+      const rgx = -fdz, rgz = fdx; // 우현: 선수 (fx,fz) 를 x,z 평면에서 90° 돌린 방향
+      const wx = env.windX * env.windSpeed, wz = env.windZ * env.windSpeed;
       const s = this.sails;
+      const sf = this.sailF;
       for (let i = 0; i < s.length; i += 3) {
         const lx = s[i] + 0.5 - comX, ly = s[i + 1] + 0.5 - comY, lz = s[i + 2] + 0.5 - comZ;
         const rx = R[0] * lx + R[1] * ly + R[2] * lz;
-        const ry = (R[3] * lx + R[4] * ly + R[5] * lz) * C.sailLever;
+        const ry = (R[3] * lx + R[4] * ly + R[5] * lz) * C.sail.lever;
         const rz = R[6] * lx + R[7] * ly + R[8] * lz;
+        // 그 점의 속도 (질량중심 속도 + ω × r)
+        const vx = this.vx + (this.wy * rz - this.wz * ry), vz = this.vz + (this.wx * ry - this.wy * rx);
+        sailForce(C.sail, C.sail.area, this.throttle, wx, wz, vx, vz, fdx, fdz, rgx, rgz, sf);
+        const fx = sf[0], fz = sf[1]; // 수평 힘만 쓴다 (선체가 기울었을 때 아래로 파고드는 되먹임을 막는다)
         Fx += fx;
-        Fy += fy;
         Fz += fz;
-        Tx += ry * fz - rz * fy;
+        // 수평 힘 (fx, 0, fz) 이 질량중심에서 (rx, ry, rz) 만큼 떨어진 곳에 걸린 토크 r × F
+        Tx += ry * fz;
         Ty += rz * fx - rx * fz;
-        Tz += rx * fy - ry * fx;
+        Tz += -ry * fx;
       }
     }
 

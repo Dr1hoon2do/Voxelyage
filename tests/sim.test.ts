@@ -34,6 +34,7 @@ function oceanSim(wallZ?: number) {
   buildSloop(ship);
   ship.placeAt(-3, SEA_LEVEL - 2.1, -5);
   sim.ships.push(ship);
+  sim.windAngleOverride = -Math.PI / 2; // 선수(-z) 쪽으로 부는 뒷바람 — 돛이 힘을 받는 방향
   return { sim, ship };
 }
 

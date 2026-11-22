@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { BLOCK_INFO } from '../shared/blocks';
 import { FACING_NAME_SHIP, FACING_NAME_WORLD, facingOf, useKind } from '../shared/blockmodels';
+import { sailForce } from '../shared/sail';
 import { CONFIG } from '../shared/config';
 import { TICK_DT } from '../shared/constants';
 import { ITEMS, type Inventory } from '../shared/items';
@@ -49,6 +50,8 @@ export function seedFromText(text: string): number {
   for (let i = 0; i < t.length; i++) h = (Math.imul(31, h) + t.charCodeAt(i)) | 0;
   return h;
 }
+
+const SAIL_TMP = new Float64Array(2);
 
 export class Game implements InputHost {
   readonly canvas = $('c') as HTMLCanvasElement;
@@ -749,7 +752,11 @@ export class Game implements InputHost {
       const rx = Math.cos(h), rz = -Math.sin(h);
       const along = w.x * fx + w.z * fz;
       const across = w.x * rx + w.z * rz;
-      this.hud.setShip(true, mounted.throttle, 0.35 + 0.65 * (0.5 + 0.5 * along), Math.atan2(across, along));
+      // 돛이 실제로 내는 앞쪽 힘을 가장 잘 받는 방향(뒷바람 비스듬히)의 값에 견주어 효율로 삼는다
+      const sp = CONFIG.ship.windSpeed, sf = SAIL_TMP;
+      sailForce(CONFIG.ship.sail, 1, 1, w.x * sp, w.z * sp, mounted.vx, mounted.vz, fx, fz, rx, rz, sf);
+      const eff = Math.max(0, Math.min(1, (sf[0] * fx + sf[1] * fz) / (CONFIG.ship.sail.k * sp * sp * 0.8)));
+      this.hud.setShip(true, mounted.throttle, eff, Math.atan2(across, along));
     } else this.hud.setShip(false);
   }
 }

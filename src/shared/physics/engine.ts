@@ -105,7 +105,7 @@ export class Physics implements PhysicsCore {
     const present = new Set<Ship>();
     const loaded: Ship[] = [];
     for (const s of ships) {
-      s.prepare(env);
+      s.prepare();
       if (s.mass <= 0 || s.solid.length === 0) continue;
       present.add(s);
       const rec = this.ships.ensure(s);

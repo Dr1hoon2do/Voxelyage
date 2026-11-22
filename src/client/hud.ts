@@ -86,7 +86,7 @@ export class Hud {
     f.style.transform = `scaleX(${Math.min(1, Math.abs(throttle))})`;
     this.el.wnd.textContent = `${Math.round(windEff * 100)}%`;
     this.el.windArrow.style.transform = `rotate(${windRel}rad)`;
-    this.el.wndTxt.textContent = windEff > 0.85 ? '순풍 — 최고 효율' : windEff < 0.5 ? '맞바람 — 느리다' : '옆바람';
+    this.el.wndTxt.textContent = windEff > 0.8 ? '순풍 — 최고 효율' : windEff < 0.2 ? '맞바람 — 나아가지 못한다' : '옆바람';
   }
 
   setMine(frac: number): void {
