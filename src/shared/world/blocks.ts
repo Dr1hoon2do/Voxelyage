@@ -18,6 +18,7 @@ export const Block = {
   Rudder: 15,
   Vane: 16,
   Keel: 17,
+  Anchor: 18,
 } as const;
 
 export interface BlockInfo {
@@ -54,6 +55,7 @@ export const BLOCK_INFO: BlockInfo[] = [
   { name: '방향타', hex: 0x6a4a2c, solid: true, craft: true, mass: 0.5, hardness: 0.3 },
   { name: '풍향계', hex: 0xd9534f, solid: true, craft: true, mass: 0.05, hardness: 0.1 },
   { name: '용골', hex: 0x3b2a18, solid: true, craft: true, mass: 1.2, hardness: 0.4 },
+  { name: '닻', hex: 0x4a5560, solid: true, craft: true, mass: 1.4, hardness: 0.5 },
 ];
 
 /** 배 위에서는 칸이 아니라 따로(엔티티로) 그리는 블록: 돛(천), 풍향계(깃발). 충돌도 없다 */

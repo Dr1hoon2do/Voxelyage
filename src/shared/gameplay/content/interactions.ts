@@ -46,3 +46,28 @@ defineInteraction({
   },
   hint: (c) => `${ROPE_NAME[c.target.rope!]} — {사용}으로 ${c.player.rope ? '놓기' : '잡기'}`,
 });
+
+/**
+ * 닻 블록: 배 위의 닻 블록을 쓰면 닻을 내린다. 이미 내렸으면 줄을 감아 올린다(다시 쓰면 멈춘다).
+ * 감아 올리는 동안 닻이 배 쪽으로 끌려오고, 가까워지면 닻을 거둔다.
+ */
+defineInteraction({
+  id: 'anchorBlock',
+  priority: 95,
+  match: (c) => useKind(c.target.id) === 'anchor' && c.target.kind === 'ship',
+  run: (c) => {
+    const ship = c.target.ship!;
+    const a = c.sim.anchorSystem.anchorOf(ship.id);
+    if (!a) {
+      c.sim.dropAnchor(ship, c.target.x, c.target.y, c.target.z);
+      return { type: 'anchorDown', text: '닻을 내렸다', ok: true };
+    }
+    const hoisting = !a.hoisting;
+    c.sim.anchorSystem.setHoisting(ship.id, hoisting);
+    return { type: hoisting ? 'anchorUp' : 'anchorStop', text: hoisting ? '닻줄을 감는다' : '닻줄 감기를 멈췄다', ok: true };
+  },
+  hint: (c) => {
+    const a = c.sim.anchorSystem.anchorOf(c.target.ship!.id);
+    return !a ? '닻 — {사용}으로 닻 내리기' : a.hoisting ? '닻 — {사용}으로 감기 멈추기' : '닻 — {사용}으로 닻줄 감아 올리기';
+  },
+});

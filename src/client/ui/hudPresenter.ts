@@ -96,6 +96,8 @@ export class HudPresenter {
     sailForce(CONFIG.ship.sail, 1, 1, grp?.trim ?? rigged.sailTrim, w.x * sp, w.z * sp, rigged.vx, rigged.vz, fx, fz, rx, rz, SAIL_TMP);
     const eff = Math.max(0, Math.min(1, (SAIL_TMP[0] * fx + SAIL_TMP[1] * fz) / (CONFIG.ship.sail.k * sp * sp * 0.8)));
     const heel = showHeel ? (Math.acos(Math.max(-1, Math.min(1, rigged.R[4]))) * 180) / Math.PI : null;
-    this.hud.setShip(true, grp?.set ?? rigged.sailSet, eff, Math.atan2(across, along), grp?.trim ?? rigged.sailTrim, rigged.steer, rigged.rudders.length > 0, heel);
+    const anchor = sim.anchorSystem.anchorOf(rigged.id);
+    const anchorText = anchor ? (anchor.hoisting ? '닻 감는 중' : '닻 내림') : null;
+    this.hud.setShip(true, grp?.set ?? rigged.sailSet, eff, Math.atan2(across, along), grp?.trim ?? rigged.sailTrim, rigged.steer, rigged.rudders.length > 0, heel, anchorText);
   }
 }

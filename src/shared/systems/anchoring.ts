@@ -21,6 +21,30 @@ export class AnchorSystem {
     return a;
   }
 
+  /** 닻 올리기를 시작하거나 멈춘다 (닻줄을 감는 중이면 멈춘다). 상태가 바뀌었으면 true */
+  setHoisting(shipId: number, on: boolean): boolean {
+    const a = this.anchorOf(shipId);
+    if (!a || !!a.hoisting === on) return false;
+    a.hoisting = on;
+    return true;
+  }
+
+  /** 매 틱: 올리는 중인 닻의 줄을 감고, 배 가까이 오면 거둔다 */
+  update(dt: number): void {
+    for (const a of [...this.list]) {
+      if (!a.hoisting) continue;
+      const ship = this.sim.getShip(a.ship);
+      if (!ship) continue;
+      const p = ship.localToWorld(a.lx, a.ly, a.lz, { x: 0, y: 0, z: 0 });
+      const dist = Math.hypot(a.x - p.x, a.y - p.y, a.z - p.z);
+      if (dist < CONFIG.ship.anchor.catchDist) {
+        this.raise(a.id); // 거두었다
+        continue;
+      }
+      a.length = Math.max(1, Math.min(a.length, dist + 0.5) - CONFIG.ship.anchor.hoistSpeed * dt);
+    }
+  }
+
   /** 닻을 올린다 (목록에서 뺀다). 올렸으면 true */
   raise(id: number): boolean {
     const n = this.list.length;

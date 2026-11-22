@@ -170,6 +170,7 @@ export class Sim implements PlayerContext {
     for (const s of [...this.ships]) if (s.debris && s.asleep && !s.noSolidify && !s.floating) this.collapse.trySolidify(s);
     if (this.ships.some((s) => s.empty)) this.ships = this.ships.filter((s) => !s.empty);
     this.anchorSystem.prune();
+    this.anchorSystem.update(dt);
     this.water.step(CONFIG.world.waterFillPerTick);
   }
 

@@ -23,6 +23,7 @@ interface AnchorRec {
   /** 관절을 만들 때의 구조물과 그 Ship.version */
   jointShip: Ship | null;
   jointVersion: number;
+  jointLength: number;
   watch: WatchSlot;
   wet: boolean;
   /** 지금 반영된 중력 배율 */
@@ -135,7 +136,7 @@ export class AnchorBodies {
       body,
     );
     registry.set(collider.handle, { kind: 'anchor', anchor: a });
-    rec = { body, collider, joint: null, jointShip: null, jointVersion: -1, watch: newWatchSlot(), wet: false, gs: 1 };
+    rec = { body, collider, joint: null, jointShip: null, jointVersion: -1, jointLength: -1, watch: newWatchSlot(), wet: false, gs: 1 };
     this.recs.set(a.id, rec);
     void ship;
     return rec;
@@ -143,7 +144,7 @@ export class AnchorBodies {
 
   /** 로프 관절: 구조물이 바뀌었거나 모양(질량중심)이 바뀌었으면 다시 만든다 */
   private syncJoint(a: Anchor, rec: AnchorRec, ship: Ship): void {
-    if (rec.joint && rec.jointShip === ship && rec.jointVersion === ship.version) return;
+    if (rec.joint && rec.jointShip === ship && rec.jointVersion === ship.version && rec.jointLength === a.length) return;
     const { world, ships } = this.core;
     if (rec.joint) world.removeImpulseJoint(rec.joint, false);
     const shipRec = ships.ensure(ship);
@@ -156,6 +157,7 @@ export class AnchorBodies {
     rec.joint.setContactsEnabled(false);
     rec.jointShip = ship;
     rec.jointVersion = ship.version;
+    rec.jointLength = a.length;
   }
 
   private destroy(rec: AnchorRec): void {

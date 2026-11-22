@@ -32,7 +32,7 @@ export const CONFIG = {
     dragFwd: 0.22,
     windSpeed: 8, // 참바람 속도 (m/s)
     // 닻: 구조물에 로프(최대 길이 관절)로 매인 무거운 공 강체. 바닥에 닿으면 파고들어(중력 배율 bite) 마찰로 버틴다. 버티는 힘 = friction·mass·g·bite
-    anchor: { length: 14, radius: 0.3, mass: 0.5, drag: 5, friction: 1.5, bite: 120 },
+    anchor: { length: 24, hoistSpeed: 2.2, catchDist: 2.5, radius: 0.3, mass: 0.5, drag: 5, friction: 1.5, bite: 120 },
     // 돛: 한 칸을 평평한 판으로 보고 겉보기 바람에서 힘을 구한다 (sail.ts)
     sail: {
       k: 0.4, // 힘 계수 (뒷바람 비스듬한 항로에서 약 6 m/s 가 되도록 맞춤)

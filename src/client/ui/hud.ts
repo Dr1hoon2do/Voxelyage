@@ -81,7 +81,7 @@ export class Hud {
   }
 
   /** 돛 폄(0~1)·돛 각도(rad, + = 우현)·방향타(-1~1)와, 지금 돛 각도의 바람 효율 */
-  setShip(visible: boolean, sailSet = 0, windEff = 1, windRel = 0, trim = 0, rudder = 0, hasRudder = true, heel: number | null = null): void {
+  setShip(visible: boolean, sailSet = 0, windEff = 1, windRel = 0, trim = 0, rudder = 0, hasRudder = true, heel: number | null = null, anchor: string | null = null): void {
     this.el.shipPanel.hidden = !visible;
     if (!visible) return;
     const deg = Math.round((trim * 180) / Math.PI);
@@ -91,7 +91,8 @@ export class Hud {
     this.el.windArrow.style.transform = `rotate(${windRel}rad)`;
     const r = Math.round(rudder * 100);
     const heelText = heel === null ? '' : `기울기 ${Math.round(heel)}° · `;
-    this.el.wndTxt.textContent = heelText + (hasRudder ? `키 ${r > 0 ? '우' : r < 0 ? '좌' : ''}${Math.abs(r)}% · ` : '방향타 블록이 없다 · ') + (windEff > 0.8 ? '돛이 바람을 잘 받는다' : windEff < 0.2 ? '돛이 펄럭인다 — 각도를 바꿔 보자' : '바람을 받는 중');
+    const anchorText = anchor ? `${anchor} · ` : '';
+    this.el.wndTxt.textContent = anchorText + heelText + (hasRudder ? `키 ${r > 0 ? '우' : r < 0 ? '좌' : ''}${Math.abs(r)}% · ` : '방향타 블록이 없다 · ') + (windEff > 0.8 ? '돛이 바람을 잘 받는다' : windEff < 0.2 ? '돛이 펄럭인다 — 각도를 바꿔 보자' : '바람을 받는 중');
   }
 
   setMine(frac: number): void {

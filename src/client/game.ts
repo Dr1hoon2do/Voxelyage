@@ -12,6 +12,7 @@ import { initPhysics } from '../shared/physics';
 import { emptyInput, inWater, type PlayerInput, type PlayerState } from '../shared/player';
 import { DiagnosticRecorder } from '../shared/diagnostics';
 import { Sim, type Target } from '../shared/sim';
+import { AnchorViews } from './render/anchorView';
 import { BalanceView } from './render/balanceView';
 import { PhysicsDebugView } from './render/physicsDebug';
 import { ChunkManager } from './render/chunkManager';
@@ -61,6 +62,7 @@ export class Game implements InputHost {
   player: PlayerState | null = null;
   private chunks: ChunkManager | null = null;
   private ships: ShipViews | null = null;
+  private anchorViews: AnchorViews | null = null;
   private physView: PhysicsDebugView | null = null;
   private balanceView: BalanceView | null = null;
   private anomalySeen = 0;
@@ -336,6 +338,7 @@ export class Game implements InputHost {
     player.rope = 0;
     this.chunks = new ChunkManager(this.gl.scene, sim.world, this.gl.materials);
     this.ships = new ShipViews(this.gl.scene, this.gl.materials);
+    this.anchorViews = new AnchorViews(this.gl.scene);
     this.physView = new PhysicsDebugView(this.gl.scene);
     this.physView.setEnabled(this.settings.get<boolean>('physicsView'));
     this.balanceView = new BalanceView(this.gl.scene);
@@ -362,8 +365,10 @@ export class Game implements InputHost {
     this.balanceView = null;
     this.chunks?.disposeAll();
     this.ships?.disposeAll();
+    this.anchorViews?.disposeAll();
     this.chunks = null;
     this.ships = null;
+    this.anchorViews = null;
     this.sim = null;
     this.player = null;
     this.target = null;
@@ -510,6 +515,7 @@ export class Game implements InputHost {
     const b = CONFIG.render.streamBudgetMs;
     this.chunks.stream(p.x, p.y, p.z, this.state === 'loading' ? b.loading : playing ? b.play : b.menu);
     this.ships.update(sim, alpha, p.rope ? { ship: p.rope, group: p.ropeGroup, kind: p.ropeKind } : undefined);
+    this.anchorViews?.update(sim.anchors, this.ships, (id) => sim.getShip(id));
 
     if (this.state === 'loading') this.updateLoading(p);
 

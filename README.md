@@ -111,7 +111,7 @@ tests/        헤드리스 시뮬레이션 테스트
 - 엔진은 f32 라서 월드 좌표가 수 km 로 커지면 정밀도가 떨어진다. 사용 전에 `await initPhysics()` 필요 (테스트는 `tests/setup.ts`).
 - 성능 메모: 칸을 직육면체로 합쳐 콜라이더 수를 줄이고, 충격 이벤트는 몸체 무게의 1.5배 넘는 접촉만 받고, 칸 수면 높이는 틱마다 한 번만 조회한다.
   지형 콜라이더는 구조물·플레이어·아이템 근처만 만든다. 40척 + 아이템 100 + 플레이어 한 틱 약 1.5 ms (개발 컨테이너).
-- **닻.** `sim.dropAnchor(ship, lx, ly, lz, length)` / `sim.raiseAnchor(shipId)`. 닻은 공 강체이고 구조물과는 Rapier 로프 관절(`JointData.rope`, 최대 길이)로 이어진다. 바닥에 닿으면 중력 배율(`anchor.bite`)로 파고들어 마찰로 버틴다. 저장 형식 v3 에 `anchors` 가 들어간다. 아직 게임 안 조작·표시는 없다.
+- **닻.** 배 위의 **닻 블록**을 우클릭하면 닻을 내린다. 다시 우클릭하면 닻줄을 감아 올리고(배 쪽으로 닻이 끌려온다) 가까워지면 거둔다. 감는 중에 한 번 더 우클릭하면 멈춘다. 닻 모델과 닻줄(느슨하면 처짐)은 `client/render/anchorView.ts`. 코드로는 `sim.dropAnchor(ship, lx, ly, lz, length)` / `sim.raiseAnchor(shipId)`. 닻은 공 강체이고 구조물과는 Rapier 로프 관절(`JointData.rope`, 최대 길이)로 이어진다. 바닥에 닿으면 중력 배율(`anchor.bite`)로 파고들어 마찰로 버틴다. 저장 형식 v3 에 `anchors` 가 들어간다.
 - 기울기: `ship.sail.lever`(돛 힘이 걸리는 높이 배율, 0.12)가 크면 더 기운다. 0.25만 돼도 옆바람 풀세일에서 70° 넘게 기운다. `sail.k`·`cd`·`rudder.k` 도 `config.ts` 에서 조절.
 - 너무 높고 폭이 좁게 지으면 메타센터 높이가 음수가 되어 뒤집힌다. 의도된 동작이다.
 

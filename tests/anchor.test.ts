@@ -104,3 +104,56 @@ describe('닻', () => {
     expect(sim.physics.anchors.count).toBe(0);
   });
 });
+
+import { Ship as ShipCls } from '../src/shared/ships/ship';
+
+describe('닻 블록 조작', () => {
+  function sloopSim() {
+    const { sim, ship } = setup();
+    run(sim, 2);
+    return { sim, ship };
+  }
+  const aimAt = (sim: Sim, ship: ShipCls, x: number, y: number, z: number) => {
+    const c = ship.localToWorld(x + 0.5, y + 0.5, z + 0.5, { x: 0, y: 0, z: 0 });
+    const o = { x: c.x, y: c.y + 2.5, z: c.z + 2.5 }; // 위·뒤에서 내려다본다
+    const dl = Math.hypot(c.x - o.x, c.y - o.y, c.z - o.z);
+    return sim.pick(o.x, o.y, o.z, (c.x - o.x) / dl, (c.y - o.y) / dl, (c.z - o.z) / dl, 8);
+  };
+
+  it('기본 배에는 뱃머리에 닻 블록이 있다', () => {
+    const { ship } = sloopSim();
+    expect(ship.body.getBlock(3, 3, 1)).toBe(Block.Anchor);
+  });
+
+  it('닻 블록을 쓰면 닻을 내리고, 다시 쓰면 줄을 감아 올려 거둔다', () => {
+    const { sim, ship } = sloopSim();
+    const p = sim.addPlayer(100, 80, 100);
+    const t = aimAt(sim, ship, 3, 3, 1)!;
+    expect(t.id).toBe(Block.Anchor);
+    expect(sim.use(p, t)?.type).toBe('anchorDown');
+    expect(sim.anchors.length).toBe(1);
+    const a = sim.anchors[0];
+    run(sim, 6);
+    expect(a.y).toBeLessThan(30); // 바닥 쪽으로 내려갔다
+    const len0 = a.length;
+    expect(sim.use(p, aimAt(sim, ship, 3, 3, 1)!)?.type).toBe('anchorUp');
+    run(sim, 2);
+    expect(a.length).toBeLessThan(len0 - 2); // 줄이 감긴다
+    run(sim, 30);
+    expect(sim.anchors.length).toBe(0); // 거두었다
+  });
+
+  it('감아 올리는 중에 다시 쓰면 멈추고, 힌트가 상태를 알려 준다', () => {
+    const { sim, ship } = sloopSim();
+    const p = sim.addPlayer(100, 80, 100);
+    sim.use(p, aimAt(sim, ship, 3, 3, 1)!);
+    run(sim, 4);
+    expect(sim.useHint(p, aimAt(sim, ship, 3, 3, 1)!)).toContain('감아 올리기');
+    sim.use(p, aimAt(sim, ship, 3, 3, 1)!);
+    expect(sim.useHint(p, aimAt(sim, ship, 3, 3, 1)!)).toContain('멈추기');
+    const len = sim.anchors[0].length;
+    expect(sim.use(p, aimAt(sim, ship, 3, 3, 1)!)?.type).toBe('anchorStop');
+    run(sim, 2);
+    expect(sim.anchors[0].length).toBe(len); // 멈췄다
+  });
+});

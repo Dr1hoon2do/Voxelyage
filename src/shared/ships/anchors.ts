@@ -11,6 +11,8 @@ export interface Anchor {
   lz: number;
   /** 로프 최대 길이 (m) */
   length: number;
+  /** 올리는 중: 줄이 줄어들며 닻이 끌려 올라온다 (저장하지 않는다) */
+  hoisting?: boolean;
   x: number;
   y: number;
   z: number;
