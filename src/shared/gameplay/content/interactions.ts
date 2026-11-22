@@ -1,3 +1,4 @@
+import { Npc } from '../../npc/npc';
 /** 상호작용 정의. 새 '사용'은 defineInteraction 으로 더한다 (우선순위가 큰 것이 먼저). */
 import { facingOf, useKind, FACING_NAME_SHIP, FACING_NAME_WORLD } from '../../world/blockmodels';
 import { defineInteraction } from '../interactions';
@@ -98,17 +99,16 @@ defineInteraction({
 defineInteraction({
   id: 'npcTalk',
   priority: 110,
-  match: (c) => c.target.kind === 'npc',
+  match: (c) => c.target.kind === 'entity' && c.sim.entities.get(c.target.entity!) instanceof Npc,
   run: (c) => {
-    const npc = c.sim.npcs.get(c.target.npc!);
-    if (!npc) return { type: 'failed', text: '아무도 없다', ok: false };
+    const npc = c.sim.entities.get(c.target.entity!) as Npc;
     if (!npc.merchant) return { type: 'talk', text: `${npc.name}: 안녕하신가.`, ok: true };
-    const w = c.sim.npcs.worldPos(npc);
+    const w = npc.worldPos(c.sim);
     if (Math.hypot(w.x - c.player.x, w.z - c.player.z) > 4.5) return { type: 'failed', text: '더 가까이 가야 한다', ok: false };
     return { type: 'trade', text: `${npc.name} (${npc.def.title})`, ok: true, data: npc.id };
   },
   hint: (c) => {
-    const npc = c.sim.npcs.get(c.target.npc!);
-    return npc ? `${npc.name} · ${npc.def.title} — {사용}으로 ${npc.merchant ? '거래' : '말 걸기'}` : null;
+    const npc = c.sim.entities.get(c.target.entity!) as Npc;
+    return `${npc.name} · ${npc.def.title} — {사용}으로 ${npc.merchant ? '거래' : '말 걸기'}`;
   },
 });

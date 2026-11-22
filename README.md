@@ -85,7 +85,10 @@ tests/        헤드리스 시뮬레이션 테스트
 - **월드 시계** (`worldClock.ts`): 하루 = 현실 20분(`CONFIG.time.dayRealSeconds`), 하루 24시간. 유통기한·허기·상인 재입고는 전부 이 시계 기준이다 (`sim.time` = 시계의 초).
 - **유통기한** (`gameplay/batch.ts`, `freshness.ts`): 상하는 아이템(`shelfLife` 일)은 인벤토리 키에 '만든 시각(게임 시간)'이 붙는다. 같은 시각에 만든 것끼리만 쌓이고, 나이는 `지금 − 만든 시각`으로 계산하므로 아이템마다 시간을 줄이지 않는다. 바닥에 떨어진 음식도 똑같이 늙는다. `SpoilageSystem` 이 지난 것을 '썩은 음식'으로 바꾼다. 기본 id 로 세고 꺼내면 오래된 더미부터 쓴다.
 - **허기·먹기** (`hunger.ts`): 손에 든 음식을 우클릭/‘놓기’/R 로 먹는다. 굶으면 느려진다. **낚시** (`fishing.ts`): 낚싯대를 들고 사용하면 찌가 손에서 포물선으로 날아가 물에 떨어져 뜬다(서버가 비행·착수 계산, 클라이언트가 찌·줄·물보라·물결을 그림) → 입질에 맞춰 다시 사용. **화덕**(`Block.Stove`) 근처에서 굽기·훈제·말리기·소금 절임 (가공할수록 오래 간다).
-- **NPC** (`npc/`): `NpcSystem` 이 목록·조준·저장을 맡고, 종류는 `content/npcKinds.ts` 의 `defineNpcKind`. 섬마다 항구(`IslandType.harborSite`, 해안 가판 구조물)가 있고, 플레이어가 가까이 오면 그곳에 상인이 선다. NPC 는 엔티티로 움직인다: `NpcBrain`(서 있기·집 둘레 어슬렁거리기·가까운 플레이어 바라보기, 결정적 난수)이 걸을 방향을 정하고 `NpcBody`(복셀 월드 직접 이동: 중력, 벽 슬라이드, 한 칸 턱 오르기, 물 피하기)가 걷는다. 클라이언트(`npcView.ts`)는 걸음에 맞춰 팔다리·몸·머리를 움직인다. 장부는 `Merchant`(재고·재입고·가격), 사고팔기는 `TradeSystem`(전부 아니면 전무, 가격 보정은 `priceMul` 한 곳). 화폐는 금화 아이템.
+- **엔티티** (`shared/entity/`): 블록이 아니라 연속 좌표에서 움직이는 개체의 기본 클래스 `Entity`(위치·속도·방향·충돌 상자, 스스로 `update`). 종류는 상속해서 만들고 `defineEntityType` 으로 등록한다(저장 복원). `EntitySystem` 이 목록·틱·조준(`Target.kind === 'entity'`, 블록 윤곽 상자 없음)·저장을 맡고, 걷는 몸은 `EntityBody`(복셀 월드 직접 이동: 중력, 벽 슬라이드, 한 칸 턱, 물 피하기). 지금 종류: `Npc`(상인 등, `npc/`), `FishingBobber`(낚시찌: 비행·착수·입질을 스스로 처리, 저장 안 함). 동물·물고기는 `Entity` 를 상속해 `defineEntityType` 과 클라이언트 모델만 더하면 된다.
+- **엔티티 그리기** (`client/render/entities/`): `EntityViews` 가 종류를 모르고 등록된 `EntityModel`(`defineEntityModel`)에 맡긴다. 모델 클래스: `HumanoidModel`(사람 관절 애니메이션), `BobberModel`. 위치·방향 보간은 `EntityViews` 가 한다.
+- **NPC** (`npc/`): 종류는 `content/npcKinds.ts` 의 `defineNpcKind`. 섬마다 항구(`IslandType.harborSite`, 해안 가판 구조물)가 있고 `HarborSystem` 이 플레이어가 가까이 오면 그곳에 상인을 한 번만 세운다. `NpcBrain` 이 서 있기·집 둘레 어슬렁거리기·가까운 플레이어 바라보기를 정한다. 장부는 `Merchant`(재고·재입고·가격), 사고팔기는 `TradeSystem`(전부 아니면 전무, 가격 보정은 `priceMul` 한 곳). 화폐는 금화 아이템.
+- **낚시** (`systems/fishing.ts`): 낚싯대를 들고 사용하면 `FishingBobber` 엔티티가 손에서 포물선으로 날아가 물에 떠서 입질을 기다린다. 입질에 맞춰 다시 사용해서 건진다. 줄·물보라는 `client/render/fishingView.ts`.
 
 ### 저장 형식 (`saveFormat.ts`)
 

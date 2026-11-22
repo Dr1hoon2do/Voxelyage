@@ -26,6 +26,7 @@ export const holdList = (inv: Inventory): number[] => [0, ...inv.holdable()];
 export function describeTarget(sim: Sim, p: PlayerState, t: Target, inv: Inventory, dmg: number, touch: boolean): string {
   const hint = sim.useHint(p, t);
   if (hint) return hint.replace('{사용}', touch ? '놓기' : '우클릭');
+  if (t.kind === 'entity') return sim.entities.get(t.entity!)?.describe(sim) ?? '';
   const m = MATERIAL[t.id];
   const name = BLOCK_INFO[t.id].name;
   if (!m) return name;

@@ -39,18 +39,24 @@ import { SpoilageSystem } from './systems/spoilage';
 import { HungerSystem, type EatResult } from './systems/hunger';
 import { FishingSystem } from './systems/fishing';
 import { StationSystem } from './systems/stations';
-import { NpcSystem } from './systems/npcs';
+import { EntitySystem } from './systems/entities';
+import { HarborSystem } from './systems/harbors';
+import { Npc } from './npc/npc';
+import { Merchant } from './npc/merchant';
+import { NPC_KINDS } from './npc/kinds';
+import type { EntitySnapshot } from './entity/entity';
 import { TradeSystem } from './systems/trade';
-import type { NpcSnapshot } from './npc/npc';
 import type { Station } from './gameplay/recipes';
 import { WaterFill } from './world/water';
 import { World } from './world/world';
 import { WorldGen } from './world/worldgen';
 
+const NPC_NAMES = ['마르코', '이사벨', '요한', '카를로스', '엘레나', '톰', '리나', '하산', '프리다', '오스카'];
+
 export interface Target extends RayHit {
-  kind: 'world' | 'ship' | 'npc';
-  /** NPC 를 조준했을 때 그 NPC 의 id */
-  npc?: number;
+  kind: 'world' | 'ship' | 'entity';
+  /** 엔티티를 조준했을 때 그 엔티티의 id (블록이 아니므로 x,y,z 는 발 위치 칸이다) */
+  entity?: number;
   ship?: Ship;
   id: number;
   /** 돛 줄을 조준했을 때: 어느 줄인가와 그 돛 뭉치 id (x,y,z 는 뭉치의 칸 하나) */
@@ -74,8 +80,8 @@ export interface SimSnapshot {
   players: PlayerState[];
   drops?: DropSnapshot[];
   anchors?: AnchorSnapshot[];
-  npcs?: NpcSnapshot[];
-  nextNpcId?: number;
+  entities?: EntitySnapshot[];
+  nextEntityId?: number;
   /** 상인을 이미 세운 항구 표식 */
   harbors?: string[];
 }
@@ -112,7 +118,9 @@ export class Sim implements PlayerContext {
   readonly hunger = new HungerSystem(this);
   readonly fishing = new FishingSystem(this);
   readonly stations = new StationSystem(this);
-  readonly npcs = new NpcSystem(this);
+  /** 월드를 돌아다니는 모든 엔티티 (NPC, 이후 동물·물고기 …) */
+  readonly entities = new EntitySystem(this);
+  readonly harbors = new HarborSystem(this);
   readonly trade = new TradeSystem(this);
   /** 플레이어에게 알릴 소식 (클라이언트가 꺼내 토스트로 보여 준다) */
   readonly events = new SimEvents();
@@ -142,7 +150,7 @@ export class Sim implements PlayerContext {
       }
     };
     this.windBase = hash2(seed, 77, 5) * Math.PI * 2;
-    this.npcs.autoFound = !opts.generate;
+    this.harbors.auto = !opts.generate;
   }
 
   getShip(id: number): Ship | undefined {
@@ -199,9 +207,9 @@ export class Sim implements PlayerContext {
     this.impacts.apply(this.physics.step(this.ships, dt, env, this, entries, this.drops, this.anchorSystem.list));
     this.dropSystem.age(dt);
     this.hunger.update(dt);
-    this.fishing.update(dt);
     this.spoilage.update(dt);
-    this.npcs.update(dt);
+    this.entities.update(dt);
+    this.harbors.update(dt);
     this.recorder?.record(this, inputs[0]);
     // 가만히 놓인 잔해는 월드 블록으로 다시 굳는다
     for (const s of [...this.ships]) if (s.debris && s.asleep && !s.noSolidify && !s.floating) this.collapse.trySolidify(s);
@@ -264,10 +272,10 @@ export class Sim implements PlayerContext {
       ox, oy, oz, dx, dy, dz, reach,
     );
     if (wh) best = { ...wh, kind: 'world', id: this.world.getBlock(wh.x, wh.y, wh.z) };
-    const nh = this.npcs.pick(ox, oy, oz, dx, dy, dz, reach);
-    if (nh && (!best || nh.dist < best.dist)) {
-      const w = this.npcs.worldPos(nh.npc);
-      best = { x: Math.floor(w.x), y: Math.floor(w.y), z: Math.floor(w.z), nx: 0, ny: 0, nz: 0, dist: nh.dist, kind: 'npc', id: 0, npc: nh.npc.id };
+    const eh = this.entities.pick(ox, oy, oz, dx, dy, dz, reach);
+    if (eh && (!best || eh.dist < best.dist)) {
+      const w = eh.entity.worldPos(this);
+      best = { x: Math.floor(w.x), y: Math.floor(w.y), z: Math.floor(w.z), nx: 0, ny: 0, nz: 0, dist: eh.dist, kind: 'entity', id: 0, entity: eh.entity.id };
     }
     for (const s of this.ships) {
       if (Math.hypot(ox - s.x, oy - s.y, oz - s.z) > s.radius + reach + 1) continue;
@@ -373,6 +381,16 @@ export class Sim implements PlayerContext {
     return this.stations.available(player);
   }
 
+  /** NPC 를 월드에 세운다 (kind: content/npcKinds.ts 의 종류) */
+  spawnNpc(kind: string, x: number, y: number, z: number, yaw: number, opts: { ship?: number; key?: string; name?: string } = {}): Npc {
+    const def = NPC_KINDS[kind];
+    if (!def) throw new Error(`없는 NPC 종류 ${kind}`);
+    const id = this.entities.newId();
+    const npc = new Npc(id, kind, opts.name ?? NPC_NAMES[(id * 7 + Math.floor(Math.abs(x + z))) % NPC_NAMES.length], x, y, z, yaw, opts.ship ?? 0, opts.key ?? '');
+    if (def.merchant) npc.merchant = new Merchant(def.merchant, this.clock.day);
+    return this.entities.spawn(npc);
+  }
+
   /** 상인 시세 */
   tradeQuote(player: PlayerState, npcId: number) {
     return this.trade.quote(player, npcId);
@@ -405,9 +423,9 @@ export class Sim implements PlayerContext {
       players: this.players.map((p) => ({ ...p })),
       inventories: [...this.inventories].map(([id, inv]) => [id, inv.snapshot()]),
       anchors: this.anchorSystem.snapshot(),
-      npcs: this.npcs.snapshot().npcs,
-      nextNpcId: this.npcs.nextId,
-      harbors: this.npcs.snapshot().founded,
+      entities: this.entities.snapshot().entities,
+      nextEntityId: this.entities.nextId,
+      harbors: this.harbors.snapshot(),
       drops: this.drops.filter((d) => !d.ship).map((d) => ({ id: d.id, item: d.item, n: d.n, x: d.x, y: d.y, z: d.z, age: d.age })),
     };
   }
@@ -427,7 +445,8 @@ export class Sim implements PlayerContext {
     for (const d of s.drops ?? []) sim.drops.push({ ...d, vx: 0, vy: 0, vz: 0, ship: 0 });
     sim.dropSystem.nextId = Math.max(1, ...sim.drops.map((d) => d.id + 1));
     sim.anchorSystem.restore(s.anchors);
-    sim.npcs.restore(s.npcs, s.nextNpcId, s.harbors);
+    sim.entities.restore(s.entities, s.nextEntityId);
+    sim.harbors.restore(s.harbors);
     return sim;
   }
 }

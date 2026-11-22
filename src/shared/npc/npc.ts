@@ -1,77 +1,87 @@
 /**
- * Npc — 월드에 서 있는 사람 하나. 서버(시뮬레이션)가 소유하고 클라이언트는 그리기만 한다.
- * 위치는 ship 이 0 이면 월드 좌표, 아니면 그 배의 로컬 좌표다 (배 위에 선 선원·상인).
- * 장사를 하는 종류면 merchant 장부를 가진다.
+ * Npc — 말을 걸 수 있는 사람 엔티티 (Entity 의 한 종류). 서버(시뮬레이션)가 소유하고 클라이언트는 그리기만 한다.
+ * 종류(kind: 'merchant' …)는 npc/kinds.ts 의 정의를 따르고, 장사를 하는 종류면 merchant 장부를 가진다.
+ * 평소에는 집 둘레를 어슬렁거리다가 가까이 온 플레이어를 바라본다 (NpcBrain).
  */
+import { Entity, type EntityContext, type EntitySnapshot } from '../entity/entity';
+import { defineEntityType } from '../entity/entityRegistry';
+import type { Sim } from '../sim';
 import { Merchant, type MerchantSnapshot } from './merchant';
 import { NPC_KINDS } from './kinds';
+import { NpcBrain } from './npcBrain';
 
-export interface NpcSnapshot {
-  id: number;
-  kind: string;
-  name: string;
-  x: number;
-  y: number;
-  z: number;
-  yaw: number;
-  ship: number;
-  /** 어디서 생겼나 (항구 표식). 같은 곳에서 두 번 생기지 않게 한다 */
-  key: string;
-  homeX?: number;
-  homeZ?: number;
-  merchant?: MerchantSnapshot;
-}
-
-export class Npc {
+export class Npc extends Entity {
+  readonly type = 'npc';
   merchant: Merchant | null = null;
-  /** 속도 (m/s)와 현재 걸음 속력 — 몸 이동(NpcBody)이 정한다. 저장하지 않는다 */
-  vx = 0;
-  vy = 0;
-  vz = 0;
-  speed = 0;
-  /** 몸에 대한 머리의 돌림 (rad, 플레이어를 바라볼 때) */
-  headYaw = 0;
   /** 집(어슬렁거림의 중심)과 거기서 떠날 수 있는 반경 (m) */
   homeX: number;
   homeZ: number;
   wander = 5;
+  private brain: NpcBrain | null = null;
 
   constructor(
-    readonly id: number,
+    id: number,
     readonly kind: string,
-    public name: string,
-    public x: number,
-    public y: number,
-    public z: number,
-    public yaw: number,
-    public ship = 0,
+    name: string,
+    x: number,
+    y: number,
+    z: number,
+    yaw: number,
+    ship = 0,
+    /** 어디서 생겼나 (항구 표식). 같은 곳에서 두 번 생기지 않게 한다 */
     readonly key = '',
   ) {
+    super(id, x, y, z, yaw, ship, name);
     this.homeX = x;
     this.homeZ = z;
+    this.width = 0.6;
+    this.height = 1.8;
   }
 
   get def() {
     return NPC_KINDS[this.kind];
   }
 
-  /** 서 있는 몸의 높이(m) */
-  static readonly HEIGHT = 1.8;
-  static readonly RADIUS = 0.45;
-
-  snapshot(): NpcSnapshot {
-    return { id: this.id, kind: this.kind, name: this.name, x: this.x, y: this.y, z: this.z, yaw: this.yaw, ship: this.ship, key: this.key, homeX: this.homeX, homeZ: this.homeZ, merchant: this.merchant?.snapshot() };
+  update(dt: number, ctx: EntityContext): void {
+    const sim = ctx.sim;
+    this.merchant?.restock(sim.clock.day); // 월드 시계의 날이 바뀌었으면 채운다
+    if (this.ship) return;
+    let near: { x: number; z: number; d: number } | null = null;
+    for (const p of sim.players) {
+      const d = Math.hypot(p.x - this.x, p.z - this.z);
+      if (d < 12 && Math.abs(p.y - this.y) < 3 && (!near || d < near.d)) near = { x: p.x, z: p.z, d };
+    }
+    const w = (this.brain ??= new NpcBrain(this, sim.seed)).think(dt, near);
+    ctx.body.step(this, dt, w.vx, w.vz);
   }
 
-  static from(s: NpcSnapshot, day: number): Npc {
+  describe(): string | null {
+    return `${this.name} · ${this.def.title}`;
+  }
+
+  snapshot(): NpcSnapshot {
+    return { ...super.snapshot(), kind: this.kind, key: this.key, homeX: this.homeX, homeZ: this.homeZ, merchant: this.merchant?.snapshot() };
+  }
+
+  static from(s: NpcSnapshot, sim: Sim): Npc {
     const n = new Npc(s.id, s.kind, s.name, s.x, s.y, s.z, s.yaw, s.ship, s.key);
     n.homeX = s.homeX ?? s.x;
     n.homeZ = s.homeZ ?? s.z;
     const m = NPC_KINDS[s.kind]?.merchant;
     if (m) {
-      n.merchant = new Merchant(m, day);
+      n.merchant = new Merchant(m, sim.clock.day);
       if (s.merchant) n.merchant.restore(s.merchant);
     }
     return n;
   }
 }
+
+export interface NpcSnapshot extends EntitySnapshot {
+  kind: string;
+  key: string;
+  homeX?: number;
+  homeZ?: number;
+  merchant?: MerchantSnapshot;
+}
+
+defineEntityType('npc', (s, sim) => Npc.from(s as NpcSnapshot, sim));

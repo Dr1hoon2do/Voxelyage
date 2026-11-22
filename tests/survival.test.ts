@@ -148,10 +148,10 @@ describe('배치 키와 유통기한', () => {
 
   it('옛 저장(음식에 만든 시각이 없는 것)은 4 버전으로 올라오고 허기가 채워진다', () => {
     const old = { v: 3, seed: 1, time: 0, nextShipId: 1, ships: [], players: [{ id: 1, x: 0, y: 0, z: 0 }] };
-    const up = migrateSnapshot<{ v: number; players: { hunger: number }[]; npcs: unknown[] }>(old);
-    expect(up.v).toBe(4);
+    const up = migrateSnapshot<{ v: number; players: { hunger: number }[]; entities: unknown[] }>(old);
+    expect(up.v).toBe(5);
     expect(up.players[0].hunger).toBe(1);
-    expect(up.npcs).toEqual([]);
+    expect(up.entities).toEqual([]);
   });
 });
 

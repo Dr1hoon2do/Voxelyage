@@ -15,7 +15,7 @@ import { Sim, type Target } from '../shared/sim';
 import { AnchorViews } from './render/anchorView';
 import { BalanceView } from './render/balanceView';
 import { FishingView } from './render/fishingView';
-import { NpcViews } from './render/npcView';
+import { EntityViews } from './render/entities/entityViews';
 import { TradeUi } from './ui/tradeUi';
 import { PhysicsDebugView } from './render/physicsDebug';
 import { ChunkManager } from './render/chunkManager';
@@ -71,7 +71,7 @@ export class Game implements InputHost {
   private physView: PhysicsDebugView | null = null;
   private balanceView: BalanceView | null = null;
   private fishingView: FishingView | null = null;
-  private npcViews: NpcViews | null = null;
+  private entityViews: EntityViews | null = null;
   private readonly tradeUi: TradeUi;
   private tradeNpc = 0;
   private anomalySeen = 0;
@@ -404,7 +404,7 @@ export class Game implements InputHost {
     this.physView.setEnabled(this.settings.get<boolean>('physicsView'));
     this.balanceView = new BalanceView(this.gl.scene);
     this.fishingView = new FishingView(this.gl.scene);
-    this.npcViews = new NpcViews(this.gl.scene);
+    this.entityViews = new EntityViews(this.gl.scene);
     this.balanceView.setEnabled(this.settings.get<boolean>('balanceView'));
     sim.recorder = this.settings.get<boolean>('diagnostics') ? this.newRecorder() : null;
     this.anomalySeen = 0;
@@ -427,8 +427,8 @@ export class Game implements InputHost {
     this.balanceView?.dispose();
     this.fishingView?.dispose();
     this.fishingView = null;
-    this.npcViews?.dispose();
-    this.npcViews = null;
+    this.entityViews?.dispose();
+    this.entityViews = null;
     this.physView = null;
     this.balanceView = null;
     this.chunks?.disposeAll();
@@ -598,8 +598,8 @@ export class Game implements InputHost {
     this.fx.update(dt);
     this.dropsView.update(sim.drops, now / 1000);
     for (const n of sim.events.drain()) if (!n.player || n.player === p.id) this.hud.toast(n.text, n.kind === 'bad' ? 'warn' : n.kind);
-    this.fishingView?.update(sim, p, this.viewModel, this.fx, now / 1000, dt);
-    this.npcViews?.update(sim, now / 1000);
+    this.fishingView?.update(sim, p, this.viewModel, this.fx);
+    this.entityViews?.update(sim, now / 1000);
     this.presenter.updatePickHint(sim, p, playing, this.touchMode);
     this.presenter.update(now, sim, p, this.settings.get<boolean>('waterlineView'));
     this.gl.render();
@@ -643,6 +643,13 @@ export class Game implements InputHost {
       box.visible = false;
       this.hud.setTarget('');
       this.hud.setMine(0);
+      return;
+    }
+    // 엔티티는 블록이 아니라서 블록 윤곽 상자를 그리지 않는다 (이름·안내만 띄운다)
+    if (t.kind === 'entity') {
+      box.visible = false;
+      this.hud.setMine(0);
+      this.hud.setTarget(describeTarget(sim, p, t, sim.inventoryOf(p), 0, this.touchMode));
       return;
     }
     box.visible = true;

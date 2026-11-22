@@ -1,0 +1,8 @@
+/** 엔티티 모델 등록. 새 종류(동물, 물고기 …)의 모델 클래스는 여기서 defineEntityModel 로 더한다. */
+import { defineEntityModel } from './entityModel';
+import { HumanoidModel } from './humanoidModel';
+
+import { BobberModel } from './bobberModel';
+
+defineEntityModel('npc', (e) => new HumanoidModel(e));
+defineEntityModel('bobber', () => new BobberModel());

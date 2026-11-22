@@ -5,7 +5,7 @@
 import { Item } from '../gameplay/content/itemIds';
 import { itemLabel } from '../gameplay/freshness';
 import { ITEMS } from '../gameplay/items';
-import type { Npc } from '../npc/npc';
+import { Npc } from '../npc/npc';
 import type { PlayerState } from '../player';
 import type { Sim } from '../sim';
 
@@ -36,9 +36,10 @@ export class TradeSystem {
   }
 
   private partner(p: PlayerState, npcId: number): { npc: Npc; err?: TradeResult } {
-    const npc = this.sim.npcs.get(npcId);
+    const e = this.sim.entities.get(npcId);
+    const npc = e instanceof Npc ? e : undefined;
     if (!npc?.merchant) return { npc: npc as Npc, err: { ok: false, text: '거래할 수 없는 상대다' } };
-    const w = this.sim.npcs.worldPos(npc);
+    const w = npc.worldPos(this.sim);
     if (Math.hypot(w.x - p.x, w.z - p.z) > TRADE_REACH) return { npc, err: { ok: false, text: '너무 멀다' } };
     return { npc };
   }

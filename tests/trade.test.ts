@@ -27,7 +27,7 @@ function shop() {
   const inv = sim.inventoryOf(p);
   inv.add(Item.Backpack, 1);
   inv.add(Item.Coin, 100);
-  const npc = sim.npcs.add('merchant', 1.5, 60, 0.5, 0);
+  const npc = sim.spawnNpc('merchant', 1.5, 60, 0.5, 0);
   return { sim, p, inv, npc };
 }
 
@@ -57,14 +57,14 @@ describe('항구', () => {
 
   it('플레이어가 가까이 오면 그 항구에 상인이 서고, 같은 곳에 두 번 서지 않는다', () => {
     const sim = new Sim(1, { autoGenerate: true });
-    sim.npcs.autoFound = true;
+    sim.harbors.auto = true;
     sim.addPlayer(0, 60, -40);
-    sim.npcs.foundHarbors();
-    const n = sim.npcs.list.length;
+    sim.harbors.found();
+    const n = sim.entities.list.length;
     expect(n).toBeGreaterThan(0);
-    expect(sim.npcs.list[0].merchant).toBeTruthy();
-    sim.npcs.foundHarbors();
-    expect(sim.npcs.list.length).toBe(n);
+    expect(sim.entities.ofType(Npc)[0].merchant).toBeTruthy();
+    sim.harbors.found();
+    expect(sim.entities.list.length).toBe(n);
   });
 });
 
@@ -142,7 +142,7 @@ describe('거래', () => {
     const w = npc.merchant!.def.wares.find((x) => x.item === Item.Plank)!;
     npc.merchant!.stock[Item.Plank] = 0;
     sim.time = 2 * sim.clock.dayLength + 10; // 3일차
-    sim.npcs.update(10);
+    sim.entities.update(10);
     expect(npc.merchant!.stock[Item.Plank]).toBe(Math.min(w.max, w.restock * 2));
   });
 
@@ -164,8 +164,8 @@ describe('NPC 조준과 저장', () => {
     const { sim, p, npc } = shop();
     npc.x = 0.5; npc.z = -2.5;
     const t = sim.pick(0.5, 61.6, 0.5, 0, 0, -1, 6)!;
-    expect(t.kind).toBe('npc');
-    expect(t.npc).toBe(npc.id);
+    expect(t.kind).toBe('entity');
+    expect(t.entity).toBe(npc.id);
     const u = sim.use(p, t)!;
     expect(u.type).toBe('trade');
     expect(u.data).toBe(npc.id);
@@ -175,8 +175,8 @@ describe('NPC 조준과 저장', () => {
   it('빗나간 시선과 머리 위는 맞지 않는다', () => {
     const { sim, npc } = shop();
     npc.x = 0.5; npc.z = -2.5;
-    expect(sim.pick(2.5, 61.6, 0.5, 0, 0, -1, 6)?.kind).not.toBe('npc');
-    expect(sim.pick(0.5, 64.5, 0.5, 0, 0, -1, 6)?.kind).not.toBe('npc');
+    expect(sim.pick(2.5, 61.6, 0.5, 0, 0, -1, 6)?.kind).not.toBe('entity');
+    expect(sim.pick(0.5, 64.5, 0.5, 0, 0, -1, 6)?.kind).not.toBe('entity');
   });
 
   it('저장하고 불러오면 NPC 와 재고, 항구 표식이 이어진다', () => {
@@ -184,11 +184,48 @@ describe('NPC 조준과 저장', () => {
     npc.merchant!.stock[Item.Plank] = 5;
     const raw = structuredClone(sim.snapshot());
     const back = Sim.restore(raw, { autoGenerate: true });
-    expect(back.npcs.list).toHaveLength(1);
-    expect(back.npcs.list[0].merchant!.stock[Item.Plank]).toBe(5);
-    expect(back.npcs.list[0]).toBeInstanceOf(Npc);
+    expect(back.entities.ofType(Npc)).toHaveLength(1);
+    expect(back.entities.ofType(Npc)[0].merchant!.stock[Item.Plank]).toBe(5);
+    expect(back.entities.ofType(Npc)[0]).toBeInstanceOf(Npc);
     expect(ITEMS[Item.Coin].name).toBe('금화');
   });
 });
 
 void SEA_LEVEL; void TICK_DT; void emptyInput;
+
+describe('엔티티 틀', () => {
+  it('엔티티는 블록이 아니다: 월드 블록을 바꾸지 않고, 종류 레지스트리로 저장·복원된다', () => {
+    const { sim, npc } = shop();
+    expect(sim.entities.get(npc.id)).toBe(npc);
+    expect(npc.type).toBe('npc');
+    expect(npc.width).toBeCloseTo(0.6);
+    expect(npc.height).toBeCloseTo(1.8);
+    const snap = structuredClone(sim.snapshot());
+    expect(snap.entities![0].type).toBe('npc');
+    snap.entities!.push({ type: 'unknown-from-future', id: 99, name: '?', x: 0, y: 0, z: 0, yaw: 0, ship: 0 });
+    const back = Sim.restore(snap, { autoGenerate: true });
+    expect(back.entities.list).toHaveLength(1); // 모르는 종류는 건너뛴다
+  });
+
+  it('옛 저장(v4)의 npcs 는 엔티티로 올라온다', () => {
+    const { sim, npc } = shop();
+    const snap = structuredClone(sim.snapshot()) as unknown as Record<string, unknown>;
+    const ent = (snap.entities as Record<string, unknown>[])[0];
+    delete ent.type;
+    snap.npcs = [ent];
+    delete snap.entities;
+    snap.v = 4;
+    const back = Sim.restore(snap as never, { autoGenerate: true });
+    expect(back.entities.ofType(Npc)).toHaveLength(1);
+    expect(back.entities.ofType(Npc)[0].id).toBe(npc.id);
+  });
+
+  it('엔티티를 조준하면 블록이 아닌 엔티티 대상이고, 설명을 가진다', () => {
+    const { sim, npc } = shop();
+    npc.x = 0.5; npc.z = -2.5;
+    const t = sim.pick(0.5, 61.6, 0.5, 0, 0, -1, 6)!;
+    expect(t.kind).toBe('entity');
+    expect(t.id).toBe(0); // 블록 id 가 없다
+    expect(sim.entities.get(t.entity!)!.describe(sim)).toContain('항구 상인');
+  });
+});

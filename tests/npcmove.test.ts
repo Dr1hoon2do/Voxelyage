@@ -3,6 +3,7 @@ import { Block } from '../src/shared/world/blocks';
 import { TICK_DT } from '../src/shared/core/constants';
 import { emptyInput } from '../src/shared/player';
 import { Sim } from '../src/shared/sim';
+import { Npc } from '../src/shared/npc/npc';
 
 /** y < 40 은 돌, 그 위는 공기. x > 20 은 물웅덩이 (y 38~39 가 물) */
 function landGen() {
@@ -32,7 +33,7 @@ describe('NPC 이동', () => {
   it('공중에서 시작해도 떨어져 땅에 선다', () => {
     const sim = world();
     sim.addPlayer(0, 41, 30);
-    const n = sim.npcs.add('merchant', 0.5, 46, 0.5, 0);
+    const n = sim.spawnNpc('merchant', 0.5, 46, 0.5, 0);
     run(sim, 2);
     expect(n.y).toBeCloseTo(40, 1);
   });
@@ -40,7 +41,7 @@ describe('NPC 이동', () => {
   it('집 둘레를 어슬렁거리지만 반경을 벗어나지 않는다. 서 있기만 하지 않는다', () => {
     const sim = world();
     sim.addPlayer(0, 41, 60); // 멀리 (플레이어를 바라보지 않는다)
-    const n = sim.npcs.add('merchant', 0.5, 40, 0.5, 0);
+    const n = sim.spawnNpc('merchant', 0.5, 40, 0.5, 0);
     let moved = 0, maxR = 0, walking = 0;
     let lx = n.x, lz = n.z;
     for (let i = 0; i < 60 * 90; i++) {
@@ -59,7 +60,7 @@ describe('NPC 이동', () => {
   it('물에는 들어가지 않는다', () => {
     const sim = world();
     sim.addPlayer(0, 41, 60);
-    const n = sim.npcs.add('merchant', 19.5, 40, 0.5, 0);
+    const n = sim.spawnNpc('merchant', 19.5, 40, 0.5, 0);
     n.wander = 9;
     for (let i = 0; i < 60 * 120; i++) {
       sim.tick(TICK_DT, [emptyInput()]);
@@ -72,10 +73,10 @@ describe('NPC 이동', () => {
     sim.addPlayer(0, 41, 60);
     sim.world.setBlock(3, 40, 0, Block.Stone); // 한 칸 턱
     for (let y = 40; y <= 42; y++) for (let z = -3; z <= 3; z++) sim.world.setBlock(6, y, z, Block.Stone); // 높은 벽 3칸
-    const n = sim.npcs.add('merchant', 1.5, 40, 0.5, 0);
+    const n = sim.spawnNpc('merchant', 1.5, 40, 0.5, 0);
     n.wander = 8;
     // 직접 걷기를 시험한다: 턱 쪽으로
-    const body = (sim.npcs as unknown as { body: { step(n: unknown, dt: number, vx: number, vz: number): void } }).body;
+    const body = (sim.entities as unknown as { body: { step(n: unknown, dt: number, vx: number, vz: number): void } }).body;
     for (let i = 0; i < 90; i++) body.step(n, TICK_DT, 2, 0);
     expect(n.x).toBeGreaterThan(3.5); // 턱을 올랐다
     expect(n.x).toBeLessThan(6 - 0.3 + 0.1); // 벽 앞에서 막혔다
@@ -85,7 +86,7 @@ describe('NPC 이동', () => {
   it('가까이 온 플레이어를 바라보고 서서 마주 본다', () => {
     const sim = world();
     const p = sim.addPlayer(0.5, 40, 4.5); // 정남쪽 4 m
-    const n = sim.npcs.add('merchant', 0.5, 40, 0.5, Math.PI / 2);
+    const n = sim.spawnNpc('merchant', 0.5, 40, 0.5, Math.PI / 2);
     p.x = 0.5; p.z = 2.5; // 2 m: 말 거는 거리
     for (let i = 0; i < 120; i++) {
       sim.tick(TICK_DT, [emptyInput()]);
@@ -99,7 +100,7 @@ describe('NPC 이동', () => {
   it('멀리서 플레이어를 보면 머리만 돌린다', () => {
     const sim = world();
     const p = sim.addPlayer(4.5, 40, 0.5);
-    const n = sim.npcs.add('merchant', 0.5, 40, 0.5, Math.PI); // 남(+z) 쪽을 본다 → 플레이어는 +x(오른쪽/왼쪽)
+    const n = sim.spawnNpc('merchant', 0.5, 40, 0.5, Math.PI); // 남(+z) 쪽을 본다 → 플레이어는 +x(오른쪽/왼쪽)
     for (let i = 0; i < 20; i++) {
       sim.tick(TICK_DT, [emptyInput()]);
       p.x = 4.5; p.z = 0.5;
@@ -109,9 +110,9 @@ describe('NPC 이동', () => {
 
   it('저장하면 집 위치가 이어진다', () => {
     const sim = world();
-    const n = sim.npcs.add('merchant', 0.5, 40, 0.5, 0);
+    const n = sim.spawnNpc('merchant', 0.5, 40, 0.5, 0);
     n.homeX = 7;
     const back = Sim.restore(structuredClone(sim.snapshot()), { autoGenerate: true });
-    expect(back.npcs.list[0].homeX).toBe(7);
+    expect(back.entities.ofType(Npc)[0].homeX).toBe(7);
   });
 });
