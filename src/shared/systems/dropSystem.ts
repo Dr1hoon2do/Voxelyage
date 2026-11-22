@@ -1,0 +1,102 @@
+/**
+ * 바닥 아이템 더미 관리: 블록이 부서지면 재료가 떨어지고, 버린 것이 던져지고, 플레이어가 줍는다.
+ * 움직임은 물리 엔진이 한다 (physics/dropBodies.ts). 여기는 개수·수명·병합·줍기 규칙이다.
+ */
+import { CONFIG } from '../config';
+import { DROP_LIFETIME, dropLimit, mergeDrops, type Drop } from '../drops';
+import { MATERIAL } from '../materials';
+import { hash2 } from '../noise';
+import type { PlayerState } from '../player';
+import type { Ship } from '../ship';
+import type { Sim } from '../sim';
+
+export class DropSystem {
+  list: Drop[] = [];
+  nextId = 1;
+  private clock = 0;
+
+  constructor(private readonly sim: Sim) {}
+
+  /** 블록이 부서진 자리(월드 칸 또는 선박 로컬 칸)에 그 재료 더미를 떨어뜨린다 */
+  spawnYield(id: number, ship: Ship | undefined, x: number, y: number, z: number): void {
+    const m = MATERIAL[id];
+    if (!m?.yield) return;
+    const c = { x: x + 0.5, y: y + 0.5, z: z + 0.5 };
+    if (ship) ship.localToWorld(c.x, c.y, c.z, c);
+    const h = (k: number) => hash2(this.nextId * 31 + k, Math.floor(this.sim.time * 60), this.sim.seed) - 0.5;
+    this.spawnDrop(m.yield[0], m.yield[1], c.x, c.y, c.z, h(1) * 1.6, 1.5 + h(2), h(3) * 1.6);
+  }
+
+  spawnDrop(item: number, n: number, x: number, y: number, z: number, vx = 0, vy = 0, vz = 0): Drop {
+    const d: Drop = { id: this.nextId++, item, n, x, y, z, vx, vy, vz, age: 0, ship: 0 };
+    this.list.push(d);
+    if (this.list.length > dropLimit()) {
+      // 너무 많으면 가장 오래된 더미부터 지운다
+      let oi = 0;
+      for (let i = 1; i < this.list.length; i++) if (this.list[i].age > this.list[oi].age) oi = i;
+      this.list.splice(oi, 1);
+    }
+    return d;
+  }
+
+  /** 가방에서 꺼낸 것을 플레이어 앞(dx,dz 방향)에 던진다 */
+  dropItem(p: PlayerState, item: number, n: number, dx: number, dz: number): void {
+    const l = Math.hypot(dx, dz) || 1;
+    this.spawnDrop(item, n, p.x + (dx / l) * 0.7, p.y + 1.2, p.z + (dz / l) * 0.7, (dx / l) * 2.2, 1.2, (dz / l) * 2.2);
+  }
+
+  /** 더미의 나이를 먹이고, 수명이 다했거나 합쳐진 것을 정리한다 (움직임은 물리 엔진이 한다) */
+  age(dt: number): void {
+    if (!this.list.length) return;
+    let removed = false;
+    for (const d of this.list) {
+      d.age += dt;
+      if (d.age > DROP_LIFETIME) {
+        d.n = 0;
+        removed = true;
+      }
+    }
+    if (++this.clock % 30 === 0) {
+      mergeDrops(this.list);
+      removed = true;
+    }
+    if (removed) this.list = this.list.filter((d) => d.n > 0);
+  }
+
+  /** 플레이어 주변(reach m)의 더미 중 가장 가까운 것 */
+  nearestDrop(p: PlayerState, reach = CONFIG.player.pickupReach): Drop | null {
+    let best: Drop | null = null;
+    let bd = reach;
+    for (const d of this.list) {
+      const dist = Math.hypot(d.x - p.x, d.y - (p.y + 0.9), d.z - p.z);
+      if (dist < bd) {
+        bd = dist;
+        best = d;
+      }
+    }
+    return best;
+  }
+
+  /**
+   * 주변 더미를 줍는다. 담을 자리가 모자라면 들어가는 만큼만 줍고 나머지는 바닥에 남는다.
+   * 주운 것과 못 담은 것을 돌려준다.
+   */
+  collectDrops(p: PlayerState, reach = CONFIG.player.pickupReach): { picked: [number, number][]; left: number } {
+    const inv = this.sim.inventoryOf(p);
+    const picked: [number, number][] = [];
+    let left = 0;
+    for (const d of this.list) {
+      if (Math.hypot(d.x - p.x, d.y - (p.y + 0.9), d.z - p.z) > reach) continue;
+      const got = inv.add(d.item, d.n);
+      if (got > 0) {
+        d.n -= got;
+        picked.push([d.item, got]);
+      }
+      left += d.n;
+    }
+    this.list = this.list.filter((d) => d.n > 0);
+    return { picked, left };
+  }
+
+  /** 방향을 가장 가까운 동서남북 축으로 맞춘다 (쓰러진 줄기가 축에 정렬되어 월드 블록으로 다시 굳을 수 있게) */
+}

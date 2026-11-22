@@ -37,7 +37,8 @@ src/shared/   DOM/Three.js 의존 금지 → 서버(Node)에서도 그대로 실
   player.ts         플레이어 상태·입력 타입, 물속 판정
   drops.ts          바닥 아이템 더미 데이터·병합 규칙
   physics/          물리 엔진(Rapier) 연결 — 아래 표
-  sim.ts            Sim: 월드+선박+플레이어+바람, 조준/캐기/놓기/조타륜 상호작용, 스냅샷
+  sim.ts            Sim: 월드+선박+플레이어+바람, 틱 진행, 조준(pick), 스냅샷. 아래 시스템들로 위임한다
+  systems/          mining(캐기) · building(놓기·조타륜 조립) · collapse(구조 붕괴·갈라짐·굳히기) · dropSystem(바닥 아이템) · impacts(충돌 피해)
 src/client/   Three.js 렌더링, 입력(키보드/마우스/터치), HUD, IndexedDB 저장
 tests/        헤드리스 시뮬레이션 테스트
 ```

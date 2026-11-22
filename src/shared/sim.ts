@@ -2,15 +2,14 @@
  * Sim — 게임 시뮬레이션 한 판 (월드 + 선박 + 플레이어 + 바람).
  * DOM/Three.js 에 의존하지 않는다. 클라이언트와 (이후) 서버가 같은 클래스를 쓴다.
  */
-import { BLOCK_BASE, BLOCK_SOLID, Block } from './blocks';
-import { FACING_VEC, facingFromDir, hasFacing, rotateBlockBy, withFacing, type FacingId } from './blockmodels';
+import { BLOCK_SOLID, Block } from './blocks';
+import type { FacingId } from './blockmodels';
 import { CONFIG } from './config';
 import { SEA_LEVEL } from './constants';
 import { hash2 } from './noise';
 import {
   createPlayer,
   emptyInput,
-  playerOverlapsBox,
   type PlayerContext,
   type PlayerInput,
   type PlayerState,
@@ -19,15 +18,18 @@ import { hintFor, useTarget, type UseResult } from './interactions';
 import { craft, type CraftCheck, type Recipe } from './recipes';
 import { SAVE_VERSION, migrateSnapshot } from './saveFormat';
 import { raycastVoxels, type RayHit } from './raycast';
-import { ITEMS, Inventory, starterKit } from './items';
-import { MATERIAL, SWING_TIME, damagePerSecond, impactDamage } from './materials';
-import { Physics, type Impact } from './physics';
+import { Inventory, starterKit } from './items';
+import { Physics } from './physics';
 import './content'; // 아이템·레시피·상호작용 정의를 레지스트리에 올린다
 import { DiagnosticRecorder } from './diagnostics';
-import { DROP_LIFETIME, dropLimit, mergeDrops, type Drop, type DropSnapshot } from './drops';
+import type { Drop, DropSnapshot } from './drops';
 import { Ship, type ShipSnapshot } from './ship';
-import { SLOOP, assembleShip, buildSloop, extractBody } from './shipBuilder';
-import { findUnsupported, groupCells, isLeaf, isStruct } from './structure';
+import { SLOOP, buildSloop } from './shipBuilder';
+import { BuildingSystem } from './systems/building';
+import { CollapseSystem } from './systems/collapse';
+import { DropSystem } from './systems/dropSystem';
+import { ImpactSystem } from './systems/impacts';
+import { MiningSystem } from './systems/mining';
 import { WaterFill } from './water';
 import { World } from './world';
 import { WorldGen } from './worldgen';
@@ -68,14 +70,12 @@ export class Sim implements PlayerContext {
   time = 0;
   nextShipId = 1;
   private readonly windBase: number;
-  /** 마지막 placeAt 이 실패한 이유 */
-  placeReason: '' | 'unsupported' | 'blocked' = '';
-  /** 바닥에 떨어진 아이템 더미 */
-  drops: Drop[] = [];
-  private nextDropId = 1;
-  private dropClock = 0;
-  /** 굳히는 중의 월드 변경은 잠든 선박을 깨우지 않는다 (자기 자신을 깨워 무한히 다시 시도하는 일을 막는다) */
-  private solidifying = false;
+  /** 시스템들: 구현은 systems/ 아래에 있고, 여기서는 연결만 한다 */
+  readonly mining = new MiningSystem(this);
+  readonly building = new BuildingSystem(this);
+  readonly collapse = new CollapseSystem(this);
+  readonly dropSystem = new DropSystem(this);
+  private readonly impacts = new ImpactSystem(this);
 
   constructor(
     readonly seed: number,
@@ -92,7 +92,7 @@ export class Sim implements PlayerContext {
       this.physics.blockChanged(x, y, z);
       if (id === Block.Air) this.water.schedule(x, y, z);
       // 주변 지형이 바뀌면 잠든 선박·잔해를 깨운다
-      if (this.solidifying) return;
+      if (this.collapse.solidifying) return; // 굳히는 중의 월드 변경은 잠든 선박을 깨우지 않는다 (자기 자신을 깨워 무한히 다시 시도하는 일을 막는다)
       for (const s of this.ships) {
         if (s.asleep && Math.hypot(x + 0.5 - s.x, y + 0.5 - s.y, z + 0.5 - s.z) < s.radius + 3) {
           s.wake();
@@ -152,11 +152,11 @@ export class Sim implements PlayerContext {
       entries.push({ p, input: inputs[i] ?? emptyInput() });
     }
     // 구조물(선박·잔해)과 플레이어의 물리: 힘 계산, 엔진 적분(지형·구조물·플레이어 충돌 포함), 충격 피해
-    this.applyPhysicsImpacts(this.physics.step(this.ships, dt, env, this, entries, this.drops));
-    this.ageDrops(dt);
+    this.impacts.apply(this.physics.step(this.ships, dt, env, this, entries, this.drops));
+    this.dropSystem.age(dt);
     this.recorder?.record(this, inputs[0]);
     // 가만히 놓인 잔해는 월드 블록으로 다시 굳는다
-    for (const s of [...this.ships]) if (s.debris && s.asleep && !s.noSolidify && !s.floating) this.trySolidify(s);
+    for (const s of [...this.ships]) if (s.debris && s.asleep && !s.noSolidify && !s.floating) this.collapse.trySolidify(s);
     if (this.ships.some((s) => s.empty)) this.ships = this.ships.filter((s) => !s.empty);
     this.water.step(CONFIG.world.waterFillPerTick);
   }
@@ -219,443 +219,65 @@ export class Sim implements PlayerContext {
     return best;
   }
 
-  /**
-   * 조준한 블록을 한 번 내려친다 (공격 모션의 타격 순간에 호출). 피해 = 초당 피해 × 휘두르는 시간.
-   * 쿨다운 중이면 아무 일도 일어나지 않는다. 피해는 블록에 저장되어 중간에 멈춰도 사라지지 않는다.
-   * 1 이 되면 부서져 재료가 인벤토리에 들어가고, 재료를 더 들 수 없으면 99.5%에서 멈춘다.
-   */
+  /* ---------------- 위임 (구현은 systems/ 아래 시스템에 있다) ---------------- */
+  /** 조준한 블록을 한 번 내려친다 (공격 모션의 타격 순간에 호출) */
   swingHit(p: PlayerState, t: Target): { ok: boolean; damage: number; perSwing: number; broken: boolean; blocked: boolean } {
-    const inv = this.inventoryOf(p);
-    const tool = inv.tool();
-    const dur = SWING_TIME[tool.cls];
-    if (p.swingCd > 0.05) return { ok: false, damage: 0, perSwing: 0, broken: false, blocked: false };
-    p.swingCd = dur;
-    const r = this.applyWork(p, t, dur);
-    return { ok: true, damage: r.damage, perSwing: r.rate * dur, broken: r.broken, blocked: r.blocked };
+    return this.mining.swingHit(p, t);
   }
-
   /** 연속으로 dt 초 동안 일을 하는 방식 (스윙이 없는 곳에서 쓴다: 테스트, 자동화) */
   workTarget(p: PlayerState, t: Target, dt: number): { damage: number; rate: number; broken: boolean; blocked: boolean } {
-    return this.applyWork(p, t, Math.min(dt, 0.1));
+    return this.mining.workTarget(p, t, dt);
   }
-
-  /** 도구와 재질에 따른 일을 seconds 초 분량 가한다 */
-  private applyWork(p: PlayerState, t: Target, seconds: number): { damage: number; rate: number; broken: boolean; blocked: boolean } {
-    const inv = this.inventoryOf(p);
-    const body = t.kind === 'ship' ? t.ship!.body : this.world;
-    const id = body.getBlock(t.x, t.y, t.z);
-    const m = MATERIAL[id];
-    if (!m) return { damage: 0, rate: 0, broken: false, blocked: false };
-    const tool = inv.tool();
-    const rate = damagePerSecond(id, tool.cls, tool.quality);
-    const add = rate * seconds;
-    const dmg = body.addDamage(t.x, t.y, t.z, add);
-    if (dmg < 1) return { damage: dmg, rate, broken: false, blocked: false };
-    this.breakTarget(t, p); // 재료는 부서진 자리에 더미로 떨어진다
-    return { damage: 0, rate, broken: true, blocked: false };
+  /** 블록을 캔다. 캔 블록 id 를 돌려준다 (실패하면 0) */
+  breakTarget(t: Target, by?: PlayerState): number {
+    return this.mining.breakTarget(t, by);
   }
-
   /** 손에 든 재료로 조준한 면 바깥 칸에 블록을 놓는다 */
   placeHeld(p: PlayerState, t: Target): 'ok' | 'noitem' | 'short' | 'blocked' | 'unsupported' {
-    const inv = this.inventoryOf(p);
-    const d = inv.held ? ITEMS[inv.held] : undefined;
-    if (!d || d.kind !== 'material' || d.block === undefined) return 'noitem';
-    if (!inv.has(d.id, d.perBlock!)) return 'short';
-    if (!this.placeAt(t, d.block, p)) return this.placeReason === 'unsupported' ? 'unsupported' : 'blocked';
-    inv.remove(d.id, d.perBlock!);
-    return 'ok';
+    return this.building.placeHeld(p, t);
   }
-
-  /**
-   * 블록을 캔다. 캔 블록 id 를 돌려준다 (실패하면 0).
-   * 월드의 구조 블록이면 지탱을 잃은 부분이 떨어져 나가고(맞은 면이 향한 쪽으로 쓰러진다. 위·아래 면이면 by 반대쪽),
-   * 선박 블록이면 몸체가 둘로 갈라질 수 있다.
-   */
-  breakTarget(t: Target, by?: PlayerState): number {
-    const w = t.kind === 'ship' ? t.ship!.body : this.world;
-    const id = w.getBlock(t.x, t.y, t.z);
-    if (id <= 0) return 0;
-    if (!w.setBlock(t.x, t.y, t.z, Block.Air)) return 0;
-    this.spawnYield(id, t.kind === 'ship' ? t.ship : undefined, t.x, t.y, t.z);
-    if (t.kind === 'ship') this.splitShip(t.ship!);
-    else {
-      // 도끼로 낸 쪽(맞은 면이 향한 쪽)으로 쓰러진다. 위·아래 면이면 플레이어 반대쪽
-      const side = t.nx !== 0 || t.nz !== 0 ? { x: t.nx !== 0 ? Math.sign(t.nx) : 0, z: t.nx !== 0 ? 0 : Math.sign(t.nz) } : null;
-      this.afterWorldRemoval(t.x, t.y, t.z, side ?? (by ? this.cardinal(t.x + 0.5 - by.x, t.z + 0.5 - by.z) : this.cardinal(1, 0)));
-      if (BLOCK_BASE[id] === Block.Log) this.reactivateLying(t.x, t.y, t.z);
-    }
-    return id;
-  }
-
-  /**
-   * 굳어서 땅에 누워 있던 통나무(한 층에 놓인 작은 덩어리)의 한가운데를 자르면, 남은 조각들을 다시 물리 몸체로 깨운다.
-   * 서로 멀어지는 쪽으로 살짝 밀려 나가고, 멈추면 다시 월드 블록으로 굳는다.
-   */
-  private reactivateLying(x: number, y: number, z: number): void {
-    const dirs: [number, number, number][] = [[1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1]];
-    for (const [dx, , dz] of dirs) {
-      const sx = x + dx, sz = z + dz;
-      if (BLOCK_BASE[this.world.getBlock(sx, y, sz)] !== Block.Log) continue;
-      // 같은 층에서 이어진 구조 블록 모으기 (위·아래로 이어지면 서 있는 구조물이므로 대상이 아니다)
-      const seen = new Set<number>();
-      const cells: number[] = [];
-      const stack: [number, number][] = [[sx, sz]];
-      let lying = true;
-      while (stack.length && lying) {
-        const [cx, cz] = stack.pop()!;
-        const k = cx * 100003 + cz;
-        if (seen.has(k)) continue;
-        seen.add(k);
-        cells.push(cx, y, cz);
-        if (cells.length > 16 * 3) lying = false;
-        if (isStruct(this.world.getBlock(cx, y + 1, cz)) || isStruct(this.world.getBlock(cx, y - 1, cz))) lying = false;
-        for (const [ex, , ez] of dirs) if (isStruct(this.world.getBlock(cx + ex, y, cz + ez))) stack.push([cx + ex, cz + ez]);
-      }
-      if (!lying || !cells.length) continue;
-      const ship = extractBody(this.world, cells, this.nextShipId++);
-      ship.vx = dx * 0.6;
-      ship.vz = dz * 0.6;
-      this.ships.push(ship);
-    }
-  }
-
-  /* ---------------- 바닥 아이템 ---------------- */
-  /** 블록이 부서진 자리(월드 칸 또는 선박 로컬 칸)에 그 재료 더미를 떨어뜨린다 */
-  private spawnYield(id: number, ship: Ship | undefined, x: number, y: number, z: number): void {
-    const m = MATERIAL[id];
-    if (!m?.yield) return;
-    const c = { x: x + 0.5, y: y + 0.5, z: z + 0.5 };
-    if (ship) ship.localToWorld(c.x, c.y, c.z, c);
-    const h = (k: number) => hash2(this.nextDropId * 31 + k, Math.floor(this.time * 60), this.seed) - 0.5;
-    this.spawnDrop(m.yield[0], m.yield[1], c.x, c.y, c.z, h(1) * 1.6, 1.5 + h(2), h(3) * 1.6);
-  }
-
-  spawnDrop(item: number, n: number, x: number, y: number, z: number, vx = 0, vy = 0, vz = 0): Drop {
-    const d: Drop = { id: this.nextDropId++, item, n, x, y, z, vx, vy, vz, age: 0, ship: 0 };
-    this.drops.push(d);
-    if (this.drops.length > dropLimit()) {
-      // 너무 많으면 가장 오래된 더미부터 지운다
-      let oi = 0;
-      for (let i = 1; i < this.drops.length; i++) if (this.drops[i].age > this.drops[oi].age) oi = i;
-      this.drops.splice(oi, 1);
-    }
-    return d;
-  }
-
-  /** 가방에서 꺼낸 것을 플레이어 앞(dx,dz 방향)에 던진다 */
-  dropItem(p: PlayerState, item: number, n: number, dx: number, dz: number): void {
-    const l = Math.hypot(dx, dz) || 1;
-    this.spawnDrop(item, n, p.x + (dx / l) * 0.7, p.y + 1.2, p.z + (dz / l) * 0.7, (dx / l) * 2.2, 1.2, (dz / l) * 2.2);
-  }
-
-  /** 더미의 나이를 먹이고, 수명이 다했거나 합쳐진 것을 정리한다 (움직임은 물리 엔진이 한다) */
-  private ageDrops(dt: number): void {
-    if (!this.drops.length) return;
-    let removed = false;
-    for (const d of this.drops) {
-      d.age += dt;
-      if (d.age > DROP_LIFETIME) {
-        d.n = 0;
-        removed = true;
-      }
-    }
-    if (++this.dropClock % 30 === 0) {
-      mergeDrops(this.drops);
-      removed = true;
-    }
-    if (removed) this.drops = this.drops.filter((d) => d.n > 0);
-  }
-
-  /** 플레이어 주변(reach m)의 더미 중 가장 가까운 것 */
-  nearestDrop(p: PlayerState, reach = CONFIG.player.pickupReach): Drop | null {
-    let best: Drop | null = null;
-    let bd = reach;
-    for (const d of this.drops) {
-      const dist = Math.hypot(d.x - p.x, d.y - (p.y + 0.9), d.z - p.z);
-      if (dist < bd) {
-        bd = dist;
-        best = d;
-      }
-    }
-    return best;
-  }
-
-  /**
-   * 주변 더미를 줍는다. 담을 자리가 모자라면 들어가는 만큼만 줍고 나머지는 바닥에 남는다.
-   * 주운 것과 못 담은 것을 돌려준다.
-   */
-  collectDrops(p: PlayerState, reach = CONFIG.player.pickupReach): { picked: [number, number][]; left: number } {
-    const inv = this.inventoryOf(p);
-    const picked: [number, number][] = [];
-    let left = 0;
-    for (const d of this.drops) {
-      if (Math.hypot(d.x - p.x, d.y - (p.y + 0.9), d.z - p.z) > reach) continue;
-      const got = inv.add(d.item, d.n);
-      if (got > 0) {
-        d.n -= got;
-        picked.push([d.item, got]);
-      }
-      left += d.n;
-    }
-    this.drops = this.drops.filter((d) => d.n > 0);
-    return { picked, left };
-  }
-
-  /** 방향을 가장 가까운 동서남북 축으로 맞춘다 (쓰러진 줄기가 축에 정렬되어 월드 블록으로 다시 굳을 수 있게) */
-  private cardinal(dx: number, dz: number): { x: number; z: number } {
-    if (Math.abs(dx) >= Math.abs(dz)) return { x: dx >= 0 ? 1 : -1, z: 0 };
-    return { x: 0, z: dz >= 0 ? 1 : -1 };
-  }
-
-  /* ---------------- 구조 붕괴 ---------------- */
-  /** 월드에서 칸 하나가 사라진 뒤, 주변 구조 블록의 지탱을 다시 확인해 무너뜨린다 */
-  afterWorldRemoval(x: number, y: number, z: number, push: { x: number; z: number }): void {
-    const seeds: [number, number, number][] = [
-      [x + 1, y, z], [x - 1, y, z], [x, y + 1, z], [x, y - 1, z], [x, y, z + 1], [x, y, z - 1],
-    ];
-    const bad = findUnsupported(this.world, seeds);
-    if (bad.length) this.collapse(bad, push);
-  }
-
-  /** 지탱을 잃은 칸들을 덩어리별로 잔해 선박으로 떼어 낸다. 잎뿐인 덩어리는 시든다 */
-  private collapse(flat: number[], push: { x: number; z: number }): void {
-    for (const g of groupCells(flat)) {
-      let allLeaves = true;
-      for (let i = 0; i < g.length; i += 3) if (!isLeaf(this.world.getBlock(g[i], g[i + 1], g[i + 2]))) allLeaves = false;
-      if (allLeaves) {
-        for (let i = 0; i < g.length; i += 3) this.world.setBlock(g[i], g[i + 1], g[i + 2], Block.Air);
-        continue;
-      }
-      const ship = extractBody(this.world, g, this.nextShipId++);
-      // 꼭대기가 push 쪽으로 넘어가도록 살짝 밀고 돌린다 (ω = 위 × push)
-      ship.vx = push.x * 0.4;
-      ship.vz = push.z * 0.4;
-      ship.wx = push.z * 0.5;
-      ship.wz = -push.x * 0.5;
-      this.ships.push(ship);
-    }
-  }
-
-  /** 선박 몸체가 이어지지 않은 둘 이상으로 갈라졌으면, 작은 쪽을 잔해로 떼어 낸다 */
-  splitShip(ship: Ship): void {
-    ship.refresh();
-    const sol = ship.solid;
-    const n = sol.length / 3;
-    if (n < 2) return;
-    const key = (x: number, y: number, z: number) => ((x + 4096) * 8192 + (y + 4096)) * 8192 + (z + 4096);
-    const at = new Map<number, number>();
-    for (let i = 0; i < n; i++) at.set(key(sol[i * 3], sol[i * 3 + 1], sol[i * 3 + 2]), i);
-    const seen = new Uint8Array(n);
-    const comps: number[][] = [];
-    for (let i0 = 0; i0 < n; i0++) {
-      if (seen[i0]) continue;
-      const comp: number[] = [];
-      const stack = [i0];
-      seen[i0] = 1;
-      while (stack.length) {
-        const i = stack.pop()!;
-        comp.push(i);
-        const x = sol[i * 3], y = sol[i * 3 + 1], z = sol[i * 3 + 2];
-        for (let dz = -1; dz <= 1; dz++)
-          for (let dy = -1; dy <= 1; dy++)
-            for (let dx = -1; dx <= 1; dx++) {
-              const j = at.get(key(x + dx, y + dy, z + dz));
-              if (j !== undefined && !seen[j]) {
-                seen[j] = 1;
-                stack.push(j);
-              }
-            }
-      }
-      comps.push(comp);
-    }
-    if (comps.length < 2) return;
-    // 조타륜이 있는 쪽(없으면 가장 큰 쪽)이 원래 선박으로 남는다
-    const helmKey = ship.helm ? key(ship.helm[0], ship.helm[1], ship.helm[2]) : -1;
-    let mainIdx = 0;
-    comps.forEach((c, k) => {
-      if (helmKey >= 0 && c.some((i) => key(sol[i * 3], sol[i * 3 + 1], sol[i * 3 + 2]) === helmKey)) mainIdx = k;
-      else if (helmKey < 0 && c.length > comps[mainIdx].length) mainIdx = k;
-    });
-    const origin = { ...ship.localToWorld(0, 0, 0, { x: 0, y: 0, z: 0 }) };
-    comps.forEach((comp, k) => {
-      if (k === mainIdx) return;
-      const child = new Ship(this.nextShipId++);
-      child.debris = true;
-      const cells = comp.map((i) => [sol[i * 3], sol[i * 3 + 1], sol[i * 3 + 2]]);
-      for (const [x, y, z] of cells) {
-        child.body.setBlock(x, y, z, ship.body.getBlock(x, y, z));
-        const dmg = ship.body.getDamage(x, y, z);
-        if (dmg > 0) child.body.addDamage(x, y, z, dmg);
-      }
-      for (const [x, y, z] of cells) ship.body.setBlock(x, y, z, Block.Air);
-      child.refresh();
-      child.q.copy(ship.q);
-      child.updateR();
-      // 로컬 원점이 부모와 같은 월드 점에 오도록 질량중심 위치를 정한다
-      const R = child.R;
-      child.x = origin.x + R[0] * child.comX + R[1] * child.comY + R[2] * child.comZ;
-      child.y = origin.y + R[3] * child.comX + R[4] * child.comY + R[5] * child.comZ;
-      child.z = origin.z + R[6] * child.comX + R[7] * child.comY + R[8] * child.comZ;
-      const v = ship.velocityAt(child.x, child.y, child.z, { x: 0, y: 0, z: 0 });
-      child.vx = v.x;
-      child.vy = v.y;
-      child.vz = v.z;
-      child.wx = ship.wx;
-      child.wy = ship.wy;
-      child.wz = ship.wz;
-      child.px = child.x;
-      child.py = child.y;
-      child.pz = child.z;
-      child.pq.copy(child.q);
-      this.ships.push(child);
-    });
-  }
-
-  /** 지형과 세게 부딪힌 충격을 양쪽 블록의 누적 피해로 나눈다. 약한 재료가 더 많이 상한다 */
-  /**
-   * 엔진이 알려 준 충돌 충격을 칸 피해로 바꾼다.
-   * 같은 칸 쌍에 쌓인 에너지는 합치고, 약한 재료가 더 많이 받는다. 부서진 몸체는 갈라졌는지 확인한다.
-   */
-  private applyPhysicsImpacts(list: Impact[]): void {
-    if (!list.length) return;
-    const merged = new Map<string, Impact>();
-    for (const im of list) {
-      const k = `${im.a.id},${im.ax},${im.ay},${im.az}|${im.b ? im.b.id : 'w'},${im.bx},${im.by},${im.bz}`;
-      const m = merged.get(k);
-      if (m) m.energy += im.energy;
-      else merged.set(k, { ...im });
-    }
-    const hurt = new Set<Ship>();
-    const worldBroken: { x: number; y: number; z: number; dir: { x: number; z: number } }[] = [];
-    for (const im of merged.values()) {
-      const { a, b } = im;
-      const ida = a.body.getBlock(im.ax, im.ay, im.az);
-      if (ida <= 0) continue;
-      const idb = b ? b.body.getBlock(im.bx, im.by, im.bz) : this.world.getBlock(im.bx, im.by, im.bz);
-      if (idb <= 0) continue;
-      const ba = MATERIAL[ida]?.brittle ?? 1;
-      const bb = MATERIAL[idb]?.brittle ?? 1;
-      const share = ba / (ba + bb); // 약한 쪽이 에너지를 더 받는다
-      if (a.body.addDamage(im.ax, im.ay, im.az, impactDamage(ida, im.energy * share)) >= 1 && a.body.setBlock(im.ax, im.ay, im.az, Block.Air)) {
-        hurt.add(a);
-        this.spawnYield(ida, a, im.ax, im.ay, im.az);
-      }
-      if (b) {
-        if (b.body.addDamage(im.bx, im.by, im.bz, impactDamage(idb, im.energy * (1 - share))) >= 1 && b.body.setBlock(im.bx, im.by, im.bz, Block.Air)) {
-          hurt.add(b);
-          this.spawnYield(idb, b, im.bx, im.by, im.bz);
-        }
-      } else if (this.world.addDamage(im.bx, im.by, im.bz, impactDamage(idb, im.energy * (1 - share))) >= 1 && this.world.setBlock(im.bx, im.by, im.bz, Block.Air)) {
-        worldBroken.push({ x: im.bx, y: im.by, z: im.bz, dir: this.cardinal(a.vx, a.vz) });
-        this.spawnYield(idb, undefined, im.bx, im.by, im.bz);
-      }
-    }
-    for (const s of hurt) this.splitShip(s);
-    for (const w of worldBroken) this.afterWorldRemoval(w.x, w.y, w.z, w.dir);
-  }
-
-  /**
-   * 잠든 잔해가 땅 위에 축 방향으로 놓여 있으면 월드 블록으로 굳힌다.
-   * 축에 맞지 않거나, 놓일 자리가 막혔거나, 굳은 뒤 지탱이 안 되면 잔해로 그대로 둔다.
-   */
-  private trySolidify(ship: Ship): boolean {
-    this.solidifying = true;
-    try {
-      return this.solidify(ship);
-    } finally {
-      this.solidifying = false;
-    }
-  }
-
-  private solidify(ship: Ship): boolean {
-    const R = ship.R;
-    const S: number[] = [];
-    const usedCol = new Set<number>();
-    for (let r = 0; r < 3; r++) {
-      let best = 0;
-      for (let c = 1; c < 3; c++) if (Math.abs(R[r * 3 + c]) > Math.abs(R[r * 3 + best])) best = c;
-      if (Math.abs(R[r * 3 + best]) < 0.985 || usedCol.has(best)) {
-        ship.noSolidify = true;
-        return false;
-      }
-      usedCol.add(best);
-      for (let c = 0; c < 3; c++) S[r * 3 + c] = c === best ? Math.sign(R[r * 3 + best]) : 0;
-    }
-    const sol = ship.solid;
-    const cells: { x: number; y: number; z: number; id: number; dmg: number }[] = [];
-    const seen = new Set<number>();
-    for (let i = 0; i < sol.length; i += 3) {
-      const lx = sol[i] + 0.5 - ship.comX, ly = sol[i + 1] + 0.5 - ship.comY, lz = sol[i + 2] + 0.5 - ship.comZ;
-      const wx = Math.floor(ship.x + S[0] * lx + S[1] * ly + S[2] * lz);
-      const wy = Math.floor(ship.y + S[3] * lx + S[4] * ly + S[5] * lz);
-      const wz = Math.floor(ship.z + S[6] * lx + S[7] * ly + S[8] * lz);
-      const cur = this.world.getBlock(wx, wy, wz);
-      const k = (wx * 7919 + wy) * 104729 + wz;
-      if ((cur !== Block.Air && cur !== Block.Water) || seen.has(k)) {
-        ship.noSolidify = true;
-        return false;
-      }
-      seen.add(k);
-      cells.push({ x: wx, y: wy, z: wz, id: rotateBlockBy(ship.body.getBlock(sol[i], sol[i + 1], sol[i + 2]), S), dmg: ship.body.getDamage(sol[i], sol[i + 1], sol[i + 2]) });
-    }
-    for (const c of cells) {
-      this.world.setBlock(c.x, c.y, c.z, c.id);
-      if (c.dmg > 0) this.world.addDamage(c.x, c.y, c.z, c.dmg);
-    }
-    if (findUnsupported(this.world, cells.map((c) => [c.x, c.y, c.z] as [number, number, number])).length) {
-      for (const c of cells) this.world.setBlock(c.x, c.y, c.z, Block.Air); // 되돌린다: 땅에 닿지 않는다
-      ship.noSolidify = true;
-      return false;
-    }
-    this.ships = this.ships.filter((s) => s !== ship);
-    return true;
-  }
-
-  /** 놓는 사람이 보는 방향을 동서남북(선박 위에서는 선수·우현·선미·좌현)으로 */
-  facingFor(player: PlayerState, ship?: Ship): FacingId {
-    const fx = -Math.sin(player.yaw), fz = -Math.cos(player.yaw);
-    if (ship) {
-      const d = ship.dirToLocal(fx, 0, fz, { x: 0, y: 0, z: 0 });
-      return facingFromDir(d.x, d.z);
-    }
-    return facingFromDir(fx, fz);
-  }
-
   /** 조준한 면 바깥 칸에 블록을 놓는다 */
   placeAt(t: Target, baseId: number, player: PlayerState): boolean {
-    this.placeReason = '';
-    if (!t.nx && !t.ny && !t.nz) return false;
-    const x = t.x + t.nx, y = t.y + t.ny, z = t.z + t.nz;
-    // 방향이 있는 블록은 놓는 사람이 보는 방향을 향한다 (선박 위에서는 선박 기준 방향)
-    const id = hasFacing(baseId) ? withFacing(baseId, this.facingFor(player, t.kind === 'ship' ? t.ship : undefined)) : baseId;
-    if (t.kind === 'world') {
-      const b = this.world.getBlock(x, y, z);
-      if (b !== Block.Air && b !== Block.Water) return false;
-      if (BLOCK_SOLID[id] && playerOverlapsBox(player, x, y, z, x + 1, y + 1, z + 1)) return false;
-      const ok = this.world.setBlock(x, y, z, id);
-      // 구조 블록은 땅이나 다른 지탱된 구조에 이어져 있어야 놓을 수 있다 (배 위에서는 해당 없음)
-      if (ok && isStruct(id) && findUnsupported(this.world, [[x, y, z]]).length) {
-        this.world.setBlock(x, y, z, b);
-        this.placeReason = 'unsupported';
-        return false;
-      }
-      return ok;
-    }
-    const ship = t.ship!;
-    if (ship.body.getBlock(x, y, z) !== 0) return false;
-    // 칸의 월드 상 AABB 와 플레이어 몸이 겹치면 놓지 못한다
-    let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;
-    const tmp = { x: 0, y: 0, z: 0 };
-    for (let i = 0; i < 8; i++) {
-      const w = ship.localToWorld(x + (i & 1), y + ((i >> 1) & 1), z + ((i >> 2) & 1), tmp);
-      x0 = Math.min(x0, w.x); x1 = Math.max(x1, w.x);
-      y0 = Math.min(y0, w.y); y1 = Math.max(y1, w.y);
-      z0 = Math.min(z0, w.z); z1 = Math.max(z1, w.z);
-    }
-    if (BLOCK_SOLID[id] && playerOverlapsBox(player, x0 + 0.05, y0 + 0.05, z0 + 0.05, x1 - 0.05, y1 - 0.05, z1 - 0.05)) return false;
-    return ship.body.setBlock(x, y, z, id);
+    return this.building.placeAt(t, baseId, player);
   }
-
+  /** 놓는 사람이 보는 방향을 동서남북(선박 위에서는 선수·우현·선미·좌현)으로 */
+  facingFor(player: PlayerState, ship?: Ship): FacingId {
+    return this.building.facingFor(player, ship);
+  }
+  /** 조타륜을 눌렀을 때: 선박 위 조타륜이면 탑승, 월드의 조타륜이면 연결된 블록을 선박으로 조립 */
+  interactHelm(player: PlayerState, t: Target): InteractResult {
+    return this.building.interactHelm(player, t);
+  }
+  /** 바닥 아이템 목록 */
+  get drops(): Drop[] {
+    return this.dropSystem.list;
+  }
+  set drops(v: Drop[]) {
+    this.dropSystem.list = v;
+  }
+  spawnDrop(item: number, n: number, x: number, y: number, z: number, vx = 0, vy = 0, vz = 0): Drop {
+    return this.dropSystem.spawnDrop(item, n, x, y, z, vx, vy, vz);
+  }
+  /** 가방에서 꺼낸 것을 플레이어 앞(dx,dz 방향)에 던진다 */
+  dropItem(p: PlayerState, item: number, n: number, dx: number, dz: number): void {
+    this.dropSystem.dropItem(p, item, n, dx, dz);
+  }
+  /** 플레이어 주변(reach m)의 더미 중 가장 가까운 것 */
+  nearestDrop(p: PlayerState, reach = CONFIG.player.pickupReach): Drop | null {
+    return this.dropSystem.nearestDrop(p, reach);
+  }
+  /** 주변 더미를 줍는다. 담을 자리가 모자라면 들어가는 만큼만 줍는다 */
+  collectDrops(p: PlayerState, reach = CONFIG.player.pickupReach): { picked: [number, number][]; left: number } {
+    return this.dropSystem.collectDrops(p, reach);
+  }
+  /** 월드에서 칸 하나가 사라진 뒤, 주변 구조 블록의 지탱을 다시 확인해 무너뜨린다 */
+  afterWorldRemoval(x: number, y: number, z: number, push: { x: number; z: number }): void {
+    this.collapse.afterWorldRemoval(x, y, z, push);
+  }
+  /** 선박 몸체가 이어지지 않은 둘 이상으로 갈라졌으면, 작은 쪽을 잔해로 떼어 낸다 */
+  splitShip(ship: Ship): void {
+    this.collapse.splitShip(ship);
+  }
   /** 조준한 대상을 '사용'한다 (등록된 상호작용 중 첫 번째로 맞는 것). 반응하는 것이 없으면 null → 기본 동작은 블록 놓기 */
   use(player: PlayerState, target: Target): UseResult | null {
     return useTarget({ sim: this, player, target, held: this.inventoryOf(player).held });
@@ -669,26 +291,6 @@ export class Sim implements PlayerContext {
   /** 레시피대로 만든다 (재료가 모자라거나 결과물이 들어갈 자리가 없으면 아무것도 바꾸지 않는다) */
   craft(player: PlayerState, recipe: Recipe): CraftCheck {
     return craft(this.inventoryOf(player), recipe);
-  }
-
-  /** 조타륜을 눌렀을 때: 선박 위 조타륜이면 탑승, 월드의 조타륜이면 연결된 블록을 선박으로 조립 */
-  interactHelm(player: PlayerState, t: Target): InteractResult {
-    if (t.kind === 'ship') {
-      const ship = t.ship!;
-      player.mounted = ship.id;
-      // 조타륜이 보는 방향(선수 쪽)으로 시선을 돌린다
-      const [fx, fz] = FACING_VEC[ship.helmFacing];
-      const v = ship.dirToWorld(fx, 0, fz, { x: 0, y: 0, z: 0 });
-      player.yaw = Math.atan2(-v.x, -v.z);
-      player.pitch = -0.1;
-      return { type: 'mounted', text: '조타륜을 잡았다' };
-    }
-    const ship = assembleShip(this.world, this.nextShipId, t.x, t.y, t.z);
-    if (!ship) return { type: 'failed', text: '너무 커서 조립할 수 없다' };
-    this.nextShipId++;
-    this.ships.push(ship);
-    const n = ship.solid.length / 3;
-    return { type: 'assembled', text: `배로 조립했다 (블록 ${n}개)` };
   }
 
   /* ---------------- 저장 ---------------- */
@@ -714,7 +316,7 @@ export class Sim implements PlayerContext {
     sim.players = s.players.map((p) => ({ ...p }));
     for (const [id, snap] of s.inventories ?? []) sim.inventories.set(id, Inventory.from(snap));
     for (const d of s.drops ?? []) sim.drops.push({ ...d, vx: 0, vy: 0, vz: 0, ship: 0 });
-    sim.nextDropId = Math.max(1, ...sim.drops.map((d) => d.id + 1));
+    sim.dropSystem.nextId = Math.max(1, ...sim.drops.map((d) => d.id + 1));
     return sim;
   }
 }
