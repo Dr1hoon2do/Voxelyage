@@ -3,7 +3,7 @@
  * 모델은 색 입힌 상자 몇 개로 만든 단순한 것이다. 블록과 같은 복셀 느낌을 유지한다.
  */
 import * as THREE from 'three';
-import { ITEMS } from '../shared/items';
+import { ITEMS } from '../../shared/gameplay/items';
 
 /** 휘두르기 애니메이션에서 타격(충돌)이 일어나는 지점 (0~1). 이 순간에 피해가 들어간다 */
 export const IMPACT = 0.5;

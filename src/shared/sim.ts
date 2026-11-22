@@ -2,11 +2,11 @@
  * Sim — 게임 시뮬레이션 한 판 (월드 + 선박 + 플레이어 + 바람).
  * DOM/Three.js 에 의존하지 않는다. 클라이언트와 (이후) 서버가 같은 클래스를 쓴다.
  */
-import { BLOCK_SOLID, Block } from './blocks';
-import type { FacingId } from './blockmodels';
-import { CONFIG } from './config';
-import { SEA_LEVEL } from './constants';
-import { hash2 } from './noise';
+import { BLOCK_SOLID, Block } from './world/blocks';
+import type { FacingId } from './world/blockmodels';
+import { CONFIG } from './core/config';
+import { SEA_LEVEL } from './core/constants';
+import { hash2 } from './core/noise';
 import {
   createPlayer,
   emptyInput,
@@ -14,27 +14,27 @@ import {
   type PlayerInput,
   type PlayerState,
 } from './player';
-import { hintFor, useTarget, type UseResult } from './interactions';
-import { craft, type CraftCheck, type Recipe } from './recipes';
+import { hintFor, useTarget, type UseResult } from './gameplay/interactions';
+import { craft, type CraftCheck, type Recipe } from './gameplay/recipes';
 import { SAVE_VERSION, migrateSnapshot } from './saveFormat';
-import { raycastVoxels, type RayHit } from './raycast';
-import { Inventory, starterKit } from './items';
+import { raycastVoxels, type RayHit } from './world/raycast';
+import { Inventory, starterKit } from './gameplay/items';
 import { Physics } from './physics';
-import './content'; // 아이템·레시피·상호작용 정의를 레지스트리에 올린다
+import './gameplay/content'; // 아이템·레시피·상호작용 정의를 레지스트리에 올린다
 import { DiagnosticRecorder } from './diagnostics';
-import type { Anchor, AnchorSnapshot } from './anchors';
-import type { Drop, DropSnapshot } from './drops';
-import { Ship, type ShipSnapshot } from './ship';
-import { SLOOP, buildSloop } from './shipBuilder';
+import type { Anchor, AnchorSnapshot } from './ships/anchors';
+import type { Drop, DropSnapshot } from './gameplay/drops';
+import { Ship, type ShipSnapshot } from './ships/ship';
+import { SLOOP, buildSloop } from './ships/shipBuilder';
 import { BuildingSystem } from './systems/building';
 import { CollapseSystem } from './systems/collapse';
 import { AnchorSystem } from './systems/anchoring';
 import { DropSystem } from './systems/dropSystem';
 import { ImpactSystem } from './systems/impacts';
 import { MiningSystem } from './systems/mining';
-import { WaterFill } from './water';
-import { World } from './world';
-import { WorldGen } from './worldgen';
+import { WaterFill } from './world/water';
+import { World } from './world/world';
+import { WorldGen } from './world/worldgen';
 
 export interface Target extends RayHit {
   kind: 'world' | 'ship';

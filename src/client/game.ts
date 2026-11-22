@@ -3,28 +3,28 @@
  * 상태: menu → loading → ready → playing ⇄ paused
  */
 import * as THREE from 'three';
-import { BLOCK_INFO } from '../shared/blocks';
-import { FACING_NAME_SHIP, FACING_NAME_WORLD, facingOf, useKind } from '../shared/blockmodels';
-import { sailForce } from '../shared/sail';
-import { CONFIG } from '../shared/config';
-import { TICK_DT } from '../shared/constants';
-import { ITEMS, type Inventory } from '../shared/items';
-import { RECIPES } from '../shared/recipes';
-import { MATERIAL, SWING_TIME, damagePerSwing, type ToolNeed } from '../shared/materials';
-import { headingOf } from '../shared/math3d';
+import { BLOCK_INFO } from '../shared/world/blocks';
+import { FACING_NAME_SHIP, FACING_NAME_WORLD, facingOf, useKind } from '../shared/world/blockmodels';
+import { sailForce } from '../shared/ships/sail';
+import { CONFIG } from '../shared/core/config';
+import { TICK_DT } from '../shared/core/constants';
+import { ITEMS, type Inventory } from '../shared/gameplay/items';
+import { RECIPES } from '../shared/gameplay/recipes';
+import { MATERIAL, SWING_TIME, damagePerSwing, type ToolNeed } from '../shared/world/materials';
+import { headingOf } from '../shared/core/math3d';
 import { initPhysics } from '../shared/physics';
 import { emptyInput, inWater, type PlayerInput, type PlayerState } from '../shared/player';
 import { DiagnosticRecorder } from '../shared/diagnostics';
 import { Sim, type Target } from '../shared/sim';
-import { PhysicsDebugView } from './physicsDebug';
-import { ChunkManager } from './chunkManager';
-import { GameRenderer } from './renderer';
-import { DropsView, IMPACT, Particles, ViewModel } from './effects';
-import { Hud } from './hud';
-import { InventoryUi } from './inventoryUi';
-import { Controls, KeyboardMouseInput, TouchInput, type InputHost } from './input';
-import { SaveStore } from './save';
-import { ShipViews } from './shipView';
+import { PhysicsDebugView } from './render/physicsDebug';
+import { ChunkManager } from './render/chunkManager';
+import { GameRenderer } from './render/renderer';
+import { DropsView, IMPACT, Particles, ViewModel } from './render/effects';
+import { Hud } from './ui/hud';
+import { InventoryUi } from './ui/inventoryUi';
+import { Controls, KeyboardMouseInput, TouchInput, type InputHost } from './input/input';
+import { SaveStore } from './storage/save';
+import { ShipViews } from './render/shipView';
 
 type State = 'menu' | 'loading' | 'ready' | 'playing' | 'paused' | 'inv';
 

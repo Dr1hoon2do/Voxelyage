@@ -1,7 +1,7 @@
 /** 가방 화면: 주머니와 배낭의 내용, 무게, 들기·옮기기·버리기·착용 */
-import { CONFIG } from '../shared/config';
-import { ITEMS, type Contents, type Inventory } from '../shared/items';
-import { canCraft, recipesFor } from '../shared/recipes';
+import { CONFIG } from '../../shared/core/config';
+import { ITEMS, type Contents, type Inventory } from '../../shared/gameplay/items';
+import { canCraft, recipesFor } from '../../shared/gameplay/recipes';
 
 const $ = (id: string) => document.getElementById(id) as HTMLElement;
 const fmt = (kg: number) => (Math.round(kg * 10) / 10).toString();

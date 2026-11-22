@@ -5,8 +5,8 @@
  * 새 상호작용(닻 내리기, 낚싯대 던지기, 제작대 열기 …)은 content/interactions.ts 에 defineInteraction 으로 더한다.
  * Sim 규칙만 건드리고 화면은 모른다: 결과의 type 으로 클라이언트가 효과를 정한다.
  */
-import type { PlayerState } from './player';
-import type { Sim, Target } from './sim';
+import type { PlayerState } from '../player';
+import type { Sim, Target } from '../sim';
 
 export interface UseContext {
   sim: Sim;

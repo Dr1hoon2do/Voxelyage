@@ -12,11 +12,11 @@
  * 한 틱의 흐름: plan(상태 점검·판정·힘 결정) → applyForces(서브스텝마다) → finish(엔진 상태를 플레이어로).
  */
 import RAPIER from '@dimforge/rapier3d-compat';
-import { CONFIG } from '../config';
-import { yawTwist } from '../math3d';
+import { CONFIG } from '../core/config';
+import { yawTwist } from '../core/math3d';
 import { inWater, type PlayerContext, type PlayerInput, type PlayerState } from '../player';
-import type { Ship } from '../ship';
-import { waterSurface } from '../water';
+import type { Ship } from '../ships/ship';
+import { waterSurface } from '../world/water';
 import type { PhysicsCore } from './core';
 import { PLAYER_GROUPS } from './groups';
 

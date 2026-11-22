@@ -9,7 +9,7 @@
  */
 import nipplejs from 'nipplejs';
 import type { JoystickManager, JoystickOutputData } from 'nipplejs/types/index';
-import { CONFIG } from '../shared/config';
+import { CONFIG } from '../../shared/core/config';
 
 const clamp = (v: number, a: number, b: number) => (v < a ? a : v > b ? b : v);
 const $ = (id: string) => document.getElementById(id) as HTMLElement;

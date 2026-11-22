@@ -1,10 +1,10 @@
 /**
  * 엔진이 알려 준 충돌 충격을 칸 피해로 바꾼다. 같은 칸 쌍에 쌓인 에너지는 합치고, 약한 재료가 더 많이 받는다.
  */
-import { Block } from '../blocks';
-import { MATERIAL, impactDamage } from '../materials';
+import { Block } from '../world/blocks';
+import { MATERIAL, impactDamage } from '../world/materials';
 import type { Impact } from '../physics';
-import type { Ship } from '../ship';
+import type { Ship } from '../ships/ship';
 import type { Sim } from '../sim';
 
 export class ImpactSystem {

@@ -6,9 +6,9 @@
  */
 import { BLOCK_INFO, BLOCK_LINEAR, Block, hexToLinear } from './blocks';
 import { BLOCK_FULL, BLOCK_MODEL } from './blockmodels';
-import { CONFIG } from './config';
-import { WATER_TOP, crackStage } from './constants';
-import { hash3 } from './noise';
+import { CONFIG } from '../core/config';
+import { WATER_TOP, crackStage } from '../core/constants';
+import { hash3 } from '../core/noise';
 import { chunkKey, type Chunk, type World } from './world';
 
 export interface MeshOut {

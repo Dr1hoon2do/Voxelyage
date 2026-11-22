@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { Block } from '../src/shared/blocks';
-import { SEA_LEVEL, SEA_Y, TICK_DT } from '../src/shared/constants';
-import { Inventory, Item, starterKit } from '../src/shared/items';
+import { Block } from '../src/shared/world/blocks';
+import { SEA_LEVEL, SEA_Y, TICK_DT } from '../src/shared/core/constants';
+import { Inventory, Item, starterKit } from '../src/shared/gameplay/items';
 import { emptyInput } from '../src/shared/player';
-import { Ship } from '../src/shared/ship';
-import { SLOOP, buildSloop } from '../src/shared/shipBuilder';
+import { Ship } from '../src/shared/ships/ship';
+import { SLOOP, buildSloop } from '../src/shared/ships/shipBuilder';
 import { Sim } from '../src/shared/sim';
 import type { Target } from '../src/shared/sim';
 

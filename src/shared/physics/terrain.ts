@@ -5,9 +5,9 @@
  * 블록이 바뀌면 그 청크만 다시 만든다. 지형 콜라이더는 재질을 구분하지 않는다.
  */
 import RAPIER from '@dimforge/rapier3d-compat';
-import { BLOCK_SOLID } from '../blocks';
-import { CONFIG } from '../config';
-import { chunkKey, type Chunk, type World } from '../world';
+import { BLOCK_SOLID } from '../world/blocks';
+import { CONFIG } from '../core/config';
+import { chunkKey, type Chunk, type World } from '../world/world';
 import { mergeBoxes } from './boxes';
 import type { ColliderRegistry } from './registry';
 

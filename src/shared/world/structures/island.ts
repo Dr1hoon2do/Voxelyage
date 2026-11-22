@@ -4,9 +4,9 @@
  * 월드 중심 (0,0) 지역의 섬은 위치와 크기가 고정된 시작 섬이다.
  */
 import { Block } from '../blocks';
-import { CONFIG } from '../config';
-import { SEA_LEVEL } from '../constants';
-import { fbm2, hash2, smoothstep } from '../noise';
+import { CONFIG } from '../../core/config';
+import { SEA_LEVEL } from '../../core/constants';
+import { fbm2, hash2, smoothstep } from '../../core/noise';
 import { StructureType, type BlockWriter, type StructureInstance } from '../structures';
 
 interface IslandData {

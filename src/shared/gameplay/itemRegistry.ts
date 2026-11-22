@@ -2,7 +2,7 @@
  * 아이템 정의 레지스트리. 정의 데이터는 content/items.ts 에 있고, 여기는 틀과 조회만 가진다.
  * 새 아이템은 content/items.ts 에 defineItem({...}) 한 줄을 더하면 된다 (가방·손에 들기·놓기·버리기가 자동으로 따라온다).
  */
-import type { ToolClass } from './materials';
+import type { ToolClass } from '../world/materials';
 
 export interface ItemDef {
   id: number;

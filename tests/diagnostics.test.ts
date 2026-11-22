@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { Block } from '../src/shared/blocks';
-import { TICK_DT } from '../src/shared/constants';
+import { Block } from '../src/shared/world/blocks';
+import { TICK_DT } from '../src/shared/core/constants';
 import { DiagnosticRecorder } from '../src/shared/diagnostics';
 import { emptyInput } from '../src/shared/player';
 import { Sim } from '../src/shared/sim';

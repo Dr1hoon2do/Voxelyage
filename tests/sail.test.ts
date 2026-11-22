@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { TICK_DT } from '../src/shared/constants';
-import { CONFIG } from '../src/shared/config';
+import { TICK_DT } from '../src/shared/core/constants';
+import { CONFIG } from '../src/shared/core/config';
 import { emptyInput } from '../src/shared/player';
-import { sailForce } from '../src/shared/sail';
+import { sailForce } from '../src/shared/ships/sail';
 import { Sim } from '../src/shared/sim';
 
 /** 선수 -z, 우현 +x 인 배의 돛 힘. 바람이 불어오는 방향 = 선수에서 우현으로 fromDeg, 돛 각도 trim(rad, + = 우현) */

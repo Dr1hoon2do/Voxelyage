@@ -19,12 +19,12 @@
  *   5) 마무리 (플레이어·아이템 상태, 잠들기 결정, 지형 정리)
  */
 import RAPIER from '@dimforge/rapier3d-compat';
-import type { Anchor } from '../anchors';
-import { CONFIG } from '../config';
-import type { Drop } from '../drops';
+import type { Anchor } from '../ships/anchors';
+import { CONFIG } from '../core/config';
+import type { Drop } from '../gameplay/drops';
 import type { PlayerContext, PlayerInput, PlayerState } from '../player';
-import type { Ship, ShipEnv } from '../ship';
-import type { World } from '../world';
+import type { Ship, ShipEnv } from '../ships/ship';
+import type { World } from '../world/world';
 import { AnchorBodies } from './anchorBodies';
 import type { PhysicsCore } from './core';
 import { DropBodies } from './dropBodies';

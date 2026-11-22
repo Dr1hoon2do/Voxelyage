@@ -3,11 +3,11 @@
  *  - buildSloop: 시작 선박 설계도 (선수 = -z)
  *  - assembleShip: 월드에 지어 둔 구조물(조타륜에 이어진 craft 블록)을 하나의 선박으로 조립한다
  */
-import { BLOCK_CRAFT, Block } from './blocks';
-import { isHelm } from './blockmodels';
-import { CONFIG } from './config';
+import { BLOCK_CRAFT, Block } from '../world/blocks';
+import { isHelm } from '../world/blockmodels';
+import { CONFIG } from '../core/config';
 import { Ship } from './ship';
-import type { World } from './world';
+import type { World } from '../world/world';
 
 /** 시작 선박의 주요 위치 (로컬 좌표) */
 export const SLOOP = {

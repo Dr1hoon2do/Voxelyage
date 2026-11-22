@@ -1,5 +1,5 @@
 /** IndexedDB 세이브: 세계 한 칸 ('main'). meta = 시뮬레이션 스냅샷, chunks = 플레이어가 수정한 청크 */
-import type { SimSnapshot } from '../shared/sim';
+import type { SimSnapshot } from '../../shared/sim';
 
 const DB_NAME = 'voxelyage';
 const DB_VERSION = 3;

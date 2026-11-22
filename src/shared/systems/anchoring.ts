@@ -1,9 +1,9 @@
 /**
  * 닻 관리: 내리고 올리는 규칙과 목록. 움직임(로프·가라앉기·버티기)은 물리 엔진이 한다 (physics/anchorBodies.ts).
  */
-import type { Anchor, AnchorSnapshot } from '../anchors';
-import { CONFIG } from '../config';
-import type { Ship } from '../ship';
+import type { Anchor, AnchorSnapshot } from '../ships/anchors';
+import { CONFIG } from '../core/config';
+import type { Ship } from '../ships/ship';
 import type { Sim } from '../sim';
 
 export class AnchorSystem {

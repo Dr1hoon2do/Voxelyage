@@ -6,7 +6,7 @@
  * DOM 에 의존하지 않는다. 틱마다 객체를 새로 만들지 않고 슬롯을 덮어쓴다.
  */
 import type { PlayerInput } from './player';
-import type { Ship } from './ship';
+import type { Ship } from './ships/ship';
 import type { Sim } from './sim';
 
 export const DIAG_VERSION = 1;

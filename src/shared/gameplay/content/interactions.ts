@@ -1,5 +1,5 @@
 /** 상호작용 정의. 새 '사용'은 defineInteraction 으로 더한다 (우선순위가 큰 것이 먼저). */
-import { facingOf, useKind, FACING_NAME_SHIP, FACING_NAME_WORLD } from '../blockmodels';
+import { facingOf, useKind, FACING_NAME_SHIP, FACING_NAME_WORLD } from '../../world/blockmodels';
 import { defineInteraction } from '../interactions';
 
 /** 조타륜: 배 위의 것은 잡고(이미 잡고 있으면 내리고), 땅 위의 것은 이어진 블록을 배로 조립한다 */

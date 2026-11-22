@@ -3,7 +3,7 @@
  * 켜져 있을 때만 프레임마다 엔진의 debugRender 결과를 읽는다 (그리는 비용이 크다).
  */
 import * as THREE from 'three';
-import type { Sim } from '../shared/sim';
+import type { Sim } from '../../shared/sim';
 
 export class PhysicsDebugView {
   private readonly lines: THREE.LineSegments;

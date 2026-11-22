@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { Block } from '../src/shared/blocks';
-import { SEA_LEVEL, SEA_Y, TICK_DT } from '../src/shared/constants';
-import { meshChunk } from '../src/shared/mesher';
-import { Quat, headingOf } from '../src/shared/math3d';
+import { Block } from '../src/shared/world/blocks';
+import { SEA_LEVEL, SEA_Y, TICK_DT } from '../src/shared/core/constants';
+import { meshChunk } from '../src/shared/world/mesher';
+import { Quat, headingOf } from '../src/shared/core/math3d';
 import { emptyInput } from '../src/shared/player';
-import { Ship } from '../src/shared/ship';
-import { buildSloop } from '../src/shared/shipBuilder';
+import { Ship } from '../src/shared/ships/ship';
+import { buildSloop } from '../src/shared/ships/shipBuilder';
 import { Sim } from '../src/shared/sim';
-import { World } from '../src/shared/world';
+import { World } from '../src/shared/world/world';
 
 /** 평평한 바다: y < 24 는 돌, 24..SEA_Y 는 물. z < wallZ 에는 암벽이 있다. */
 function oceanGen(wallZ = -1e9) {

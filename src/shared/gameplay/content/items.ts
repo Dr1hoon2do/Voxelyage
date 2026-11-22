@@ -1,5 +1,5 @@
 /** 아이템 정의 데이터 (질량 kg, 종류, 색, 놓을 블록, 도구 등급, 가방 용량) */
-import { Block } from '../blocks';
+import { Block } from '../../world/blocks';
 import { defineItem } from '../itemRegistry';
 import { Item } from './itemIds';
 

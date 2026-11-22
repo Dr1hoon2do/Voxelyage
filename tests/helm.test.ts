@@ -1,15 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { Block, BLOCK_BASE } from '../src/shared/blocks';
-import { BLOCK_FULL, BLOCK_MODEL, FACING_VEC, Facing, facingFromDir, facingOf, hasFacing, isHelm, rotateBlockBy, rotateFacing, useKind, withFacing } from '../src/shared/blockmodels';
-import { SEA_LEVEL, SEA_Y, TICK_DT } from '../src/shared/constants';
-import { Item, starterKit } from '../src/shared/items';
-import { meshChunk } from '../src/shared/mesher';
-import { Quat } from '../src/shared/math3d';
+import { Block, BLOCK_BASE } from '../src/shared/world/blocks';
+import { BLOCK_FULL, BLOCK_MODEL, FACING_VEC, Facing, facingFromDir, facingOf, hasFacing, isHelm, rotateBlockBy, rotateFacing, useKind, withFacing } from '../src/shared/world/blockmodels';
+import { SEA_LEVEL, SEA_Y, TICK_DT } from '../src/shared/core/constants';
+import { Item, starterKit } from '../src/shared/gameplay/items';
+import { meshChunk } from '../src/shared/world/mesher';
+import { Quat } from '../src/shared/core/math3d';
 import { emptyInput } from '../src/shared/player';
-import { Ship } from '../src/shared/ship';
-import { SLOOP, buildSloop } from '../src/shared/shipBuilder';
+import { Ship } from '../src/shared/ships/ship';
+import { SLOOP, buildSloop } from '../src/shared/ships/shipBuilder';
 import { Sim, type Target } from '../src/shared/sim';
-import { World } from '../src/shared/world';
+import { World } from '../src/shared/world/world';
 
 const oceanGen = () => (_cx: number, cy: number): Uint8Array => {
   const d = new Uint8Array(4096);
@@ -258,7 +258,7 @@ describe('조타수 자리', () => {
   });
 
   it('조타륜은 방향과 상관없이 구조 지탱 규칙에서 같은 구조 블록이다', async () => {
-    const { findUnsupported } = await import('../src/shared/structure');
+    const { findUnsupported } = await import('../src/shared/world/structure');
     const w = new World({ autoGenerate: true, generate: groundGen() });
     w.ensureChunk(0, 2, 0);
     for (const id of [Block.Helm, Block.HelmE, Block.HelmS, Block.HelmW]) {

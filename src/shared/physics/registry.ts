@@ -2,10 +2,10 @@
  * 콜라이더 → 주인 대응표.
  * 엔진이 돌려주는 콜라이더(충돌 이벤트, 광선, 접촉)가 어느 구조물·지형·플레이어·아이템의 것인지 알아낸다.
  */
-import type { Anchor } from '../anchors';
-import type { Drop } from '../drops';
+import type { Anchor } from '../ships/anchors';
+import type { Drop } from '../gameplay/drops';
 import type { PlayerState } from '../player';
-import type { Ship } from '../ship';
+import type { Ship } from '../ships/ship';
 
 export type Owner =
   | { kind: 'ship'; ship: Ship }

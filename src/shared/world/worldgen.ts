@@ -3,9 +3,9 @@
  *   해저 지형(여울 포함) → 구조물(섬)로 지표 조정 → 바다를 물 블록으로 채움 → 구조물 배치(나무)
  */
 import { Block } from './blocks';
-import { CONFIG } from './config';
-import { CHUNK_SIZE as N, CHUNK_VOLUME, SEA_LEVEL, SEA_Y } from './constants';
-import { fbm2, smoothstep } from './noise';
+import { CONFIG } from '../core/config';
+import { CHUNK_SIZE as N, CHUNK_VOLUME, SEA_LEVEL, SEA_Y } from '../core/constants';
+import { fbm2, smoothstep } from '../core/noise';
 import { StructurePlanner, type BlockWriter, type StructureInstance } from './structures';
 import { IslandType } from './structures/island';
 

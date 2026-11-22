@@ -1,8 +1,8 @@
 /**
  * 블록 캐기: 도구와 재질에 따른 일(피해)을 가하고, 부서지면 재료를 떨어뜨리고 구조 붕괴를 일으킨다.
  */
-import { BLOCK_BASE, Block } from '../blocks';
-import { MATERIAL, SWING_TIME, damagePerSecond } from '../materials';
+import { BLOCK_BASE, Block } from '../world/blocks';
+import { MATERIAL, SWING_TIME, damagePerSecond } from '../world/materials';
 import type { PlayerState } from '../player';
 import type { Sim, Target } from '../sim';
 

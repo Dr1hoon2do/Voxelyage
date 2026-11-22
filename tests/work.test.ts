@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { Block } from '../src/shared/blocks';
-import { CONFIG } from '../src/shared/config';
-import { Inventory, ITEMS, Item, starterKit } from '../src/shared/items';
-import { MATERIAL, damagePerSecond, secondsToBreak } from '../src/shared/materials';
-import { Ship } from '../src/shared/ship';
+import { Block } from '../src/shared/world/blocks';
+import { CONFIG } from '../src/shared/core/config';
+import { Inventory, ITEMS, Item, starterKit } from '../src/shared/gameplay/items';
+import { MATERIAL, damagePerSecond, secondsToBreak } from '../src/shared/world/materials';
+import { Ship } from '../src/shared/ships/ship';
 import { Sim, type Target } from '../src/shared/sim';
-import { World } from '../src/shared/world';
+import { World } from '../src/shared/world/world';
 
 /** 평지: y<=36 돌, 37~39 흙, 그 위 공기 */
 const groundGen = () => (_cx: number, cy: number): Uint8Array => {

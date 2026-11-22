@@ -7,9 +7,9 @@
  * - 잠들기는 우리가 정하고(SleepManager), 여기서는 엔진 몸체를 재우고 깨운다.
  */
 import RAPIER from '@dimforge/rapier3d-compat';
-import { BLOCK_MASS } from '../blocks';
-import { CONFIG } from '../config';
-import type { Ship } from '../ship';
+import { BLOCK_MASS } from '../world/blocks';
+import { CONFIG } from '../core/config';
+import type { Ship } from '../ships/ship';
 import { mergeBoxes } from './boxes';
 import type { ColliderRegistry } from './registry';
 import { newWatchSlot, type WatchSlot } from './terrain';

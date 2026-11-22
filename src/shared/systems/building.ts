@@ -1,14 +1,14 @@
 /**
  * 블록 놓기와 조타륜 조립: 놓을 수 있는 곳인지(지탱·겹침) 보고, 방향 있는 블록은 보는 쪽으로 놓는다.
  */
-import { BLOCK_SOLID, Block } from '../blocks';
-import { FACING_VEC, facingFromDir, hasFacing, withFacing, type FacingId } from '../blockmodels';
-import { ITEMS } from '../items';
+import { BLOCK_SOLID, Block } from '../world/blocks';
+import { FACING_VEC, facingFromDir, hasFacing, withFacing, type FacingId } from '../world/blockmodels';
+import { ITEMS } from '../gameplay/items';
 import { playerOverlapsBox, type PlayerState } from '../player';
-import type { Ship } from '../ship';
-import { assembleShip } from '../shipBuilder';
+import type { Ship } from '../ships/ship';
+import { assembleShip } from '../ships/shipBuilder';
 import type { InteractResult, Sim, Target } from '../sim';
-import { isStruct, findUnsupported } from '../structure';
+import { isStruct, findUnsupported } from '../world/structure';
 
 export class BuildingSystem {
   /** 마지막 놓기가 실패한 이유 */

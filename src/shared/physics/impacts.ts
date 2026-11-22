@@ -3,8 +3,8 @@
  * 피해 적용은 Sim 이 한다 (재질·취성은 게임 규칙이라서).
  */
 import RAPIER from '@dimforge/rapier3d-compat';
-import { CONFIG } from '../config';
-import type { Ship } from '../ship';
+import { CONFIG } from '../core/config';
+import type { Ship } from '../ships/ship';
 import type { PhysicsCore } from './core';
 
 /** 충돌로 생긴 충격 한 건: a 의 칸 (ax,ay,az)(로컬)이 b 의 칸 또는 월드 복셀과 부딪혔다 */

@@ -4,10 +4,10 @@
  *
  * 속도 vx/vy/vz: 발밑이 구조물이면 그 구조물에 대한 상대 속도, 아니면 월드 속도 (월드 축 기준).
  */
-import { CONFIG } from './config';
-import type { Ship } from './ship';
-import { Block } from './blocks';
-import type { World } from './world';
+import { CONFIG } from './core/config';
+import type { Ship } from './ships/ship';
+import { Block } from './world/blocks';
+import type { World } from './world/world';
 
 export interface PlayerState {
   id: number;

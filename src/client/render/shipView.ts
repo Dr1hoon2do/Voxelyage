@@ -5,9 +5,9 @@
  * 선체 안쪽(건조 영역)에는 깊이만 쓰는 마스크를 두어 그 부분의 바닷물이 그려지지 않게 한다.
  */
 import * as THREE from 'three';
-import { meshChunk } from '../shared/mesher';
-import type { Ship } from '../shared/ship';
-import type { Sim } from '../shared/sim';
+import { meshChunk } from '../../shared/world/mesher';
+import type { Ship } from '../../shared/ships/ship';
+import type { Sim } from '../../shared/sim';
 import { toGeometry } from './chunkManager';
 
 interface View {

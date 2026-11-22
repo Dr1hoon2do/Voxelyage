@@ -7,8 +7,8 @@
  *   걸리는 시간(초) = 일(J) / (사람 일률 × 도구 효율 × 시간 배율)
  */
 import { BLOCK_BASE, Block } from './blocks';
-import { CONFIG } from './config';
-import { Item } from './items';
+import { CONFIG } from '../core/config';
+import { Item } from '../gameplay/items';
 
 /** 'any' 는 맨손이든 도구든 상관없이 쉽게 부서지는 것 (잎, 천 등) */
 export type ToolNeed = 'shovel' | 'axe' | 'pick' | 'any';

@@ -9,7 +9,7 @@
  *   surface(inst, x, z, h)   지표 높이 조정 → 새 높이(실수)
  *   build(inst, writer, ..)  지형·물이 끝난 뒤 블록 배치 (나무, 건물 등)
  */
-import { hash2 } from './noise';
+import { hash2 } from '../core/noise';
 
 export interface StructureInstance {
   type: StructureType;

@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { Block } from '../src/shared/blocks';
-import { TICK_DT } from '../src/shared/constants';
+import { Block } from '../src/shared/world/blocks';
+import { TICK_DT } from '../src/shared/core/constants';
 import { emptyInput } from '../src/shared/player';
-import { Item, starterKit } from '../src/shared/items';
-import { Ship } from '../src/shared/ship';
+import { Item, starterKit } from '../src/shared/gameplay/items';
+import { Ship } from '../src/shared/ships/ship';
 import { Sim, type Target } from '../src/shared/sim';
-import { findUnsupported } from '../src/shared/structure';
-import { World } from '../src/shared/world';
+import { findUnsupported } from '../src/shared/world/structure';
+import { World } from '../src/shared/world/world';
 
 /** 평지: y<=39 는 흙(맨 위 풀), 그 위 공기. 땅 윗면 = y 40 */
 const groundGen = () => (_cx: number, cy: number): Uint8Array => {

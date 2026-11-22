@@ -3,9 +3,9 @@
  * 여섯 이웃이 모두 있어야 경계 면과 AO 를 정확히 그릴 수 있어서, 이웃이 준비된 청크부터 시간 예산 안에서 메싱한다.
  */
 import * as THREE from 'three';
-import { WORLD_HEIGHT_CHUNKS } from '../shared/constants';
-import { meshChunk, type MeshOut } from '../shared/mesher';
-import { NB6, chunkKey, type Chunk, type World } from '../shared/world';
+import { WORLD_HEIGHT_CHUNKS } from '../../shared/core/constants';
+import { meshChunk, type MeshOut } from '../../shared/world/mesher';
+import { NB6, chunkKey, type Chunk, type World } from '../../shared/world/world';
 
 interface Entry {
   solid: THREE.Mesh | null;

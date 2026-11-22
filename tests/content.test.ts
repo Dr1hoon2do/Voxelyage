@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import '../src/shared/content';
-import { Block } from '../src/shared/blocks';
-import { defineInteraction, findInteraction, interactions, type UseContext } from '../src/shared/interactions';
-import { Inventory, Item, defineItem, ITEMS, ITEM_FOR_BLOCK, starterKit } from '../src/shared/items';
-import { RECIPES, canCraft, craft, defineRecipe, recipesFor } from '../src/shared/recipes';
+import '../src/shared/gameplay/content';
+import { Block } from '../src/shared/world/blocks';
+import { defineInteraction, findInteraction, interactions, type UseContext } from '../src/shared/gameplay/interactions';
+import { Inventory, Item, defineItem, ITEMS, ITEM_FOR_BLOCK, starterKit } from '../src/shared/gameplay/items';
+import { RECIPES, canCraft, craft, defineRecipe, recipesFor } from '../src/shared/gameplay/recipes';
 import { SAVE_VERSION, SaveTooNewError, migrateSnapshot } from '../src/shared/saveFormat';
 import { Sim } from '../src/shared/sim';
 

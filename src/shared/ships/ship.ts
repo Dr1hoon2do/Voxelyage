@@ -12,15 +12,15 @@
  *   방향타 — 속도에 비례해 선체를 돌린다
  *   접촉   — 겉면 블록을 반지름 0.5 구로 보고 월드 고체 복셀과의 겹침에 비례해 밀어낸다 (스프링-댐퍼)
  */
-import { BLOCK_MASS, BLOCK_SOLID, Block } from './blocks';
-import { FACING_VEC, facingOf, isHelm, type FacingId } from './blockmodels';
-import { CONFIG } from './config';
-import { SEA_LEVEL } from './constants';
-import { Quat, invert3, type V3 } from './math3d';
-import { raycastVoxels, type RayHit } from './raycast';
+import { BLOCK_MASS, BLOCK_SOLID, Block } from '../world/blocks';
+import { FACING_VEC, facingOf, isHelm, type FacingId } from '../world/blockmodels';
+import { CONFIG } from '../core/config';
+import { SEA_LEVEL } from '../core/constants';
+import { Quat, invert3, type V3 } from '../core/math3d';
+import { raycastVoxels, type RayHit } from '../world/raycast';
 import { sailForce } from './sail';
-import { waterSurface } from './water';
-import { World } from './world';
+import { waterSurface } from '../world/water';
+import { World } from '../world/world';
 
 /** 이 높이 이상에는 물이 없다 (물 블록은 해수면 아래만 채운다) */
 const WATER_CEIL = SEA_LEVEL + 1;

@@ -6,7 +6,7 @@
  *  - 닿아 있는 이웃이 깨어 있으면 함께 쉬게 될 때까지 기다린다.
  *    (이웃은 움직이는데 혼자 재우면 엔진이 그 접촉을 놓쳐서 이웃이 뚫고 떨어진다.)
  */
-import type { Ship } from '../ship';
+import type { Ship } from '../ships/ship';
 import type { ShipBodies } from './shipBodies';
 
 export class SleepManager {

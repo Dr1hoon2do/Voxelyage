@@ -2,12 +2,12 @@
  * 바닥 아이템 더미 관리: 블록이 부서지면 재료가 떨어지고, 버린 것이 던져지고, 플레이어가 줍는다.
  * 움직임은 물리 엔진이 한다 (physics/dropBodies.ts). 여기는 개수·수명·병합·줍기 규칙이다.
  */
-import { CONFIG } from '../config';
-import { DROP_LIFETIME, dropLimit, mergeDrops, type Drop } from '../drops';
-import { MATERIAL } from '../materials';
-import { hash2 } from '../noise';
+import { CONFIG } from '../core/config';
+import { DROP_LIFETIME, dropLimit, mergeDrops, type Drop } from '../gameplay/drops';
+import { MATERIAL } from '../world/materials';
+import { hash2 } from '../core/noise';
 import type { PlayerState } from '../player';
-import type { Ship } from '../ship';
+import type { Ship } from '../ships/ship';
 import type { Sim } from '../sim';
 
 export class DropSystem {

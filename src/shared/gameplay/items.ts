@@ -6,11 +6,11 @@
  *  - 짐이 무거우면 걷는 속도와 점프가 줄고, 한 칸을 놓으려면 정해진 개수의 재료가 필요하다.
  *  - 아이템 질량은 게임 규모에 맞춘 값이다. 흙·돌은 한 칸이 2개(약 36kg)로, 현실의 1.5톤이 아니다.
  */
-import { CONFIG } from './config';
+import { CONFIG } from '../core/config';
 import './content/items'; // 아이템 정의를 레지스트리에 올린다
 import { Item } from './content/itemIds';
 import { ITEMS, ITEM_FOR_BLOCK, defineItem, type ItemDef } from './itemRegistry';
-import type { ToolClass } from './materials';
+import type { ToolClass } from '../world/materials';
 
 export { ITEMS, ITEM_FOR_BLOCK, Item, defineItem };
 export type { ItemDef };

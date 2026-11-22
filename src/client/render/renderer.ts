@@ -1,7 +1,7 @@
 /** GameRenderer — Three.js 장면, 카메라, 안개, 조준 상자, 먼바다 */
 import * as THREE from 'three';
-import { CONFIG } from '../shared/config';
-import { SEA_LEVEL } from '../shared/constants';
+import { CONFIG } from '../../shared/core/config';
+import { SEA_LEVEL } from '../../shared/core/constants';
 
 const lin = (c: [number, number, number]) => new THREE.Color().setRGB(c[0], c[1], c[2]);
 

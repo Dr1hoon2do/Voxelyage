@@ -4,7 +4,7 @@
  *  - WaterFill: 마인크래프트처럼 수면 아래로 파낸 구멍에 물이 차오른다 (수면 높이까지만)
  */
 import { Block } from './blocks';
-import { SEA_Y, WATER_TOP } from './constants';
+import { SEA_Y, WATER_TOP } from '../core/constants';
 import type { World } from './world';
 
 /**

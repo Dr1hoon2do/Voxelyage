@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { Block } from '../src/shared/blocks';
-import { TICK_DT } from '../src/shared/constants';
-import { Item, starterKit } from '../src/shared/items';
+import { Block } from '../src/shared/world/blocks';
+import { TICK_DT } from '../src/shared/core/constants';
+import { Item, starterKit } from '../src/shared/gameplay/items';
 import { emptyInput } from '../src/shared/player';
-import { Ship } from '../src/shared/ship';
+import { Ship } from '../src/shared/ships/ship';
 import { Sim } from '../src/shared/sim';
 
 const waterGen = () => (_cx: number, cy: number): Uint8Array => {

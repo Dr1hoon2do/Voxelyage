@@ -8,10 +8,10 @@
  * - 닻이 움직이는 동안(깨어 있는 동안) 그 구조물은 재우지 않는다. 가만히 있으면 엔진이 닻을 재운다.
  */
 import RAPIER from '@dimforge/rapier3d-compat';
-import { Block } from '../blocks';
-import { CONFIG } from '../config';
-import type { Anchor } from '../anchors';
-import type { Ship } from '../ship';
+import { Block } from '../world/blocks';
+import { CONFIG } from '../core/config';
+import type { Anchor } from '../ships/anchors';
+import type { Ship } from '../ships/ship';
 import type { PhysicsCore } from './core';
 import { GROUP_ANCHOR, ANCHOR_GROUPS } from './groups';
 import { newWatchSlot, type WatchSlot } from './terrain';

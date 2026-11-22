@@ -8,12 +8,12 @@
  * - 깨어 있는 아이템이 닿은 구조물은 재우지 않고, 잠든 구조물이 닿으면 깨운다.
  */
 import RAPIER from '@dimforge/rapier3d-compat';
-import { Block } from '../blocks';
-import { CONFIG } from '../config';
-import type { Drop } from '../drops';
-import { ITEMS } from '../items';
-import type { Ship } from '../ship';
-import { waterSurface } from '../water';
+import { Block } from '../world/blocks';
+import { CONFIG } from '../core/config';
+import type { Drop } from '../gameplay/drops';
+import { ITEMS } from '../gameplay/items';
+import type { Ship } from '../ships/ship';
+import { waterSurface } from '../world/water';
 import type { PhysicsCore } from './core';
 import { newWatchSlot, type WatchSlot } from './terrain';
 import { DROP_GROUPS } from './groups';

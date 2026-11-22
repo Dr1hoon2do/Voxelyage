@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { Block } from '../src/shared/blocks';
-import { TICK_DT } from '../src/shared/constants';
-import { Inventory, Item, starterKit } from '../src/shared/items';
-import { SWING_TIME, damagePerSwing, secondsToBreak } from '../src/shared/materials';
+import { Block } from '../src/shared/world/blocks';
+import { TICK_DT } from '../src/shared/core/constants';
+import { Inventory, Item, starterKit } from '../src/shared/gameplay/items';
+import { SWING_TIME, damagePerSwing, secondsToBreak } from '../src/shared/world/materials';
 import { emptyInput } from '../src/shared/player';
-import { Ship } from '../src/shared/ship';
+import { Ship } from '../src/shared/ships/ship';
 import { Sim, type Target } from '../src/shared/sim';
 
 const groundGen = () => (_cx: number, cy: number): Uint8Array => {

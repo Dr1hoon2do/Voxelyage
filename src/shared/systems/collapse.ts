@@ -2,12 +2,12 @@
  * 구조 붕괴: 지탱을 잃은 블록 덩어리를 잔해(구조물)로 떼어 내고, 몸체가 갈라지면 나누고,
  * 가만히 놓인 잔해는 월드 블록으로 다시 굳힌다.
  */
-import { BLOCK_BASE, Block } from '../blocks';
-import { rotateBlockBy } from '../blockmodels';
-import { Ship } from '../ship';
-import { extractBody } from '../shipBuilder';
+import { BLOCK_BASE, Block } from '../world/blocks';
+import { rotateBlockBy } from '../world/blockmodels';
+import { Ship } from '../ships/ship';
+import { extractBody } from '../ships/shipBuilder';
 import type { Sim } from '../sim';
-import { findUnsupported, groupCells, isLeaf, isStruct } from '../structure';
+import { findUnsupported, groupCells, isLeaf, isStruct } from '../world/structure';
 
 export class CollapseSystem {
   /** 잔해를 굳히는 중에는 월드 변경 알림으로 잠든 구조물을 깨우지 않는다 */
