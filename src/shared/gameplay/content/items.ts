@@ -15,6 +15,7 @@ defineItem({ id: Item.Rudder, name: '방향타', mass: 14, kind: 'material', hex
 defineItem({ id: Item.Vane, name: '풍향계', mass: 1.5, kind: 'material', hex: 0xd9534f, block: Block.Vane, perBlock: 1 });
 defineItem({ id: Item.Keel, name: '용골재', mass: 45, kind: 'material', hex: 0x3b2a18, block: Block.Keel, perBlock: 1 });
 defineItem({ id: Item.Anchor, name: '닻', mass: 80, kind: 'material', hex: 0x4a5560, block: Block.Anchor, perBlock: 1 });
+defineItem({ id: Item.Oar, name: '노', mass: 6, kind: 'material', hex: 0xb8854a, block: Block.Oar, perBlock: 1 });
 defineItem({ id: Item.Lamp, name: '등불', mass: 3, kind: 'material', hex: 0xffd36a, block: Block.Lamp, perBlock: 1 });
 defineItem({ id: Item.Shovel, name: '삽', mass: 3, kind: 'tool', hex: 0x9aa7b0, tool: 'shovel', quality: 1 });
 defineItem({ id: Item.Axe, name: '도끼', mass: 2.5, kind: 'tool', hex: 0xb86b3a, tool: 'axe', quality: 1 });

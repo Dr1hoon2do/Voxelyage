@@ -50,6 +50,8 @@ export function buildSloop(ship: Ship): void {
   // 선미 뒤의 방향타 (물에 잠기는 두 칸). 조타륜을 돌리면 이것이 물을 옆으로 민다
   set(cx, 0, L, Block.Rudder);
   set(cx, 1, L, Block.Rudder);
+  // 노: 양현 방현재 자리에 둘씩 (우클릭해 잡고 W/S 로 젓는다)
+  for (const x of [0, 6]) for (const z of [4, 7]) set(x, 3, z, Block.Oar);
   // 뱃머리 갑판의 닻 (우클릭하면 내리고 올린다)
   set(cx, 3, 1, Block.Anchor);
   // 조타륜과 선미 등불

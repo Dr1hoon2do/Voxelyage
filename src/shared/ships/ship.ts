@@ -128,6 +128,9 @@ export class Ship {
   sails = new Int32Array(0);
   rudders = new Int32Array(0);
   keels = new Int32Array(0);
+  /** 노 칸 목록과, 지금 젓는 명령(−1~1, 노마다. 노를 잡은 플레이어가 틱마다 정한다) */
+  oars = new Int32Array(0);
+  oarCmd = new Float32Array(0);
   vanes = new Int32Array(0);
   buoy = new Float32Array(0); // 부력을 받는 칸의 중심 (로컬, 절대)
   nBuoy = 0;
@@ -307,6 +310,23 @@ export class Ship {
     return this.dry[i + W * (k + D * j)] === 1;
   }
 
+  /** 그 칸의 노 번호 (없으면 -1) */
+  oarIndexAt(x: number, y: number, z: number): number {
+    for (let i = 0; i < this.oars.length; i += 3) if (this.oars[i] === x && this.oars[i + 1] === y && this.oars[i + 2] === z) return i / 3;
+    return -1;
+  }
+
+  /** 노를 젓는 명령(−1 = 거꾸로, +1 = 앞으로)을 정한다. 노가 없으면 무시 */
+  setOarCmd(x: number, y: number, z: number, cmd: number): void {
+    const i = this.oarIndexAt(x, y, z);
+    if (i >= 0) this.oarCmd[i] = Math.max(-1, Math.min(1, cmd));
+  }
+
+  /** 뱃전 바깥 방향(+1 = 우현, -1 = 좌현): 질량중심에서 그 칸이 어느 쪽에 있는가 */
+  oarSide(x: number): number {
+    return x + 0.5 >= this.comX ? 1 : -1;
+  }
+
   /** (x,z) 칸 기둥에서 y 아래로 내려가며 처음 만나는 단단한(엔티티 아닌) 칸의 윗면 높이. 없으면 y - 2 */
   private deckBelow(x: number, y: number, z: number): number {
     const cx = Math.floor(x), cz = Math.floor(z);
@@ -357,6 +377,7 @@ export class Ship {
     const sails: number[] = [];
     const rudders: number[] = [];
     const keels: number[] = [];
+    const oars: number[] = [];
     const vanes: number[] = [];
     let M = 0, mx = 0, my = 0, mz = 0, sxx = 0, syy = 0, szz = 0, sxy = 0, sxz = 0, syz = 0;
     let minX = Infinity, minY = Infinity, minZ = Infinity, maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
@@ -385,6 +406,7 @@ export class Ship {
         if (id === Block.Sail) sails.push(lx, ly, lz);
         if (id === Block.Rudder) rudders.push(lx, ly, lz);
         if (id === Block.Keel) keels.push(lx, ly, lz);
+        if (id === Block.Oar) oars.push(lx, ly, lz);
         if (id === Block.Vane) vanes.push(lx, ly, lz);
         if (isHelm(id) && !helm) {
           helm = [lx, ly, lz];
@@ -404,6 +426,8 @@ export class Ship {
     for (const g of this.sailGroups) g.deck = this.deckBelow(g.cx, g.y0, g.cz);
     this.rudders = Int32Array.from(rudders);
     this.keels = Int32Array.from(keels);
+    this.oars = Int32Array.from(oars);
+    this.oarCmd = new Float32Array(oars.length / 3);
     this.vanes = Int32Array.from(vanes);
     this.helm = helm;
     this.helmFacing = helmFacing;
@@ -714,6 +738,35 @@ export class Ship {
         const vlz = R[2] * vix + R[5] * viy + R[8] * viz;
         const dl = -KC.lat * vlx * f, dz = -KC.fwd * vlz * f;
         const fx = R[0] * dl + R[2] * dz, fy = R[3] * dl + R[5] * dz, fz = R[6] * dl + R[8] * dz;
+        Fx += fx;
+        Fy += fy;
+        Fz += fz;
+        Tx += ry * fz - rz * fy;
+        Ty += rz * fx - rx * fz;
+        Tz += rx * fy - ry * fx;
+      }
+    }
+
+    // 노: 젓는 명령이 있는 노마다, 날(뱃전 바깥·아래)이 물에 잠긴 만큼 선수 방향으로 민다.
+    // 날이 질량중심에서 옆으로 떨어져 있어서 한쪽만 저으면 배가 돈다
+    if (this.oars.length) {
+      const OC = C.oar;
+      const od = this.oars;
+      for (let i = 0; i < od.length; i += 3) {
+        const cmd = this.oarCmd[i / 3];
+        if (cmd === 0) continue;
+        const side = this.oarSide(od[i]);
+        const lx = od[i] + 0.5 + side * OC.reach - comX, ly = od[i + 1] + 0.5 - OC.depth - comY, lz = od[i + 2] + 0.5 - comZ;
+        const rx = R[0] * lx + R[1] * ly + R[2] * lz;
+        const ry = R[3] * lx + R[4] * ly + R[5] * lz;
+        const rz = R[6] * lx + R[7] * ly + R[8] * lz;
+        const wyc = this.y + ry;
+        let f = waterSurface(world, this.x + rx, wyc, this.z + rz) - (wyc - 0.5);
+        if (f <= 0) continue; // 날이 물 밖이면 헛젓는다
+        if (f > 1) f = 1;
+        const F = OC.force * cmd * f;
+        // 힘은 선수(-z 로컬) 방향
+        const fx = -R[2] * F, fy = -R[5] * F, fz = -R[8] * F;
         Fx += fx;
         Fy += fy;
         Fz += fz;

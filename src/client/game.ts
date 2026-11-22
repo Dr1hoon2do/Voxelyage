@@ -219,6 +219,7 @@ export class Game implements InputHost {
       else {
         this.hud.toast(use.text, use.ok ? 'good' : 'warn');
         if (use.type === 'mounted') this.hud.toast(this.touchMode ? '왼쪽 스틱: 좌·우 = 조타륜 (방향타 블록이 있어야 듣는다)' : 'A·D 조타륜 / E 내리기');
+        if (use.type === 'oared') this.hud.toast(this.touchMode ? '왼쪽 스틱 위·아래 = 젓기 (아래 = 거꾸로)' : 'W 젓기 / S 거꾸로 젓기 / E 노 놓기');
         if (use.type === 'roped') {
           const halyard = p.ropeKind === 'halyard';
           this.hud.toast(halyard ? (this.touchMode ? '왼쪽 스틱 위·아래 = 돛 올리고 내리기' : 'W 돛 올리기 / S 내리기 / E 줄 놓기') : this.touchMode ? '왼쪽 스틱 좌·우 = 돛 각도' : 'A·D 돛 각도 / E 줄 놓기');
@@ -336,6 +337,7 @@ export class Game implements InputHost {
     this.player = player;
     player.mounted = 0;
     player.rope = 0;
+    player.oar = 0;
     this.chunks = new ChunkManager(this.gl.scene, sim.world, this.gl.materials);
     this.ships = new ShipViews(this.gl.scene, this.gl.materials);
     this.anchorViews = new AnchorViews(this.gl.scene);
@@ -633,7 +635,7 @@ export class Game implements InputHost {
 
   private updateViewModel(now: number, p: PlayerState, playing: boolean): void {
     const vm = this.viewModel;
-    vm.setVisible(playing && !p.mounted && !p.rope);
+    vm.setVisible(playing && !p.mounted && !p.rope && !p.oar);
     if (!playing || !this.sim) return;
     vm.setHeld(this.sim.inventoryOf(p).held);
     vm.update(this.swing.progress(), Math.min(1, Math.hypot(p.vx, p.vz) / 5), now / 1000);

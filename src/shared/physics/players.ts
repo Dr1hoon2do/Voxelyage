@@ -134,6 +134,7 @@ export class PlayerController {
       rec.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
     }
     if (p.rope) input = this.planRope(ctx, p, input, dt);
+    if (p.oar) input = this.planOar(ctx, p, input);
     if (p.mounted && this.planMounted(ctx, p, rec, input, dt)) return;
     this.leaveMount(p, rec);
     if (!this.prepareBody(ctx, p, rec)) return;
@@ -319,6 +320,23 @@ export class PlayerController {
     // 잡은 줄에 따라 한 가지만 움직인다: 할야드는 W/S(위·아래 스틱)로 폄, 시트는 A/D(좌·우 스틱)로 각도
     if (p.ropeKind === 'halyard') group.set = Math.max(0, Math.min(1, group.set + input.moveZ * S.setRate * dt));
     else group.trim = Math.max(-S.trimMax, Math.min(S.trimMax, group.trim + input.moveX * S.trimRate * dt));
+    return { ...input, moveX: 0, moveZ: 0, sprint: false };
+  }
+
+  /**
+   * 노를 잡은 상태: W/S 로 젓는다(앞으로/거꾸로). 몸은 그 자리에 둔다.
+   * 놓기 키·너무 멀어짐·노가 사라짐·조타륜·돛 줄·날기가 되면 놓는다.
+   */
+  private planOar(ctx: PlayerContext, p: PlayerState, input: PlayerInput): PlayerInput {
+    const ship = ctx.getShip(p.oar);
+    const [x, y, z] = p.oarCell;
+    const far = ship ? Math.hypot(p.x - ship.x, p.y - ship.y, p.z - ship.z) > ship.radius + 3 : true;
+    if (!ship || ship.oarIndexAt(x, y, z) < 0 || far || p.mounted || p.rope || p.fly || input.dismount) {
+      ship?.setOarCmd(x, y, z, 0);
+      p.oar = 0;
+      return input;
+    }
+    ship.setOarCmd(x, y, z, input.moveZ);
     return { ...input, moveX: 0, moveZ: 0, sprint: false };
   }
 

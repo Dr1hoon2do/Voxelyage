@@ -11,4 +11,5 @@ defineRecipe({ id: 'rudder', name: '방향타 깎기', station: 'hand', inputs: 
 defineRecipe({ id: 'vane', name: '풍향계 만들기', station: 'hand', inputs: [[Item.Plank, 1], [Item.Cloth, 1]], output: [Item.Vane, 1] });
 defineRecipe({ id: 'keel', name: '용골재 다듬기', station: 'hand', inputs: [[Item.Log, 1]], output: [Item.Keel, 1] });
 defineRecipe({ id: 'anchor', name: '닻 만들기', station: 'hand', inputs: [[Item.Stone, 3], [Item.Log, 1]], output: [Item.Anchor, 1] });
+defineRecipe({ id: 'oar', name: '노 깎기', station: 'hand', inputs: [[Item.Plank, 2]], output: [Item.Oar, 1] });
 defineRecipe({ id: 'helm', name: '조타륜 깎기', station: 'hand', inputs: [[Item.Plank, 2]], output: [Item.Helm, 1] });

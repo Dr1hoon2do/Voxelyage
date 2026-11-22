@@ -38,6 +38,7 @@ const M: Record<number, MaterialInfo> = {
   [Block.Vane]: { tool: 'any', work: 4, brittle: 6, yield: [Item.Vane, 1] },
   [Block.Keel]: { tool: 'axe', work: 40, brittle: 1.5, yield: [Item.Keel, 1] },
   [Block.Anchor]: { tool: 'pick', work: 80, brittle: 1, yield: [Item.Anchor, 1] },
+  [Block.Oar]: { tool: 'axe', work: 15, brittle: 3, yield: [Item.Oar, 1] },
   [Block.Lamp]: { tool: 'any', work: 6, brittle: 6, yield: [Item.Lamp, 1] },
 };
 

@@ -9,6 +9,7 @@ import { BLOCK_ENTITY } from '../../shared/world/blocks';
 import { CONFIG } from '../../shared/core/config';
 import { meshChunk } from '../../shared/world/mesher';
 import type { RopeKind } from '../../shared/ships/sailRig';
+import { OarViews } from './oarView';
 import { SailViews } from './sailView';
 import type { Ship } from '../../shared/ships/ship';
 import type { Sim } from '../../shared/sim';
@@ -22,6 +23,7 @@ interface View {
   maskVersion: number;
   initialised: boolean;
   sails: SailViews;
+  oars: OarViews;
 }
 
 const qa = new THREE.Quaternion();
@@ -63,6 +65,7 @@ function buildMask(ship: Ship): THREE.BufferGeometry | null {
 
 export class ShipViews {
   private readonly views = new Map<number, View>();
+  private lastT = performance.now();
 
   constructor(
     private readonly scene: THREE.Scene,
@@ -73,13 +76,16 @@ export class ShipViews {
   update(sim: Sim, alpha: number, holding?: { ship: number; group: number; kind: RopeKind }): void {
     const live = new Set<number>();
     const wind = sim.wind();
+    const now = performance.now();
+    const dt = Math.min(0.1, (now - this.lastT) / 1000);
+    this.lastT = now;
     for (const ship of sim.ships) {
       live.add(ship.id);
       let v = this.views.get(ship.id);
       if (!v) {
         const group = new THREE.Group();
         this.scene.add(group);
-        v = { ship, group, meshes: new Map(), mask: null, maskVersion: -1, initialised: false, sails: new SailViews(group) };
+        v = { ship, group, meshes: new Map(), mask: null, maskVersion: -1, initialised: false, sails: new SailViews(group), oars: new OarViews(group) };
         this.views.set(ship.id, v);
       }
       v.ship = ship;
@@ -96,6 +102,7 @@ export class ShipViews {
         ship.pz + (ship.z - ship.pz) * alpha - off.z,
       );
       v.group.updateMatrixWorld(true);
+      v.oars.update(ship, dt);
       v.sails.update(ship, wind.x * CONFIG.ship.windSpeed, wind.z * CONFIG.ship.windSpeed, holding && holding.ship === ship.id ? holding : undefined);
     }
     for (const [id, v] of this.views) {
@@ -152,6 +159,7 @@ export class ShipViews {
 
   private disposeView(v: View): void {
     v.sails.dispose();
+    v.oars.dispose();
     for (const m of v.meshes.values()) m.geometry.dispose();
     v.mask?.geometry.dispose();
     this.scene.remove(v.group);

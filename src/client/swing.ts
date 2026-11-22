@@ -38,7 +38,7 @@ export class SwingController {
     const edge = c.attackEdge;
     c.attackEdge = false;
     this.kick *= Math.exp(-dt * 16); // 타격 반응은 빠르게 가라앉는다
-    if (p.mounted || p.rope) {
+    if (p.mounted || p.rope || p.oar) {
       this.state = null; // 조타·줄 당기는 중에는 휘두르지 않는다
       return;
     }

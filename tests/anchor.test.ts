@@ -157,3 +157,65 @@ describe('닻 블록 조작', () => {
     expect(sim.anchors[0].length).toBe(len); // 멈췄다
   });
 });
+
+describe('노', () => {
+  function rowSim() {
+    const { sim, ship } = setup();
+    sim.windAngleOverride = null;
+    ship.sailSet = 0;
+    run(sim, 3);
+    return { sim, ship };
+  }
+
+  it('기본 배에는 노가 네 개 달려 있다', () => {
+    const { ship } = rowSim();
+    expect(ship.oars.length / 3).toBe(4);
+    expect(ship.oarSide(0)).toBe(-1);
+    expect(ship.oarSide(6)).toBe(1);
+  });
+
+  it('양쪽에서 저으면 앞으로 나아가고, 한쪽만 저으면 그쪽으로 돈다', () => {
+    const both = rowSim();
+    for (let i = 0; i < 4; i++) both.ship.oarCmd[i] = 1;
+    run(both.sim, 10);
+    expect(both.ship.forwardSpeed).toBeGreaterThan(0.4);
+
+    const one = rowSim();
+    const h0 = Math.atan2(one.ship.R[2], one.ship.R[8]);
+    for (let i = 0; i < 4; i++) if (one.ship.oarSide(one.ship.oars[i * 3]) < 0) one.ship.oarCmd[i] = 1; // 좌현 노만
+    run(one.sim, 8);
+    const dh = Math.atan2(Math.sin(Math.atan2(one.ship.R[2], one.ship.R[8]) - h0), Math.cos(Math.atan2(one.ship.R[2], one.ship.R[8]) - h0));
+    expect(Math.abs(dh)).toBeGreaterThan(0.1);
+    // 좌현 노만 저으면 선수는 우현(heading 감소 쪽)으로 돈다
+    expect(dh).toBeLessThan(0);
+  });
+
+  it('거꾸로 저으면 뒤로 간다', () => {
+    const { sim, ship } = rowSim();
+    for (let i = 0; i < 4; i++) ship.oarCmd[i] = -1;
+    run(sim, 10);
+    expect(ship.forwardSpeed).toBeLessThan(-0.3);
+  });
+
+  it('노를 잡으면 W 로 젓고, 놓으면 멈춘다', () => {
+    const { sim, ship } = rowSim();
+    const p = sim.addPlayer();
+    const w = ship.localToWorld(5.5, 3.2, 4.5, { x: 0, y: 0, z: 0 });
+    p.x = w.x; p.y = w.y; p.z = w.z;
+    run(sim, 2);
+    const c = ship.localToWorld(6.5, 3.5, 4.5, { x: 0, y: 0, z: 0 }); // 우현 노 칸 (x=6)
+    const eye = { x: p.x, y: p.y + 1.62, z: p.z };
+    const dl = Math.hypot(c.x - eye.x, c.y - eye.y, c.z - eye.z);
+    const t = sim.pick(eye.x, eye.y, eye.z, (c.x - eye.x) / dl, (c.y - eye.y) / dl, (c.z - eye.z) / dl, 5)!;
+    expect(t.id).toBe(Block.Oar);
+    expect(sim.use(p, t)?.type).toBe('oared');
+    expect(p.oar).toBe(ship.id);
+    const idx = ship.oarIndexAt(6, 3, 4);
+    expect(idx).toBeGreaterThanOrEqual(0);
+    sim.tick(TICK_DT, [{ ...emptyInput(), moveZ: 1 }]);
+    expect(ship.oarCmd[idx]).toBe(1);
+    for (let i = 0; i < 6; i++) sim.tick(TICK_DT, [{ ...emptyInput(), dismount: true }]); // run() 은 입력을 받지 않으니 직접 틱
+    expect(p.oar).toBe(0);
+    expect(ship.oarCmd[idx]).toBe(0);
+  });
+});

@@ -73,7 +73,7 @@ export class HudPresenter {
     const mounted = p.mounted ? sim.getShip(p.mounted) : undefined;
     const speed = onShip ? onShip.speed : Math.hypot(p.vx, p.vz);
     this.hud.setStatus(speed * KNOTS, p.yaw, p.x, p.y, p.z);
-    this.hud.setJumpMode(!!mounted || !!p.rope);
+    this.hud.setJumpMode(!!mounted || !!p.rope || !!p.oar);
     const inv = sim.inventoryOf(p);
     const wgt = inv.effectiveWeight();
     this.hud.setWeight(`짐 ${wgt.toFixed(1)} kg · 속도 ${Math.round(inv.speedMul() * 100)}%`, wgt > CONFIG.inventory.comfort);

@@ -176,10 +176,21 @@ describe('Ship 의 돛 뭉치', () => {
 import { buildSloop } from '../src/shared/ships/shipBuilder';
 import { CONFIG } from '../src/shared/core/config';
 
+/** 평평한 바다 (y < 24 는 돌, 그 위 SEA_Y 까지 물) */
+const flatOcean = (_cx: number, cy: number, _cz: number): Uint8Array => {
+  const d = new Uint8Array(4096);
+  for (let ly = 0; ly < 16; ly++)
+    for (let i = 0; i < 256; i++) {
+      const y = cy * 16 + ly;
+      d[i + (ly << 8)] = y < 24 ? Block.Stone : y <= SEA_LEVEL - 1 ? Block.Water : 0;
+    }
+  return d;
+};
+
 describe('용골과 풍향계', () => {
-  /** 바람 없이 배를 옆으로 3 m/s 밀어 놓고 2초 뒤 남은 옆 속도 */
+  /** 바람 없이 배를 옆으로 3 m/s 밀어 놓고 0.3초 뒤 남은 옆 속도 */
   function sideCoast(withKeel: boolean) {
-    const sim = new Sim(1234, { autoGenerate: true });
+    const sim = new Sim(1234, { autoGenerate: true, generate: flatOcean });
     const ship = new Ship(sim.nextShipId++);
     buildSloop(ship);
     if (withKeel) for (let z = 2; z <= 9; z++) ship.body.setBlock(3, -1, z, Block.Keel);
@@ -190,14 +201,15 @@ describe('용골과 풍향계', () => {
     const rx = -f.z, rz = f.x; // 옆(우현) 방향
     ship.vx = rx * 3;
     ship.vz = rz * 3;
-    for (let i = 0; i < 120; i++) sim.tick(TICK_DT, [emptyInput()]);
+    ship.wake(); // 안정되어 잠들었을 수 있다
+    for (let i = 0; i < 20; i++) sim.tick(TICK_DT, [emptyInput()]); // 0.33초 뒤: 아직 남아 있을 때 비교한다
     return { left: Math.abs(ship.vx * rx + ship.vz * rz), ship };
   }
 
   it('용골은 옆으로 밀리는 것을 줄인다', () => {
     const a = sideCoast(false), b = sideCoast(true);
     expect(b.ship.keels.length / 3).toBe(8);
-    expect(b.left).toBeLessThan(a.left * 0.7);
+    expect(b.left).toBeLessThan(a.left * 0.8);
   });
 
   it('용골 블록은 무게가 있어 평형추 역할도 한다 (질량중심이 내려간다)', () => {

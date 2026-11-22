@@ -36,7 +36,7 @@ defineInteraction({
       c.player.rope = 0;
       return { type: 'ropeOff', text: '줄을 놓았다', ok: true };
     }
-    if (c.player.mounted) return { type: 'failed', text: '조타륜에서 먼저 내려야 한다', ok: false };
+    if (c.player.mounted || c.player.oar) return { type: 'failed', text: '손에 쥔 것을 먼저 놓아야 한다', ok: false };
     const t = c.target;
     c.player.rope = t.ship!.id;
     c.player.ropeGroup = t.group!;
@@ -70,4 +70,26 @@ defineInteraction({
     const a = c.sim.anchorSystem.anchorOf(c.target.ship!.id);
     return !a ? '닻 — {사용}으로 닻 내리기' : a.hoisting ? '닻 — {사용}으로 감기 멈추기' : '닻 — {사용}으로 닻줄 감아 올리기';
   },
+});
+
+/** 노: 배 위의 노 블록을 잡는다 (이미 잡고 있으면 놓는다). 잡고 있는 동안 W 로 젓고 S 로 거꾸로 젓는다 */
+defineInteraction({
+  id: 'oar',
+  priority: 92,
+  match: (c) => useKind(c.target.id) === 'oar' && c.target.kind === 'ship',
+  run: (c) => {
+    const p = c.player;
+    if (p.oar) {
+      c.target.ship!.setOarCmd(p.oarCell[0], p.oarCell[1], p.oarCell[2], 0);
+      p.oar = 0;
+      return { type: 'oarOff', text: '노를 놓았다', ok: true };
+    }
+    if (p.mounted || p.rope) return { type: 'failed', text: '손에 쥔 것을 먼저 놓아야 한다', ok: false };
+    const t = c.target;
+    p.oar = t.ship!.id;
+    p.oarCell = [t.x, t.y, t.z];
+    p.fly = false;
+    return { type: 'oared', text: '노를 잡았다', ok: true };
+  },
+  hint: (c) => `노 — {사용}으로 ${c.player.oar ? '놓기' : '잡기'}`,
 });

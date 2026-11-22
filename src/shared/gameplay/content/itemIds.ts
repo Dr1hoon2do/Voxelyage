@@ -13,6 +13,7 @@ export const Item = {
   Vane: 11,
   Keel: 12,
   Anchor: 13,
+  Oar: 14,
   Shovel: 20,
   Axe: 21,
   Pickaxe: 22,
