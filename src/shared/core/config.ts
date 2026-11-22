@@ -5,16 +5,18 @@ export const CONFIG = {
   /* ---------- 월드 생성 ---------- */
   world: {
     maxGenY: 100, // 이 높이 위 청크는 항상 빈 공간
-    seabedDepth: 16, // 해저 평균 깊이 (SEA_LEVEL 기준)
-    seabedWobble: 10,
-    shoalChance: 0.34, // 얕은 여울(좌초 위험)이 생기는 정도 (0~1, 클수록 많음)
+    seabedDepth: 16, // 얕은 바다의 해저 깊이 (SEA_LEVEL 기준)
+    deepDepth: 33, // 망망대해(깊은 바다)의 해저 깊이
+    deepChance: 0.45, // 깊은 바다가 차지하는 비율 (0~1)
+    seabedWobble: 8,
+    shoalChance: 0.1, // 얕은 여울(좌초 위험)이 생기는 정도 (0~1, 클수록 많음)
     island: {
-      spacing: 360, // 섬 후보 지역 한 변
-      margin: 95, // 지역 가장자리 여백 (이웃 섬과의 최소 간격)
-      chance: 0.85,
-      radius: [30, 62] as [number, number],
-      height: [10, 26] as [number, number],
-      origin: { radius: 54, height: 24 }, // 시작 섬 (월드 중심 고정)
+      spacing: 1000, // 섬 후보 지역 한 변
+      margin: 170, // 지역 가장자리 여백 (이웃 섬과의 최소 간격)
+      chance: 0.7,
+      radius: [90, 210] as [number, number],
+      height: [16, 34] as [number, number],
+      origin: { radius: 70, height: 24 }, // 시작 섬 (월드 중심 고정)
       treeSpacing: 6,
       treeChance: 0.5,
     },

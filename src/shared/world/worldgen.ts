@@ -22,10 +22,13 @@ export class WorldGen {
   /** 구조물 영향 전 해저 높이 */
   baseSurface(x: number, z: number): number {
     const w = CONFIG.world;
-    let h = SEA_LEVEL - w.seabedDepth + (fbm2(x * 0.02, z * 0.02, this.seed, 3) - 0.5) * w.seabedWobble;
+    // 큰 규모의 마스크: 높으면 깊은 바다(해저가 한참 아래), 낮으면 얕은 바다
+    const deep = smoothstep(1 - w.deepChance - 0.1, 1 - w.deepChance + 0.1, fbm2(x * 0.0022, z * 0.0022, this.seed + 17, 3));
+    const depth = w.seabedDepth + (w.deepDepth - w.seabedDepth) * deep;
+    let h = SEA_LEVEL - depth + (fbm2(x * 0.02, z * 0.02, this.seed, 3) - 0.5) * w.seabedWobble;
     // 여울: 가끔 해저가 수면 가까이 솟는다 (좌초 위험)
     const s = smoothstep(1 - w.shoalChance, 1.0 - w.shoalChance + 0.14, fbm2(x * 0.011, z * 0.011, this.seed + 5, 2));
-    h += s * 15;
+    h += s * 15 * (1 - deep); // 깊은 바다에는 여울이 없다
     return Math.min(h, SEA_LEVEL - 2);
   }
 

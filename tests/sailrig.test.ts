@@ -99,7 +99,8 @@ function twoSailShip() {
     ship.body.setBlock(x, y, 3, Block.Sail); // 앞 돛
     ship.body.setBlock(x, y, 9, Block.Sail); // 뒤 돛 (앞 돛과 떨어져 있다)
   }
-  ship.placeAt(-3, SEA_LEVEL - 1.2, -5);
+  const st = sim.findStart(); // 섬을 피해 깊은 바다에 띄운다
+  ship.placeAt(st.x, SEA_LEVEL - 1.2, st.z);
   sim.ships.push(ship);
   return { sim, ship };
 }
