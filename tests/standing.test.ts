@@ -30,16 +30,27 @@ describe('굴러가는 잔해 위에 서 있기', () => {
     sim.inventories.set(p.id, starterKit());
     sim.inventoryOf(p).held = Item.Axe;
     sim.breakTarget({ kind: 'world', id: Block.Log, x: 0, y: 41, z: 0, nx: 1, ny: 0, nz: 0, dist: 1 }, p);
-    for (let i = 0; i < 180; i++) sim.tick(TICK_DT, [emptyInput()]); // 3초: 아직 구르는 중
     const d = sim.ships[0];
+    // 쓰러져 구르다가 거의 멈출 때까지 (잠들기 전)
+    for (let i = 0; i < 600 && !(i > 60 && Math.hypot(d.wx, d.wy, d.wz) < 0.05); i++) sim.tick(TICK_DT, [emptyInput()]);
     expect(d.asleep).toBe(false);
-    // 잎 칸 위 한 곳에 선다
+    // 잎 칸의 윗면 중 월드 기준으로 거의 수평(위를 보는)이고 가장 높은 곳에 선다 (구조물이 누워 있으면 로컬 +y 면이 서는 면이 아니다)
     const v = { x: 0, y: 0, z: 0 };
+    const nv = { x: 0, y: 0, z: 0 };
     let best = [0, -1e9, 0];
+    const faces: [number, number, number][] = [[0, 1, 0], [1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1], [0, -1, 0]];
     for (let i = 0; i < d.solid.length; i += 3) {
-      d.localToWorld(d.solid[i] + 0.5, d.solid[i + 1] + 1, d.solid[i + 2] + 0.5, v);
-      if (v.y > best[1] && d.body.getBlock(d.solid[i], d.solid[i + 1], d.solid[i + 2]) === Block.Leaves) best = [v.x, v.y, v.z];
+      const cx = d.solid[i], cy = d.solid[i + 1], cz = d.solid[i + 2];
+      if (d.body.getBlock(cx, cy, cz) !== Block.Leaves) continue;
+      for (const [fx, fy, fz] of faces) {
+        if (d.isSolidCell(cx + fx, cy + fy, cz + fz)) continue; // 막힌 면
+        d.dirToWorld(fx, fy, fz, nv);
+        if (nv.y < 0.9) continue;
+        d.localToWorld(cx + 0.5 + fx * 0.5, cy + 0.5 + fy * 0.5, cz + 0.5 + fz * 0.5, v);
+        if (v.y > best[1]) best = [v.x, v.y, v.z];
+      }
     }
+    expect(best[1]).toBeGreaterThan(-1e8); // 서 볼 만한 수평 면이 있다
     p.x = best[0];
     p.y = best[1] + 0.05;
     p.z = best[2];

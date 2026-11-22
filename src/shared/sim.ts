@@ -19,7 +19,7 @@ import { raycastVoxels, type RayHit } from './raycast';
 import { ITEMS, Inventory, starterKit } from './items';
 import { MATERIAL, SWING_TIME, damagePerSecond, impactDamage } from './materials';
 import { Physics, type Impact } from './physics';
-import { dropLimit, mergeDrops, stepDrop, type Drop, type DropSnapshot } from './drops';
+import { DROP_LIFETIME, dropLimit, mergeDrops, type Drop, type DropSnapshot } from './drops';
 import { Ship, type ShipSnapshot } from './ship';
 import { SLOOP, assembleShip, buildSloop, extractBody } from './shipBuilder';
 import { findUnsupported, groupCells, isLeaf, isStruct } from './structure';
@@ -143,8 +143,8 @@ export class Sim implements PlayerContext {
       entries.push({ p, input: inputs[i] ?? emptyInput() });
     }
     // 구조물(선박·잔해)과 플레이어의 물리: 힘 계산, 엔진 적분(지형·구조물·플레이어 충돌 포함), 충격 피해
-    this.applyPhysicsImpacts(this.physics.step(this.ships, dt, env, this, entries));
-    this.stepDrops(dt);
+    this.applyPhysicsImpacts(this.physics.step(this.ships, dt, env, this, entries, this.drops));
+    this.ageDrops(dt);
     // 가만히 놓인 잔해는 월드 블록으로 다시 굳는다
     for (const s of [...this.ships]) if (s.debris && s.asleep && !s.noSolidify && !s.floating) this.trySolidify(s);
     if (this.ships.some((s) => s.empty)) this.ships = this.ships.filter((s) => !s.empty);
@@ -321,7 +321,7 @@ export class Sim implements PlayerContext {
   }
 
   spawnDrop(item: number, n: number, x: number, y: number, z: number, vx = 0, vy = 0, vz = 0): Drop {
-    const d: Drop = { id: this.nextDropId++, item, n, x, y, z, vx, vy, vz, age: 0, ship: 0, lx: 0, ly: 0, lz: 0 };
+    const d: Drop = { id: this.nextDropId++, item, n, x, y, z, vx, vy, vz, age: 0, ship: 0 };
     this.drops.push(d);
     if (this.drops.length > dropLimit()) {
       // 너무 많으면 가장 오래된 더미부터 지운다
@@ -338,18 +338,15 @@ export class Sim implements PlayerContext {
     this.spawnDrop(item, n, p.x + (dx / l) * 0.7, p.y + 1.2, p.z + (dz / l) * 0.7, (dx / l) * 2.2, 1.2, (dz / l) * 2.2);
   }
 
-  private stepDrops(dt: number): void {
+  /** 더미의 나이를 먹이고, 수명이 다했거나 합쳐진 것을 정리한다 (움직임은 물리 엔진이 한다) */
+  private ageDrops(dt: number): void {
     if (!this.drops.length) return;
-    const env = { world: this.world, ships: this.ships, getShip: (id: number) => this.getShip(id) };
     let removed = false;
     for (const d of this.drops) {
-      if (!stepDrop(d, dt, env)) {
+      d.age += dt;
+      if (d.age > DROP_LIFETIME) {
         d.n = 0;
         removed = true;
-      } else if (d.ship) {
-        // 구조물 위에 놓인 짐은 그 구조물에 무게를 더한다
-        const s = this.getShip(d.ship);
-        if (s) s.pushForce(d.x, d.y, d.z, 0, -((ITEMS[d.item].mass * d.n) / CONFIG.ship.massUnitKg) * CONFIG.ship.gravity, 0);
       }
     }
     if (++this.dropClock % 30 === 0) {
@@ -689,7 +686,7 @@ export class Sim implements PlayerContext {
     sim.ships = s.ships.map((x) => Ship.deserialize(x));
     sim.players = s.players.map((p) => ({ ...p, speedMul: p.speedMul ?? 1, jumpMul: p.jumpMul ?? 1, mass: p.mass ?? CONFIG.player.bodyMass }));
     for (const [id, snap] of s.inventories ?? []) sim.inventories.set(id, Inventory.from(snap));
-    for (const d of s.drops ?? []) sim.drops.push({ ...d, vx: 0, vy: 0, vz: 0, ship: 0, lx: 0, ly: 0, lz: 0 });
+    for (const d of s.drops ?? []) sim.drops.push({ ...d, vx: 0, vy: 0, vz: 0, ship: 0 });
     sim.nextDropId = Math.max(1, ...sim.drops.map((d) => d.id + 1));
     return sim;
   }

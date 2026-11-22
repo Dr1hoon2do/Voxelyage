@@ -1,0 +1,204 @@
+/**
+ * 구조물(선박·잔해) 몸체: 칸을 직육면체로 합친 복합 콜라이더를 가진 동적 강체.
+ *
+ * - 칸 재질마다 질량이 있고(BLOCK_MASS), 질량중심은 Ship 이 계산한 값과 같다.
+ * - Ship 의 x/y/z/q/v/w 가 상태의 원본이다. 틱 시작에 바뀐 것이 있으면(블록 편집, 위치 지정, 테스트 등) 엔진에 밀어 넣고,
+ *   엔진이 적분한 결과를 다시 Ship 으로 가져온다.
+ * - 잠들기는 우리가 정하고(SleepManager), 여기서는 엔진 몸체를 재우고 깨운다.
+ */
+import RAPIER from '@dimforge/rapier3d-compat';
+import { BLOCK_MASS } from '../blocks';
+import { CONFIG } from '../config';
+import type { Ship } from '../ship';
+import { mergeBoxes } from './boxes';
+import type { ColliderRegistry } from './registry';
+import { newWatchSlot, type WatchSlot } from './terrain';
+
+export interface ShipRec {
+  body: RAPIER.RigidBody;
+  colliders: RAPIER.Collider[];
+  /** 마지막으로 콜라이더를 만든 Ship.version */
+  version: number;
+  /** 마지막으로 엔진과 맞춘 상태: x,y,z, qx,qy,qz,qw, vx,vy,vz, wx,wy,wz */
+  last: Float64Array;
+  /** 이번 서브스텝 직전 v(3), w(3) (충격 속도 계산용) */
+  pre: Float64Array;
+  /** 주변 청크가 아직 없어 멈춰 기다리는 중 */
+  waiting: boolean;
+  fixed: boolean;
+  watch: WatchSlot;
+}
+
+export class ShipBodies {
+  private readonly recs = new Map<Ship, ShipRec>();
+
+  constructor(
+    private readonly world: RAPIER.World,
+    private readonly registry: ColliderRegistry,
+  ) {}
+
+  get(s: Ship): ShipRec | undefined {
+    return this.recs.get(s);
+  }
+
+  keys(): IterableIterator<Ship> {
+    return this.recs.keys();
+  }
+
+  /** 몸체가 없으면 만들고, 모양(블록)이 바뀌었으면 콜라이더를 다시 만든다 */
+  ensure(s: Ship): ShipRec {
+    let rec = this.recs.get(s);
+    if (!rec) {
+      const body = this.world.createRigidBody(
+        RAPIER.RigidBodyDesc.dynamic().setTranslation(s.x, s.y, s.z).setRotation({ x: s.q.x, y: s.q.y, z: s.q.z, w: s.q.w }).setCanSleep(false),
+      );
+      rec = { body, colliders: [], version: -1, last: new Float64Array(13), pre: new Float64Array(6), waiting: false, fixed: false, watch: newWatchSlot() };
+      this.recs.set(s, rec);
+      this.push(s, rec); // 만들 때의 포즈·속도를 그대로
+    }
+    if (rec.version !== s.version) this.rebuildColliders(s, rec);
+    return rec;
+  }
+
+  remove(s: Ship): void {
+    const rec = this.recs.get(s);
+    if (!rec) return;
+    for (const c of rec.colliders) this.registry.delete(c.handle);
+    this.world.removeRigidBody(rec.body);
+    this.recs.delete(s);
+  }
+
+  /** 고정/동적 전환 (Ship.pinned) */
+  setFixed(rec: ShipRec, fixed: boolean): void {
+    if (fixed === rec.fixed) return;
+    rec.body.setBodyType(fixed ? RAPIER.RigidBodyType.Fixed : RAPIER.RigidBodyType.Dynamic, true);
+    rec.fixed = fixed;
+  }
+
+  /** Ship 에서 바뀐 것이 있으면 엔진에 밀어 넣는다 */
+  pushIfChanged(s: Ship, rec: ShipRec): void {
+    const L = rec.last;
+    if (
+      L[0] !== s.x || L[1] !== s.y || L[2] !== s.z || L[3] !== s.q.x || L[4] !== s.q.y || L[5] !== s.q.z || L[6] !== s.q.w ||
+      L[7] !== s.vx || L[8] !== s.vy || L[9] !== s.vz || L[10] !== s.wx || L[11] !== s.wy || L[12] !== s.wz
+    ) this.push(s, rec);
+  }
+
+  /** 엔진이 적분한 상태를 Ship 으로 가져온다 */
+  pull(s: Ship, rec: ShipRec): void {
+    const b = rec.body;
+    const t = b.translation(), r = b.rotation(), v = b.linvel(), w = b.angvel();
+    s.x = t.x; s.y = t.y; s.z = t.z;
+    s.q.set(r.x, r.y, r.z, r.w);
+    s.vx = v.x; s.vy = v.y; s.vz = v.z;
+    s.wx = w.x; s.wy = w.y; s.wz = w.z;
+    s.updateR();
+    this.remember(s, rec);
+  }
+
+  /** 서브스텝 직전의 속도를 저장한다 (충격 에너지 계산용) */
+  savePre(s: Ship, rec: ShipRec): void {
+    const p = rec.pre;
+    p[0] = s.vx; p[1] = s.vy; p[2] = s.vz;
+    p[3] = s.wx; p[4] = s.wy; p[5] = s.wz;
+  }
+
+  /** 속도를 0 으로 하고 엔진 몸체를 재운다 */
+  sleep(s: Ship): void {
+    const rec = this.recs.get(s);
+    if (!rec) return;
+    rec.body.setLinvel({ x: 0, y: 0, z: 0 }, false);
+    rec.body.setAngvel({ x: 0, y: 0, z: 0 }, false);
+    this.remember(s, rec);
+    rec.body.sleep();
+  }
+
+  /** 몸체의 한 점에 힘을 준다 (잠들었거나 고정된 몸체는 무시) */
+  addForceAt(s: Ship, fx: number, fy: number, fz: number, px: number, py: number, pz: number): void {
+    const r = this.recs.get(s);
+    if (!r || s.asleep || s.pinned) return;
+    r.body.addForceAtPoint({ x: fx, y: fy, z: fz }, { x: px, y: py, z: pz }, true);
+  }
+
+  addImpulseAt(s: Ship, ix: number, iy: number, iz: number, px: number, py: number, pz: number): void {
+    const r = this.recs.get(s);
+    if (!r || s.asleep || s.pinned) return;
+    r.body.applyImpulseAtPoint({ x: ix, y: iy, z: iz }, { x: px, y: py, z: pz }, true);
+  }
+
+  /** 몸체에 힘·토크를 준다 (서브스텝마다 새로 정한다) */
+  setForces(rec: ShipRec, f: Float64Array): void {
+    const b = rec.body;
+    b.resetForces(true);
+    b.resetTorques(true);
+    b.addForce({ x: f[0], y: f[1], z: f[2] }, true);
+    b.addTorque({ x: f[3], y: f[4], z: f[5] }, true);
+  }
+
+  /** 이 몸체와 접촉 중인 다른 구조물들 */
+  touching(s: Ship): Ship[] {
+    const rec = this.recs.get(s);
+    const out: Ship[] = [];
+    if (!rec) return out;
+    for (const c of rec.colliders) {
+      this.world.contactPairsWith(c, (o) => {
+        const other = this.registry.shipOf(o.handle);
+        if (other && other !== s) out.push(other);
+      });
+    }
+    return out;
+  }
+
+  private rebuildColliders(s: Ship, rec: ShipRec): void {
+    for (const c of rec.colliders) {
+      this.registry.delete(c.handle);
+      this.world.removeCollider(c, false);
+    }
+    rec.colliders = [];
+    const W = s.maxX - s.minX + 1, H = s.maxY - s.minY + 1, D = s.maxZ - s.minZ + 1;
+    const ids = new Uint16Array(W * H * D);
+    for (let i = 0; i < s.solid.length; i += 3) {
+      const x = s.solid[i], y = s.solid[i + 1], z = s.solid[i + 2];
+      ids[x - s.minX + W * (z - s.minZ + D * (y - s.minY))] = s.body.getBlock(x, y, z);
+    }
+    const C = CONFIG.ship;
+    // 이 힘보다 센 접촉만 충격 이벤트로 받는다 (가만히 놓여 있는 접촉은 몸체 무게만큼의 힘이라 이벤트가 쏟아지지 않게)
+    const eventThreshold = s.mass * C.gravity * 1.5;
+    for (const [x, y, z, dx, dy, dz] of mergeBoxes(ids, W, H, D)) {
+      const id = ids[x + W * (z + D * y)];
+      const desc = RAPIER.ColliderDesc.cuboid(dx / 2, dy / 2, dz / 2)
+        .setTranslation(s.minX + x + dx / 2 - s.comX, s.minY + y + dy / 2 - s.comY, s.minZ + z + dz / 2 - s.comZ)
+        .setMass(BLOCK_MASS[id] * dx * dy * dz)
+        .setFriction(C.friction)
+        .setFrictionCombineRule(RAPIER.CoefficientCombineRule.Min)
+        .setRestitution(0)
+        .setRestitutionCombineRule(RAPIER.CoefficientCombineRule.Min)
+        .setActiveEvents(RAPIER.ActiveEvents.CONTACT_FORCE_EVENTS)
+        .setContactForceEventThreshold(eventThreshold);
+      const col = this.world.createCollider(desc, rec.body);
+      rec.colliders.push(col);
+      this.registry.set(col.handle, { kind: 'ship', ship: s });
+    }
+    rec.version = s.version;
+    // 질량중심이 옮겨졌을 수 있다: Ship.refresh 가 포즈를 보정해 두었으니 다시 맞춘다
+    this.push(s, rec);
+  }
+
+  private push(s: Ship, rec: ShipRec): void {
+    const b = rec.body;
+    const wake = !s.asleep;
+    b.setTranslation({ x: s.x, y: s.y, z: s.z }, wake);
+    b.setRotation({ x: s.q.x, y: s.q.y, z: s.q.z, w: s.q.w }, wake);
+    b.setLinvel({ x: s.vx, y: s.vy, z: s.vz }, wake);
+    b.setAngvel({ x: s.wx, y: s.wy, z: s.wz }, wake);
+    this.remember(s, rec);
+  }
+
+  private remember(s: Ship, rec: ShipRec): void {
+    const L = rec.last;
+    L[0] = s.x; L[1] = s.y; L[2] = s.z;
+    L[3] = s.q.x; L[4] = s.q.y; L[5] = s.q.z; L[6] = s.q.w;
+    L[7] = s.vx; L[8] = s.vy; L[9] = s.vz;
+    L[10] = s.wx; L[11] = s.wy; L[12] = s.wz;
+  }
+}

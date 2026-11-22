@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Block } from '../src/shared/blocks';
 import { SEA_LEVEL, SEA_Y, TICK_DT } from '../src/shared/constants';
-import { DROP_REST } from '../src/shared/drops';
 import { Inventory, Item, starterKit } from '../src/shared/items';
 import { emptyInput } from '../src/shared/player';
 import { Ship } from '../src/shared/ship';
@@ -47,7 +46,8 @@ describe('바닥 아이템 더미', () => {
     run(sim, 3);
     const d = sim.drops[0];
     expect(d.item).toBe(Item.Plank);
-    expect(d.y).toBeCloseTo(40 + DROP_REST, 2); // 바닥(40) 위에 얹혔다
+    expect(d.y).toBeGreaterThan(40.1); // 바닥(40) 위에 얹혔다 (공 반지름 0.14)
+    expect(d.y).toBeLessThan(40.25);
     expect(Math.abs(d.vy)).toBeLessThan(0.01);
   });
 
@@ -104,14 +104,14 @@ describe('바닥 아이템 더미', () => {
     run(sim, 3);
     const d = sim.drops[0];
     expect(d.ship).toBe(ship.id);
-    // 선박이 움직이면 같이 간다
-    const lx = d.lx, lz = d.lz;
+    // 선박이 움직이면 같이 간다 (마찰로 실려 간다)
+    const l0 = ship.worldToLocal(d.x, d.y, d.z, { x: 0, y: 0, z: 0 });
     ship.vx = 3;
     ship.wake();
     run(sim, 1);
     expect(d.ship).toBe(ship.id);
-    expect(d.lx).toBeCloseTo(lx, 5);
-    expect(d.lz).toBeCloseTo(lz, 5);
+    const l1 = ship.worldToLocal(d.x, d.y, d.z, { x: 0, y: 0, z: 0 });
+    expect(Math.hypot(l1.x - l0.x, l1.z - l0.z)).toBeLessThan(0.5);
   });
 
   it('가방에서 버린 것은 앞에 던져져 다시 주울 수 있다', () => {
@@ -128,6 +128,19 @@ describe('바닥 아이템 더미', () => {
     expect(sim.drops[0].x).toBeGreaterThan(p.x);
     sim.collectDrops(p);
     expect(inv.count(Item.Log)).toBe(1);
+  });
+
+  it('걸어가도 바닥 아이템에 걸리지 않고, 아이템은 강체라 던지면 날아가 미끄러져 멈춘다', () => {
+    const sim = new Sim(1, { autoGenerate: true, generate: flatGen() });
+    sim.world.ensureChunk(0, 2, 0);
+    const p = sim.addPlayer(5.5, 40, 5.5);
+    p.yaw = -Math.PI / 2; // +x 쪽을 본다
+    sim.inventories.set(p.id, starterKit());
+    for (let i = 0; i < 5; i++) sim.spawnDrop(Item.Stone, 1, 7 + i * 0.3, 40.2, 5.5); // 걸어갈 길 위
+    run(sim, 0.5); // 자리를 잡는다
+    const x0 = p.x;
+    for (let i = 0; i < 90; i++) sim.tick(TICK_DT, [{ ...emptyInput(), moveZ: 1 }]);
+    expect(p.x - x0).toBeGreaterThan(5); // 1.5초에 걷기 속도로 거의 막힘 없이 지나간다
   });
 
   it('저장·불러오기에서 더미가 유지된다', () => {
