@@ -267,7 +267,9 @@ export class CombatSystem {
 
   /** 선원이 쏠 수 있게 대포를 장전해 두는 용 (AI) */
   loadCannon(shipId: number, x: number, y: number, z: number): void {
-    this.cannons.set(`${shipId}:${x},${y},${z}`, { loaded: true, readyAt: 0 });
+    const key = `${shipId}:${x},${y},${z}`;
+    const c = this.cannons.get(key);
+    this.cannons.set(key, { loaded: true, readyAt: c?.readyAt ?? 0 }); // 식는 시간은 그대로 둔다
   }
 
   /** 장전돼 있고 식었으면 true */

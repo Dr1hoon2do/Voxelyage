@@ -118,3 +118,19 @@ describe('NPC 배', () => {
     expect(back.crew.crewOf(pirate.id)).toHaveLength(5);
   });
 });
+
+describe('대포 재사격', () => {
+  it('선원 포수는 식는 시간(약 3초)을 지켜서 쏜다', () => {
+    const { sim, ship, step } = world();
+    const pirate = sim.traffic.spawn('pirate', ship.x + 40, ship.z + 60, 0);
+    let shots = 0;
+    let seen = new Set<number>();
+    for (let i = 0; i < 60 * 20; i++) {
+      step(1 / 60);
+      for (const b of sim.entities.ofType(Cannonball)) if (!seen.has(b.id)) { seen.add(b.id); shots++; }
+    }
+    // 대포 둘이 3초 간격 이상으로 쏜다: 20초에 많아야 ~14발
+    expect(shots).toBeLessThan(16);
+    void pirate;
+  });
+});
