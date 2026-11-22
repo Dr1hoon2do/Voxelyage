@@ -131,6 +131,8 @@ export class Ship {
   /** 노 칸 목록과, 지금 젓는 명령(−1~1, 노마다. 노를 잡은 플레이어가 틱마다 정한다) */
   oars = new Int32Array(0);
   oarCmd = new Float32Array(0);
+  /** 닻 블록 칸들 (x,y,z 반복) */
+  anchorCells = new Int32Array(0);
   vanes = new Int32Array(0);
   buoy = new Float32Array(0); // 부력을 받는 칸의 중심 (로컬, 절대)
   nBuoy = 0;
@@ -402,6 +404,7 @@ export class Ship {
     const keels: number[] = [];
     const oars: number[] = [];
     const vanes: number[] = [];
+    const anchorBlocks: number[] = [];
     let M = 0, mx = 0, my = 0, mz = 0, sxx = 0, syy = 0, szz = 0, sxy = 0, sxz = 0, syz = 0;
     let minX = Infinity, minY = Infinity, minZ = Infinity, maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
     let helm: [number, number, number] | null = null;
@@ -431,6 +434,7 @@ export class Ship {
         if (id === Block.Keel) keels.push(lx, ly, lz);
         if (id === Block.Oar) oars.push(lx, ly, lz);
         if (id === Block.Vane) vanes.push(lx, ly, lz);
+        if (id === Block.Anchor) anchorBlocks.push(lx, ly, lz);
         if (isHelm(id) && !helm) {
           helm = [lx, ly, lz];
           helmFacing = facingOf(id);
@@ -456,6 +460,7 @@ export class Ship {
     this.oars = Int32Array.from(oars);
     this.oarCmd = new Float32Array(oars.length / 3);
     this.vanes = Int32Array.from(vanes);
+    this.anchorCells = Int32Array.from(anchorBlocks);
     this.helm = helm;
     this.helmFacing = helmFacing;
     this.mass = M;

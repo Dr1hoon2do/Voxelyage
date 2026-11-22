@@ -5,7 +5,8 @@
 import * as THREE from 'three';
 import { useKind, facingOf, FACING_NAME_SHIP, FACING_NAME_WORLD } from '../shared/world/blockmodels';
 import { CONFIG } from '../shared/core/config';
-import { TICK_DT } from '../shared/core/constants';
+import { SEA_LEVEL, TICK_DT } from '../shared/core/constants';
+import type { CrewCommand } from '../shared/systems/crew';
 import { ITEMS } from '../shared/gameplay/items';
 import { RECIPES } from '../shared/gameplay/recipes';
 import { initPhysics } from '../shared/physics';
@@ -17,6 +18,7 @@ import { BalanceView } from './render/balanceView';
 import { FishingView } from './render/fishingView';
 import { EntityViews } from './render/entities/entityViews';
 import { Atmosphere } from './render/atmosphere';
+import { GotoMarker } from './render/gotoMarker';
 import { TradeUi } from './ui/tradeUi';
 import { PhysicsDebugView } from './render/physicsDebug';
 import { ChunkManager } from './render/chunkManager';
@@ -74,6 +76,7 @@ export class Game implements InputHost {
   private fishingView: FishingView | null = null;
   private entityViews: EntityViews | null = null;
   private atmosphere: Atmosphere | null = null;
+  private gotoMarker: GotoMarker | null = null;
   private readonly tradeUi: TradeUi;
   private tradeNpc = 0;
   private anomalySeen = 0;
@@ -101,6 +104,7 @@ export class Game implements InputHost {
     this.tradeUi = new TradeUi({
       buy: (item, n) => this.tradeAct(() => this.sim!.buyFrom(this.player!, this.tradeNpc, item, n)),
       sell: (key, n) => this.tradeAct(() => this.sim!.sellTo(this.player!, this.tradeNpc, key, n)),
+      hire: () => this.tradeAct(() => this.sim!.hireFromMerchant(this.player!, this.tradeNpc)),
       close: () => this.closeTrade(),
     });
     this.viewModel = new ViewModel(this.gl.camera);
@@ -128,6 +132,12 @@ export class Game implements InputHost {
     });
     $('btnInvClose').addEventListener('click', () => this.closeInventory());
     $('btnRespawn').addEventListener('click', () => this.respawn());
+    for (const [id, k] of [['cbSails', 'sails'], ['cbAnchor', 'anchor'], ['cbRow', 'row'], ['cbGoto', 'goto'], ['cbHalt', 'halt']] as const) {
+      $(id).addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        this.crewCommand(k);
+      });
+    }
     window.addEventListener('keydown', (e) => {
       if (e.code === 'KeyI' && !e.repeat) this.toggleInventory();
     });
@@ -429,6 +439,7 @@ export class Game implements InputHost {
     this.fishingView = new FishingView(this.gl.scene);
     this.entityViews = new EntityViews(this.gl.scene);
     this.atmosphere = new Atmosphere(this.gl);
+    this.gotoMarker = new GotoMarker(this.gl.scene);
     this.balanceView.setEnabled(this.settings.get<boolean>('balanceView'));
     sim.recorder = this.settings.get<boolean>('diagnostics') ? this.newRecorder() : null;
     this.anomalySeen = 0;
@@ -455,6 +466,8 @@ export class Game implements InputHost {
     this.entityViews = null;
     this.atmosphere?.dispose();
     this.atmosphere = null;
+    this.gotoMarker?.dispose();
+    this.gotoMarker = null;
     this.physView = null;
     this.balanceView = null;
     this.chunks?.disposeAll();
@@ -628,6 +641,7 @@ export class Game implements InputHost {
     this.fishingView?.update(sim, p, this.viewModel, this.fx);
     this.entityViews?.update(sim, now / 1000);
     this.atmosphere?.update(sim, now / 1000, wet);
+    this.gotoMarker?.update(sim, p, now / 1000);
     // 맞은 뒤 잠시 화면이 붉게 번쩍인다
     this.hud.setHurt(this.state === 'dead' ? 0.9 : Math.max(0, 1 - (sim.time - p.hurtAt) / 0.7) * 0.8);
     this.presenter.updatePickHint(sim, p, playing, this.touchMode);
@@ -706,6 +720,50 @@ export class Game implements InputHost {
     const dmg = body.getDamage(t.x, t.y, t.z);
     this.hud.setMine(Math.min(1, dmg));
     this.hud.setTarget(describeTarget(sim, p, t, inv, dmg, this.touchMode));
+  }
+
+  /** 선원에게 지시한다 (키 V·X·C·G·B 또는 화면 단추) */
+  crewCommand(kind: 'sails' | 'anchor' | 'row' | 'goto' | 'halt'): void {
+    const sim = this.sim, p = this.player;
+    if (!sim || !p || this.state !== 'playing') return;
+    const ship = sim.crew.shipOf(p);
+    if (!ship || !sim.crew.crewOf(ship.id).length) {
+      this.hud.toast(ship ? '이 배에는 선원이 없다. 항구 상인에게서 고용하세요' : '배 위에서 지시해야 한다', 'warn');
+      return;
+    }
+    const o = sim.crew.ordersOf(ship.id);
+    let cmd: CrewCommand;
+    switch (kind) {
+      case 'sails': cmd = { type: ship.sailGroups.some((g) => g.set > 0.3) || o.sails === 'full' ? 'sails_furl' : 'sails_full' }; break;
+      case 'anchor': cmd = { type: sim.anchorSystem.anchorOf(ship.id) ? 'anchor_raise' : 'anchor_drop' }; break;
+      case 'row': cmd = { type: o.rowing === 'off' ? 'row_fwd' : 'row_stop' }; break;
+      case 'halt': cmd = { type: 'halt' }; break;
+      case 'goto': {
+        const g = this.aimPoint(sim);
+        if (!g) {
+          this.hud.toast('가리킬 곳이 없다', 'warn');
+          return;
+        }
+        cmd = { type: 'goto', x: g.x, z: g.z };
+        break;
+      }
+    }
+    const r = sim.commandCrew(p, cmd);
+    if (!r.ok) this.hud.toast(r.text, 'warn');
+  }
+
+  /** 시선이 가리키는 월드 좌표 (x,z): 가까운 블록, 아니면 바다 수면과 만나는 점, 아니면 수평선 쪽 먼 점 */
+  private aimPoint(sim: Sim): { x: number; z: number } | null {
+    const t = this.target;
+    if (t && t.kind === 'world') return { x: t.x + 0.5, z: t.z + 0.5 };
+    const d = this.dir, e = this.eye;
+    if (d.y < -0.002) {
+      const k = (SEA_LEVEL - e.y) / d.y;
+      if (k > 0 && k < 3000) return { x: e.x + d.x * k, z: e.z + d.z * k };
+    }
+    const h = Math.hypot(d.x, d.z);
+    void sim;
+    return h > 1e-3 ? { x: e.x + (d.x / h) * 400, z: e.z + (d.z / h) * 400 } : null;
   }
 
   /** 손에 든 음식을 먹는다 */

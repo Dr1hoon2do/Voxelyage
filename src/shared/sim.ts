@@ -41,6 +41,9 @@ import { FishingSystem } from './systems/fishing';
 import { StationSystem } from './systems/stations';
 import { VitalsSystem } from './systems/vitals';
 import { WeatherSystem } from './systems/weather';
+import { CrewSystem, type CrewCommand } from './systems/crew';
+import type { OrdersSnapshot } from './ships/shipOrders';
+import './entity/crewMember';
 import { Item } from './gameplay/content/itemIds';
 import { EntitySystem } from './systems/entities';
 import { HarborSystem } from './systems/harbors';
@@ -85,6 +88,7 @@ export interface SimSnapshot {
   anchors?: AnchorSnapshot[];
   entities?: EntitySnapshot[];
   nextEntityId?: number;
+  crewOrders?: OrdersSnapshot[];
   /** 상인을 이미 세운 항구 표식 */
   harbors?: string[];
 }
@@ -123,6 +127,7 @@ export class Sim implements PlayerContext {
   readonly stations = new StationSystem(this);
   readonly vitals = new VitalsSystem(this);
   readonly weather = new WeatherSystem(this);
+  readonly crew = new CrewSystem(this);
   /** 화폐 아이템 id (사망 시 일부를 잃는다) */
   readonly coinItem = Item.Coin;
   /** 월드를 돌아다니는 모든 엔티티 (NPC, 이후 동물·물고기 …) */
@@ -232,6 +237,7 @@ export class Sim implements PlayerContext {
     this.vitals.update(dt, entries);
     this.hunger.update(dt);
     this.spoilage.update(dt);
+    this.crew.update(dt);
     this.entities.update(dt);
     this.harbors.update(dt);
     this.recorder?.record(this, inputs[0]);
@@ -420,6 +426,16 @@ export class Sim implements PlayerContext {
     return this.vitals.damage(p, amount, cause);
   }
 
+  /** 선원에게 지시한다 (돛, 닻, 노, 목적지, 정지) */
+  commandCrew(p: PlayerState, cmd: CrewCommand) {
+    return this.crew.command(p, cmd);
+  }
+
+  /** 선원을 고용한다 (플레이어가 서 있는 배에 태운다) */
+  hireCrew(p: PlayerState, cost?: number) {
+    return this.crew.hire(p, cost);
+  }
+
   /** 죽은 플레이어를 부활시킨다 */
   respawn(p: PlayerState): void {
     this.vitals.respawn(p);
@@ -457,6 +473,11 @@ export class Sim implements PlayerContext {
     return this.trade.sell(player, npcId, key, n);
   }
 
+  /** 항구 상인에게서 선원을 고용한다 */
+  hireFromMerchant(player: PlayerState, npcId: number) {
+    return this.trade.hireCrew(player, npcId);
+  }
+
   /** 손에 든 음식을 먹는다 */
   eat(player: PlayerState): EatResult {
     return this.hunger.eat(player);
@@ -480,6 +501,7 @@ export class Sim implements PlayerContext {
       anchors: this.anchorSystem.snapshot(),
       entities: this.entities.snapshot().entities,
       nextEntityId: this.entities.nextId,
+      crewOrders: this.crew.snapshot(),
       harbors: this.harbors.snapshot(),
       drops: this.drops.filter((d) => !d.ship).map((d) => ({ id: d.id, item: d.item, n: d.n, x: d.x, y: d.y, z: d.z, age: d.age })),
     };
@@ -502,6 +524,7 @@ export class Sim implements PlayerContext {
     sim.anchorSystem.restore(s.anchors);
     sim.entities.restore(s.entities, s.nextEntityId);
     sim.harbors.restore(s.harbors);
+    sim.crew.restore(s.crewOrders);
     return sim;
   }
 }

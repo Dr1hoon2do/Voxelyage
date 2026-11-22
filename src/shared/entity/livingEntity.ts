@@ -1,0 +1,55 @@
+/**
+ * LivingEntity — 체력이 있는 엔티티(사람, 동물 …)의 기본 클래스. 피해를 받고 죽을 수 있다.
+ * 죽으면 onDeath 가 불리고(기본: 월드에서 사라진다) 전리품은 하위 클래스가 정한다.
+ * team 은 편(player, pirate, merchant, wild …)이라서 누가 누구를 적으로 보는지 정할 때 쓴다.
+ */
+import type { Sim } from '../sim';
+import { Entity, type EntitySnapshot } from './entity';
+
+export abstract class LivingEntity extends Entity {
+  maxHealth = 50;
+  health = 50;
+  /** 편: 같은 편끼리는 서로 공격하지 않는다 */
+  team = 'neutral';
+  /** 마지막으로 맞은 월드 시간(초) — 맞는 몸짓·번쩍임용 */
+  hurtAt = -99;
+
+  get dead(): boolean {
+    return this.health <= 0;
+  }
+
+  /** 피해를 받는다. 이 피해로 죽었으면 true. byTeam: 때린 쪽 편 (반응에 쓰인다) */
+  takeDamage(amount: number, sim: Sim, byTeam = ''): boolean {
+    if (this.dead || amount <= 0) return false;
+    this.health = Math.max(0, this.health - amount);
+    this.hurtAt = sim.time;
+    this.onHurt(sim, byTeam);
+    if (this.health <= 0) {
+      this.onDeath(sim);
+      return true;
+    }
+    return false;
+  }
+
+  heal(amount: number): void {
+    if (!this.dead) this.health = Math.min(this.maxHealth, this.health + amount);
+  }
+
+  /** 맞았을 때 (반격하게 하는 등) */
+  protected onHurt(_sim: Sim, _byTeam: string): void {}
+
+  /** 죽었을 때 (기본: 월드에서 치운다) */
+  protected onDeath(_sim: Sim): void {
+    this.removed = true;
+  }
+
+  snapshot(): EntitySnapshot {
+    return { ...super.snapshot(), health: this.health, maxHealth: this.maxHealth, team: this.team };
+  }
+
+  protected restoreLiving(s: EntitySnapshot): void {
+    if (typeof s.maxHealth === 'number') this.maxHealth = s.maxHealth;
+    if (typeof s.health === 'number') this.health = s.health;
+    if (typeof s.team === 'string') this.team = s.team;
+  }
+}

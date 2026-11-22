@@ -8,6 +8,8 @@ export const GROUP_DROP = 0x0004;
 export const GROUP_ANCHOR = 0x0008;
 export const GROUP_ENTITY = 0x0010;
 
+/** 지형·구조물: 엔티티의 키네마틱 콜라이더와는 부딪히지 않는다 (엔티티가 갑판 위에 서 있어도 배가 눌리지 않게) */
+export const WORLD_GROUPS = (GROUP_WORLD << 16) | (GROUP_WORLD | GROUP_PLAYER | GROUP_DROP | GROUP_ANCHOR);
 export const PLAYER_GROUPS = (GROUP_PLAYER << 16) | GROUP_WORLD | GROUP_ENTITY;
 /** 플레이어가 지형·구조물만 조회할 때(앞이 막혔나, 계단·물가 턱): 엔티티는 올라서거나 타고 넘을 것이 아니라서 뺀다 */
 export const PLAYER_TERRAIN_QUERY = (GROUP_PLAYER << 16) | GROUP_WORLD;

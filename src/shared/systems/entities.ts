@@ -16,7 +16,7 @@ export class EntitySystem {
 
   // 월드는 Sim 생성자에서 만들어지므로 처음 쓸 때 만든다
   private get body(): EntityBody {
-    return (this.bodyCache ??= new EntityBody(this.sim.world));
+    return (this.bodyCache ??= new EntityBody(this.sim.world, (id) => this.sim.getShip(id)));
   }
 
   get(id: number): Entity | undefined {

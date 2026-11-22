@@ -38,6 +38,8 @@ export abstract class Entity {
   speed = 0;
   /** 몸에 대한 머리의 돌림 (rad) */
   headYaw = 0;
+  /** 지금 하는 일의 몸짓 이름 ('none' | 'pull' | 'row' | 'steer' | 'aim' | 'swing' …) — 모델이 팔을 움직이는 데 쓴다 */
+  action = 'none';
   /** 플레이어가 부딪히는 몸이 있나 (찌·그림자 같은 것은 false) */
   solid = true;
   /** 저장하는 엔티티인가 (찌 같은 잠깐 쓰는 것은 false) */

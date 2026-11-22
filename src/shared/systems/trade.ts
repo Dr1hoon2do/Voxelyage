@@ -6,6 +6,7 @@ import { Item } from '../gameplay/content/itemIds';
 import { itemLabel } from '../gameplay/freshness';
 import { ITEMS } from '../gameplay/items';
 import { Npc } from '../npc/npc';
+import { CREW_COST, MAX_CREW } from './crew';
 import type { PlayerState } from '../player';
 import type { Sim } from '../sim';
 
@@ -25,6 +26,8 @@ export interface TradeQuote {
   wares: { item: number; price: number; stock: number }[];
   /** 파는 물건: 배치 키, 이름(신선도 포함), 개수, 값(개당). 사 주지 않으면 값 0 */
   sellable: { key: number; label: string; n: number; price: number }[];
+  /** 선원 고용 (고용해 주는 상인만) */
+  hire: { cost: number; crew: number; max: number; onShip: boolean } | null;
 }
 
 export class TradeSystem {
@@ -67,7 +70,17 @@ export class TradeSystem {
     };
     scan(inv.pockets);
     for (const b of inv.bags) scan(b.contents);
-    return { npc: npc.id, name: npc.name, title: npc.def.title, coins: inv.count(Item.Coin), wares, sellable };
+    const ship = this.sim.crew.shipOf(p);
+    const hire = m.def.hires ? { cost: CREW_COST, crew: ship ? this.sim.crew.crewOf(ship.id).length : 0, max: MAX_CREW, onShip: !!ship } : null;
+    return { npc: npc.id, name: npc.name, title: npc.def.title, coins: inv.count(Item.Coin), wares, sellable, hire };
+  }
+
+  /** 상인에게 선원을 고용한다 (플레이어가 서 있는 배에 태운다) */
+  hireCrew(p: PlayerState, npcId: number): TradeResult {
+    const { npc, err } = this.partner(p, npcId);
+    if (err) return err;
+    if (!npc.merchant!.def.hires) return { ok: false, text: '이 상인은 선원을 소개해 주지 않는다' };
+    return this.sim.crew.hire(p);
   }
 
   /** 상인에게서 산다 */

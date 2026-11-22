@@ -14,6 +14,8 @@ export interface Ware {
 export interface MerchantDef {
   wares: Ware[];
   /** 플레이어가 살 때: 기본 가격의 몇 배 */
+  /** 선원을 고용해 주는 상인인가 */
+  hires?: boolean;
   sellMarkup: number;
   /** 플레이어가 팔 때: 기본 가격의 몇 배 (신선도 배율이 더 곱해진다) */
   buyRate: number;

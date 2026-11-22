@@ -71,6 +71,7 @@ export interface InputHost {
   turn(dYaw: number, dPitch: number): void;
   place(): void;
   eat(): void;
+  crewCommand(kind: 'sails' | 'anchor' | 'row' | 'goto' | 'halt'): void;
   pause(): void;
   dismount(): void;
   selectSlot(i: number): void;
@@ -93,6 +94,13 @@ export class KeyboardMouseInput {
       if (m) game.selectSlot(Number(m[1]) - 1);
       if (e.code === 'KeyF' && !e.repeat) c.flyToggle = true;
       if (e.code === 'KeyR' && !e.repeat) game.eat();
+      if (!e.repeat) {
+        if (e.code === 'KeyV') game.crewCommand('sails');
+        else if (e.code === 'KeyX') game.crewCommand('anchor');
+        else if (e.code === 'KeyC') game.crewCommand('row');
+        else if (e.code === 'KeyG') game.crewCommand('goto');
+        else if (e.code === 'KeyB') game.crewCommand('halt');
+      }
       if (e.code === 'KeyE' && !e.repeat) {
         c.dismount = true;
         c.use = true;

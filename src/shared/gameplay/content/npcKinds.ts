@@ -7,6 +7,7 @@ defineNpcKind({
   title: '항구 상인',
   look: { skin: 0xd9a37a, shirt: 0x3d6a8a, pants: 0x4a3b2a, hat: 0xc9a23a },
   merchant: {
+    hires: true,
     sellMarkup: 1.3,
     buyRate: 0.55,
     wares: [

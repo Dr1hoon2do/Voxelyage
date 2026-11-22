@@ -10,6 +10,7 @@ export interface TradeHandlers {
   buy(item: number, n: number): void;
   /** 팔기: 키(배치 키일 수 있다), 개수 */
   sell(key: number, n: number): void;
+  hire(): void;
   close(): void;
 }
 
@@ -21,6 +22,7 @@ export class TradeUi {
       const n = Number(b.dataset.n ?? 1);
       if (b.dataset.act === 'buy') this.h.buy(Number(b.dataset.item), n);
       else if (b.dataset.act === 'sell') this.h.sell(Number(b.dataset.item), n);
+      else if (b.dataset.act === 'hire') this.h.hire();
     });
     $('btnTradeClose').addEventListener('click', () => this.h.close());
   }
@@ -56,7 +58,13 @@ export class TradeUi {
         </div>`;
       })
       .join('');
-    $('tradeBody').innerHTML = `<section class="isec"><h3>상인의 물건 <small>살 때는 기본값의 1.3배</small></h3>${wares || '<p>팔 물건이 없다</p>'}</section>
+    const hire = q.hire
+      ? `<section class="isec"><h3>선원 고용 <small>배 위에 서서 고용하면 그 배에 탄다 · 지시: V 돛 · X 닻 · C 노 · G 목적지 · B 정지</small></h3>
+        <div class="irow"><span class="nm">선원 한 명 <small>지금 ${q.hire.crew}/${q.hire.max}명</small></span><span class="ms">${q.hire.cost}냥</span>
+        <button class="mini" data-act="hire" ${q.hire.onShip && q.hire.crew < q.hire.max && q.coins >= q.hire.cost ? '' : 'disabled'}>고용</button></div>
+        ${q.hire.onShip ? '' : '<small>고용하려면 배 위에 서 있어야 한다</small>'}</section>`
+      : '';
+    $('tradeBody').innerHTML = `${hire}<section class="isec"><h3>상인의 물건 <small>살 때는 기본값의 1.3배</small></h3>${wares || '<p>팔 물건이 없다</p>'}</section>
       <section class="isec"><h3>내 물건 <small>팔 때는 0.55배, 신선도가 떨어지면 더 깎인다</small></h3>${sells || '<p>팔 물건이 없다</p>'}</section>`;
   }
 }

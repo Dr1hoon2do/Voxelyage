@@ -13,6 +13,11 @@ export class Hud {
     br: $('brBar'),
     brWrap: $('brWrap'),
     hurt: $('hurt'),
+    crewBar: $('crewBar'),
+    crewInfo: $('crewInfo'),
+    cbSails: $('cbSails'),
+    cbAnchor: $('cbAnchor'),
+    cbRow: $('cbRow'),
     hdg: $('hdg'),
     pos: $('pos'),
     shipPanel: $('shipPanel'),
@@ -68,6 +73,17 @@ export class Hud {
     this.el.stWrap.classList.toggle('tired', tired);
     this.el.brWrap.hidden = !(underwater || breath < 0.999);
     this.el.br.style.transform = `scaleX(${Math.max(0, Math.min(1, breath))})`;
+  }
+
+  /** 선원 지시 막대: 선원이 있는 배 위에 있을 때만 보인다. 상태에 맞게 단추 이름이 바뀐다 */
+  setCrewBar(crew: number, sailsUp: boolean, anchored: boolean, rowing: boolean, goto: boolean): void {
+    this.el.crewBar.classList.toggle('show', crew > 0);
+    if (crew <= 0) return;
+    this.el.crewInfo.textContent = `선원 ${crew}명${goto ? ' · 이동 중' : ''}`;
+    (this.el.cbSails.lastElementChild as HTMLElement).textContent = sailsUp ? '돛 접어라' : '돛 펴라';
+    (this.el.cbAnchor.lastElementChild as HTMLElement).textContent = anchored ? '닻 올려라' : '닻 내려라';
+    (this.el.cbRow.lastElementChild as HTMLElement).textContent = rowing ? '노 멈춰라' : '노 저어라';
+    this.el.cbRow.classList.toggle('on', rowing);
   }
 
   /** 맞았을 때 화면 가장자리가 붉게 번쩍인다 (0~1) */

@@ -3,9 +3,16 @@
  * 플레이어처럼 강체를 쓰지 않고 복셀 월드를 직접 훑는 가벼운 이동이다 (엔티티가 많아도 싸다).
  * 몸 크기는 엔티티의 width/height 를 쓴다. 배 위의 엔티티는 아직 움직이지 않는다 (배 로컬 좌표는 정지 상태로 둔다).
  */
-import { Block, BLOCK_SOLID } from '../world/blocks';
+import { BLOCK_ENTITY, Block, BLOCK_SOLID } from '../world/blocks';
+import { BLOCK_FULL } from '../world/blockmodels';
+import type { Ship } from '../ships/ship';
 import type { World } from '../world/world';
 import type { Entity } from './entity';
+
+/** 블록을 읽을 수 있는 곳: 월드 또는 선박 몸체 (선박 위 엔티티는 선박 로컬 좌표를 쓴다) */
+interface Blocks {
+  getBlock(x: number, y: number, z: number): number;
+}
 
 const GRAVITY = 18;
 const STEP = 1.05;
@@ -18,7 +25,16 @@ export class EntityBody {
   /** 걸어서 지나갈 수 없는 것들(플레이어): 서로 겹치도록 걸어 들어가지 않는다 */
   obstacles: readonly { x: number; y: number; z: number }[] = [];
 
-  constructor(private readonly world: World) {}
+  /** 지금 몸을 움직이는 중인 곳 (step 이 정한다) */
+  private src: Blocks;
+  private onShip = false;
+
+  constructor(
+    private readonly world: World,
+    private readonly shipOf: (id: number) => Ship | undefined = () => undefined,
+  ) {
+    this.src = world;
+  }
 
   /** (nx,nz) 로 옮기면 플레이어와 더 겹치게 되나 */
   private blockedByPlayer(e: Entity, nx: number, nz: number): boolean {
@@ -32,13 +48,19 @@ export class EntityBody {
   }
 
   private solid(x: number, y: number, z: number): boolean {
-    return BLOCK_SOLID[this.world.getBlock(Math.floor(x), Math.floor(y), Math.floor(z))] === 1;
+    const b = this.src.getBlock(Math.floor(x), Math.floor(y), Math.floor(z));
+    // 배 위에서 돛·노·풍향계 같은 엔티티 블록은 걸을 때 걸리지 않는다
+    return BLOCK_SOLID[b] === 1 && !(this.onShip && BLOCK_ENTITY[b]);
   }
 
   /** 한 기둥에서 y+up 아래로 내려가며 처음 만나는 단단한 칸의 윗면. 없으면 null */
   private columnTop(x: number, z: number, y: number, up: number): number | null {
     const top = Math.floor(y + up);
-    for (let c = top; c >= top - MAX_FALL_SCAN - Math.ceil(up); c--) if (this.solid(x, c, z)) return c + 1;
+    // 바닥은 꽉 찬 블록만 (모양 있는 블록 — 조타륜 따위 — 위에는 올라서지 않지만 벽처럼 막는다)
+    for (let c = top; c >= top - MAX_FALL_SCAN - Math.ceil(up); c--) {
+      const b = this.src.getBlock(Math.floor(x), c, Math.floor(z));
+      if (BLOCK_FULL[b] === 1 && !(this.onShip && BLOCK_ENTITY[b])) return c + 1;
+    }
     return null;
   }
 
@@ -63,12 +85,21 @@ export class EntityBody {
 
   /** 물가: 발 밑이나 발 높이가 물이면 걸어 들어가지 않는다 */
   private wet(x: number, y: number, z: number): boolean {
+    if (this.onShip) return false;
     return this.world.getBlock(Math.floor(x), Math.floor(y - 0.2), Math.floor(z)) === Block.Water || this.world.getBlock(Math.floor(x), Math.floor(y + 0.2), Math.floor(z)) === Block.Water;
   }
 
   /** wantVx/wantVz(m/s)로 가려고 dt 만큼 움직인다. 실제 속도는 e.vx/vz 에 남는다 */
   step(e: Entity, dt: number, wantVx: number, wantVz: number): void {
-    if (e.ship) return;
+    if (e.ship) {
+      const ship = this.shipOf(e.ship);
+      if (!ship) return;
+      this.src = ship.body;
+      this.onShip = true;
+    } else {
+      this.src = this.world;
+      this.onShip = false;
+    }
     // 불러오지 않은 곳(바닥이 없다)에서는 그 자리에 서 있는다
     if (this.floorTop(e, e.x, e.z, e.y, 1) === null) {
       e.vx = e.vz = e.vy = 0;
@@ -101,17 +132,23 @@ export class EntityBody {
     e.speed = Math.hypot(e.vx, e.vz);
   }
 
+  /** 그 자리 발밑에 바닥이 있고 너무 깊이 떨어지지 않나 (갑판 가장자리·벼랑에서 걸어 나가지 않는다) */
+  private supported(e: Entity, nx: number, nz: number, y: number): boolean {
+    const top = this.floorTop(e, nx, nz, y, 0.01);
+    return top !== null && top >= y - 1.3;
+  }
+
   /** (nx,nz) 로 옮겨 설 수 있으면 옮기고 true. 한 칸 이하의 턱은 오른다 */
   private tryStand(e: Entity, nx: number, nz: number): boolean {
-    if (this.wet(nx, e.y, nz) || this.blockedByPlayer(e, nx, nz)) return false;
-    if (this.fits(e, nx, e.y, nz)) {
+    if (this.wet(nx, e.y, nz) || (!this.onShip && this.blockedByPlayer(e, nx, nz))) return false;
+    if (this.fits(e, nx, e.y, nz) && this.supported(e, nx, nz, e.y)) {
       e.x = nx;
       e.z = nz;
       return true;
     }
     if (this.fits(e, nx, e.y + STEP, nz) && !this.wet(nx, e.y + STEP, nz)) {
       const top = this.floorTop(e, nx, nz, e.y + STEP, 0);
-      if (top !== null && top - e.y <= STEP && this.fits(e, nx, top, nz)) {
+      if (top !== null && top - e.y <= STEP && this.fits(e, nx, top, nz) && this.supported(e, nx, nz, top)) {
         e.x = nx;
         e.z = nz;
         e.y = top;

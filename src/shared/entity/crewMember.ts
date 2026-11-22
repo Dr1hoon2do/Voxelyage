@@ -1,0 +1,164 @@
+/**
+ * CrewMember — 선원. 플레이어가 고용해서 배 위에서 일한다 (배 위의 좌표는 선박 로컬).
+ * 자리(station)가 정해지면 갑판 길을 따라 걸어가서 그 자리의 일을 한다: 키를 돌리고, 돛 줄을 당기고, 노를 젓고, 닻을 올린다.
+ * 지침은 CrewSystem 이 정하고, 선원은 사람처럼 정해진 속도로만 움직인다.
+ * 일이 없으면 갑판에서 가만히 서 있다. 배가 사라지면 함께 사라진다.
+ */
+import type { EntityContext, EntitySnapshot } from './entity';
+import { defineEntityType } from './entityRegistry';
+import { LivingEntity } from './livingEntity';
+import { DeckNav, type Cell } from '../ships/deckNav';
+import { stationsOf } from '../ships/shipStations';
+import type { Sim } from '../sim';
+
+const WALK = 1.7; // m/s
+const wrap = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));
+const TURN = 7;
+
+export interface CrewLook {
+  skin: number;
+  shirt: number;
+  pants: number;
+  hat?: number;
+}
+
+export class CrewMember extends LivingEntity {
+  readonly type = 'crew';
+  /** 지금 맡은 자리 id ('helm' | 'sail:3' | 'oar:x,y,z' | 'anchor') */
+  station: string | null = null;
+  private path: Cell[] | null = null;
+  private pathGoal = '';
+  private stuckT = 0;
+  private lastX = 0;
+  private lastZ = 0;
+
+  constructor(
+    id: number,
+    /** 고용한 플레이어 id */
+    readonly owner: number,
+    ship: number,
+    name: string,
+    x: number,
+    y: number,
+    z: number,
+    yaw = 0,
+    team = 'player',
+  ) {
+    super(id, x, y, z, yaw, ship, name);
+    this.team = team;
+    this.maxHealth = this.health = 70;
+    this.lastX = x;
+    this.lastZ = z;
+  }
+
+  /** 모습 색: 같은 편은 같은 옷 */
+  get look(): CrewLook {
+    return this.team === 'pirate'
+      ? { skin: 0xc79a74, shirt: 0x5a2a2a, pants: 0x2a2a30, hat: 0x1d1d22 }
+      : { skin: 0xd9a37a, shirt: 0x2f7a6a, pants: 0x3a3a46, hat: 0xb83a3a };
+  }
+
+  describe(): string | null {
+    const role = this.station ? STATION_NAME[this.station.split(':')[0]] ?? '' : '대기';
+    return `${this.name} · 선원 (${role}) — 체력 ${Math.ceil(this.health)}`;
+  }
+
+  private cell(): Cell {
+    return [Math.floor(this.x), Math.floor(this.y + 0.05), Math.floor(this.z)];
+  }
+
+  update(dt: number, ctx: EntityContext): void {
+    const sim = ctx.sim;
+    const ship = sim.getShip(this.ship);
+    if (!ship) {
+      this.removed = true;
+      return;
+    }
+    if (this.dead) return;
+    const st = this.station ? stationsOf(ship).find((s) => s.id === this.station) : undefined;
+    if (this.station && !st) this.station = null; // 자리가 없어졌다 (블록이 부서졌다)
+    const goal = st?.stand ?? this.restCell(sim, ship);
+    const arrived = this.walkTo(ctx, ship, goal, dt);
+    this.action = 'none';
+    if (arrived && st) {
+      // 자리를 바라보고 일한다
+      const yaw = Math.atan2(-(st.look[0] - this.x), -(st.look[1] - this.z));
+      this.yaw = wrap(this.yaw + Math.max(-TURN * dt, Math.min(TURN * dt, wrap(yaw - this.yaw))));
+      this.action = sim.crew.operate(this, ship, st, dt);
+    }
+  }
+
+  /** 일이 없을 때 서 있는 곳: 조타륜 근처 */
+  private restCell(sim: Sim, ship: ReturnType<Sim['getShip']> & object): Cell {
+    const helm = stationsOf(ship).find((s) => s.kind === 'helm');
+    if (helm) {
+      const n = sim.crew.restSpot(ship, this.id, helm.stand);
+      if (n) return n;
+    }
+    return this.cell();
+  }
+
+  /** goal 칸까지 갑판 길을 걷는다. 도착했으면 true */
+  private walkTo(ctx: EntityContext, ship: NonNullable<ReturnType<Sim['getShip']>>, goal: Cell, dt: number): boolean {
+    const here = this.cell();
+    const key = goal.join(',');
+    if (here[0] === goal[0] && here[2] === goal[2] && Math.abs(here[1] - goal[1]) <= 1) {
+      // 칸 중심으로 살짝 다가선다
+      const dx = goal[0] + 0.5 - this.x, dz = goal[2] + 0.5 - this.z;
+      const d = Math.hypot(dx, dz);
+      ctx.body.step(this, dt, d > 0.12 ? (dx / d) * 0.8 : 0, d > 0.12 ? (dz / d) * 0.8 : 0);
+      this.path = null;
+      return true;
+    }
+    if (!this.path || this.pathGoal !== key || this.stuckT > 1.2) {
+      this.path = new DeckNav(ship).path(here, goal);
+      this.pathGoal = key;
+      this.stuckT = 0;
+      if (!this.path) {
+        ctx.body.step(this, dt, 0, 0);
+        return false;
+      }
+    }
+    // 다음 길목 칸 중심을 향해 걷는다
+    while (this.path.length) {
+      const w = this.path[0];
+      if (Math.hypot(w[0] + 0.5 - this.x, w[2] + 0.5 - this.z) < 0.3 && Math.abs(w[1] - this.y) < 1.3) this.path.shift();
+      else break;
+    }
+    const w = this.path[0];
+    if (!w) {
+      ctx.body.step(this, dt, 0, 0);
+      return false;
+    }
+    const dx = w[0] + 0.5 - this.x, dz = w[2] + 0.5 - this.z;
+    const d = Math.hypot(dx, dz) || 1;
+    ctx.body.step(this, dt, (dx / d) * WALK, (dz / d) * WALK);
+    const face = Math.atan2(-dx, -dz);
+    this.yaw = wrap(this.yaw + Math.max(-TURN * dt, Math.min(TURN * dt, wrap(face - this.yaw))));
+    // 한참 못 움직이면 길을 다시 찾는다
+    if (Math.hypot(this.x - this.lastX, this.z - this.lastZ) < WALK * dt * 0.2) this.stuckT += dt;
+    else this.stuckT = 0;
+    this.lastX = this.x;
+    this.lastZ = this.z;
+    return false;
+  }
+
+  snapshot(): CrewSnapshot {
+    return { ...super.snapshot(), owner: this.owner, station: this.station };
+  }
+
+  static from(s: CrewSnapshot): CrewMember {
+    const c = new CrewMember(s.id, s.owner, s.ship, s.name, s.x, s.y, s.z, s.yaw, typeof s.team === 'string' ? s.team : 'player');
+    c.restoreLiving(s);
+    return c;
+  }
+}
+
+export interface CrewSnapshot extends EntitySnapshot {
+  owner: number;
+  station: string | null;
+}
+
+const STATION_NAME: Record<string, string> = { helm: '조타', sail: '돛', oar: '노', anchor: '닻' };
+
+defineEntityType('crew', (s) => CrewMember.from(s as CrewSnapshot));

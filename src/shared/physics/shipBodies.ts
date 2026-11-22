@@ -9,6 +9,7 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import { BLOCK_ENTITY, BLOCK_MASS } from '../world/blocks';
 import { CONFIG } from '../core/config';
+import { WORLD_GROUPS } from './groups';
 import type { Ship } from '../ships/ship';
 import { mergeBoxes } from './boxes';
 import type { ColliderRegistry } from './registry';
@@ -174,7 +175,8 @@ export class ShipBodies {
         .setRestitution(0)
         .setRestitutionCombineRule(RAPIER.CoefficientCombineRule.Min)
         .setActiveEvents(RAPIER.ActiveEvents.CONTACT_FORCE_EVENTS)
-        .setContactForceEventThreshold(eventThreshold);
+        .setContactForceEventThreshold(eventThreshold)
+        .setCollisionGroups(WORLD_GROUPS);
       // 돛·풍향계 같은 엔티티 블록은 부딪히지 않는다 (질량만 몸체에 더한다). 충돌 그룹 0 = 아무것과도 접촉하지 않음
       if (BLOCK_ENTITY[id]) desc.setCollisionGroups(0);
       const col = this.world.createCollider(desc, rec.body);

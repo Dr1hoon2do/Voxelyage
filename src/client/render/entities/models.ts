@@ -5,4 +5,5 @@ import { HumanoidModel } from './humanoidModel';
 import { BobberModel } from './bobberModel';
 
 defineEntityModel('npc', (e) => new HumanoidModel(e));
+defineEntityModel('crew', (e) => new HumanoidModel(e));
 defineEntityModel('bobber', () => new BobberModel());

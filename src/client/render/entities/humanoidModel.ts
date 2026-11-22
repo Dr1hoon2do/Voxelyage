@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import type { Entity } from '../../../shared/entity/entity';
 import { NPC_KINDS } from '../../../shared/npc/kinds';
 import { Npc } from '../../../shared/npc/npc';
+import { CrewMember } from '../../../shared/entity/crewMember';
 import type { EntityModel } from './entityModel';
 
 const BOX = new THREE.BoxGeometry(1, 1, 1);
@@ -28,6 +29,8 @@ function limb(parent: THREE.Object3D, color: number, w: number, h: number, d: nu
   return g;
 }
 
+const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+
 export class HumanoidModel implements EntityModel {
   readonly root = new THREE.Group();
   private readonly body = new THREE.Group();
@@ -39,9 +42,12 @@ export class HumanoidModel implements EntityModel {
   private phase: number;
   /** 걸음 정도 0~1 (부드럽게) */
   private walk = 0;
+  /** 일하는 몸짓의 강도 0~1 (부드럽게) */
+  private work = 0;
+  private workPhase = 0;
 
   constructor(e: Entity) {
-    const look = (e instanceof Npc ? NPC_KINDS[e.kind]?.look : undefined) ?? { skin: 0xd9a37a, shirt: 0x888888, pants: 0x444444 };
+    const look = (e instanceof Npc ? NPC_KINDS[e.kind]?.look : e instanceof CrewMember ? e.look : undefined) ?? { skin: 0xd9a37a, shirt: 0x888888, pants: 0x444444 };
     this.phase = e.id;
     const body = this.body;
     this.root.add(body);
@@ -77,6 +83,30 @@ export class HumanoidModel implements EntityModel {
     this.armR.rotation.x = swing * 0.8 - idle * 0.05;
     this.armL.rotation.z = -0.04 - idle * 0.015;
     this.armR.rotation.z = 0.04 + idle * 0.015;
+    // 일하는 몸짓: 줄 당기기(팔을 위로 번갈아 끌어내림), 노 젓기(두 팔을 함께 앞뒤로), 조타(두 팔을 앞으로 내밀어 쥠)
+    const acting = e.action !== 'none' && this.walk < 0.3;
+    this.work += ((acting ? 1 : 0) - this.work) * Math.min(1, dt * 8);
+    this.workPhase += dt * (e.action === 'row' ? 3.2 : 5);
+    if (this.work > 0.02) {
+      const w = this.work;
+      let al = this.armL.rotation.x, ar = this.armR.rotation.x;
+      if (e.action === 'pull') {
+        al = lerp(al, -2.4 + Math.sin(this.workPhase) * 0.5, w);
+        ar = lerp(ar, -2.4 - Math.sin(this.workPhase) * 0.5, w);
+      } else if (e.action === 'row') {
+        const r = -1.1 + Math.sin(this.workPhase) * 0.8;
+        al = lerp(al, r, w);
+        ar = lerp(ar, r, w);
+      } else if (e.action === 'steer') {
+        al = lerp(al, -1.2, w);
+        ar = lerp(ar, -1.2, w);
+      } else if (e.action === 'aim') {
+        al = lerp(al, -1.5, w);
+        ar = lerp(ar, -1.5, w);
+      }
+      this.armL.rotation.x = al;
+      this.armR.rotation.x = ar;
+    }
     // 몸: 걸음마다 오르내리고, 서 있을 때는 숨 쉰다
     this.body.position.y = Math.abs(Math.sin(this.phase)) * 0.05 * this.walk + Math.sin(time * 1.8 + e.id) * 0.01 * (1 - this.walk);
     this.body.rotation.z = Math.sin(this.phase) * 0.03 * this.walk;

@@ -3,14 +3,15 @@
  * 종류(kind: 'merchant' …)는 npc/kinds.ts 의 정의를 따르고, 장사를 하는 종류면 merchant 장부를 가진다.
  * 평소에는 집 둘레를 어슬렁거리다가 가까이 온 플레이어를 바라본다 (NpcBrain).
  */
-import { Entity, type EntityContext, type EntitySnapshot } from '../entity/entity';
+import type { EntityContext, EntitySnapshot } from '../entity/entity';
+import { LivingEntity } from '../entity/livingEntity';
 import { defineEntityType } from '../entity/entityRegistry';
 import type { Sim } from '../sim';
 import { Merchant, type MerchantSnapshot } from './merchant';
 import { NPC_KINDS } from './kinds';
 import { NpcBrain } from './npcBrain';
 
-export class Npc extends Entity {
+export class Npc extends LivingEntity {
   readonly type = 'npc';
   merchant: Merchant | null = null;
   /** 집(어슬렁거림의 중심)과 거기서 떠날 수 있는 반경 (m) */
@@ -36,6 +37,8 @@ export class Npc extends Entity {
     this.homeZ = z;
     this.width = 0.6;
     this.height = 1.8;
+    this.maxHealth = this.health = 60;
+    this.team = 'merchant';
   }
 
   get def() {
@@ -65,6 +68,7 @@ export class Npc extends Entity {
 
   static from(s: NpcSnapshot, sim: Sim): Npc {
     const n = new Npc(s.id, s.kind, s.name, s.x, s.y, s.z, s.yaw, s.ship, s.key);
+    n.restoreLiving(s);
     n.homeX = s.homeX ?? s.x;
     n.homeZ = s.homeZ ?? s.z;
     const m = NPC_KINDS[s.kind]?.merchant;
