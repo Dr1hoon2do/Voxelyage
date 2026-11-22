@@ -29,7 +29,7 @@ const STEEP_NY = Math.cos((50 * Math.PI) / 180); // 이 법선 y 보다 가파�
 const MU = 1.2; // 발바닥 마찰 계수 (≈ 50°)
 const STEP_UP = 0.4;
 /** 수면 위로 올라설 수 있는 턱의 높이(m) */
-const LEDGE = 1.05;
+const LEDGE = 1.55;
 const STEP_HEIGHTS = [0.2, 0.3, STEP_UP];
 const SNAP = 0.12; // 이 거리 안의 바닥은 닿은 것으로 본다
 const PROBE_OFFS: ReadonlyArray<readonly [number, number]> = [[0, 0], [0.2, 0], [-0.2, 0], [0, 0.2], [0, -0.2]];
