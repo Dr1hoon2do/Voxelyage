@@ -112,3 +112,15 @@ defineInteraction({
     return `${npc.name} · ${npc.def.title} — {사용}으로 ${npc.merchant ? '거래' : '말 걸기'}`;
   },
 });
+
+/** 대포: 장전돼 있지 않으면 포탄과 화약을 넣어 장전하고, 장전돼 있으면 보는 쪽으로 쏜다 */
+defineInteraction({
+  id: 'cannon',
+  priority: 93,
+  match: (c) => useKind(c.target.id) === 'cannon' && c.target.kind !== 'entity',
+  run: (c) => {
+    const r = c.sim.combat.useCannon(c.player, c.target);
+    return { type: r.ok ? 'cannon' : 'failed', text: r.text, ok: r.ok };
+  },
+  hint: (c) => (c.sim.combat.cannonLoaded(c.target) ? '대포 (장전됨) — {사용}으로 발사 (보는 쪽으로)' : '대포 — {사용}으로 장전 (포탄 + 화약)'),
+});

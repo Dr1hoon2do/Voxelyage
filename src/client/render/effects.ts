@@ -30,7 +30,7 @@ function shadedBox(w: number, h: number, d: number, hex: number, x = 0, y = 0, z
   return m;
 }
 
-type Kind = 'hand' | 'shovel' | 'axe' | 'pick' | 'rod' | 'block';
+type Kind = 'hand' | 'shovel' | 'axe' | 'pick' | 'rod' | 'blade' | 'gun' | 'block';
 const WOOD = 0x8a5a2e;
 const STEEL = 0xaab4bc;
 const DARK = 0x5c6670;
@@ -55,6 +55,20 @@ function buildTool(kind: Kind, hex: number): THREE.Group {
       g.add(shadedBox(0.06, 0.12, 0.06, DARK, -0.23, 0.57, 0));
       g.add(shadedBox(0.06, 0.12, 0.06, DARK, 0.23, 0.57, 0));
       break;
+    case 'blade': {
+      g.add(shadedBox(0.045, 0.62, 0.012, 0xc9d1d9, 0, 0.55, 0)); // 칼날
+      g.add(shadedBox(0.045, 0.1, 0.012, 0xe6edf3, 0, 0.88, 0)); // 날끝
+      g.add(shadedBox(0.2, 0.035, 0.05, 0xc9a24a, 0, 0.22, 0)); // 날밑
+      g.add(shadedBox(0.05, 0.2, 0.05, 0x573719, 0, 0.1, 0)); // 손잡이
+      break;
+    }
+    case 'gun': {
+      g.add(shadedBox(0.045, 0.045, 0.34, 0x2e3138, 0, 0.32, -0.12)); // 총신
+      g.add(shadedBox(0.055, 0.1, 0.1, 0x8a5a2e, 0, 0.27, 0.12)); // 개머리
+      g.add(shadedBox(0.05, 0.13, 0.05, 0x8a5a2e, 0, 0.2, 0.06)); // 손잡이
+      g.add(shadedBox(0.04, 0.04, 0.04, 0xc9a24a, 0, 0.36, 0.0)); // 부싯돌
+      break;
+    }
     case 'rod': {
       g.add(shadedBox(0.035, 0.5, 0.035, WOOD, 0, 0.25, 0)); // 손잡이 쪽
       g.add(shadedBox(0.025, 0.5, 0.025, WOOD, 0, 0.74, 0)); // 가는 끝

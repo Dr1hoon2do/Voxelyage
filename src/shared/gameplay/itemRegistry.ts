@@ -5,6 +5,21 @@
 import type { ToolClass } from '../world/materials';
 import { baseOf, isBatchKey } from './batch';
 
+export interface WeaponDef {
+  kind: 'melee' | 'ranged';
+  /** 한 번 맞힐 때 피해 */
+  damage: number;
+  /** 근접: 닿는 거리(m) / 원거리: 사거리(m) */
+  reach: number;
+  /** 다음 공격까지 (초) */
+  cooldown: number;
+  /** 원거리: 쓰는 탄약 아이템 id */
+  ammo?: number;
+  /** 원거리: 탄속(m/s)과 흩어짐(rad) */
+  speed?: number;
+  spread?: number;
+}
+
 export interface ItemDef {
   id: number;
   name: string;
@@ -27,6 +42,8 @@ export interface ItemDef {
   shelfLife?: number;
   /** 상한 뒤에 바뀌는 아이템 id (기본: 썩은 음식) */
   rotsInto?: number;
+  /** 무기: 근접이면 reach 안의 것을 베고, 원거리면 ammo 를 소비해 발사체를 쏜다 */
+  weapon?: WeaponDef;
   /** 기본 가격 (금화). 없으면 거래할 수 없다 */
   value?: number;
 }

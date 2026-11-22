@@ -48,6 +48,24 @@ export class DeckNav {
     return best;
   }
 
+  /** 배 전체에서 (x,y,z)에 가장 가까운 설 수 있는 칸 (먼 목표를 향해 갑판 끝으로 갈 때) */
+  closestWalkable(x: number, y: number, z: number): Cell | null {
+    const s = this.ship;
+    let best: Cell | null = null;
+    let bd = Infinity;
+    for (let cy = s.minY - 1; cy <= s.maxY + 1; cy++)
+      for (let cz = s.minZ - 1; cz <= s.maxZ + 1; cz++)
+        for (let cx = s.minX - 1; cx <= s.maxX + 1; cx++) {
+          if (!this.walkable(cx, cy, cz)) continue;
+          const d = (cx + 0.5 - x) ** 2 + (cy - y) ** 2 * 4 + (cz + 0.5 - z) ** 2;
+          if (d < bd) {
+            bd = d;
+            best = [cx, cy, cz];
+          }
+        }
+    return best;
+  }
+
   /** from 칸에서 to 칸까지의 길 (칸 목록, from 은 빼고 to 를 포함). 못 가면 null, 이미 같은 칸이면 [] */
   path(from: Cell, to: Cell): Cell[] | null {
     if (from[0] === to[0] && from[1] === to[1] && from[2] === to[2]) return [];

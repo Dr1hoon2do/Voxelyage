@@ -1,0 +1,334 @@
+/**
+ * CombatSystem — 전투의 규칙: 선분 충돌 검사, 근접 공격, 총, 대포, 폭발, 적 찾기.
+ * 피해는 항상 LivingEntity.takeDamage(엔티티)나 VitalsSystem.damage(플레이어)를 지난다.
+ */
+import { CONFIG } from '../core/config';
+import { SEA_LEVEL } from '../core/constants';
+import { hash2 } from '../core/noise';
+import { isAlly, isHostile } from '../combat/teams';
+import { Bullet } from '../entity/bullet';
+import { Cannonball } from '../entity/cannonball';
+import { LivingEntity } from '../entity/livingEntity';
+import { ITEMS } from '../gameplay/items';
+import type { WeaponDef } from '../gameplay/itemRegistry';
+import { Item } from '../gameplay/content/itemIds';
+import type { PlayerState } from '../player';
+import type { Ship } from '../ships/ship';
+import type { Sim, Target } from '../sim';
+import { BLOCK_SOLID, Block } from '../world/blocks';
+import { MATERIAL } from '../world/materials';
+import { raycastVoxels } from '../world/raycast';
+
+export type RayTestHit =
+  | { kind: 'block'; x: number; y: number; z: number; dist: number; bx: number; by: number; bz: number }
+  | { kind: 'ship'; x: number; y: number; z: number; dist: number; ship: Ship; bx: number; by: number; bz: number }
+  | { kind: 'entity'; x: number; y: number; z: number; dist: number; entity: LivingEntity }
+  | { kind: 'player'; x: number; y: number; z: number; dist: number; player: PlayerState }
+  | { kind: 'water'; x: number; y: number; z: number; dist: number };
+
+export interface RayOpts {
+  /** 쏜 편 (같은 편은 맞지 않는다) */
+  team: string;
+  ignoreEntity?: number;
+  ignorePlayer?: number;
+  /** 이 배는 맞은 것으로 치지 않는다 (쏜 배의 난간·갑판을 갓 떠난 포탄) */
+  ignoreShip?: number;
+  /** 수면에 닿는 것을 맞은 것으로 볼까 (기본 true) */
+  water?: boolean;
+}
+
+export interface Foe {
+  kind: 'entity' | 'player';
+  entity?: LivingEntity;
+  player?: PlayerState;
+  /** 발 위치 (월드) */
+  x: number;
+  y: number;
+  z: number;
+  dist: number;
+}
+
+const SURFACE = SEA_LEVEL - 0.12;
+const PLAYER_R = 0.35;
+const PLAYER_H = 1.8;
+const CANNON_COOLDOWN = 1.6;
+const MAX_BREAK = 26;
+
+/** 시선 yaw/pitch 의 방향 벡터 (전방 = (−sin yaw, −cos yaw)) */
+export function lookDir(yaw: number, pitch: number): { x: number; y: number; z: number } {
+  const c = Math.cos(pitch);
+  return { x: -Math.sin(yaw) * c, y: Math.sin(pitch), z: -Math.cos(yaw) * c };
+}
+
+/** 선분(origin + dir·t, 0≤t≤maxT)과 세로 원기둥의 첫 교차 t. 없으면 null */
+function rayCylinder(ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, cx: number, cy: number, cz: number, r: number, h: number, maxT: number): number | null {
+  const a = dx * dx + dz * dz;
+  const rx = ox - cx, rz = oz - cz;
+  let t: number;
+  if (a < 1e-9) {
+    if (rx * rx + rz * rz > r * r) return null;
+    // 거의 수직: 높이 구간만 본다
+    const t0 = (cy - oy) / (dy || 1e-9), t1 = (cy + h - oy) / (dy || 1e-9);
+    t = Math.max(0, Math.min(t0, t1));
+    if (t > Math.max(t0, t1) || t > maxT) return null;
+    return t;
+  }
+  const b = 2 * (rx * dx + rz * dz);
+  const c = rx * rx + rz * rz - r * r;
+  const disc = b * b - 4 * a * c;
+  if (disc < 0) return null;
+  const sq = Math.sqrt(disc);
+  t = c <= 0 ? 0 : (-b - sq) / (2 * a); // 이미 안에 있으면 0
+  if (t < 0 || t > maxT) return null;
+  const y = oy + dy * t;
+  if (y < cy - 0.05 || y > cy + h + 0.05) return null;
+  return t;
+}
+
+export class CombatSystem {
+  private readonly cannons = new Map<string, { loaded: boolean; readyAt: number }>();
+  private seq = 0;
+
+  constructor(private readonly sim: Sim) {}
+
+  /* ---------------- 선분 충돌 ---------------- */
+  rayTest(ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, len: number, o: RayOpts): RayTestHit | null {
+    const sim = this.sim;
+    let best: RayTestHit | null = null;
+    const consider = (h: RayTestHit) => {
+      if (!best || h.dist < best.dist) best = h;
+    };
+    // 지형 블록
+    const wh = raycastVoxels((x, y, z) => {
+      const b = sim.world.getBlock(x, y, z);
+      return b > 0 && BLOCK_SOLID[b] === 1;
+    }, ox, oy, oz, dx, dy, dz, len);
+    if (wh) consider({ kind: 'block', x: ox + dx * wh.dist, y: oy + dy * wh.dist, z: oz + dz * wh.dist, dist: wh.dist, bx: wh.x, by: wh.y, bz: wh.z });
+    // 배
+    for (const s of sim.ships) {
+      if (s.id === o.ignoreShip) continue;
+      if (Math.hypot(ox - s.x, oy - s.y, oz - s.z) > s.radius + len + 1) continue;
+      const h = s.raycast(ox, oy, oz, dx, dy, dz, len);
+      if (h) consider({ kind: 'ship', x: ox + dx * h.dist, y: oy + dy * h.dist, z: oz + dz * h.dist, dist: h.dist, ship: s, bx: h.x, by: h.y, bz: h.z });
+    }
+    // 생명체와 플레이어
+    for (const e of sim.entities.list) {
+      if (!(e instanceof LivingEntity) || e.removed || e.dead || e.id === o.ignoreEntity || isAlly(o.team, e.team)) continue;
+      const w = e.worldPos(sim);
+      const t = rayCylinder(ox, oy, oz, dx, dy, dz, w.x, w.y, w.z, e.width / 2, e.height, len);
+      if (t !== null) consider({ kind: 'entity', x: ox + dx * t, y: oy + dy * t, z: oz + dz * t, dist: t, entity: e });
+    }
+    if (!isAlly(o.team, 'player')) {
+      for (const p of sim.players) {
+        if (p.dead || p.id === o.ignorePlayer) continue;
+        const t = rayCylinder(ox, oy, oz, dx, dy, dz, p.x, p.y, p.z, PLAYER_R, PLAYER_H, len);
+        if (t !== null) consider({ kind: 'player', x: ox + dx * t, y: oy + dy * t, z: oz + dz * t, dist: t, player: p });
+      }
+    }
+    // 수면
+    if (o.water !== false && dy < -1e-6 && oy > SURFACE) {
+      const t = (SURFACE - oy) / dy;
+      if (t >= 0 && t <= len) consider({ kind: 'water', x: ox + dx * t, y: SURFACE, z: oz + dz * t, dist: t });
+    }
+    return best;
+  }
+
+  /* ---------------- 적 찾기 ---------------- */
+  /** team 편이 (x,y,z) 근처 range m 안에서 적대하는 가장 가까운 상대 (생명체 또는 플레이어) */
+  nearestFoe(team: string, x: number, y: number, z: number, range: number, excludeEntity = 0): Foe | null {
+    let best: Foe | null = null;
+    for (const e of this.sim.entities.list) {
+      if (!(e instanceof LivingEntity) || e.removed || e.dead || e.id === excludeEntity || !isHostile(team, e.team)) continue;
+      const w = e.worldPos(this.sim);
+      const d = Math.hypot(w.x - x, w.y - y, w.z - z);
+      if (d < range && (!best || d < best.dist)) best = { kind: 'entity', entity: e, x: w.x, y: w.y, z: w.z, dist: d };
+    }
+    if (isHostile(team, 'player')) {
+      for (const p of this.sim.players) {
+        if (p.dead) continue;
+        const d = Math.hypot(p.x - x, p.y - y, p.z - z);
+        if (d < range && (!best || d < best.dist)) best = { kind: 'player', player: p, x: p.x, y: p.y, z: p.z, dist: d };
+      }
+    }
+    return best;
+  }
+
+  /* ---------------- 플레이어 공격 ---------------- */
+  weaponOf(p: PlayerState): { key: number; def: WeaponDef } | null {
+    const inv = this.sim.inventoryOf(p);
+    const d = inv.held ? ITEMS[inv.held] : undefined;
+    return d?.weapon ? { key: inv.held, def: d.weapon } : null;
+  }
+
+  /**
+   * 공격한다 (시선 방향 dir): 근접 무기·도구·맨손이면 reach 안의 생명체를 치고, 총이면 발사한다.
+   * 쿨다운 중이면 아무 일도 없다.
+   */
+  attack(p: PlayerState, dx: number, dy: number, dz: number): { ok: boolean; hit: boolean; text?: string } {
+    if (p.dead) return { ok: false, hit: false };
+    const w = this.weaponOf(p);
+    if (w?.def.kind === 'ranged') return this.fire(p, w.def, dx, dy, dz);
+    if (p.swingCd > 0.05) return { ok: false, hit: false };
+    const inv = this.sim.inventoryOf(p);
+    const tool = inv.tool();
+    const def = w?.def;
+    const reach = def?.reach ?? 2.2;
+    const base = def?.damage ?? (tool.cls === 'axe' ? 9 : tool.cls === 'pick' ? 7 : tool.cls === 'shovel' ? 6 : 4);
+    p.swingCd = def?.cooldown ?? 0.6;
+    const strong = this.sim.vitals.canWork(p);
+    this.sim.vitals.spend(p, CONFIG.vitals.swingCost * 1.3);
+    const h = this.rayTest(p.x, p.y + CONFIG.player.eye, p.z, dx, dy, dz, reach, { team: 'player', ignorePlayer: p.id, water: false });
+    if (h && h.kind === 'entity') {
+      h.entity.takeDamage(base * (strong ? 1 : 0.5), this.sim, 'player');
+      this.sim.effects.push('hit', h.x, h.y, h.z, 1);
+      return { ok: true, hit: true };
+    }
+    return { ok: true, hit: false };
+  }
+
+  private fire(p: PlayerState, def: WeaponDef, dx: number, dy: number, dz: number): { ok: boolean; hit: boolean; text?: string } {
+    if (p.swingCd > 0.05) return { ok: false, hit: false };
+    const inv = this.sim.inventoryOf(p);
+    if (def.ammo !== undefined && !inv.has(def.ammo)) {
+      p.swingCd = 0.3;
+      this.sim.events.push(p.id, '탄환이 없다', 'bad');
+      return { ok: false, hit: false, text: '탄환이 없다' };
+    }
+    if (def.ammo !== undefined) inv.remove(def.ammo, 1);
+    p.swingCd = def.cooldown;
+    this.spawnBullet(def.damage, def.speed ?? 80, def.spread ?? 0.02, 'player', 0, p.id, p.groundShip, p.x, p.y + CONFIG.player.eye, p.z, dx, dy, dz);
+    return { ok: true, hit: false };
+  }
+
+  /** 총알을 쏜다 (플레이어·선원 공용). 흩어짐은 결정적 난수 */
+  spawnBullet(damage: number, speed: number, spread: number, team: string, shooterEntity: number, shooterPlayer: number, ignoreShip: number, x: number, y: number, z: number, dx: number, dy: number, dz: number): void {
+    const n = this.seq++;
+    const jx = (hash2(n, 1, this.sim.seed) - 0.5) * 2 * spread, jy = (hash2(n, 2, this.sim.seed) - 0.5) * 2 * spread, jz = (hash2(n, 3, this.sim.seed) - 0.5) * 2 * spread;
+    let vx = dx + jx, vy = dy + jy, vz = dz + jz;
+    const l = Math.hypot(vx, vy, vz) || 1;
+    vx = (vx / l) * speed; vy = (vy / l) * speed; vz = (vz / l) * speed;
+    const sx = x + dx * 0.8, sy = y + dy * 0.8 - 0.1, sz = z + dz * 0.8;
+    this.sim.entities.spawn(new Bullet(this.sim.entities.newId(), team, shooterEntity, shooterPlayer, sx, sy, sz, vx, vy, vz, damage, ignoreShip));
+    this.sim.effects.push('muzzle', sx, sy, sz, 0.8);
+  }
+
+  /* ---------------- 대포 ---------------- */
+  private cannonKey(t: Target): string {
+    return `${t.kind === 'ship' ? t.ship!.id : 0}:${t.x},${t.y},${t.z}`;
+  }
+
+  cannonLoaded(t: Target): boolean {
+    return this.cannons.get(this.cannonKey(t))?.loaded ?? false;
+  }
+
+  /** 대포를 쓴다: 장전돼 있지 않으면 포탄·화약 한 개씩 써서 장전하고, 장전돼 있으면 시선 방향으로 쏜다 */
+  useCannon(p: PlayerState, t: Target): { ok: boolean; text: string } {
+    const key = this.cannonKey(t);
+    let c = this.cannons.get(key);
+    if (!c) {
+      c = { loaded: false, readyAt: 0 };
+      this.cannons.set(key, c);
+    }
+    const inv = this.sim.inventoryOf(p);
+    if (!c.loaded) {
+      if (!inv.has(Item.Cannonball) || !inv.has(Item.Gunpowder)) return { ok: false, text: '장전하려면 포탄과 화약이 필요하다' };
+      inv.remove(Item.Cannonball, 1);
+      inv.remove(Item.Gunpowder, 1);
+      c.loaded = true;
+      return { ok: true, text: '대포를 장전했다' };
+    }
+    if (this.sim.time < c.readyAt) return { ok: false, text: '아직 식지 않았다' };
+    const d = lookDir(p.yaw, Math.max(-0.12, Math.min(0.4, p.pitch)));
+    const pos = t.kind === 'ship' ? t.ship!.localToWorld(t.x + 0.5, t.y + 0.5, t.z + 0.5, { x: 0, y: 0, z: 0 }) : { x: t.x + 0.5, y: t.y + 0.5, z: t.z + 0.5 };
+    this.fireCannon(pos.x, pos.y, pos.z, d.x, d.y, d.z, 'player', 0, p.id, t.kind === 'ship' ? t.ship : undefined);
+    c.loaded = false;
+    c.readyAt = this.sim.time + CANNON_COOLDOWN;
+    return { ok: true, text: '발사!' };
+  }
+
+  /** 대포알을 쏜다 (플레이어·선원 공용). 배에서 쏘면 배의 속도가 더해진다 */
+  fireCannon(x: number, y: number, z: number, dx: number, dy: number, dz: number, team: string, shooterEntity: number, shooterPlayer: number, ship?: Ship): void {
+    const speed = 46;
+    const grace = ship?.id ?? 0;
+    const mx = x + dx * 1.3, my = y + dy * 1.3 + 0.2, mz = z + dz * 1.3;
+    const vx = dx * speed + (ship?.vx ?? 0), vy = dy * speed + (ship?.vy ?? 0), vz = dz * speed + (ship?.vz ?? 0);
+    this.sim.entities.spawn(new Cannonball(this.sim.entities.newId(), team, shooterEntity, shooterPlayer, mx, my, mz, vx, vy, vz, grace));
+    this.sim.effects.push('muzzle', mx, my, mz, 2.2);
+  }
+
+  /** 선원이 쏠 수 있게 대포를 장전해 두는 용 (AI) */
+  loadCannon(shipId: number, x: number, y: number, z: number): void {
+    this.cannons.set(`${shipId}:${x},${y},${z}`, { loaded: true, readyAt: 0 });
+  }
+
+  /** 장전돼 있고 식었으면 true */
+  cannonReady(shipId: number, x: number, y: number, z: number): boolean {
+    const c = this.cannons.get(`${shipId}:${x},${y},${z}`);
+    return !!c && c.loaded && this.sim.time >= c.readyAt;
+  }
+
+  /** 선원이 대포를 쏜다 (장전돼 있어야 한다). 쐈으면 true */
+  crewFireCannon(shipId: number, x: number, y: number, z: number, ship: Ship, dx: number, dy: number, dz: number, team: string, shooterEntity: number): boolean {
+    const c = this.cannons.get(`${shipId}:${x},${y},${z}`);
+    if (!c || !c.loaded || this.sim.time < c.readyAt) return false;
+    const pos = ship.localToWorld(x + 0.5, y + 0.5, z + 0.5, { x: 0, y: 0, z: 0 });
+    this.fireCannon(pos.x, pos.y, pos.z, dx, dy, dz, team, shooterEntity, 0, ship);
+    c.loaded = false;
+    c.readyAt = this.sim.time + CANNON_COOLDOWN + 1.5;
+    return true;
+  }
+
+  /* ---------------- 폭발 ---------------- */
+  /** (x,y,z) 에서 폭발: 주변 생명체·플레이어에 피해(가까울수록 큼, 같은 편 제외), 약한 블록(지형·배)을 부순다 */
+  explode(x: number, y: number, z: number, radius: number, damage: number, team: string): void {
+    const sim = this.sim;
+    sim.effects.push('explosion', x, y, z, radius);
+    const reach = radius + 1.2;
+    for (const e of sim.entities.list) {
+      if (!(e instanceof LivingEntity) || e.removed || e.dead || isAlly(team, e.team)) continue;
+      const w = e.worldPos(sim);
+      const d = Math.hypot(w.x - x, w.y + e.height / 2 - y, w.z - z);
+      if (d < reach) e.takeDamage(damage * (1 - d / reach), sim, team);
+    }
+    if (!isAlly(team, 'player')) {
+      for (const p of sim.players) {
+        if (p.dead) continue;
+        const d = Math.hypot(p.x - x, p.y + 0.9 - y, p.z - z);
+        if (d < reach) sim.vitals.damage(p, damage * (1 - d / reach), '폭발');
+      }
+    }
+    // 블록
+    let broken = 0;
+    const R = Math.ceil(radius);
+    const tryBreak = (kind: 'world' | 'ship', ship: Ship | undefined, bx: number, by: number, bz: number, d: number) => {
+      if (broken >= MAX_BREAK) return;
+      const body = ship ? ship.body : sim.world;
+      const id = body.getBlock(bx, by, bz);
+      const m = MATERIAL[id];
+      if (id <= 0 || id === Block.Water || !m || m.work > 250) return;
+      if (hash2(bx * 31 + by, bz + Math.floor(sim.time * 10), sim.seed + 5) > 1 - (d / radius) ** 2 * 0.8) return;
+      const t: Target = { kind, ship, x: bx, y: by, z: bz, nx: 0, ny: 1, nz: 0, dist: 0, id };
+      sim.mining.breakTarget(t);
+      sim.effects.push('break', bx + 0.5, by + 0.5, bz + 0.5, 1);
+      broken++;
+    };
+    for (let dy = -R; dy <= R; dy++)
+      for (let dz = -R; dz <= R; dz++)
+        for (let dx = -R; dx <= R; dx++) {
+          const d = Math.hypot(dx, dy, dz);
+          if (d > radius) continue;
+          tryBreak('world', undefined, Math.floor(x) + dx, Math.floor(y) + dy, Math.floor(z) + dz, d);
+        }
+    for (const s of [...sim.ships]) {
+      if (Math.hypot(x - s.x, y - s.y, z - s.z) > s.radius + radius) continue;
+      const l = s.worldToLocal(x, y, z, { x: 0, y: 0, z: 0 });
+      for (let dy = -R; dy <= R; dy++)
+        for (let dz = -R; dz <= R; dz++)
+          for (let dx = -R; dx <= R; dx++) {
+            const d = Math.hypot(dx, dy, dz);
+            if (d > radius) continue;
+            tryBreak('ship', s, Math.floor(l.x) + dx, Math.floor(l.y) + dy, Math.floor(l.z) + dz, d);
+          }
+    }
+  }
+}

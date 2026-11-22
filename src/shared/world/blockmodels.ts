@@ -56,8 +56,8 @@ export function rotateBlockBy(id: number, S: ReadonlyArray<number>): number {
 }
 
 /* ---------------- 사용 ---------------- */
-export type UseKind = 'helm' | 'anchor' | 'oar';
-const USE: Record<number, UseKind> = { [Block.Helm]: 'helm', [Block.Anchor]: 'anchor', [Block.Oar]: 'oar' };
+export type UseKind = 'helm' | 'anchor' | 'oar' | 'cannon';
+const USE: Record<number, UseKind> = { [Block.Helm]: 'helm', [Block.Anchor]: 'anchor', [Block.Oar]: 'oar', [Block.Cannon]: 'cannon' };
 /** 이 블록을 '사용'(우클릭/놓기 버튼)하면 일어나는 일. 없으면 null */
 export const useKind = (id: number): UseKind | null => USE[BLOCK_BASE[id]] ?? null;
 export const isHelm = (id: number): boolean => useKind(id) === 'helm';
@@ -124,8 +124,22 @@ function helmModel(): ModelBox[] {
   return boxes;
 }
 
+/** 대포: 검은 포신과 나무 바퀴·받침 (방향 없음 — 쏘는 사람이 보는 쪽으로 나간다) */
+function cannonModel(): ModelBox[] {
+  const IRON = 0x2a2d33, IRON2 = 0x3b3f47;
+  return [
+    box(3, 0, 3, 13, 2.5, 14, 0x5a3b1f), // 받침 수레
+    box(2, 0, 4, 3.4, 4.2, 8, 0x3d2813), box(12.6, 0, 4, 14, 4.2, 8, 0x3d2813), // 바퀴
+    box(5, 3.2, 1.5, 11, 9, 14.5, IRON), // 포신
+    box(5.6, 9, 3, 10.4, 10, 12, IRON2), // 포신 윗면 띠
+    box(6.4, 4.2, 0.4, 9.6, 7.8, 1.5, IRON2), // 포구
+    box(6.8, 9, 12.5, 9.2, 10.4, 14.5, IRON2), // 포미 고리
+  ];
+}
+
 /** 블록 id → 모델 (없으면 일반 정육면체) */
 export const BLOCK_MODEL: (ModelBox[] | undefined)[] = new Array(256).fill(undefined);
+BLOCK_MODEL[Block.Cannon] = cannonModel();
 const HELM_N = helmModel();
 VARIANTS[Block.Helm].forEach((id, f) => (BLOCK_MODEL[id] = rotateModel(HELM_N, f)));
 

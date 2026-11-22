@@ -12,7 +12,7 @@ import { Item } from '../gameplay/items';
 
 /** 'any' 는 맨손이든 도구든 상관없이 쉽게 부서지는 것 (잎, 천 등) */
 export type ToolNeed = 'shovel' | 'axe' | 'pick' | 'any';
-export type ToolClass = 'hand' | 'shovel' | 'axe' | 'pick' | 'rod';
+export type ToolClass = 'hand' | 'shovel' | 'axe' | 'pick' | 'rod' | 'blade' | 'gun';
 
 export interface MaterialInfo {
   tool: ToolNeed;
@@ -42,6 +42,7 @@ const M: Record<number, MaterialInfo> = {
   [Block.Anchor]: { tool: 'pick', work: 80, brittle: 1, yield: [Item.Anchor, 1] },
   [Block.Oar]: { tool: 'axe', work: 15, brittle: 3, yield: [Item.Oar, 1] },
   [Block.Lamp]: { tool: 'any', work: 6, brittle: 6, yield: [Item.Lamp, 1] },
+  [Block.Cannon]: { tool: 'pick', work: 110, brittle: 1, yield: [Item.Cannon, 1] },
   [Block.Stove]: { tool: 'pick', work: 70, brittle: 1, yield: [Item.Stove, 1] },
 };
 
@@ -51,9 +52,9 @@ for (let i = 0; i < 256; i++) MATERIAL[i] = M[BLOCK_BASE[i]];
 
 /** 도구 종류별 효율: [필요 도구][사용한 도구] */
 const EFF: Record<Exclude<ToolNeed, 'any'>, Record<ToolClass, number>> = {
-  shovel: { shovel: 1, hand: 0.25, axe: 0.3, pick: 0.3, rod: 0.25 },
-  axe: { axe: 1, hand: 0.12, shovel: 0.3, pick: 0.3, rod: 0.12 },
-  pick: { pick: 1, hand: 0.02, axe: 0.25, shovel: 0.2, rod: 0.02 },
+  shovel: { shovel: 1, hand: 0.25, axe: 0.3, pick: 0.3, rod: 0.25, blade: 0.2, gun: 0.1 },
+  axe: { axe: 1, hand: 0.12, shovel: 0.3, pick: 0.3, rod: 0.12, blade: 0.5, gun: 0.1 },
+  pick: { pick: 1, hand: 0.02, axe: 0.25, shovel: 0.2, rod: 0.02, blade: 0.1, gun: 0.05 },
 };
 
 /** 한 칸을 맞는 도구 기준으로 부수는 일률 비율 */
@@ -74,7 +75,7 @@ export function damagePerSecond(blockId: number, using: ToolClass, quality = 1):
  * 한 번 휘두르는 데 걸리는 시간(초). 한 번의 타격이 주는 피해 = 초당 피해 × 이 시간이라서,
  * 휘두르는 속도가 달라도 시간 배율에 따른 전체 작업 시간은 그대로다.
  */
-export const SWING_TIME: Record<ToolClass, number> = { hand: 0.6, shovel: 0.65, axe: 0.5, pick: 0.7, rod: 0.6 };
+export const SWING_TIME: Record<ToolClass, number> = { hand: 0.6, shovel: 0.65, axe: 0.5, pick: 0.7, rod: 0.6, blade: 0.45, gun: 0.35 };
 
 /** 한 번 타격이 주는 피해 비율 (1 = 한 칸 완전 파괴) */
 export function damagePerSwing(blockId: number, using: ToolClass, quality = 1): number {

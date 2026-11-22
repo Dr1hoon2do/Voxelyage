@@ -7,6 +7,7 @@ import { useKind, facingOf, FACING_NAME_SHIP, FACING_NAME_WORLD } from '../share
 import { CONFIG } from '../shared/core/config';
 import { SEA_LEVEL, TICK_DT } from '../shared/core/constants';
 import type { CrewCommand } from '../shared/systems/crew';
+import type { SimFx } from '../shared/systems/effects';
 import { ITEMS } from '../shared/gameplay/items';
 import { RECIPES } from '../shared/gameplay/recipes';
 import { initPhysics } from '../shared/physics';
@@ -637,6 +638,7 @@ export class Game implements InputHost {
     this.updateViewModel(now, p, playing);
     this.fx.update(dt);
     this.dropsView.update(sim.drops, now / 1000);
+    for (const f of sim.effects.drain()) this.playFx(f);
     for (const n of sim.events.drain()) if (!n.player || n.player === p.id) this.hud.toast(n.text, n.kind === 'bad' ? 'warn' : n.kind);
     this.fishingView?.update(sim, p, this.viewModel, this.fx);
     this.entityViews?.update(sim, now / 1000);
@@ -720,6 +722,19 @@ export class Game implements InputHost {
     const dmg = body.getDamage(t.x, t.y, t.z);
     this.hud.setMine(Math.min(1, dmg));
     this.hud.setTarget(describeTarget(sim, p, t, inv, dmg, this.touchMode));
+  }
+
+  /** 시뮬레이션이 알린 순간 효과를 입자로 보여 준다 */
+  private playFx(f: SimFx): void {
+    const b = (hex: number, n: number, up = 1) => this.fx.burst(f.x, f.y, f.z, hex, 0, up, 0, n);
+    switch (f.kind) {
+      case 'muzzle': b(0xffb040, 6, 0.3); b(0xb0b0b0, 5, 0.6); break;
+      case 'explosion': b(0xff8a2a, Math.min(14, 8 + Math.round(f.size * 2))); b(0x3a3a3a, 10, 1.4); b(0xe0e0e0, 8, 0.8); break;
+      case 'splash': b(0xcfe8ff, Math.min(16, 8 + Math.round(f.size * 3)), 1.8); break;
+      case 'hit': b(0xffe9c0, 6); b(0xb02020, 4); break;
+      case 'break': b(0x9a7a50, 4); break;
+      case 'smoke': b(0xb8b8b8, 6, 0.5); break;
+    }
   }
 
   /** 선원에게 지시한다 (키 V·X·C·G·B 또는 화면 단추) */

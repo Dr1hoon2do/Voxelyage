@@ -29,6 +29,12 @@ defineNpcKind({
       { item: Item.DriedFruit, max: 10, restock: 3 },
       { item: Item.SmokedFish, max: 10, restock: 3 },
       { item: Item.SaltedFish, max: 8, restock: 2 },
+      { item: Item.Cutlass, max: 3, restock: 1 },
+      { item: Item.Pistol, max: 2, restock: 1 },
+      { item: Item.Bullet, max: 60, restock: 20 },
+      { item: Item.Gunpowder, max: 30, restock: 8 },
+      { item: Item.Cannonball, max: 12, restock: 3 },
+      { item: Item.Cannon, max: 2, restock: 1 },
     ],
   },
 });

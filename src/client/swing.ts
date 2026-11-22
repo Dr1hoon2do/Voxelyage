@@ -42,6 +42,16 @@ export class SwingController {
       this.state = null; // 조타·줄 당기는 중에는 휘두르지 않는다
       return;
     }
+    // 총: 누를 때마다 한 번 쏜다 (휘두르는 모션 없이 반동만)
+    const weapon = sim.combat.weaponOf(p);
+    if (weapon?.def.kind === 'ranged') {
+      this.state = null;
+      if (edge) {
+        const r = sim.attack(p, dir.x, dir.y, dir.z);
+        if (r.ok) this.kick = -0.035;
+      }
+      return;
+    }
     if (!this.state && (edge || (c.mining && this.auto))) {
       this.state = { t: 0, dur: SWING_TIME[sim.inventoryOf(p).tool().cls], hit: false };
     }
@@ -57,6 +67,16 @@ export class SwingController {
 
   /** 타격 순간: 조준한 블록에 피해를 주고 반응(파편, 번쩍임, 화면 흔들림)을 낸다 */
   private hit(sim: Sim, p: PlayerState, t: Target | null, eye: THREE.Vector3, d: THREE.Vector3): void {
+    // 전투: 칼 같은 무기를 들었거나 생명체를 조준했으면 공격이다 (블록 캐기 대신)
+    const weapon = sim.combat.weaponOf(p);
+    if (weapon?.def.kind === 'melee' || t?.kind === 'entity') {
+      const r = sim.attack(p, d.x, d.y, d.z);
+      if (r.ok) this.kick = r.hit ? -0.03 : -0.008;
+      if (r.hit || t?.kind === 'entity' || weapon?.def.kind === 'melee') {
+        if (r.hit) this.hitFlash = 1;
+        if (r.hit || t?.kind === 'entity') return;
+      }
+    }
     const m = t ? MATERIAL[t.id] : undefined;
     if (!t || !m) {
       this.kick = -0.006; // 헛스윙: 손맛이 약하다

@@ -15,10 +15,14 @@ export const Item = {
   Anchor: 13,
   Oar: 14,
   Stove: 15,
+  Cannon: 16,
   Shovel: 20,
   Axe: 21,
   Pickaxe: 22,
   FishingRod: 23,
+  /** 무기 */
+  Cutlass: 24,
+  Pistol: 25,
   Backpack: 30,
   /** 음식과 소금 */
   Rotten: 40,
@@ -29,6 +33,10 @@ export const Item = {
   SaltedFish: 45,
   DriedFruit: 46,
   Salt: 47,
+  /** 탄약 */
+  Bullet: 50,
+  Gunpowder: 51,
+  Cannonball: 52,
   /** 금화 */
   Coin: 48,
 } as const;

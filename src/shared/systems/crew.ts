@@ -53,8 +53,10 @@ export class CrewSystem {
     return o;
   }
 
-  crewOf(shipId: number): CrewMember[] {
-    return this.sim.entities.ofType(CrewMember).filter((c) => c.ship === shipId && !c.removed);
+  /** 그 배에 탄 선원 (team 을 주면 그 편만: 기본은 그 배를 모는 편) */
+  crewOf(shipId: number, team?: string): CrewMember[] {
+    const t = team ?? this.orders.get(shipId)?.team ?? 'player';
+    return this.sim.entities.ofType(CrewMember).filter((c) => c.ship === shipId && !c.removed && c.team === t);
   }
 
   /** 플레이어가 타고 있는(서 있거나 잡고 있는) 배 */
@@ -84,7 +86,7 @@ export class CrewSystem {
       case 'row_fwd': o.rowing = 'fwd'; text = '노를 저어라!'; break;
       case 'row_back': o.rowing = 'back'; text = '거꾸로 저어라!'; break;
       case 'row_stop': o.rowing = 'off'; text = '노를 멈춰라!'; break;
-      case 'halt': Object.assign(o, newOrders(), { sails: 'furl' as const }); text = '멈춰라! 돛을 접고 대기한다'; break;
+      case 'halt': Object.assign(o, newOrders(), { sails: 'furl' as const, team: o.team }); text = '멈춰라! 돛을 접고 대기한다'; break;
       case 'goto':
         o.goto = { x: cmd.x, z: cmd.z };
         o.origin = { x: ship.x, z: ship.z };

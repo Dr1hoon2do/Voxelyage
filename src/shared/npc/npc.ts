@@ -7,6 +7,7 @@ import type { EntityContext, EntitySnapshot } from '../entity/entity';
 import { LivingEntity } from '../entity/livingEntity';
 import { defineEntityType } from '../entity/entityRegistry';
 import type { Sim } from '../sim';
+import { Item } from '../gameplay/content/itemIds';
 import { Merchant, type MerchantSnapshot } from './merchant';
 import { NPC_KINDS } from './kinds';
 import { NpcBrain } from './npcBrain';
@@ -58,8 +59,15 @@ export class Npc extends LivingEntity {
     ctx.body.step(this, dt, w.vx, w.vz);
   }
 
+  /** 죽으면 가진 금화 일부를 떨어뜨린다 */
+  protected onDeath(sim: Sim): void {
+    this.removed = true;
+    const w = this.worldPos(sim);
+    sim.spawnDrop(Item.Coin, 12, w.x, w.y + 1, w.z, 0.3, 1.8, 0.2);
+  }
+
   describe(): string | null {
-    return `${this.name} · ${this.def.title}`;
+    return `${this.name} · ${this.def.title}${this.healthText()}`;
   }
 
   snapshot(): NpcSnapshot {

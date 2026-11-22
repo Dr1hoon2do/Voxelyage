@@ -10,6 +10,9 @@ import { LivingEntity } from './livingEntity';
 import { DeckNav, type Cell } from '../ships/deckNav';
 import { stationsOf } from '../ships/shipStations';
 import type { Sim } from '../sim';
+import { CrewCombat } from './crewCombat';
+import { Item } from '../gameplay/content/itemIds';
+import { hash2 } from '../core/noise';
 
 const WALK = 1.7; // m/s
 const wrap = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));
@@ -31,6 +34,7 @@ export class CrewMember extends LivingEntity {
   private stuckT = 0;
   private lastX = 0;
   private lastZ = 0;
+  private readonly fight = new CrewCombat(this);
 
   constructor(
     id: number,
@@ -58,9 +62,22 @@ export class CrewMember extends LivingEntity {
       : { skin: 0xd9a37a, shirt: 0x2f7a6a, pants: 0x3a3a46, hat: 0xb83a3a };
   }
 
+  /** 죽으면 해적은 전리품(금화·탄약)을 떨어뜨린다 */
+  protected onDeath(sim: Sim): void {
+    this.removed = true;
+    if (this.team === 'pirate') {
+      const w = this.worldPos(sim);
+      const n = Math.floor(8 + hash2(this.id, 5, sim.seed) * 30);
+      sim.spawnDrop(Item.Coin, n, w.x, w.y + 1, w.z, 0.4, 1.8, 0.2);
+      if (hash2(this.id, 6, sim.seed) < 0.6) sim.spawnDrop(Item.Bullet, 4 + Math.floor(hash2(this.id, 7, sim.seed) * 8), w.x, w.y + 1, w.z, -0.3, 1.6, 0.3);
+      if (hash2(this.id, 8, sim.seed) < 0.35) sim.spawnDrop(Item.Gunpowder, 2, w.x, w.y + 1, w.z, 0.1, 1.5, -0.4);
+    }
+    sim.events.push(this.owner, `${this.name} 선원이 쓰러졌다`, this.team === 'pirate' ? '' : 'bad');
+  }
+
   describe(): string | null {
     const role = this.station ? STATION_NAME[this.station.split(':')[0]] ?? '' : '대기';
-    return `${this.name} · 선원 (${role}) — 체력 ${Math.ceil(this.health)}`;
+    return `${this.name} · ${this.team === 'pirate' ? '해적' : '선원'} (${role})${this.healthText()}`;
   }
 
   private cell(): Cell {
@@ -75,11 +92,13 @@ export class CrewMember extends LivingEntity {
       return;
     }
     if (this.dead) return;
+    // 전투: 적이 가까우면 자리보다 싸움이 먼저다
+    this.action = 'none';
+    if (this.fight.update(dt, ctx, ship)) return;
     const st = this.station ? stationsOf(ship).find((s) => s.id === this.station) : undefined;
     if (this.station && !st) this.station = null; // 자리가 없어졌다 (블록이 부서졌다)
     const goal = st?.stand ?? this.restCell(sim, ship);
     const arrived = this.walkTo(ctx, ship, goal, dt);
-    this.action = 'none';
     if (arrived && st) {
       // 자리를 바라보고 일한다
       const yaw = Math.atan2(-(st.look[0] - this.x), -(st.look[1] - this.z));
@@ -99,6 +118,10 @@ export class CrewMember extends LivingEntity {
   }
 
   /** goal 칸까지 갑판 길을 걷는다. 도착했으면 true */
+  moveTo(ctx: EntityContext, ship: NonNullable<ReturnType<Sim['getShip']>>, goal: Cell, dt: number): boolean {
+    return this.walkTo(ctx, ship, goal, dt);
+  }
+
   private walkTo(ctx: EntityContext, ship: NonNullable<ReturnType<Sim['getShip']>>, goal: Cell, dt: number): boolean {
     const here = this.cell();
     const key = goal.join(',');

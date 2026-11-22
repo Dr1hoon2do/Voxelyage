@@ -31,6 +31,11 @@ export abstract class LivingEntity extends Entity {
     return false;
   }
 
+  /** 조준했을 때 덧붙일 체력 문구 */
+  healthText(): string {
+    return this.health < this.maxHealth ? ` — 체력 ${Math.ceil(this.health)}/${this.maxHealth}` : '';
+  }
+
   heal(amount: number): void {
     if (!this.dead) this.health = Math.min(this.maxHealth, this.health + amount);
   }

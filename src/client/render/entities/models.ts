@@ -3,7 +3,10 @@ import { defineEntityModel } from './entityModel';
 import { HumanoidModel } from './humanoidModel';
 
 import { BobberModel } from './bobberModel';
+import { BulletModel, CannonballModel } from './projectileModels';
 
 defineEntityModel('npc', (e) => new HumanoidModel(e));
 defineEntityModel('crew', (e) => new HumanoidModel(e));
 defineEntityModel('bobber', () => new BobberModel());
+defineEntityModel('bullet', () => new BulletModel());
+defineEntityModel('cannonball', () => new CannonballModel());

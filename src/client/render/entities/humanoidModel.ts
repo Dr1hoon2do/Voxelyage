@@ -9,6 +9,8 @@ import { NPC_KINDS } from '../../../shared/npc/kinds';
 import { Npc } from '../../../shared/npc/npc';
 import { CrewMember } from '../../../shared/entity/crewMember';
 import type { EntityModel } from './entityModel';
+import { LivingEntity } from '../../../shared/entity/livingEntity';
+import type { Sim } from '../../../shared/sim';
 
 const BOX = new THREE.BoxGeometry(1, 1, 1);
 
@@ -30,6 +32,7 @@ function limb(parent: THREE.Object3D, color: number, w: number, h: number, d: nu
 }
 
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+const RED = new THREE.Color(1, 0.15, 0.1);
 
 export class HumanoidModel implements EntityModel {
   readonly root = new THREE.Group();
@@ -71,7 +74,7 @@ export class HumanoidModel implements EntityModel {
     body.add(head);
   }
 
-  update(e: Entity, dt: number, time: number): void {
+  update(e: Entity, dt: number, time: number, sim: Sim): void {
     // 걸음: 걷는 속력에 비례해 다리·팔이 엇갈려 흔들린다
     this.walk += (Math.min(1, e.speed / 1.1) - this.walk) * Math.min(1, dt * 8);
     this.phase += e.speed * 6.2 * dt;
@@ -110,8 +113,27 @@ export class HumanoidModel implements EntityModel {
     // 몸: 걸음마다 오르내리고, 서 있을 때는 숨 쉰다
     this.body.position.y = Math.abs(Math.sin(this.phase)) * 0.05 * this.walk + Math.sin(time * 1.8 + e.id) * 0.01 * (1 - this.walk);
     this.body.rotation.z = Math.sin(this.phase) * 0.03 * this.walk;
+    // 맞으면 잠깐 붉게 번쩍인다
+    const hurt = e instanceof LivingEntity ? Math.max(0, 1 - (sim.time - e.hurtAt) / 0.3) : 0;
+    this.tintHurt(hurt);
     // 머리: 눈에 띈 플레이어를 따라간다
     this.head.rotation.y += (e.headYaw - this.head.rotation.y) * Math.min(1, dt * 10);
+  }
+
+  private tinted: { mesh: THREE.Mesh; base: THREE.Color }[] | null = null;
+  private lastHurt = 0;
+
+  private tintHurt(f: number): void {
+    if (f === 0 && this.lastHurt === 0) return;
+    this.lastHurt = f;
+    if (!this.tinted) {
+      this.tinted = [];
+      this.root.traverse((o) => {
+        const m = o as THREE.Mesh;
+        if (m.isMesh) this.tinted!.push({ mesh: m, base: (m.material as THREE.MeshBasicMaterial).color.clone() });
+      });
+    }
+    for (const t of this.tinted) (t.mesh.material as THREE.MeshBasicMaterial).color.copy(t.base).lerp(RED, f * 0.75);
   }
 
   dispose(): void {

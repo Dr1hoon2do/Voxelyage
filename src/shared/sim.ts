@@ -42,6 +42,8 @@ import { StationSystem } from './systems/stations';
 import { VitalsSystem } from './systems/vitals';
 import { WeatherSystem } from './systems/weather';
 import { CrewSystem, type CrewCommand } from './systems/crew';
+import { CombatSystem } from './systems/combat';
+import { SimEffects } from './systems/effects';
 import type { OrdersSnapshot } from './ships/shipOrders';
 import './entity/crewMember';
 import { Item } from './gameplay/content/itemIds';
@@ -128,6 +130,9 @@ export class Sim implements PlayerContext {
   readonly vitals = new VitalsSystem(this);
   readonly weather = new WeatherSystem(this);
   readonly crew = new CrewSystem(this);
+  readonly combat = new CombatSystem(this);
+  /** 화면에 알릴 순간 효과 (총구 불꽃, 폭발 …) */
+  readonly effects = new SimEffects();
   /** 화폐 아이템 id (사망 시 일부를 잃는다) */
   readonly coinItem = Item.Coin;
   /** 월드를 돌아다니는 모든 엔티티 (NPC, 이후 동물·물고기 …) */
@@ -424,6 +429,11 @@ export class Sim implements PlayerContext {
   /** 플레이어에게 피해를 준다 (원인은 화면에 표시된다). 죽으면 true */
   damagePlayer(p: PlayerState, amount: number, cause: string): boolean {
     return this.vitals.damage(p, amount, cause);
+  }
+
+  /** 공격한다 (시선 방향): 무기·도구로 앞의 생명체를 치거나 총을 쏜다 */
+  attack(p: PlayerState, dx: number, dy: number, dz: number) {
+    return this.combat.attack(p, dx, dy, dz);
   }
 
   /** 선원에게 지시한다 (돛, 닻, 노, 목적지, 정지) */

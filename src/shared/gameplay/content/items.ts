@@ -39,3 +39,11 @@ defineItem({ id: Item.SaltedFish, name: '소금 절임 생선', mass: 0.7, kind:
 defineItem({ id: Item.DriedFruit, name: '말린 열매', mass: 0.15, kind: 'material', hex: 0x8a3a2a, food: { nutrition: 0.15 }, shelfLife: 25, value: 8 });
 defineItem({ id: Item.Salt, name: '소금', mass: 0.5, kind: 'material', hex: 0xf2f2f0, value: 4 });
 defineItem({ id: Item.Coin, name: '금화', mass: 0.01, kind: 'material', hex: 0xf2c230 });
+
+/* ---------- 무기와 탄약 ---------- */
+defineItem({ id: Item.Cutlass, name: '커틀러스', mass: 1.4, kind: 'tool', hex: 0xb9c2cc, tool: 'blade', quality: 1, value: 40, weapon: { kind: 'melee', damage: 22, reach: 2.4, cooldown: 0.55 } });
+defineItem({ id: Item.Pistol, name: '부싯돌 권총', mass: 1.1, kind: 'tool', hex: 0x4a4038, tool: 'gun', quality: 1, value: 70, weapon: { kind: 'ranged', damage: 30, reach: 60, cooldown: 1.4, ammo: Item.Bullet, speed: 85, spread: 0.02 } });
+defineItem({ id: Item.Bullet, name: '탄환', mass: 0.03, kind: 'material', hex: 0x8a8d92, value: 1 });
+defineItem({ id: Item.Gunpowder, name: '화약', mass: 0.3, kind: 'material', hex: 0x2d2d2f, value: 6 });
+defineItem({ id: Item.Cannonball, name: '포탄', mass: 4, kind: 'material', hex: 0x1f2125, value: 12 });
+defineItem({ id: Item.Cannon, name: '대포', mass: 40, kind: 'material', hex: 0x2a2d33, block: Block.Cannon, perBlock: 1, value: 90 });
