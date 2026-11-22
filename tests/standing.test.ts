@@ -161,6 +161,28 @@ describe('가파르게 기운 구조물 위', () => {
     expect(localX(sim2.s, sim2.p)).toBeLessThan(y2 + 0.3);
   });
 
+  it('가파른 면을 미끄러질 때 뚝뚝 끊기지 않고 속도가 매끄럽게 붙는다 (월드↔구조물 모드를 오가지 않는다)', () => {
+    for (const deg of [55, 65]) {
+      const { sim, s, p } = setup(deg, 0);
+      for (let i = 0; i < 10; i++) sim.tick(TICK_DT, [emptyInput()]); // 내려앉기
+      let prev = localX(s, p);
+      let prevD = 0;
+      let drops = 0;
+      let airborne = 0;
+      for (let i = 0; i < 60; i++) {
+        sim.tick(TICK_DT, [emptyInput()]);
+        const x = localX(s, p);
+        const d = prev - x;
+        prev = x;
+        if (d < prevD * 0.7) drops++; // 속도가 눈에 띄게 떨어짐
+        prevD = d;
+        if (p.groundShip !== s.id) airborne++;
+      }
+      expect(drops).toBe(0);
+      expect(airborne).toBe(0); // 내내 구조물 위
+    }
+  });
+
   it('가파른 면에서도 옆으로는 걸을 수 있다 (점프를 누르고 있어야만 움직이는 일이 없다)', () => {
     const { sim, s, p } = setup(65, 3);
     p.yaw = -Math.PI / 2; // +x(오르막) 쪽을 본다: 오른쪽이 z

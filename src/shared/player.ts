@@ -78,6 +78,8 @@ export const emptyInput = (): PlayerInput => ({
 });
 
 const SNAP_DOWN = 0.12;
+/** 구조물 위(로컬 좌표계)에서의 지면 흡착 거리 */
+const SNAP_DOWN_SHIP = 0.3;
 /** 수직 이동에서 선박과의 충돌 반경을 줄이는 폭. 살짝 기운 선체 벽을 따라 오를 때 미세하게 파고들어 막히는 것을 막는다 */
 const SKIN = 0.012;
 /** 몸이 구조물에 가하는 반작용 가속도의 상한 (m/s²) */
@@ -303,7 +305,9 @@ function stepOnShip(ctx: PlayerContext, p: PlayerState, input: PlayerInput, dt: 
   p.onGround = false;
   const vyBefore = p.vy;
   let dy = p.vy * dt;
-  if (wasGround && !input.jump && p.vy <= 0) dy = Math.min(dy, -SNAP_DOWN); // 지면 흡착
+  // 지면 흡착. 월드에서 기운 구조물에 내려앉으면 월드에서 똑바로 선 캡슐은 로컬 갑판에서 r(1-cosθ)(≤0.2m) 떠 있게 된다.
+  // 흡착 거리가 그보다 짧으면 이 틱에 붙지 못해 월드로 떨어지길 반복하며 뚝뚝 끊겨 미끄러진다
+  if (wasGround && !input.jump && p.vy <= 0) dy = Math.min(dy, -SNAP_DOWN_SHIP);
   if (moveAxisG(l, col, 1, dy)) {
     if (vyBefore < 0) p.onGround = true;
     p.vy = 0;
