@@ -15,6 +15,8 @@ import { Sim, type Target } from '../shared/sim';
 import { AnchorViews } from './render/anchorView';
 import { BalanceView } from './render/balanceView';
 import { FishingView } from './render/fishingView';
+import { NpcViews } from './render/npcView';
+import { TradeUi } from './ui/tradeUi';
 import { PhysicsDebugView } from './render/physicsDebug';
 import { ChunkManager } from './render/chunkManager';
 import { LodTerrain } from './render/lodTerrain';
@@ -34,7 +36,7 @@ import { seedFromText } from './util';
 
 export { seedFromText };
 
-type State = 'menu' | 'loading' | 'ready' | 'playing' | 'paused' | 'inv';
+type State = 'menu' | 'loading' | 'ready' | 'playing' | 'paused' | 'inv' | 'trade';
 
 const $ = (id: string) => document.getElementById(id) as HTMLElement;
 
@@ -69,6 +71,9 @@ export class Game implements InputHost {
   private physView: PhysicsDebugView | null = null;
   private balanceView: BalanceView | null = null;
   private fishingView: FishingView | null = null;
+  private npcViews: NpcViews | null = null;
+  private readonly tradeUi: TradeUi;
+  private tradeNpc = 0;
   private anomalySeen = 0;
   private fullToastAt = 0;
 
@@ -91,6 +96,11 @@ export class Game implements InputHost {
       (id) => this.craftRecipe(id),
       () => (this.sim && this.player ? this.sim.stationsNear(this.player) : []),
     );
+    this.tradeUi = new TradeUi({
+      buy: (item, n) => this.tradeAct(() => this.sim!.buyFrom(this.player!, this.tradeNpc, item, n)),
+      sell: (key, n) => this.tradeAct(() => this.sim!.sellTo(this.player!, this.tradeNpc, key, n)),
+      close: () => this.closeTrade(),
+    });
     this.viewModel = new ViewModel(this.gl.camera);
     this.fx = new Particles(this.gl.scene);
     this.dropsView = new DropsView(this.gl.scene);
@@ -232,6 +242,7 @@ export class Game implements InputHost {
     const use = t ? sim.use(p, t) : null;
     if (use) {
       if (use.type === 'dismount') this.controls.dismount = true;
+      else if (use.type === 'trade') this.openTrade(use.data!);
       else {
         this.hud.toast(use.text, use.ok ? 'good' : 'warn');
         if (use.type === 'mounted') this.hud.toast(this.touchMode ? '왼쪽 스틱: 좌·우 = 조타륜 (방향타 블록이 있어야 듣는다)' : 'A·D 조타륜 / E 내리기');
@@ -273,6 +284,7 @@ export class Game implements InputHost {
   toggleInventory(): void {
     if (this.state === 'playing') this.openInventory();
     else if (this.state === 'inv') this.closeInventory();
+    else if (this.state === 'trade') this.closeTrade();
   }
   private openInventory(): void {
     if (!this.sim || !this.player) return;
@@ -282,6 +294,32 @@ export class Game implements InputHost {
     this.invUi.render(this.sim.inventoryOf(this.player));
     this.screens.show('scrInv');
   }
+  /* ---------------- 거래 ---------------- */
+  private openTrade(npcId: number): void {
+    if (!this.sim || !this.player) return;
+    this.state = 'trade';
+    this.tradeNpc = npcId;
+    this.swing.cancel();
+    this.releaseControls();
+    this.tradeUi.render(this.sim.tradeQuote(this.player, npcId));
+    this.screens.show('scrTrade');
+  }
+  private closeTrade(): void {
+    if (this.state !== 'trade') return;
+    if (!this.touchMode) this.kb.lock();
+    this.state = 'playing';
+    this.last = performance.now();
+    this.screens.show(null);
+    this.presenter.invalidateHotbar();
+  }
+  private tradeAct(f: () => { ok: boolean; text: string }): void {
+    const sim = this.sim, p = this.player;
+    if (!sim || !p) return;
+    const r = f();
+    this.tradeUi.render(sim.tradeQuote(p, this.tradeNpc), r.text);
+    if (!r.ok) this.hud.toast(r.text, 'warn');
+  }
+
   private closeInventory(): void {
     if (this.state !== 'inv') return;
     if (!this.touchMode) this.kb.lock();
@@ -366,6 +404,7 @@ export class Game implements InputHost {
     this.physView.setEnabled(this.settings.get<boolean>('physicsView'));
     this.balanceView = new BalanceView(this.gl.scene);
     this.fishingView = new FishingView(this.gl.scene);
+    this.npcViews = new NpcViews(this.gl.scene);
     this.balanceView.setEnabled(this.settings.get<boolean>('balanceView'));
     sim.recorder = this.settings.get<boolean>('diagnostics') ? this.newRecorder() : null;
     this.anomalySeen = 0;
@@ -388,6 +427,8 @@ export class Game implements InputHost {
     this.balanceView?.dispose();
     this.fishingView?.dispose();
     this.fishingView = null;
+    this.npcViews?.dispose();
+    this.npcViews = null;
     this.physView = null;
     this.balanceView = null;
     this.chunks?.disposeAll();
@@ -487,7 +528,7 @@ export class Game implements InputHost {
   /** 현재 세계를 IndexedDB 에 저장 */
   async flush(): Promise<void> {
     const sim = this.sim;
-    if (!sim || (this.state !== 'playing' && this.state !== 'paused' && this.state !== 'inv')) return;
+    if (!sim || (this.state !== 'playing' && this.state !== 'paused' && this.state !== 'inv' && this.state !== 'trade')) return;
     await this.store.save(sim.snapshot(), sim.world.takeDirty(), sim.world.takeDamageDirty());
   }
 
@@ -558,6 +599,7 @@ export class Game implements InputHost {
     this.dropsView.update(sim.drops, now / 1000);
     for (const n of sim.events.drain()) if (!n.player || n.player === p.id) this.hud.toast(n.text, n.kind === 'bad' ? 'warn' : n.kind);
     this.fishingView?.update(sim, p, this.eye, this.dir, now / 1000);
+    this.npcViews?.update(sim, now / 1000);
     this.presenter.updatePickHint(sim, p, playing, this.touchMode);
     this.presenter.update(now, sim, p, this.settings.get<boolean>('waterlineView'));
     this.gl.render();

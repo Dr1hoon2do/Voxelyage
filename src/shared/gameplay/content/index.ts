@@ -2,3 +2,4 @@
 import './items';
 import './recipes';
 import './interactions';
+import './npcKinds';

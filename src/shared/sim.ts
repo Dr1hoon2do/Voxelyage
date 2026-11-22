@@ -39,13 +39,18 @@ import { SpoilageSystem } from './systems/spoilage';
 import { HungerSystem, type EatResult } from './systems/hunger';
 import { FishingSystem } from './systems/fishing';
 import { StationSystem } from './systems/stations';
+import { NpcSystem } from './systems/npcs';
+import { TradeSystem } from './systems/trade';
+import type { NpcSnapshot } from './npc/npc';
 import type { Station } from './gameplay/recipes';
 import { WaterFill } from './world/water';
 import { World } from './world/world';
 import { WorldGen } from './world/worldgen';
 
 export interface Target extends RayHit {
-  kind: 'world' | 'ship';
+  kind: 'world' | 'ship' | 'npc';
+  /** NPC 를 조준했을 때 그 NPC 의 id */
+  npc?: number;
   ship?: Ship;
   id: number;
   /** 돛 줄을 조준했을 때: 어느 줄인가와 그 돛 뭉치 id (x,y,z 는 뭉치의 칸 하나) */
@@ -69,6 +74,10 @@ export interface SimSnapshot {
   players: PlayerState[];
   drops?: DropSnapshot[];
   anchors?: AnchorSnapshot[];
+  npcs?: NpcSnapshot[];
+  nextNpcId?: number;
+  /** 상인을 이미 세운 항구 표식 */
+  harbors?: string[];
 }
 
 export class Sim implements PlayerContext {
@@ -103,6 +112,8 @@ export class Sim implements PlayerContext {
   readonly hunger = new HungerSystem(this);
   readonly fishing = new FishingSystem(this);
   readonly stations = new StationSystem(this);
+  readonly npcs = new NpcSystem(this);
+  readonly trade = new TradeSystem(this);
   /** 플레이어에게 알릴 소식 (클라이언트가 꺼내 토스트로 보여 준다) */
   readonly events = new SimEvents();
   private readonly impacts = new ImpactSystem(this);
@@ -131,6 +142,7 @@ export class Sim implements PlayerContext {
       }
     };
     this.windBase = hash2(seed, 77, 5) * Math.PI * 2;
+    this.npcs.autoFound = !opts.generate;
   }
 
   getShip(id: number): Ship | undefined {
@@ -189,6 +201,7 @@ export class Sim implements PlayerContext {
     this.hunger.update(dt);
     this.fishing.update(dt);
     this.spoilage.update(dt);
+    this.npcs.update(dt);
     this.recorder?.record(this, inputs[0]);
     // 가만히 놓인 잔해는 월드 블록으로 다시 굳는다
     for (const s of [...this.ships]) if (s.debris && s.asleep && !s.noSolidify && !s.floating) this.collapse.trySolidify(s);
@@ -251,6 +264,11 @@ export class Sim implements PlayerContext {
       ox, oy, oz, dx, dy, dz, reach,
     );
     if (wh) best = { ...wh, kind: 'world', id: this.world.getBlock(wh.x, wh.y, wh.z) };
+    const nh = this.npcs.pick(ox, oy, oz, dx, dy, dz, reach);
+    if (nh && (!best || nh.dist < best.dist)) {
+      const w = this.npcs.worldPos(nh.npc);
+      best = { x: Math.floor(w.x), y: Math.floor(w.y), z: Math.floor(w.z), nx: 0, ny: 0, nz: 0, dist: nh.dist, kind: 'npc', id: 0, npc: nh.npc.id };
+    }
     for (const s of this.ships) {
       if (Math.hypot(ox - s.x, oy - s.y, oz - s.z) > s.radius + reach + 1) continue;
       const h = s.raycast(ox, oy, oz, dx, dy, dz, reach);
@@ -355,6 +373,17 @@ export class Sim implements PlayerContext {
     return this.stations.available(player);
   }
 
+  /** 상인 시세 */
+  tradeQuote(player: PlayerState, npcId: number) {
+    return this.trade.quote(player, npcId);
+  }
+  buyFrom(player: PlayerState, npcId: number, item: number, n = 1) {
+    return this.trade.buy(player, npcId, item, n);
+  }
+  sellTo(player: PlayerState, npcId: number, key: number, n = 1) {
+    return this.trade.sell(player, npcId, key, n);
+  }
+
   /** 손에 든 음식을 먹는다 */
   eat(player: PlayerState): EatResult {
     return this.hunger.eat(player);
@@ -376,6 +405,9 @@ export class Sim implements PlayerContext {
       players: this.players.map((p) => ({ ...p })),
       inventories: [...this.inventories].map(([id, inv]) => [id, inv.snapshot()]),
       anchors: this.anchorSystem.snapshot(),
+      npcs: this.npcs.snapshot().npcs,
+      nextNpcId: this.npcs.nextId,
+      harbors: this.npcs.snapshot().founded,
       drops: this.drops.filter((d) => !d.ship).map((d) => ({ id: d.id, item: d.item, n: d.n, x: d.x, y: d.y, z: d.z, age: d.age })),
     };
   }
@@ -395,6 +427,7 @@ export class Sim implements PlayerContext {
     for (const d of s.drops ?? []) sim.drops.push({ ...d, vx: 0, vy: 0, vz: 0, ship: 0 });
     sim.dropSystem.nextId = Math.max(1, ...sim.drops.map((d) => d.id + 1));
     sim.anchorSystem.restore(s.anchors);
+    sim.npcs.restore(s.npcs, s.nextNpcId, s.harbors);
     return sim;
   }
 }

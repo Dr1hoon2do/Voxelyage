@@ -7,16 +7,30 @@ import { CONFIG } from '../core/config';
 import { CHUNK_SIZE as N, CHUNK_VOLUME, SEA_LEVEL, SEA_Y } from '../core/constants';
 import { fbm2, smoothstep } from '../core/noise';
 import { StructurePlanner, type BlockWriter, type StructureInstance } from './structures';
-import { IslandType } from './structures/island';
+import { IslandType, type HarborSite } from './structures/island';
 
 export class WorldGen {
   readonly planner: StructurePlanner;
   private readonly near: StructureInstance[] = [];
   private readonly tmp: StructureInstance[] = [];
   private readonly columns = new Map<number, Int16Array>();
+  private readonly islands: IslandType;
 
   constructor(readonly seed: number) {
-    this.planner = new StructurePlanner([new IslandType()], seed);
+    this.islands = new IslandType();
+    this.planner = new StructurePlanner([this.islands], seed);
+  }
+
+  /** 사각형 안(과 겹치는 섬)의 항구 자리들 */
+  harborSites(x0: number, z0: number, x1: number, z1: number): HarborSite[] {
+    const out: HarborSite[] = [];
+    const list: StructureInstance[] = [];
+    const n = this.planner.query(x0, z0, x1, z1, list);
+    for (let i = 0; i < n; i++) {
+      const s = this.islands.harborSite(list[i], (x, z) => this.surfaceAt(x, z));
+      if (s && s.x >= x0 && s.x <= x1 && s.z >= z0 && s.z <= z1) out.push(s);
+    }
+    return out;
   }
 
   /** 구조물 영향 전 해저 높이 */

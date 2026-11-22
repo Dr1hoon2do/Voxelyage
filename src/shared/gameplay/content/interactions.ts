@@ -93,3 +93,22 @@ defineInteraction({
   },
   hint: (c) => `노 — {사용}으로 ${c.player.oar ? '놓기' : '잡기'}`,
 });
+
+/** NPC 와 말하기: 상인이면 거래 창을 연다. 클라이언트는 type 'trade' 와 data(NPC id)를 받아 화면을 띄운다 */
+defineInteraction({
+  id: 'npcTalk',
+  priority: 110,
+  match: (c) => c.target.kind === 'npc',
+  run: (c) => {
+    const npc = c.sim.npcs.get(c.target.npc!);
+    if (!npc) return { type: 'failed', text: '아무도 없다', ok: false };
+    if (!npc.merchant) return { type: 'talk', text: `${npc.name}: 안녕하신가.`, ok: true };
+    const w = c.sim.npcs.worldPos(npc);
+    if (Math.hypot(w.x - c.player.x, w.z - c.player.z) > 4.5) return { type: 'failed', text: '더 가까이 가야 한다', ok: false };
+    return { type: 'trade', text: `${npc.name} (${npc.def.title})`, ok: true, data: npc.id };
+  },
+  hint: (c) => {
+    const npc = c.sim.npcs.get(c.target.npc!);
+    return npc ? `${npc.name} · ${npc.def.title} — {사용}으로 ${npc.merchant ? '거래' : '말 걸기'}` : null;
+  },
+});

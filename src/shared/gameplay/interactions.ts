@@ -21,6 +21,8 @@ export interface UseResult {
   type: string;
   text: string;
   ok: boolean;
+  /** 대상 id 등 부가 값 (거래: NPC id) */
+  data?: number;
 }
 
 export interface Interaction {
