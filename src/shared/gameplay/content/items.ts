@@ -47,3 +47,4 @@ defineItem({ id: Item.Bullet, name: '탄환', mass: 0.03, kind: 'material', hex:
 defineItem({ id: Item.Gunpowder, name: '화약', mass: 0.3, kind: 'material', hex: 0x2d2d2f, value: 6 });
 defineItem({ id: Item.Cannonball, name: '포탄', mass: 4, kind: 'material', hex: 0x1f2125, value: 12 });
 defineItem({ id: Item.Cannon, name: '대포', mass: 40, kind: 'material', hex: 0x2a2d33, block: Block.Cannon, perBlock: 1, value: 90 });
+defineItem({ id: Item.TreasureMap, name: '보물 지도', mass: 0.1, kind: 'material', hex: 0xd9c08a, value: 40 });

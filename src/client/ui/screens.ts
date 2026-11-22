@@ -1,7 +1,7 @@
 /** 메뉴 화면 전환. 설정 화면처럼 여러 곳에서 열리는 화면은 돌아갈 곳을 기억한다. */
 const $ = (id: string) => document.getElementById(id) as HTMLElement;
 
-export const SCREEN_IDS = ['scrTitle', 'scrNew', 'scrLoad', 'scrPause', 'scrHow', 'scrInv', 'scrTrade', 'scrDead', 'scrDiag', 'scrSettings'];
+export const SCREEN_IDS = ['scrTitle', 'scrNew', 'scrLoad', 'scrPause', 'scrHow', 'scrInv', 'scrTrade', 'scrJournal', 'scrDead', 'scrDiag', 'scrSettings'];
 
 export class Screens {
   private current: string | null = null;

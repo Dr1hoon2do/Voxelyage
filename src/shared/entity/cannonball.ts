@@ -21,6 +21,6 @@ export class Cannonball extends Projectile {
       sim.effects.push('splash', hit.x, hit.y, hit.z, 2.2);
       return;
     }
-    sim.combat.explode(hit.x, hit.y, hit.z, CANNON_RADIUS, CANNON_DAMAGE, this.team);
+    sim.combat.explode(hit.x, hit.y, hit.z, CANNON_RADIUS, CANNON_DAMAGE, this.team, this.shooterPlayer);
   }
 }

@@ -19,13 +19,16 @@ export abstract class LivingEntity extends Entity {
   }
 
   /** 피해를 받는다. 이 피해로 죽었으면 true. byTeam: 때린 쪽 편 (반응에 쓰인다) */
-  takeDamage(amount: number, sim: Sim, byTeam = ''): boolean {
+  takeDamage(amount: number, sim: Sim, byTeam = '', byPlayer = 0): boolean {
     if (this.dead || amount <= 0) return false;
     this.health = Math.max(0, this.health - amount);
     this.hurtAt = sim.time;
     this.onHurt(sim, byTeam);
     if (this.health <= 0) {
       this.onDeath(sim);
+      // 누가 죽였는지에 따라 평판·의뢰가 움직인다
+      sim.reputation.onKill(this, byPlayer);
+      sim.quests.onKill(this, byPlayer);
       return true;
     }
     return false;

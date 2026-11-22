@@ -45,6 +45,12 @@ import { CrewSystem, type CrewCommand } from './systems/crew';
 import { CombatSystem } from './systems/combat';
 import { SeaTraffic, type TrafficSnapshot } from './systems/seaTraffic';
 import { FaunaSystem } from './systems/fauna';
+import { ProgressSystem } from './systems/progress';
+import { ReputationSystem } from './systems/reputation';
+import { ExplorationSystem } from './systems/exploration';
+import { QuestSystem } from './systems/quests';
+import { TreasureSystem } from './systems/treasure';
+import type { ProgressSnapshot } from './progress/playerProgress';
 import { SimEffects } from './systems/effects';
 import type { OrdersSnapshot } from './ships/shipOrders';
 import './entity/crewMember';
@@ -94,6 +100,7 @@ export interface SimSnapshot {
   nextEntityId?: number;
   crewOrders?: OrdersSnapshot[];
   traffic?: TrafficSnapshot[];
+  progress?: ProgressSnapshot[];
   /** 상인을 이미 세운 항구 표식 */
   harbors?: string[];
 }
@@ -138,6 +145,12 @@ export class Sim implements PlayerContext {
   readonly traffic = new SeaTraffic(this);
   /** 야생 동물 (물고기 떼, 갈매기) */
   readonly fauna = new FaunaSystem(this);
+  /** 플레이어별 진행 기록과 그 규칙 (평판, 의뢰, 탐험, 보물) */
+  readonly progress = new ProgressSystem(this);
+  readonly reputation = new ReputationSystem(this);
+  readonly exploration = new ExplorationSystem(this);
+  readonly quests = new QuestSystem(this);
+  readonly treasure = new TreasureSystem(this);
   /** 화면에 알릴 순간 효과 (총구 불꽃, 폭발 …) */
   readonly effects = new SimEffects();
   /** 화폐 아이템 id (사망 시 일부를 잃는다) */
@@ -253,6 +266,7 @@ export class Sim implements PlayerContext {
     this.spoilage.update(dt);
     this.traffic.update(dt);
     this.fauna.update(dt);
+    this.exploration.update(dt);
     this.crew.update(dt);
     this.entities.update(dt);
     this.harbors.update(dt);
@@ -494,6 +508,21 @@ export class Sim implements PlayerContext {
     return this.trade.sell(player, npcId, key, n);
   }
 
+  /** 의뢰: 수락·포기·배달 완료 */
+  acceptQuest(p: PlayerState, npcId: number, offerId: string) {
+    return this.quests.accept(p, npcId, offerId);
+  }
+  abandonQuest(p: PlayerState, questId: string) {
+    return this.quests.abandon(p, questId);
+  }
+  turnInQuests(p: PlayerState, npcId: number) {
+    return this.quests.turnIn(p, npcId);
+  }
+  /** 손에 든 보물 지도를 읽는다 */
+  readTreasureMap(p: PlayerState) {
+    return this.treasure.readMap(p);
+  }
+
   /** 항구 상인에게서 선원을 고용한다 */
   hireFromMerchant(player: PlayerState, npcId: number) {
     return this.trade.hireCrew(player, npcId);
@@ -524,6 +553,7 @@ export class Sim implements PlayerContext {
       nextEntityId: this.entities.nextId,
       crewOrders: this.crew.snapshot(),
       traffic: this.traffic.snapshot(),
+      progress: this.progress.snapshot(),
       harbors: this.harbors.snapshot(),
       drops: this.drops.filter((d) => !d.ship).map((d) => ({ id: d.id, item: d.item, n: d.n, x: d.x, y: d.y, z: d.z, age: d.age })),
     };
@@ -548,6 +578,7 @@ export class Sim implements PlayerContext {
     sim.harbors.restore(s.harbors);
     sim.crew.restore(s.crewOrders);
     sim.traffic.restore(s.traffic);
+    sim.progress.restore(s.progress);
     return sim;
   }
 }

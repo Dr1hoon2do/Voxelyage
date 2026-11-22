@@ -65,7 +65,7 @@ export class CrewCombat {
         this.meleeCd = 0.95;
         const dmg = c.team === 'pirate' ? 15 : 14;
         if (foe.kind === 'player') sim.vitals.damage(foe.player!, dmg, '칼');
-        else foe.entity!.takeDamage(dmg, sim, c.team);
+        else foe.entity!.takeDamage(dmg, sim, c.team, c.owner);
         sim.effects.push('hit', fx, fy + 1.2, fz, 1);
       }
       return true;
@@ -83,7 +83,7 @@ export class CrewCombat {
         if (this.shootCd <= 0) {
           this.shootCd = 2.6 + hash2(c.id, this.n++, sim.seed) * 1.4;
           // 떨어지는 탄도를 조금 보정해 위로 겨눈다
-          sim.combat.spawnBullet(c.team === 'pirate' ? 20 : 22, 85, 0.045, c.team, c.id, 0, ship.id, ox, oy, oz, (tx - ox) / l, (ty - oy) / l + l * 0.0006, (tz - oz) / l);
+          sim.combat.spawnBullet(c.team === 'pirate' ? 20 : 22, 85, 0.045, c.team, c.id, c.owner, ship.id, ox, oy, oz, (tx - ox) / l, (ty - oy) / l + l * 0.0006, (tz - oz) / l);
         }
         return true;
       }

@@ -11,6 +11,8 @@ export interface TradeHandlers {
   /** 팔기: 키(배치 키일 수 있다), 개수 */
   sell(key: number, n: number): void;
   hire(): void;
+  accept(offerId: string): void;
+  turnIn(): void;
   close(): void;
 }
 
@@ -23,6 +25,8 @@ export class TradeUi {
       if (b.dataset.act === 'buy') this.h.buy(Number(b.dataset.item), n);
       else if (b.dataset.act === 'sell') this.h.sell(Number(b.dataset.item), n);
       else if (b.dataset.act === 'hire') this.h.hire();
+      else if (b.dataset.act === 'accept') this.h.accept(b.dataset.offer!);
+      else if (b.dataset.act === 'turnin') this.h.turnIn();
     });
     $('btnTradeClose').addEventListener('click', () => this.h.close());
   }
@@ -64,7 +68,11 @@ export class TradeUi {
         <button class="mini" data-act="hire" ${q.hire.onShip && q.hire.crew < q.hire.max && q.coins >= q.hire.cost ? '' : 'disabled'}>고용</button></div>
         ${q.hire.onShip ? '' : '<small>고용하려면 배 위에 서 있어야 한다</small>'}</section>`
       : '';
-    $('tradeBody').innerHTML = `${hire}<section class="isec"><h3>상인의 물건 <small>살 때는 기본값의 1.3배</small></h3>${wares || '<p>팔 물건이 없다</p>'}</section>
+    const quests = `<section class="isec"><h3>의뢰 <small>길드 평판 ${Math.round(q.rep)} (${q.repTitle}) — 평판이 높으면 값을 깎아 준다</small></h3>
+      ${q.refuses ? '<small>상인 길드가 당신을 믿지 않아 거래도 의뢰도 받아 주지 않는다.</small>' : ''}
+      ${q.deliver > 0 ? `<div class="irow"><span class="nm">이 항구로 온 배달 ${q.deliver}건</span><button class="mini" data-act="turnin">배달 완료</button></div>` : ''}
+      ${q.offers.map((o) => `<div class="irow"><span class="nm"><b>${o.title}</b><small>${o.desc} · 보상 ${o.reward.coins}냥</small></span><button class="mini" data-act="accept" data-offer="${o.id}">받기</button></div>`).join('') || (q.refuses ? '' : '<small>오늘은 새 의뢰가 없다</small>')}</section>`;
+    $('tradeBody').innerHTML = `${quests}${hire}<section class="isec"><h3>상인의 물건 <small>살 때는 기본값의 1.3배</small></h3>${wares || '<p>팔 물건이 없다</p>'}</section>
       <section class="isec"><h3>내 물건 <small>팔 때는 0.55배, 신선도가 떨어지면 더 깎인다</small></h3>${sells || '<p>팔 물건이 없다</p>'}</section>`;
   }
 }

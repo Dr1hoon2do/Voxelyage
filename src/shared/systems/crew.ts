@@ -307,7 +307,7 @@ export class CrewSystem {
     const v = 46, g = 14;
     const elev = Math.atan2(ty - from.y, R) + 0.5 * Math.asin(Math.min(0.95, (g * R) / (v * v)));
     const hx = dx / R, hz = dz / R;
-    const fired = sim.combat.crewFireCannon(ship.id, cx, cy, cz, ship, Math.cos(elev) * hx, Math.sin(elev), Math.cos(elev) * hz, crew.team, crew.id);
+    const fired = sim.combat.crewFireCannon(ship.id, cx, cy, cz, ship, Math.cos(elev) * hx, Math.sin(elev), Math.cos(elev) * hz, crew.team, crew.id, crew.owner);
     return fired ? 'pull' : 'aim';
   }
 

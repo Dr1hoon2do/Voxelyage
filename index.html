@@ -204,6 +204,7 @@
         <div id="hotbar"></div>
         <button class="tbtn" id="btnPause" type="button" aria-label="일시정지">Ⅱ</button>
         <button class="tbtn" id="btnInv" type="button" aria-label="가방">가방</button>
+        <button class="tbtn" id="btnJournal" type="button" aria-label="항해일지">일지</button>
         <button class="tbtn" id="bUse" type="button">줍기<small>아이템</small></button>
         <div id="acts">
           <button class="tbtn" id="bPlace" type="button">놓기<small>조타륜·블록</small></button>
@@ -295,6 +296,16 @@
           <h2>쓰러졌다</h2>
           <p id="deadCause"></p>
           <div class="stack"><button class="btn" id="btnRespawn" type="button">다시 일어나기</button></div>
+        </div>
+
+        <div class="card" id="scrJournal" hidden>
+          <h2>항해일지</h2>
+          <canvas id="mapCanvas" width="560" height="360" style="width:100%;max-width:560px;border:1px solid var(--line);background:#0b1b27"></canvas>
+          <div class="stack" style="flex-direction:row;gap:8px"><button class="mini" id="mapZoomIn" type="button">+ 확대</button><button class="mini" id="mapZoomOut" type="button">− 축소</button><small id="jDone" style="align-self:center"></small></div>
+          <section class="isec"><h3>의뢰</h3><div id="jQuests"></div></section>
+          <section class="isec"><h3>평판</h3><div id="jRep"></div></section>
+          <section class="isec"><h3>기록</h3><div id="jLog"></div></section>
+          <div class="stack"><button class="btn" id="btnJournalClose" type="button">닫기 (J)</button></div>
         </div>
 
         <div class="card" id="scrTrade" hidden>

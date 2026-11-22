@@ -78,6 +78,7 @@ export class CrewMember extends LivingEntity {
       const n = Math.floor(8 + hash2(this.id, 5, sim.seed) * 30);
       sim.spawnDrop(Item.Coin, n, w.x, w.y + 1, w.z, 0.4, 1.8, 0.2);
       if (hash2(this.id, 6, sim.seed) < 0.6) sim.spawnDrop(Item.Bullet, 4 + Math.floor(hash2(this.id, 7, sim.seed) * 8), w.x, w.y + 1, w.z, -0.3, 1.6, 0.3);
+      if (hash2(this.id, 10, sim.seed) < 0.18) sim.spawnDrop(Item.TreasureMap, 1, w.x, w.y + 1, w.z, 0.2, 1.4, 0.1);
       if (hash2(this.id, 8, sim.seed) < 0.35) sim.spawnDrop(Item.Gunpowder, 2, w.x, w.y + 1, w.z, 0.1, 1.5, -0.4);
     }
     if (this.owner) sim.events.push(this.owner, `${this.name} 선원이 쓰러졌다`, 'bad');

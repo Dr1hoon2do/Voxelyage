@@ -4,6 +4,7 @@ import { SEA_LEVEL, SEA_Y, TICK_DT } from '../src/shared/core/constants';
 import { emptyInput } from '../src/shared/player';
 import { Ship } from '../src/shared/ships/ship';
 import { buildSloop } from '../src/shared/ships/shipBuilder';
+import { SAVE_VERSION } from '../src/shared/saveFormat';
 import { Sim } from '../src/shared/sim';
 
 /** 평평한 바다: y < 24 는 돌, 24..SEA_Y 는 물 (깊이 16 m) */
@@ -87,7 +88,7 @@ describe('닻', () => {
     const a = sim.dropAnchor(ship, 5, 3, 9, 22);
     run(sim, 5);
     const snap = JSON.parse(JSON.stringify(sim.snapshot()));
-    expect(snap.v).toBe(8);
+    expect(snap.v).toBe(SAVE_VERSION);
     const back = Sim.restore(snap, { autoGenerate: true });
     expect(back.anchors.length).toBe(1);
     expect(back.anchors[0].ship).toBe(a.ship);

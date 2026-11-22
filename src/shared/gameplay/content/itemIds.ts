@@ -37,6 +37,8 @@ export const Item = {
   Bullet: 50,
   Gunpowder: 51,
   Cannonball: 52,
+  /** 보물 지도 */
+  TreasureMap: 53,
   /** 금화 */
   Coin: 48,
 } as const;

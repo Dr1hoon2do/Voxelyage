@@ -188,7 +188,7 @@ export class CombatSystem {
     this.sim.vitals.spend(p, CONFIG.vitals.swingCost * 1.3);
     const h = this.rayTest(p.x, p.y + CONFIG.player.eye, p.z, dx, dy, dz, reach, { team: 'player', ignorePlayer: p.id, water: false });
     if (h && h.kind === 'entity') {
-      h.entity.takeDamage(base * (strong ? 1 : 0.5), this.sim, 'player');
+      h.entity.takeDamage(base * (strong ? 1 : 0.5), this.sim, 'player', p.id);
       this.sim.effects.push('hit', h.x, h.y, h.z, 1);
       return { ok: true, hit: true };
     }
@@ -279,11 +279,11 @@ export class CombatSystem {
   }
 
   /** 선원이 대포를 쏜다 (장전돼 있어야 한다). 쐈으면 true */
-  crewFireCannon(shipId: number, x: number, y: number, z: number, ship: Ship, dx: number, dy: number, dz: number, team: string, shooterEntity: number): boolean {
+  crewFireCannon(shipId: number, x: number, y: number, z: number, ship: Ship, dx: number, dy: number, dz: number, team: string, shooterEntity: number, owner = 0): boolean {
     const c = this.cannons.get(`${shipId}:${x},${y},${z}`);
     if (!c || !c.loaded || this.sim.time < c.readyAt) return false;
     const pos = ship.localToWorld(x + 0.5, y + 0.5, z + 0.5, { x: 0, y: 0, z: 0 });
-    this.fireCannon(pos.x, pos.y, pos.z, dx, dy, dz, team, shooterEntity, 0, ship);
+    this.fireCannon(pos.x, pos.y, pos.z, dx, dy, dz, team, shooterEntity, owner, ship);
     c.loaded = false;
     c.readyAt = this.sim.time + CANNON_COOLDOWN + 1.5;
     return true;
@@ -291,7 +291,7 @@ export class CombatSystem {
 
   /* ---------------- 폭발 ---------------- */
   /** (x,y,z) 에서 폭발: 주변 생명체·플레이어에 피해(가까울수록 큼, 같은 편 제외), 약한 블록(지형·배)을 부순다 */
-  explode(x: number, y: number, z: number, radius: number, damage: number, team: string): void {
+  explode(x: number, y: number, z: number, radius: number, damage: number, team: string, byPlayer = 0): void {
     const sim = this.sim;
     sim.effects.push('explosion', x, y, z, radius);
     const reach = radius + 1.2;
@@ -299,7 +299,7 @@ export class CombatSystem {
       if (!(e instanceof LivingEntity) || e.removed || e.dead || isAlly(team, e.team)) continue;
       const w = e.worldPos(sim);
       const d = Math.hypot(w.x - x, w.y + e.height / 2 - y, w.z - z);
-      if (d < reach) e.takeDamage(damage * (1 - d / reach), sim, team);
+      if (d < reach) e.takeDamage(damage * (1 - d / reach), sim, team, byPlayer);
     }
     if (!isAlly(team, 'player')) {
       for (const p of sim.players) {

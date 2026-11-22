@@ -325,6 +325,7 @@ export class SeaTraffic {
       this.sim.spawnDrop(Item.Cannonball, 3, w.x, w.y, w.z, 0.3, 2, -0.5);
       this.sim.spawnDrop(Item.Bullet, 12, w.x, w.y, w.z, 0.0, 2, 0.5);
       this.sim.spawnDrop(Item.Plank, 4, w.x, w.y, w.z, -0.2, 2, -0.3);
+      if (hash2(n, 6, this.sim.seed) < 0.5) this.sim.spawnDrop(Item.TreasureMap, 1, w.x, w.y, w.z, 0.1, 2, 0.4);
     } else {
       const w = ship.localToWorld(3.5, 4, 6.5, { x: 0, y: 0, z: 0 });
       this.sim.spawnDrop(Item.Coin, 20, w.x, w.y, w.z, 0.3, 2, 0.1);

@@ -8,7 +8,7 @@ import { CONFIG } from '../shared/core/config';
 import { SEA_LEVEL, TICK_DT } from '../shared/core/constants';
 import type { CrewCommand } from '../shared/systems/crew';
 import type { SimFx } from '../shared/systems/effects';
-import { ITEMS } from '../shared/gameplay/items';
+import { ITEMS, Item } from '../shared/gameplay/items';
 import { RECIPES } from '../shared/gameplay/recipes';
 import { initPhysics } from '../shared/physics';
 import { emptyInput, inWater, type PlayerInput, type PlayerState } from '../shared/player';
@@ -21,6 +21,7 @@ import { EntityViews } from './render/entities/entityViews';
 import { Atmosphere } from './render/atmosphere';
 import { GotoMarker } from './render/gotoMarker';
 import { TradeUi } from './ui/tradeUi';
+import { JournalUi } from './ui/journalUi';
 import { PhysicsDebugView } from './render/physicsDebug';
 import { ChunkManager } from './render/chunkManager';
 import { LodTerrain } from './render/lodTerrain';
@@ -40,7 +41,7 @@ import { seedFromText } from './util';
 
 export { seedFromText };
 
-type State = 'menu' | 'loading' | 'ready' | 'playing' | 'paused' | 'inv' | 'trade' | 'dead';
+type State = 'menu' | 'loading' | 'ready' | 'playing' | 'paused' | 'inv' | 'trade' | 'dead' | 'journal';
 
 const $ = (id: string) => document.getElementById(id) as HTMLElement;
 
@@ -79,6 +80,7 @@ export class Game implements InputHost {
   private atmosphere: Atmosphere | null = null;
   private gotoMarker: GotoMarker | null = null;
   private readonly tradeUi: TradeUi;
+  private readonly journalUi: JournalUi;
   private tradeNpc = 0;
   private anomalySeen = 0;
   private fullToastAt = 0;
@@ -106,7 +108,17 @@ export class Game implements InputHost {
       buy: (item, n) => this.tradeAct(() => this.sim!.buyFrom(this.player!, this.tradeNpc, item, n)),
       sell: (key, n) => this.tradeAct(() => this.sim!.sellTo(this.player!, this.tradeNpc, key, n)),
       hire: () => this.tradeAct(() => this.sim!.hireFromMerchant(this.player!, this.tradeNpc)),
+      accept: (id) => this.tradeAct(() => this.sim!.acceptQuest(this.player!, this.tradeNpc, id)),
+      turnIn: () => this.tradeAct(() => this.sim!.turnInQuests(this.player!, this.tradeNpc)),
       close: () => this.closeTrade(),
+    });
+    this.journalUi = new JournalUi({
+      abandon: (id) => {
+        const r = this.sim!.abandonQuest(this.player!, id);
+        this.hud.toast(r.text, r.ok ? '' : 'warn');
+        this.journalUi.render(this.sim!, this.player!);
+      },
+      close: () => this.closeJournal(),
     });
     this.viewModel = new ViewModel(this.gl.camera);
     this.fx = new Particles(this.gl.scene);
@@ -132,6 +144,10 @@ export class Game implements InputHost {
       this.toggleInventory();
     });
     $('btnInvClose').addEventListener('click', () => this.closeInventory());
+    $('btnJournal').addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      this.toggleJournal();
+    });
     $('btnRespawn').addEventListener('click', () => this.respawn());
     for (const [id, k] of [['cbSails', 'sails'], ['cbAnchor', 'anchor'], ['cbRow', 'row'], ['cbFire', 'fire'], ['cbGoto', 'goto'], ['cbHalt', 'halt']] as const) {
       $(id).addEventListener('pointerdown', (e) => {
@@ -141,6 +157,7 @@ export class Game implements InputHost {
     }
     window.addEventListener('keydown', (e) => {
       if (e.code === 'KeyI' && !e.repeat) this.toggleInventory();
+      if ((e.code === 'KeyJ' || e.code === 'KeyM') && !e.repeat) this.toggleJournal();
     });
     setInterval(() => {
       if (this.state === 'playing') void this.flush();
@@ -273,6 +290,12 @@ export class Game implements InputHost {
       this.eat();
       return;
     }
+    if (inv.held === Item.TreasureMap) {
+      const r = sim.readTreasureMap(p);
+      this.hud.toast(r.text, r.ok ? 'good' : 'warn');
+      this.presenter.invalidateHotbar();
+      return;
+    }
     if (!t) return;
     const r = sim.placeHeld(p, t);
     if (r === 'ok') {
@@ -308,6 +331,27 @@ export class Game implements InputHost {
     this.invUi.render(this.sim.inventoryOf(this.player));
     this.screens.show('scrInv');
   }
+  /* ---------------- 항해일지 ---------------- */
+  toggleJournal(): void {
+    if (this.state === 'playing') this.openJournal();
+    else if (this.state === 'journal') this.closeJournal();
+  }
+  private openJournal(): void {
+    if (!this.sim || !this.player) return;
+    this.state = 'journal';
+    this.swing.cancel();
+    this.releaseControls();
+    this.journalUi.render(this.sim, this.player);
+    this.screens.show('scrJournal');
+  }
+  private closeJournal(): void {
+    if (this.state !== 'journal') return;
+    if (!this.touchMode) this.kb.lock();
+    this.state = 'playing';
+    this.last = performance.now();
+    this.screens.show(null);
+  }
+
   /* ---------------- 사망 ---------------- */
   private enterDead(sim: Sim, p: PlayerState): void {
     this.state = 'dead';
@@ -568,7 +612,7 @@ export class Game implements InputHost {
   /** 현재 세계를 IndexedDB 에 저장 */
   async flush(): Promise<void> {
     const sim = this.sim;
-    if (!sim || (this.state !== 'playing' && this.state !== 'paused' && this.state !== 'inv' && this.state !== 'trade' && this.state !== 'dead')) return;
+    if (!sim || (this.state !== 'playing' && this.state !== 'paused' && this.state !== 'inv' && this.state !== 'trade' && this.state !== 'dead' && this.state !== 'journal')) return;
     await this.store.save(sim.snapshot(), sim.world.takeDirty(), sim.world.takeDamageDirty());
   }
 

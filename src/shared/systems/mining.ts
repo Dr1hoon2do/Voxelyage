@@ -59,6 +59,7 @@ export class MiningSystem {
     this.sim.dropSystem.spawnYield(id, t.kind === 'ship' ? t.ship : undefined, t.x, t.y, t.z);
     if (t.kind === 'ship') this.sim.collapse.splitShip(t.ship!);
     else {
+      if (by) this.sim.treasure.onDig(by, t.x, t.y, t.z);
       // 도끼로 낸 쪽(맞은 면이 향한 쪽)으로 쓰러진다. 위·아래 면이면 플레이어 반대쪽
       const side = t.nx !== 0 || t.nz !== 0 ? { x: t.nx !== 0 ? Math.sign(t.nx) : 0, z: t.nx !== 0 ? 0 : Math.sign(t.nz) } : null;
       this.sim.collapse.afterWorldRemoval(t.x, t.y, t.z, side ?? (by ? this.sim.collapse.cardinal(t.x + 0.5 - by.x, t.z + 0.5 - by.z) : this.sim.collapse.cardinal(1, 0)));

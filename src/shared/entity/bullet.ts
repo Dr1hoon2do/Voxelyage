@@ -27,7 +27,7 @@ export class Bullet extends Projectile {
 
   protected onHit(hit: RayTestHit, ctx: EntityContext): void {
     const sim = ctx.sim;
-    if (hit.kind === 'entity') hit.entity.takeDamage(this.damage, sim, this.team);
+    if (hit.kind === 'entity') hit.entity.takeDamage(this.damage, sim, this.team, this.shooterPlayer);
     else if (hit.kind === 'player') sim.vitals.damage(hit.player, this.damage, '총상');
     if (hit.kind === 'water') sim.effects.push('splash', hit.x, hit.y, hit.z, 0.6);
     else sim.effects.push('hit', hit.x, hit.y, hit.z, 1);
