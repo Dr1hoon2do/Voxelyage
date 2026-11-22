@@ -28,6 +28,7 @@ import type { World } from '../world/world';
 import { AnchorBodies } from './anchorBodies';
 import type { PhysicsCore } from './core';
 import { DropBodies } from './dropBodies';
+import { EntityColliders, type EntityPose } from './entityColliders';
 import { ImpactCollector, type Impact } from './impacts';
 import { physicsReady } from './init';
 import { PlayerController, type PlayerRec } from './players';
@@ -48,6 +49,7 @@ export class Physics implements PhysicsCore {
   readonly ships: ShipBodies;
   readonly players: PlayerController;
   readonly drops: DropBodies;
+  readonly entities: EntityColliders;
   readonly anchors: AnchorBodies;
   private readonly impacts: ImpactCollector;
   private readonly sleeper: SleepManager;
@@ -60,6 +62,7 @@ export class Physics implements PhysicsCore {
     this.ships = new ShipBodies(this.world, this.registry);
     this.players = new PlayerController(this);
     this.drops = new DropBodies(this);
+    this.entities = new EntityColliders(this);
     this.anchors = new AnchorBodies(this);
     this.impacts = new ImpactCollector(this);
     this.sleeper = new SleepManager(this.ships);
@@ -79,6 +82,7 @@ export class Physics implements PhysicsCore {
     players: { p: PlayerState; input: PlayerInput }[] = [],
     drops: readonly Drop[] = [],
     anchors: readonly Anchor[] = [],
+    entities: readonly EntityPose[] = [],
   ): Impact[] {
     this.terrain.beginTick();
     const { present, loaded } = this.prepareShips(ships, env);
@@ -86,6 +90,7 @@ export class Physics implements PhysicsCore {
     this.terrain.rebuildDirty();
 
     // 플레이어·아이템 계획 (닿은 잠든 구조물을 깨울 수 있어서 구조물의 잠들기/깨우기보다 먼저)
+    this.entities.sync(entities);
     const live: LivePlayer[] = [];
     if (ctx) {
       for (const e of players) {

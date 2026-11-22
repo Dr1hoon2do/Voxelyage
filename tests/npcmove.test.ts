@@ -116,3 +116,40 @@ describe('NPC 이동', () => {
     expect(back.entities.ofType(Npc)[0].homeX).toBe(7);
   });
 });
+
+describe('플레이어와 엔티티 충돌', () => {
+  it('플레이어는 NPC 를 통과하지 못한다', () => {
+    const sim = world();
+    const p = sim.addPlayer(0.5, 40, 4.5);
+    const n = sim.spawnNpc('merchant', 0.5, 40, 0.5, 0);
+    n.wander = 0.1; // 제자리
+    for (let i = 0; i < 30; i++) sim.tick(TICK_DT, [emptyInput()]);
+    // 북(-z)으로 NPC 쪽으로 계속 걷는다
+    for (let i = 0; i < 60 * 3; i++) {
+      sim.tick(TICK_DT, [{ ...emptyInput(), moveZ: 1 }]);
+      p.x = p.x; // yaw 0 = -z 방향
+    }
+    expect(p.z).toBeGreaterThan(n.z + 0.5); // 몸이 겹치지 않는다 (반지름 0.3 + 0.3)
+  });
+
+  it('NPC 도 플레이어 쪽으로 걸어 들어가지 않는다', () => {
+    const sim = world();
+    const p = sim.addPlayer(0.5, 40, 0.5);
+    const n = sim.spawnNpc('merchant', 1.5, 40, 0.5, 0);
+    const body = (sim.entities as unknown as { body: { obstacles: unknown; step(n: unknown, dt: number, vx: number, vz: number): void } }).body;
+    body.obstacles = [p];
+    for (let i = 0; i < 120; i++) body.step(n, TICK_DT, -2, 0); // 플레이어 쪽(-x)으로 걷게 시킨다
+    expect(n.x).toBeGreaterThan(p.x + 0.55);
+  });
+
+  it('엔티티의 충돌 몸은 틱마다 따라오고, 사라지면 지워진다. 찌는 몸이 없다', () => {
+    const sim = world();
+    sim.addPlayer(0, 41, 30);
+    const n = sim.spawnNpc('merchant', 0.5, 40, 0.5, 0);
+    sim.tick(TICK_DT, [emptyInput()]);
+    expect(sim.physics.entities.count).toBe(1);
+    sim.entities.remove(n.id);
+    sim.tick(TICK_DT, [emptyInput()]);
+    expect(sim.physics.entities.count).toBe(0);
+  });
+});

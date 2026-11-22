@@ -19,7 +19,7 @@ import { inWater, type PlayerContext, type PlayerInput, type PlayerState } from 
 import type { Ship } from '../ships/ship';
 import { waterSurface } from '../world/water';
 import type { PhysicsCore } from './core';
-import { PLAYER_GROUPS } from './groups';
+import { PLAYER_GROUPS, PLAYER_TERRAIN_QUERY } from './groups';
 
 const R = CONFIG.player.width / 2; // 반지름
 const H = CONFIG.player.height;
@@ -279,7 +279,7 @@ export class PlayerController {
     const y = Math.max(f.py, S + LEDGE - 0.05); // 발이 턱 높이까지 올랐다고 쳤을 때
     return !this.core.world.intersectionWithShape(
       { x: f.px + (f.wx / l) * 0.3, y: y + CENTER + 0.02, z: f.pz + (f.wz / l) * 0.3 }, this.rot, this.shape,
-      undefined, undefined, rec.collider, rec.body,
+      undefined, PLAYER_TERRAIN_QUERY, rec.collider, rec.body,
     );
   }
 
@@ -498,7 +498,7 @@ export class PlayerController {
     const l = Math.hypot(dx, dz) || 1;
     return !!this.core.world.intersectionWithShape(
       { x: px + (dx / l) * 0.12, y: py + CENTER + lift, z: pz + (dz / l) * 0.12 }, this.rot, this.shape,
-      undefined, undefined, rec.collider, rec.body,
+      undefined, PLAYER_TERRAIN_QUERY, rec.collider, rec.body,
     );
   }
 
@@ -509,7 +509,7 @@ export class PlayerController {
     for (const h of STEP_HEIGHTS) {
       const free = !this.core.world.intersectionWithShape(
         { x: px + (dx / l) * 0.14, y: py + CENTER + h + 0.02, z: pz + (dz / l) * 0.14 }, this.rot, this.shape,
-        undefined, undefined, rec.collider, rec.body,
+        undefined, PLAYER_TERRAIN_QUERY, rec.collider, rec.body,
       );
       if (free) {
         rec.body.setTranslation({ x: px, y: py + CENTER + h + 0.02, z: pz }, true);

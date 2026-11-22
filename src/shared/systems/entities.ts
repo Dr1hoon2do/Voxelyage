@@ -44,6 +44,7 @@ export class EntitySystem {
   }
 
   update(dt: number): void {
+    this.body.obstacles = this.sim.players.filter((p) => !p.dead);
     const ctx = { sim: this.sim, body: this.body };
     for (const e of this.list) e.update(dt, ctx);
     if (this.list.some((e) => e.removed)) this.list = this.list.filter((e) => !e.removed);

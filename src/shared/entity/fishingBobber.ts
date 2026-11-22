@@ -47,6 +47,7 @@ export class FishingBobber extends Entity {
     this.width = 0.2;
     this.height = 0.2;
     this.persistent = false;
+    this.solid = false;
   }
 
   update(dt: number, ctx: EntityContext): void {

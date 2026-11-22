@@ -158,6 +158,17 @@ export class Sim implements PlayerContext {
     this.harbors.auto = !opts.generate;
   }
 
+  /** 엔티티의 충돌 몸을 맞추기 위한 현재 월드 위치들 (찌처럼 몸이 없는 것은 뺀다) */
+  private entityPoses(): { id: number; x: number; y: number; z: number; width: number; height: number }[] {
+    const out = [];
+    for (const e of this.entities.list) {
+      if (!e.solid) continue;
+      const w = e.worldPos(this);
+      out.push({ id: e.id, x: w.x, y: w.y, z: w.z, width: e.width, height: e.height });
+    }
+    return out;
+  }
+
   getShip(id: number): Ship | undefined {
     for (const s of this.ships) if (s.id === id) return s;
     return undefined;
@@ -209,7 +220,7 @@ export class Sim implements PlayerContext {
       entries.push({ p, input: this.vitals.filterInput(p, inputs[i] ?? emptyInput()) });
     }
     // 구조물(선박·잔해)과 플레이어의 물리: 힘 계산, 엔진 적분(지형·구조물·플레이어 충돌 포함), 충격 피해
-    this.impacts.apply(this.physics.step(this.ships, dt, env, this, entries, this.drops, this.anchorSystem.list));
+    this.impacts.apply(this.physics.step(this.ships, dt, env, this, entries, this.drops, this.anchorSystem.list, this.entityPoses()));
     this.dropSystem.age(dt);
     this.vitals.update(dt, entries);
     this.hunger.update(dt);

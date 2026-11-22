@@ -38,6 +38,8 @@ export abstract class Entity {
   speed = 0;
   /** 몸에 대한 머리의 돌림 (rad) */
   headYaw = 0;
+  /** 플레이어가 부딪히는 몸이 있나 (찌·그림자 같은 것은 false) */
+  solid = true;
   /** 저장하는 엔티티인가 (찌 같은 잠깐 쓰는 것은 false) */
   persistent = true;
   /** true 가 되면 다음 틱에 월드에서 치워진다 */

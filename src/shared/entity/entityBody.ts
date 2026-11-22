@@ -12,8 +12,24 @@ const STEP = 1.05;
 const ACCEL = 9;
 const MAX_FALL_SCAN = 8;
 
+const PLAYER_RADIUS = 0.3;
+
 export class EntityBody {
+  /** 걸어서 지나갈 수 없는 것들(플레이어): 서로 겹치도록 걸어 들어가지 않는다 */
+  obstacles: readonly { x: number; y: number; z: number }[] = [];
+
   constructor(private readonly world: World) {}
+
+  /** (nx,nz) 로 옮기면 플레이어와 더 겹치게 되나 */
+  private blockedByPlayer(e: Entity, nx: number, nz: number): boolean {
+    const need = e.width / 2 + PLAYER_RADIUS;
+    for (const p of this.obstacles) {
+      if (p.y > e.y + e.height || p.y + 1.8 < e.y) continue;
+      const now = Math.hypot(p.x - e.x, p.z - e.z), next = Math.hypot(p.x - nx, p.z - nz);
+      if (next < need && next < now) return true;
+    }
+    return false;
+  }
 
   private solid(x: number, y: number, z: number): boolean {
     return BLOCK_SOLID[this.world.getBlock(Math.floor(x), Math.floor(y), Math.floor(z))] === 1;
@@ -87,7 +103,7 @@ export class EntityBody {
 
   /** (nx,nz) 로 옮겨 설 수 있으면 옮기고 true. 한 칸 이하의 턱은 오른다 */
   private tryStand(e: Entity, nx: number, nz: number): boolean {
-    if (this.wet(nx, e.y, nz)) return false;
+    if (this.wet(nx, e.y, nz) || this.blockedByPlayer(e, nx, nz)) return false;
     if (this.fits(e, nx, e.y, nz)) {
       e.x = nx;
       e.z = nz;
