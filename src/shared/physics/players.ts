@@ -211,20 +211,20 @@ export class PlayerController {
   private planSwim(ctx: PlayerContext, rec: PlayerRec, input: PlayerInput, f: Frame): void {
     const C = CONFIG.player;
     rec.body.setGravityScale(0, false);
+    const S = waterSurface(ctx.world, f.px, f.py + 0.4, f.pz);
     let target: number;
-    if (input.jump) target = C.swim.up;
-    else if (input.down) target = -C.swim.down;
+    if (input.jump) {
+      // 점프를 누르고 있으면 떠오른다. 수면 근처까지만 오르고, 앞이 막혀 있을 때만 한 칸 높이까지 올라 턱에 올라설 수 있다
+      const cap = f.moving && this.blockedAhead(rec, f.px, f.py, f.pz, f.wx, f.wz, 0) ? S + 1 : S - 0.45;
+      target = f.py < cap ? C.swim.up : 0;
+    } else if (input.down) target = -C.swim.down;
     else {
-      // 아무것도 누르지 않으면 수면으로 떠올라 가슴 높이쯤에서 균형을 잡는다
-      const S = waterSurface(ctx.world, f.px, f.py + 0.4, f.pz);
-      target = Math.max(-C.swim.sink * 2, Math.min(C.swim.floatUp * 1.5, (S - 1 - f.py) * 4));
+      // 아무것도 누르지 않으면 가라앉는다
+      target = -C.swim.sink;
     }
-    // 벽(뭍·선체 가장자리)에 막히면 기어오른다
-    if (f.moving && this.blockedAhead(rec, f.px, f.py, f.pz, f.wx, f.wz, 0)) target = Math.max(target, C.swim.climb);
     rec.fx = f.m * (f.wantX - f.v.x) * C.swim.accel;
     rec.fz = f.m * (f.wantZ - f.v.z) * C.swim.accel;
     rec.fy = f.m * (target - f.v.y) * 6;
-    if (input.jump && !f.head) rec.iy = f.m * Math.max(0, C.swim.hop - f.v.y);
   }
 
   /** 발바닥 마찰 컨트롤러: 서기·걷기·점프·계단 */
@@ -271,12 +271,10 @@ export class PlayerController {
   }
 
   /** 공중·가파른 면: 약한 공중 제어 */
-  private planAir(p: PlayerState, rec: PlayerRec, f: Frame): void {
+  private planAir(_p: PlayerState, rec: PlayerRec, f: Frame): void {
     const C = CONFIG.player;
     rec.fx = f.m * (f.wantX - f.v.x) * C.airAccel;
     rec.fz = f.m * (f.wantZ - f.v.z) * C.airAccel;
-    // 물에서 나온 직후 벽에 붙어 있으면 이어서 기어오른다
-    if (p.wetT > 0 && f.moving && f.v.y < C.swim.climb && this.blockedAhead(rec, f.px, f.py, f.pz, f.wx, f.wz, 0)) rec.fy = f.m * (C.swim.climb - f.v.y) * 10;
   }
 
   /* ---------------- 상태 준비 ---------------- */

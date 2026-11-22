@@ -295,18 +295,20 @@ describe('선박 위의 플레이어', () => {
     expect(maxStall).toBeLessThan(8);
   });
 
-  it('물에 빠진 플레이어는 수면에 뜬다', () => {
+  it('물에서 가만히 있으면 가라앉고, 점프를 누르고 있으면 수면까지만 떠오른다', () => {
     const { sim } = oceanSim();
     const p = sim.addPlayer(40, 36, 40);
-    run(sim, 5);
+    run(sim, 1);
+    const y0 = p.y;
+    run(sim, 1.5);
     expect(p.inWater).toBe(true);
-    // 가슴 높이로 뜬다: 눈이 수면 근처
+    expect(p.y).toBeLessThan(y0 - 0.5);
+    for (let i = 0; i < 300; i++) sim.tick(TICK_DT, [{ ...emptyInput(), jump: true }]);
     expect(p.y + 1.62).toBeGreaterThan(SEA_LEVEL - 0.6);
-    expect(p.y + 1.62).toBeLessThan(SEA_LEVEL + 1.2);
-    expect(p.y).toBeGreaterThan(SEA_LEVEL - 2.5);
+    expect(p.y).toBeLessThan(SEA_LEVEL); // 물 밖으로 솟구치지 않는다
   });
 
-  it('물에서 선체 가장자리를 기어올라 갑판에 오른다', () => {
+  it('물에서는 높은 선체 가장자리를 타고 올라 갑판에 오를 수 없다', () => {
     const { sim, ship } = oceanSim();
     run(sim, 8);
     const p = sim.addPlayer();
@@ -318,10 +320,10 @@ describe('선박 위의 플레이어', () => {
     p.yaw = Math.PI / 2; // -x 쪽(선체 방향)을 본다: 전방 = (-sin, -cos) = (-1, 0)
     let boarded = false;
     for (let i = 0; i < 360 && !boarded; i++) {
-      sim.tick(TICK_DT, [{ ...emptyInput(), moveZ: 1 }]);
+      sim.tick(TICK_DT, [{ ...emptyInput(), moveZ: 1, jump: true }]);
       if (p.groundShip === ship.id && !p.inWater) boarded = true;
     }
-    expect(boarded).toBe(true);
+    expect(boarded).toBe(false);
   });
 });
 

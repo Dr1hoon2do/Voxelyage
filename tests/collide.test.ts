@@ -27,7 +27,6 @@ function setup() {
   buildSloop(ship);
   ship.placeAt(-3, SEA_LEVEL - 2.1, -5);
   sim.ships.push(ship);
-  sim.addPlayer(100, 60, 100);
   return { sim, ship };
 }
 function log(sim: Sim, n: number, x: number, y: number, z: number, horizontal = true) {
