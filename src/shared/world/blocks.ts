@@ -16,6 +16,8 @@ export const Block = {
   HelmS: 13,
   HelmW: 14,
   Rudder: 15,
+  Vane: 16,
+  Keel: 17,
 } as const;
 
 export interface BlockInfo {
@@ -50,7 +52,13 @@ export const BLOCK_INFO: BlockInfo[] = [
   { name: '조타륜', hex: 0x8a5a2e, solid: true, craft: true, mass: 0.7, hardness: 0.3 }, // 남
   { name: '조타륜', hex: 0x8a5a2e, solid: true, craft: true, mass: 0.7, hardness: 0.3 }, // 서
   { name: '방향타', hex: 0x6a4a2c, solid: true, craft: true, mass: 0.5, hardness: 0.3 },
+  { name: '풍향계', hex: 0xd9534f, solid: true, craft: true, mass: 0.05, hardness: 0.1 },
+  { name: '용골', hex: 0x3b2a18, solid: true, craft: true, mass: 1.2, hardness: 0.4 },
 ];
+
+/** 배 위에서는 칸이 아니라 따로(엔티티로) 그리는 블록: 돛(천), 풍향계(깃발). 충돌도 없다 */
+export const BLOCK_ENTITY = new Uint8Array(256);
+BLOCK_ENTITY[Block.Sail] = BLOCK_ENTITY[Block.Vane] = 1;
 
 /** 방향 변형 블록의 기준(북) 블록. 변형이 아니면 자기 자신 */
 export const BLOCK_BASE = new Uint8Array(256);

@@ -19,8 +19,12 @@ PC: `WASD` 이동 · `Space` 점프/수영 · `Shift` 달리기 · `C` 아래로
 
 - **물은 블록이다.** 바다는 물 블록으로 채워져 있고 반투명하게 그려진다. 수면 아래를 파면 물이 차오르고(수면 높이까지), 헤엄칠 수 있으며, 벽에 붙어 전진하면 기어오른다.
 - **배는 하나의 강체다.** 월드와 같은 복셀 구조(`World`)를 가진 독립 몸체이며 회전·이동한다. 배 위에서도 블록을 놓고 캘 수 있다.
-- **배 만들기.** 판자·통나무·돛·등불·조타륜·방향타는 '배 블록'. 땅이나 물 위에 이어 붙여 짓고 조타륜을 우클릭하면 이어진 배 블록 전체가 한 척으로 조립된다.
-- **항해.** 배는 손으로 몬다. **돛 블록을 우클릭**하면 줄을 잡고(`E` 로 놓기) W/S 로 돛을 펴고 접고, A/D 로 돛 각도(붐)를 돌린다. 각도는 플레이어 몫이라 바람에 맞게 직접 찾아야 한다 — 바람과 나란하면 펄럭여서 힘이 없다. 돛 한 칸을 평평한 판으로 보고 겉보기 바람(참바람 − 배 속도)에서 힘을 구한다(`sail.ts`). **조타륜**은 방향타 각도를 돌리고(A/D, 놓아도 그 자리에 남는다), 배 뒤의 **방향타 블록**이 물을 옆으로 밀어 배를 돌린다. 방향타 블록이 없으면 조타륜은 소용없다. 돛 힘은 실제 높이에서 걸려 배가 기울고, 돛을 너무 펴거나 폭풍에 키를 급히 꺾으면 뒤집힐 수 있다 (줄이면 덜 기운다).
+- **배 만들기.** 판자·통나무·돛·등불·조타륜·방향타·용골·풍향계는 '배 블록'. 땅이나 물 위에 이어 붙여 짓고 조타륜을 우클릭하면 이어진 배 블록 전체가 한 척으로 조립된다.
+- **항해.** 배는 손으로 몬다.
+  - **돛**: 서로 붙은 돛 블록은 한 뭉치(한 장의 돛)다. 뭉치마다 폄과 각도가 따로 있다. 돛(천)을 우클릭하면 그 뭉치의 줄을 잡고(`E` 로 놓기), W/S 로 펴고 접고 A/D 로 각도(붐)를 돌린다. 천은 각도에 따라 실제로 돌고, 접으면 위 활대에 말려 올라가며, 바람을 받으면 불룩해진다. 각도는 플레이어 몫이라 바람과 나란하면 펄럭여서 힘이 없다 (`sail.ts`, 뭉치는 `ships/sailRig.ts`).
+  - **조타륜**은 방향타 각도를 돌리고(A/D, 놓아도 남는다), 배 뒤의 **방향타 블록**이 물을 옆으로 밀어 배를 돌린다. 방향타가 없으면 조타륜은 소용없다.
+  - **용골** 블록은 물에 잠긴 칸이 옆으로 밀리는 것을 크게 막고, 무거워서 평형추 역할도 한다. **풍향계** 블록은 깃발이 바람이 흘러가는 쪽을 가리킨다.
+  - 돛 힘은 실제 높이에 걸려 배가 기울고, 돛을 너무 펴거나 폭풍에 키를 급히 꺾으면 뒤집힐 수 있다 (줄이면 덜 기운다). 설정 → ‘배 만들기’ 에서 무게중심·부력중심과 기울기를 볼 수 있다.
 - 배 위를 걷는 동안 배가 움직이고 기울어도 갑판에 서 있다.
 
 ## 구조
@@ -31,7 +35,7 @@ src/shared/   DOM/Three.js 의존 금지 → 서버(Node)에서도 그대로 실
   world/        blocks · blockmodels(방향·사용 종류) · materials(캐기) · world(Chunk/World, 월드·배 공용) ·
                 worldgen(해저·섬) · structures(+island) · structure(지탱 규칙) · water · mesher · raycast
   gameplay/     items(인벤토리) · itemRegistry · recipes · interactions · drops, content/(아이템·레시피·사용 데이터)
-  ships/        ship(구조물: 질량·부력·항력·돛·방향타 힘) · shipBuilder(시작 배·조립) · sail(돛 힘 모델) · anchors
+  ships/        ship(구조물: 질량·부력·항력·돛·방향타·용골 힘) · shipBuilder(시작 배·조립) · sail(돛 힘 모델) · sailRig(돛 뭉치·천 조준) · anchors
   physics/      물리 엔진(Rapier) 연결 — 아래 표
   systems/      mining · building · collapse · dropSystem · impacts · anchoring (Sim 이 위임하는 규칙들)
   sim.ts        Sim: 월드+선박+플레이어+바람, 틱 진행, 조준(pick), 스냅샷
@@ -41,7 +45,7 @@ src/client/   Three.js 렌더링, 입력, HUD, 저장
   swing.ts      휘두르기 상태 머신
   util.ts       fmtTime · seedFromText
   settings/     settings.ts (SETTING_DEFS 한 줄 = 설정 한 항목, 저장, onChange)
-  render/       renderer · chunkManager · shipView · effects · physicsDebug · balanceView(무게중심·부력중심)
+  render/       renderer · chunkManager · shipView · sailView(돛 천·풍향계 엔티티) · effects · physicsDebug · balanceView(무게중심·부력중심)
   ui/           hud · hudPresenter(무엇을 보일지) · inventoryUi · screens(화면 전환) · settingsScreen
   input/        input (키보드·마우스·터치)
   storage/      save (IndexedDB)

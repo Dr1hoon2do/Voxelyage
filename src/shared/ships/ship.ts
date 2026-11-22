@@ -127,6 +127,8 @@ export class Ship {
   surface = new Int32Array(0);
   sails = new Int32Array(0);
   rudders = new Int32Array(0);
+  keels = new Int32Array(0);
+  vanes = new Int32Array(0);
   buoy = new Float32Array(0); // 부력을 받는 칸의 중심 (로컬, 절대)
   nBuoy = 0;
   helm: [number, number, number] | null = null;
@@ -331,6 +333,8 @@ export class Ship {
     const solid: number[] = [];
     const sails: number[] = [];
     const rudders: number[] = [];
+    const keels: number[] = [];
+    const vanes: number[] = [];
     let M = 0, mx = 0, my = 0, mz = 0, sxx = 0, syy = 0, szz = 0, sxy = 0, sxz = 0, syz = 0;
     let minX = Infinity, minY = Infinity, minZ = Infinity, maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
     let helm: [number, number, number] | null = null;
@@ -357,6 +361,8 @@ export class Ship {
         syz += m * cy * cz;
         if (id === Block.Sail) sails.push(lx, ly, lz);
         if (id === Block.Rudder) rudders.push(lx, ly, lz);
+        if (id === Block.Keel) keels.push(lx, ly, lz);
+        if (id === Block.Vane) vanes.push(lx, ly, lz);
         if (isHelm(id) && !helm) {
           helm = [lx, ly, lz];
           helmFacing = facingOf(id);
@@ -373,6 +379,8 @@ export class Ship {
     this.sails = Int32Array.from(sails);
     this.sailGroups = buildSailGroups(sails, this.sailGroups, () => this.sailIdSeq++);
     this.rudders = Int32Array.from(rudders);
+    this.keels = Int32Array.from(keels);
+    this.vanes = Int32Array.from(vanes);
     this.helm = helm;
     this.helmFacing = helmFacing;
     this.mass = M;
@@ -659,6 +667,35 @@ export class Ship {
           Ty += rz * fx - rx * fz;
           Tz += -ry * fx;
         }
+      }
+    }
+
+    // 용골: 물에 잠긴 칸마다 로컬 속도에 비례하는 저항. 옆(x) 저항이 커서 옆으로 밀리는 것을 막고 흔들림(롤)도 눌러 준다
+    if (this.keels.length) {
+      const KC = C.keel;
+      const kl = this.keels;
+      for (let i = 0; i < kl.length; i += 3) {
+        const lx = kl[i] + 0.5 - comX, ly = kl[i + 1] + 0.5 - comY, lz = kl[i + 2] + 0.5 - comZ;
+        const rx = R[0] * lx + R[1] * ly + R[2] * lz;
+        const ry = R[3] * lx + R[4] * ly + R[5] * lz;
+        const rz = R[6] * lx + R[7] * ly + R[8] * lz;
+        const wyc = this.y + ry;
+        let f = waterSurface(world, this.x + rx, wyc, this.z + rz) - (wyc - 0.5);
+        if (f <= 0) continue;
+        if (f > 1) f = 1;
+        const vix = this.vx + (this.wy * rz - this.wz * ry);
+        const viy = this.vy + (this.wz * rx - this.wx * rz);
+        const viz = this.vz + (this.wx * ry - this.wy * rx);
+        const vlx = R[0] * vix + R[3] * viy + R[6] * viz;
+        const vlz = R[2] * vix + R[5] * viy + R[8] * viz;
+        const dl = -KC.lat * vlx * f, dz = -KC.fwd * vlz * f;
+        const fx = R[0] * dl + R[2] * dz, fy = R[3] * dl + R[5] * dz, fz = R[6] * dl + R[8] * dz;
+        Fx += fx;
+        Fy += fy;
+        Fz += fz;
+        Tx += ry * fz - rz * fy;
+        Ty += rz * fx - rx * fz;
+        Tz += rx * fy - ry * fx;
       }
     }
 

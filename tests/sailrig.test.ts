@@ -172,3 +172,49 @@ describe('Ship 의 돛 뭉치', () => {
     expect(hit2 === null || ship.body.getBlock(hit2.x, hit2.y, hit2.z) !== Block.Sail).toBe(true);
   });
 });
+
+import { buildSloop } from '../src/shared/ships/shipBuilder';
+import { CONFIG } from '../src/shared/core/config';
+
+describe('용골과 풍향계', () => {
+  /** 바람 없이 배를 옆으로 3 m/s 밀어 놓고 2초 뒤 남은 옆 속도 */
+  function sideCoast(withKeel: boolean) {
+    const sim = new Sim(1234, { autoGenerate: true });
+    const ship = new Ship(sim.nextShipId++);
+    buildSloop(ship);
+    if (withKeel) for (let z = 2; z <= 9; z++) ship.body.setBlock(3, -1, z, Block.Keel);
+    ship.placeAt(-3, SEA_LEVEL - 2.1, -5);
+    sim.ships.push(ship);
+    for (let i = 0; i < 240; i++) sim.tick(TICK_DT, [emptyInput()]);
+    const f = ship.forward({ x: 0, y: 0, z: 0 });
+    const rx = -f.z, rz = f.x; // 옆(우현) 방향
+    ship.vx = rx * 3;
+    ship.vz = rz * 3;
+    for (let i = 0; i < 120; i++) sim.tick(TICK_DT, [emptyInput()]);
+    return { left: Math.abs(ship.vx * rx + ship.vz * rz), ship };
+  }
+
+  it('용골은 옆으로 밀리는 것을 줄인다', () => {
+    const a = sideCoast(false), b = sideCoast(true);
+    expect(b.ship.keels.length / 3).toBe(8);
+    expect(b.left).toBeLessThan(a.left * 0.7);
+  });
+
+  it('용골 블록은 무게가 있어 평형추 역할도 한다 (질량중심이 내려간다)', () => {
+    const sim = new Sim(1, { autoGenerate: true });
+    const a = new Ship(sim.nextShipId++), b = new Ship(sim.nextShipId++);
+    for (const s of [a, b]) buildSloop(s);
+    for (let z = 2; z <= 9; z++) b.body.setBlock(3, -1, z, Block.Keel);
+    a.prepare();
+    b.prepare();
+    expect(b.comY).toBeLessThan(a.comY);
+  });
+
+  it('돛대 꼭대기 풍향계는 배의 풍향계 목록에 잡힌다', () => {
+    const s = new Ship(1);
+    buildSloop(s);
+    s.prepare();
+    expect(s.vanes.length).toBe(3);
+    expect(CONFIG.ship.keel.lat).toBeGreaterThan(CONFIG.ship.dragLat);
+  });
+});

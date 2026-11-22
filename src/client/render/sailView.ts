@@ -2,6 +2,7 @@
  * 돛 엔티티: 선박의 돛 뭉치(SailGroup)마다 천 한 장 + 활대 + 줄을 그린다.
  * 천은 뭉치의 회전축(돛대 자리)을 중심으로 각도(trim)에 따라 돌고, 펴기(set)에 따라 위 활대에 말려 올라간다.
  * 바람을 받으면 풍하 쪽으로 배가 불룩해진다.
+ * 풍향계 블록도 여기서 그린다: 막대 끝의 깃발이 겉보기 바람이 흘러가는 쪽으로 늘어진다.
  */
 import * as THREE from 'three';
 import { clothHeight, type SailGroup } from '../../shared/ships/sailRig';
@@ -14,6 +15,17 @@ const YARD = new THREE.MeshBasicMaterial({ color: 0x5a3d22 });
 const ROPE = new THREE.LineBasicMaterial({ color: 0xcdbb94 });
 const ROPE_HELD = new THREE.LineBasicMaterial({ color: 0xffd23f });
 const yardGeo = new THREE.BoxGeometry(1, 0.12, 0.12);
+
+const POLE = new THREE.Mesh(new THREE.BoxGeometry(0.1, 1.6, 0.1), new THREE.MeshBasicMaterial({ color: 0x4a3a28 })).geometry;
+const POLE_MAT = new THREE.MeshBasicMaterial({ color: 0x4a3a28 });
+const FLAG_GEO = new THREE.PlaneGeometry(1.1, 0.55).translate(0.55, 0, 0);
+const FLAG_MAT = new THREE.MeshBasicMaterial({ color: 0xd9534f, side: THREE.DoubleSide });
+
+interface Vane {
+  root: THREE.Group;
+  flag: THREE.Mesh;
+  angle: number;
+}
 
 interface Item {
   group: SailGroup;
@@ -28,6 +40,8 @@ interface Item {
 
 export class SailViews {
   private readonly items = new Map<number, Item>();
+  private readonly vanes = new Map<string, Vane>();
+  private t = 0;
   private readonly root = new THREE.Group();
 
   constructor(parent: THREE.Object3D) {
@@ -51,6 +65,44 @@ export class SailViews {
     for (const [id, it] of this.items) {
       if (live.has(id)) continue;
       this.remove(id, it);
+    }
+    this.updateVanes(ship, wx, wz);
+  }
+
+  /** 풍향계: 깃발이 겉보기 바람(배 속도를 뺀)이 불어 가는 쪽을 가리킨다. 약하면 늘어져 흔들린다 */
+  private updateVanes(ship: Ship, wx: number, wz: number): void {
+    this.t += 1 / 60;
+    const seen = new Set<string>();
+    const fl = ship.dirToLocal(wx - ship.vx, 0, wz - ship.vz, { x: 0, y: 0, z: 0 });
+    const speed = Math.hypot(fl.x, fl.z);
+    const want = Math.atan2(-fl.z, fl.x); // 깃발의 +x 가 흐름 방향이 되게 하는 y 회전
+    for (let i = 0; i < ship.vanes.length; i += 3) {
+      const k = `${ship.vanes[i]},${ship.vanes[i + 1]},${ship.vanes[i + 2]}`;
+      seen.add(k);
+      let v = this.vanes.get(k);
+      if (!v) {
+        const root = new THREE.Group();
+        const pole = new THREE.Mesh(POLE, POLE_MAT);
+        pole.position.y = 0.8;
+        const flag = new THREE.Mesh(FLAG_GEO, FLAG_MAT);
+        flag.position.y = 1.3;
+        root.add(pole, flag);
+        this.root.add(root);
+        v = { root, flag, angle: want };
+        this.vanes.set(k, v);
+      }
+      v.root.position.set(ship.vanes[i] + 0.5, ship.vanes[i + 1], ship.vanes[i + 2] + 0.5);
+      // 각도 차이를 가장 짧은 쪽으로 부드럽게 따라간다
+      let d = want - v.angle;
+      d = Math.atan2(Math.sin(d), Math.cos(d));
+      v.angle += d * 0.15;
+      const calm = Math.max(0, 1 - speed / 4); // 바람이 약하면 늘어진다
+      v.flag.rotation.set(0, v.angle + Math.sin(this.t * 9 + i) * 0.08 * (1 - calm), -calm * 1.1);
+    }
+    for (const [k, v] of this.vanes) {
+      if (seen.has(k)) continue;
+      this.root.remove(v.root);
+      this.vanes.delete(k);
     }
   }
 
@@ -121,6 +173,8 @@ export class SailViews {
   }
 
   dispose(): void {
+    for (const v of this.vanes.values()) this.root.remove(v.root);
+    this.vanes.clear();
     for (const [id, it] of [...this.items]) this.remove(id, it);
     this.root.removeFromParent();
   }

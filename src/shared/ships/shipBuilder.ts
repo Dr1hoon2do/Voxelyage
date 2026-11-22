@@ -46,6 +46,7 @@ export function buildSloop(ship: Ship): void {
   for (let y = 3; y <= 10; y++) set(cx, y, 5, Block.Log);
   for (let y = 5; y <= 9; y++) for (let x = 0; x <= 6; x++) set(x, y, 4, Block.Sail);
   set(cx, 11, 5, Block.Lamp);
+  set(cx, 12, 5, Block.Vane); // 맨 위 풍향계
   // 선미 뒤의 방향타 (물에 잠기는 두 칸). 조타륜을 돌리면 이것이 물을 옆으로 민다
   set(cx, 0, L, Block.Rudder);
   set(cx, 1, L, Block.Rudder);

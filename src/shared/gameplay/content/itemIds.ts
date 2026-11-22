@@ -10,6 +10,8 @@ export const Item = {
   Helm: 8,
   Lamp: 9,
   Rudder: 10,
+  Vane: 11,
+  Keel: 12,
   Shovel: 20,
   Axe: 21,
   Pickaxe: 22,

@@ -149,10 +149,10 @@ const crackPos = [0, 0, 0];
 const tmpC = [0, 0, 0];
 const ao = [0, 0, 0, 0];
 
-/** hide: 그리지 않을 블록 id (선박의 돛처럼 따로 그리는 것). 이웃 면 가림 계산에서도 빈 칸으로 본다 */
-export function meshChunk(world: World, c: Chunk, hide = -1): ChunkMeshes {
+/** hide: 그리지 않을 블록 표(id 로 찾는 0/1, 선박의 돛·풍향계처럼 따로 그리는 것). 이웃 면 가림 계산에서도 빈 칸으로 본다 */
+export function meshChunk(world: World, c: Chunk, hide?: Uint8Array): ChunkMeshes {
   buildPad(world, c);
-  if (hide >= 0) for (let i = 0; i < pad.length; i++) if (pad[i] === hide) pad[i] = 0;
+  if (hide) for (let i = 0; i < pad.length; i++) if (hide[pad[i]]) pad[i] = 0;
   const d = c.data;
   const dmg = c.damage;
   const ox = c.cx * 16, oy = c.cy * 16, oz = c.cz * 16;
@@ -165,7 +165,7 @@ export function meshChunk(world: World, c: Chunk, hide = -1): ChunkMeshes {
     for (let lz = 0; lz < 16; lz++)
       for (let lx = 0; lx < 16; lx++) {
         const id = d[lx + (lz << 4) + (ly << 8)];
-        if (id === 0 || id === hide) continue;
+        if (id === 0 || (hide && hide[id])) continue;
         const pi = lx + 1 + 18 * (lz + 1 + 18 * (ly + 1));
 
         if (id === Block.Water) {
