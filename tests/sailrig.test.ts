@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildSailGroups, clothHeight, rayPanel, restTrim } from '../src/shared/ships/sailRig';
+import { buildSailGroups, clothHeight, ropeEnds, rayPanel, rayRope, restTrim } from '../src/shared/ships/sailRig';
 
 let n = 0;
 const nid = () => ++n;
@@ -216,5 +216,51 @@ describe('용골과 풍향계', () => {
     s.prepare();
     expect(s.vanes.length).toBe(3);
     expect(CONFIG.ship.keel.lat).toBeGreaterThan(CONFIG.ship.dragLat);
+  });
+});
+
+describe('돛 구멍과 줄', () => {
+  const sail = () => {
+    const s = buildSailGroups(wall(0, 6, 5, 9, 4), [], nid)[0];
+    s.set = 1;
+    s.deck = 3;
+    return s;
+  };
+
+  it('뚫린 구멍으로 쏜 레이는 천에 맞지 않고 지나간다', () => {
+    const cells = wall(0, 6, 5, 9, 4).filter((_, i, a) => !(a[Math.floor(i / 3) * 3] === 3 && a[Math.floor(i / 3) * 3 + 1] === 7)); // (3,7) 칸을 뺀다
+    const s = buildSailGroups(cells, [], nid)[0];
+    s.set = 1;
+    expect(s.cells.length / 3).toBe(34); // 구멍이 있어도 한 뭉치
+    expect(rayPanel(s, 3.5, 7.5, 9, 0, 0, -1, 10)).toBeNull(); // 구멍 한가운데
+    expect(rayPanel(s, 3.5, 6.5, 9, 0, 0, -1, 10)).not.toBeNull(); // 바로 아래 칸은 맞는다
+  });
+
+  it('줄은 갑판에 매여 있고 아래쪽을 조준하면 잡힌다. 위쪽 높은 곳은 잡히지 않는다', () => {
+    const s = sail();
+    const e = ropeEnds(s, 'halyard');
+    expect(e.by).toBeCloseTo(3.15);
+    expect(e.ty).toBeGreaterThan(9);
+    const hit = rayRope(s, e.bx, e.by + 0.6, e.bz + 3, 0, 0, -1, 10); // 줄 앞 3 m 에서 바라본다
+    expect(hit?.kind).toBe('halyard');
+    expect(rayRope(s, e.bx, e.by + 5, e.bz + 3, 0, 0, -1, 10)).toBeNull(); // 활대 가까운 위쪽은 손이 닿지 않는다
+  });
+
+  it('두 줄은 서로 다른 자리에 있어 따로 조준된다', () => {
+    const s = sail();
+    const h = ropeEnds(s, 'halyard'), t = ropeEnds(s, 'sheet');
+    expect(rayRope(s, t.bx, t.by + 0.6, t.bz + 3, 0, 0, -1, 10)?.kind).toBe('sheet');
+    expect(rayRope(s, h.bx, h.by + 0.6, h.bz + 3, 0, 0, -1, 10)?.kind).toBe('halyard');
+    expect(Math.abs(h.bx - t.bx)).toBeGreaterThan(0.8);
+  });
+
+  it('시트의 위 끝은 붐을 따라 움직이고, 할야드 위 끝은 회전축에 있다', () => {
+    const s = sail();
+    s.trim = Math.PI / 2;
+    const a = ropeEnds(s, 'sheet');
+    s.trim = 0;
+    const b = ropeEnds(s, 'sheet');
+    expect(Math.hypot(a.tx - b.tx, a.tz - b.tz)).toBeGreaterThan(3);
+    expect(ropeEnds(s, 'halyard').tx).toBeCloseTo(s.cx);
   });
 });

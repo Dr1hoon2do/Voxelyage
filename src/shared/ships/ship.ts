@@ -12,14 +12,14 @@
  *   방향타 — 속도에 비례해 선체를 돌린다
  *   접촉   — 겉면 블록을 반지름 0.5 구로 보고 월드 고체 복셀과의 겹침에 비례해 밀어낸다 (스프링-댐퍼)
  */
-import { BLOCK_MASS, BLOCK_SOLID, Block } from '../world/blocks';
+import { BLOCK_ENTITY, BLOCK_MASS, BLOCK_SOLID, Block } from '../world/blocks';
 import { FACING_VEC, facingOf, isHelm, type FacingId } from '../world/blockmodels';
 import { CONFIG } from '../core/config';
 import { SEA_LEVEL } from '../core/constants';
 import { Quat, invert3, type V3 } from '../core/math3d';
 import { raycastVoxels, type RayHit } from '../world/raycast';
 import { sailForce } from './sail';
-import { buildSailGroups, rayPanel, type SailGroup } from './sailRig';
+import { buildSailGroups, rayPanel, rayRope, type RopeKind, type SailGroup } from './sailRig';
 import { waterSurface } from '../world/water';
 import { World } from '../world/world';
 
@@ -307,6 +307,29 @@ export class Ship {
     return this.dry[i + W * (k + D * j)] === 1;
   }
 
+  /** (x,z) 칸 기둥에서 y 아래로 내려가며 처음 만나는 단단한(엔티티 아닌) 칸의 윗면 높이. 없으면 y - 2 */
+  private deckBelow(x: number, y: number, z: number): number {
+    const cx = Math.floor(x), cz = Math.floor(z);
+    for (let yy = Math.floor(y) - 1; yy >= this.minY; yy--) {
+      const id = this.body.getBlock(cx, yy, cz);
+      if (BLOCK_SOLID[id] === 1 && !BLOCK_ENTITY[id]) return yy + 1;
+    }
+    return y - 2;
+  }
+
+  /** 월드 레이로 돛 줄(할야드·시트)을 맞춘다. 가까운 것 하나. 좌표는 로컬 기준 */
+  pickRope(ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, maxDist: number): { group: SailGroup; kind: RopeKind; dist: number } | null {
+    if (!this.sailGroups.length) return null;
+    const o = this.worldToLocal(ox, oy, oz, { x: 0, y: 0, z: 0 });
+    const d = this.dirToLocal(dx, dy, dz, tmpV);
+    let best: { group: SailGroup; kind: RopeKind; dist: number } | null = null;
+    for (const g of this.sailGroups) {
+      const h = rayRope(g, o.x, o.y, o.z, d.x, d.y, d.z, best ? best.dist : maxDist);
+      if (h) best = { group: g, kind: h.kind, dist: h.t };
+    }
+    return best;
+  }
+
   /** 월드 레이를 로컬로 보내 선체 블록을 맞춘다. 결과 좌표·법선은 로컬 축 기준 */
   raycast(ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, maxDist: number): RayHit | null {
     if (this.maxX < this.minX) return null;
@@ -378,6 +401,7 @@ export class Ship {
     this.solid = Int32Array.from(solid);
     this.sails = Int32Array.from(sails);
     this.sailGroups = buildSailGroups(sails, this.sailGroups, () => this.sailIdSeq++);
+    for (const g of this.sailGroups) g.deck = this.deckBelow(g.cx, g.y0, g.cz);
     this.rudders = Int32Array.from(rudders);
     this.keels = Int32Array.from(keels);
     this.vanes = Int32Array.from(vanes);

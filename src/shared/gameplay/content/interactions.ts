@@ -21,24 +21,28 @@ defineInteraction({
   },
 });
 
-/** 돛: 배 위의 돛(천)에서 그 뭉치의 줄을 잡는다 (이미 잡고 있으면 놓는다). 잡고 있는 동안 W/S 로 펴고 접고, A/D 로 돛 각도를 돌린다 */
+const ROPE_NAME = { halyard: '할야드 (돛 올리고 내리기)', sheet: '시트 (돛 각도)' } as const;
+
+/**
+ * 돛 줄: 배 위에서 돛에 매인 줄(할야드·시트)을 잡는다. 이미 잡고 있으면 놓는다.
+ * 할야드를 잡으면 W/S 로 돛을 올리고 내리고(폄), 시트를 잡으면 A/D 로 붐 각도를 돌린다.
+ */
 defineInteraction({
   id: 'sailRope',
   priority: 90,
-  match: (c) => useKind(c.target.id) === 'sail' && c.target.kind === 'ship',
+  match: (c) => c.target.kind === 'ship' && c.target.rope !== undefined,
   run: (c) => {
     if (c.player.rope) {
       c.player.rope = 0;
       return { type: 'ropeOff', text: '줄을 놓았다', ok: true };
     }
     if (c.player.mounted) return { type: 'failed', text: '조타륜에서 먼저 내려야 한다', ok: false };
-    const ship = c.target.ship!;
-    const g = ship.sailGroupAt(c.target.x, c.target.y, c.target.z);
-    if (!g) return { type: 'failed', text: '이 돛에는 줄을 걸 수 없다', ok: false };
-    c.player.rope = ship.id;
-    c.player.ropeGroup = g.id;
+    const t = c.target;
+    c.player.rope = t.ship!.id;
+    c.player.ropeGroup = t.group!;
+    c.player.ropeKind = t.rope!;
     c.player.fly = false;
-    return { type: 'roped', text: '돛 줄을 잡았다', ok: true };
+    return { type: 'roped', text: `${t.rope === 'halyard' ? '할야드' : '시트'}를 잡았다`, ok: true };
   },
-  hint: (c) => (c.player.rope ? '돛 — {사용}으로 줄 놓기' : '돛 — {사용}으로 줄 잡기'),
+  hint: (c) => `${ROPE_NAME[c.target.rope!]} — {사용}으로 ${c.player.rope ? '놓기' : '잡기'}`,
 });

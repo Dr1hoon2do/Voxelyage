@@ -25,6 +25,7 @@ import { DiagnosticRecorder } from './diagnostics';
 import type { Anchor, AnchorSnapshot } from './ships/anchors';
 import type { Drop, DropSnapshot } from './gameplay/drops';
 import { Ship, type ShipSnapshot } from './ships/ship';
+import type { RopeKind } from './ships/sailRig';
 import { SLOOP, buildSloop } from './ships/shipBuilder';
 import { BuildingSystem } from './systems/building';
 import { CollapseSystem } from './systems/collapse';
@@ -40,6 +41,9 @@ export interface Target extends RayHit {
   kind: 'world' | 'ship';
   ship?: Ship;
   id: number;
+  /** 돛 줄을 조준했을 때: 어느 줄인가와 그 돛 뭉치 id (x,y,z 는 뭉치의 칸 하나) */
+  rope?: RopeKind;
+  group?: number;
 }
 
 export interface InteractResult {
@@ -223,6 +227,12 @@ export class Sim implements PlayerContext {
       if (Math.hypot(ox - s.x, oy - s.y, oz - s.z) > s.radius + reach + 1) continue;
       const h = s.raycast(ox, oy, oz, dx, dy, dz, reach);
       if (h && (!best || h.dist < best.dist)) best = { ...h, kind: 'ship', ship: s, id: s.body.getBlock(h.x, h.y, h.z) };
+      // 돛 줄: 천 앞에 늘어져 있어서 조금 뒤에 있어도 줄을 먼저 잡는다
+      const r = s.pickRope(ox, oy, oz, dx, dy, dz, reach);
+      if (r && (!best || r.dist < best.dist + 0.5)) {
+        const c = r.group.cells;
+        best = { x: c[0], y: c[1], z: c[2], nx: 0, ny: 0, nz: 0, dist: r.dist, kind: 'ship', ship: s, id: Block.Sail, rope: r.kind, group: r.group.id };
+      }
     }
     return best;
   }

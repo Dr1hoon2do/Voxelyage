@@ -303,7 +303,7 @@ export class PlayerController {
   }
 
   /**
-   * 돛 줄을 잡은 상태: 이동 키를 돛 조작으로 쓰고 몸은 그 자리에 둔다 (W/S = 펴기·접기, A/D = 돛 각도).
+   * 돛 줄을 잡은 상태: 이동 키를 돛 조작으로 쓰고 몸은 그 자리에 둔다 (할야드: W/S = 올리기·내리기, 시트: A/D = 돛 각도).
    * 놓기 키·너무 멀어짐·조타륜 잡기·날기가 되면 놓는다. 이동 입력을 지운 입력을 돌려준다.
    */
   private planRope(ctx: PlayerContext, p: PlayerState, input: PlayerInput, dt: number): PlayerInput {
@@ -316,8 +316,9 @@ export class PlayerController {
       return input;
     }
     const S = CONFIG.ship.sail;
-    group.set = Math.max(0, Math.min(1, group.set + input.moveZ * S.setRate * dt));
-    group.trim = Math.max(-S.trimMax, Math.min(S.trimMax, group.trim + input.moveX * S.trimRate * dt));
+    // 잡은 줄에 따라 한 가지만 움직인다: 할야드는 W/S(위·아래 스틱)로 폄, 시트는 A/D(좌·우 스틱)로 각도
+    if (p.ropeKind === 'halyard') group.set = Math.max(0, Math.min(1, group.set + input.moveZ * S.setRate * dt));
+    else group.trim = Math.max(-S.trimMax, Math.min(S.trimMax, group.trim + input.moveX * S.trimRate * dt));
     return { ...input, moveX: 0, moveZ: 0, sprint: false };
   }
 

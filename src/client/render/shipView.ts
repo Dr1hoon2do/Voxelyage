@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import { BLOCK_ENTITY } from '../../shared/world/blocks';
 import { CONFIG } from '../../shared/core/config';
 import { meshChunk } from '../../shared/world/mesher';
+import type { RopeKind } from '../../shared/ships/sailRig';
 import { SailViews } from './sailView';
 import type { Ship } from '../../shared/ships/ship';
 import type { Sim } from '../../shared/sim';
@@ -69,7 +70,7 @@ export class ShipViews {
   ) {}
 
   /** 매 프레임. alpha = 틱 사이 보간 비율 */
-  update(sim: Sim, alpha: number, holding?: { ship: number; group: number }): void {
+  update(sim: Sim, alpha: number, holding?: { ship: number; group: number; kind: RopeKind }): void {
     const live = new Set<number>();
     const wind = sim.wind();
     for (const ship of sim.ships) {
@@ -95,7 +96,7 @@ export class ShipViews {
         ship.pz + (ship.z - ship.pz) * alpha - off.z,
       );
       v.group.updateMatrixWorld(true);
-      v.sails.update(ship, wind.x * CONFIG.ship.windSpeed, wind.z * CONFIG.ship.windSpeed, holding && holding.ship === ship.id ? holding.group : 0);
+      v.sails.update(ship, wind.x * CONFIG.ship.windSpeed, wind.z * CONFIG.ship.windSpeed, holding && holding.ship === ship.id ? holding : undefined);
     }
     for (const [id, v] of this.views) {
       if (live.has(id)) continue;

@@ -5,6 +5,7 @@ import { meshChunk } from '../src/shared/world/mesher';
 import { Quat, headingOf } from '../src/shared/core/math3d';
 import { emptyInput } from '../src/shared/player';
 import { Ship } from '../src/shared/ships/ship';
+import { ropeEnds } from '../src/shared/ships/sailRig';
 import { buildSloop } from '../src/shared/ships/shipBuilder';
 import { Sim } from '../src/shared/sim';
 import { World } from '../src/shared/world/world';
@@ -214,7 +215,7 @@ describe('선박 위의 플레이어', () => {
     expect(ship.steer).toBe(wheel); // 놓아도 키는 그 자리에 남는다
   });
 
-  it('돛 줄을 잡으면 W/S 로 펴고 접고 A/D 로 각도를 돌린다. 달리면 배가 나아간다', () => {
+  it('할야드를 잡으면 W/S 로 돛을 올리고 내리고, 시트를 잡으면 A/D 로 각도를 돌린다. 달리면 배가 나아간다', () => {
     const { sim, ship } = oceanSim();
     const p = sim.addPlayer();
     const w = ship.localToWorld(3.5, 3.2, 6.5, { x: 0, y: 0, z: 0 });
@@ -222,23 +223,46 @@ describe('선박 위의 플레이어', () => {
     p.y = w.y;
     p.z = w.z;
     run(sim, 3);
-    const hc = ship.localToWorld(1.5, 9.4, 4.5, { x: 0, y: 0, z: 0 }); // 접힌 돛은 위쪽 활대 근처를 잡는다
-    const eye = { x: p.x, y: p.y + 1.62, z: p.z };
-    const dl = Math.hypot(hc.x - eye.x, hc.y - eye.y, hc.z - eye.z);
-    const t = sim.pick(eye.x, eye.y, eye.z, (hc.x - eye.x) / dl, (hc.y - eye.y) / dl, (hc.z - eye.z) / dl, 8);
-    expect(t?.id).toBe(Block.Sail);
-    expect(sim.use(p, t!)?.type).toBe('roped');
+    const g = ship.sailGroups[0];
+    /** 줄의 매듭 근처(갑판에서 위로 0.7 m 쯤)를 눈높이에서 겨냥해 조준한다 */
+    const aimAt = (kind: 'halyard' | 'sheet') => {
+      const e = ropeEnds(g, kind);
+      const len = Math.hypot(e.tx - e.bx, e.ty - e.by, e.tz - e.bz);
+      const f = 0.7 / len;
+      const hc = ship.localToWorld(e.bx + (e.tx - e.bx) * f, e.by + (e.ty - e.by) * f, e.bz + (e.tz - e.bz) * f, { x: 0, y: 0, z: 0 });
+      const eye = { x: p.x, y: p.y + 1.62, z: p.z };
+      const dl = Math.hypot(hc.x - eye.x, hc.y - eye.y, hc.z - eye.z);
+      return sim.pick(eye.x, eye.y, eye.z, (hc.x - eye.x) / dl, (hc.y - eye.y) / dl, (hc.z - eye.z) / dl, 6);
+    };
+    // 할야드: 올리고 내린다 (각도는 안 변한다)
+    const t1 = aimAt('halyard');
+    expect(t1?.rope).toBe('halyard');
+    expect(sim.use(p, t1!)?.type).toBe('roped');
     expect(p.rope).toBe(ship.id);
-    run(sim, 3, { ...emptyInput(), moveZ: 1 });
-    expect(ship.sailSet).toBeGreaterThan(0.9);
+    const trim0 = g.trim;
+    run(sim, 3, { ...emptyInput(), moveZ: 1, moveX: 1 });
+    expect(g.set).toBeGreaterThan(0.9);
+    expect(g.trim).toBe(trim0);
+    run(sim, 0.1, { ...emptyInput(), dismount: true });
+    expect(p.rope).toBe(0);
+    // 시트: 각도만 변한다 (뒷바람이라 쉼 자세 = 직각으로 활짝)
+    const t2 = aimAt('sheet');
+    expect(t2?.rope).toBe('sheet');
+    expect(sim.use(p, t2!)?.type).toBe('roped');
+    const set1 = g.set;
+    run(sim, 2, { ...emptyInput(), moveX: -1, moveZ: 1 });
+    expect(g.trim).toBeLessThan(trim0 - 0.5);
+    expect(g.set).toBe(set1);
     run(sim, 3, { ...emptyInput(), moveX: 1 });
-    expect(ship.sailTrim).toBeGreaterThan(0.5);
-    run(sim, 3, { ...emptyInput(), moveX: 1 });
-    expect(ship.sailTrim).toBeGreaterThan(1.3); // 뒷바람이라 돛을 활짝 벌린다
-    run(sim, 8, { ...emptyInput(), moveZ: 0 });
+    expect(g.trim).toBeGreaterThan(trim0 - 0.2);
+    run(sim, 0.1, { ...emptyInput(), dismount: true });
+    run(sim, 8);
     expect(ship.forwardSpeed).toBeGreaterThan(1);
-    run(sim, 3, { ...emptyInput(), moveZ: -1 });
-    expect(ship.sailSet).toBeLessThan(0.1);
+    // 내리기
+    const t3 = aimAt('halyard');
+    sim.use(p, t3!);
+    run(sim, 3.2, { ...emptyInput(), moveZ: -1 });
+    expect(g.set).toBeLessThan(0.1);
     run(sim, 0.1, { ...emptyInput(), dismount: true });
     expect(p.rope).toBe(0);
   });

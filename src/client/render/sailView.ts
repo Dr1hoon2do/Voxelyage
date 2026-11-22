@@ -1,20 +1,24 @@
 /**
  * 돛 엔티티: 선박의 돛 뭉치(SailGroup)마다 천 한 장 + 활대 + 줄을 그린다.
- * 천은 뭉치의 회전축(돛대 자리)을 중심으로 각도(trim)에 따라 돌고, 펴기(set)에 따라 위 활대에 말려 올라간다.
+ * 천은 칸 단위로 그려서(구멍이 뚫리면 천에도 구멍이 보인다), 뭉치의 회전축(돛대 자리)을 중심으로 각도(trim)에 따라 돌고,
+ * 펴기(set)에 따라 위 활대에 말려 올라간다. 줄은 두 가닥: 할야드(올리고 내리기)와 시트(각도)가 활대에서 갑판으로 내려온다.
  * 바람을 받으면 풍하 쪽으로 배가 불룩해진다.
  * 풍향계 블록도 여기서 그린다: 막대 끝의 깃발이 겉보기 바람이 흘러가는 쪽으로 늘어진다.
  */
 import * as THREE from 'three';
-import { clothHeight, type SailGroup } from '../../shared/ships/sailRig';
+import { ROPE_GRAB_LENGTH, clothHeight, ropeEnds, type RopeKind, type SailGroup } from '../../shared/ships/sailRig';
 import type { Ship } from '../../shared/ships/ship';
 
-const COLS = 10;
-const ROWS = 6;
+const SUB = 2; // 칸 하나를 가로·세로 SUB 등분 (불룩함 표현용)
 const CLOTH = new THREE.MeshBasicMaterial({ color: 0xece4cf, side: THREE.DoubleSide, vertexColors: true });
 const YARD = new THREE.MeshBasicMaterial({ color: 0x5a3d22 });
-const ROPE = new THREE.LineBasicMaterial({ color: 0xcdbb94 });
+const HALYARD = new THREE.LineBasicMaterial({ color: 0xcdbb94 });
+const SHEET = new THREE.LineBasicMaterial({ color: 0xb08a5a });
 const ROPE_HELD = new THREE.LineBasicMaterial({ color: 0xffd23f });
 const yardGeo = new THREE.BoxGeometry(1, 0.12, 0.12);
+const KNOT_GEO = new THREE.SphereGeometry(0.09, 6, 5);
+const KNOT_MAT = new THREE.MeshBasicMaterial({ color: 0x8a6a3a });
+const KNOT_HELD = new THREE.MeshBasicMaterial({ color: 0xffd23f });
 
 const POLE = new THREE.Mesh(new THREE.BoxGeometry(0.1, 1.6, 0.1), new THREE.MeshBasicMaterial({ color: 0x4a3a28 })).geometry;
 const POLE_MAT = new THREE.MeshBasicMaterial({ color: 0x4a3a28 });
@@ -27,46 +31,167 @@ interface Vane {
   angle: number;
 }
 
+interface Rope {
+  line: THREE.Line;
+  knot: THREE.Mesh;
+}
+
 interface Item {
   group: SailGroup;
+  /** 천을 만들 때의 칸 구성 (바뀌면 다시 만든다) */
+  sig: string;
   pivot: THREE.Group;
   cloth: THREE.Mesh;
+  /** 천 정점의 쉼 자세 좌표: (회전축 기준 가로 u, 위 끝 기준 세로 -v, 위쪽 활대를 0 으로 한 높이 비율) */
+  base: Float32Array;
   yard: THREE.Mesh;
-  rope: THREE.Line;
+  halyard: Rope;
+  sheet: Rope;
   /** 지금 그려진 불룩함 (부드럽게 따라간다) */
   bulge: number;
-  len: number;
 }
 
 export class SailViews {
   private readonly items = new Map<number, Item>();
   private readonly vanes = new Map<string, Vane>();
-  private t = 0;
   private readonly root = new THREE.Group();
+  private t = 0;
 
   constructor(parent: THREE.Object3D) {
     parent.add(this.root);
   }
 
-  /** wx, wz: 참바람 속도(m/s, 불어 가는 방향). holdingGroup: 플레이어가 줄을 잡은 뭉치 id (없으면 0) */
-  update(ship: Ship, wx: number, wz: number, holdingGroup: number): void {
+  /** wx, wz: 참바람 속도(m/s, 불어 가는 방향). holding: 플레이어가 잡은 줄 (없으면 undefined) */
+  update(ship: Ship, wx: number, wz: number, holding?: { group: number; kind: RopeKind }): void {
     const live = new Set<number>();
     for (const g of ship.sailGroups) {
       live.add(g.id);
       let it = this.items.get(g.id);
-      if (!it || it.len !== g.len) {
+      const sig = g.cells.join(',');
+      if (!it || it.sig !== sig) {
         if (it) this.remove(g.id, it);
-        it = this.create(g);
+        it = this.create(g, sig);
         this.items.set(g.id, it);
       }
       it.group = g;
-      this.pose(it, ship, wx, wz, g.id === holdingGroup);
+      this.pose(it, ship, wx, wz, holding && holding.group === g.id ? holding.kind : null);
     }
     for (const [id, it] of this.items) {
       if (live.has(id)) continue;
       this.remove(id, it);
     }
     this.updateVanes(ship, wx, wz);
+  }
+
+  /** 칸마다 SUB×SUB 로 나눈 사각형을 모아 천 한 장을 만든다. 칸이 없는 자리는 비어 있다 */
+  private create(g: SailGroup, sig: string): Item {
+    const n = g.cells.length / 3;
+    const verts = n * (SUB + 1) * (SUB + 1);
+    const base = new Float32Array(verts * 2);
+    const pos = new Float32Array(verts * 3);
+    const idx: number[] = [];
+    const center = g.axis === 0 ? g.cx : g.cz;
+    const H = g.y1 - g.y0;
+    let v = 0;
+    for (let i = 0; i < g.cells.length; i += 3) {
+      const a = g.axis === 0 ? g.cells[i] : g.cells[i + 2];
+      const y = g.cells[i + 1];
+      const first = v;
+      for (let r = 0; r <= SUB; r++)
+        for (let c = 0; c <= SUB; c++) {
+          const u = a + c / SUB - center;
+          const yr = y + 1 - r / SUB - g.y1; // 위 끝을 0 으로 한 쉼 자세 높이 (≤ 0)
+          base[v * 2] = u;
+          base[v * 2 + 1] = yr / H; // 높이 비율 (−1~0): 접으면 이만큼 줄어든다
+          pos[v * 3] = u;
+          pos[v * 3 + 1] = yr;
+          v++;
+        }
+      for (let r = 0; r < SUB; r++)
+        for (let c = 0; c < SUB; c++) {
+          const a0 = first + r * (SUB + 1) + c, b0 = a0 + 1, c0 = a0 + SUB + 1, d0 = c0 + 1;
+          idx.push(a0, c0, b0, b0, c0, d0);
+        }
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(verts * 3).fill(1), 3));
+    geo.setIndex(idx);
+    const cloth = new THREE.Mesh(geo, CLOTH);
+    cloth.frustumCulled = false;
+    const yard = new THREE.Mesh(yardGeo, YARD);
+    yard.scale.x = g.len + 0.3;
+    const mk = (mat: THREE.LineBasicMaterial): Rope => {
+      const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]), mat);
+      line.frustumCulled = false;
+      const knot = new THREE.Mesh(KNOT_GEO, KNOT_MAT);
+      return { line, knot };
+    };
+    const halyard = mk(HALYARD), sheet = mk(SHEET);
+    const pivot = new THREE.Group();
+    pivot.add(cloth, yard);
+    this.root.add(pivot, halyard.line, halyard.knot, sheet.line, sheet.knot);
+    return { group: g, sig, pivot, cloth, base, yard, halyard, sheet, bulge: 0 };
+  }
+
+  private remove(id: number, it: Item): void {
+    this.root.remove(it.pivot, it.halyard.line, it.halyard.knot, it.sheet.line, it.sheet.knot);
+    it.cloth.geometry.dispose();
+    it.halyard.line.geometry.dispose();
+    it.sheet.line.geometry.dispose();
+    this.items.delete(id);
+  }
+
+  private pose(it: Item, ship: Ship, wx: number, wz: number, held: RopeKind | null): void {
+    const g = it.group;
+    const h = clothHeight(g);
+    const H = g.y1 - g.y0;
+    // 천 판의 로컬 x = 붐 방향 (sin θ, cos θ), 법선 = (cos θ, -sin θ). 회전축은 발자국 중심
+    it.pivot.position.set(g.cx, 0, g.cz);
+    it.pivot.rotation.y = g.trim - Math.PI / 2;
+    it.yard.position.y = g.y1 - 0.06;
+
+    // 풍하 쪽 불룩함: 겉보기 바람(배 속도를 뺀)이 천의 어느 쪽에서 오는지에 따라 방향이 정해진다
+    const fx = wx - ship.vx, fz = wz - ship.vz;
+    const nx = Math.cos(g.trim), nz = -Math.sin(g.trim);
+    const lf = ship.dirToLocal(fx, 0, fz, { x: 0, y: 0, z: 0 });
+    const along = lf.x * nx + lf.z * nz;
+    const speed = Math.min(1, Math.hypot(fx, fz) / 8);
+    const target = Math.sign(along) * Math.min(1, Math.abs(along) / 6) * speed * g.set * Math.min(0.9, 0.11 * g.len);
+    it.bulge += (target - it.bulge) * 0.12;
+
+    // 정점: 접으면 위 활대 쪽으로 높이가 줄고(h/H), 가로로 사인 곡선만큼 불룩하다 (천의 로컬 +z 는 법선의 반대쪽)
+    const pos = it.cloth.geometry.getAttribute('position') as THREE.BufferAttribute;
+    const col = it.cloth.geometry.getAttribute('color') as THREE.BufferAttribute;
+    const half = g.len / 2;
+    const scale = h / H;
+    for (let i = 0; i < pos.count; i++) {
+      const u = it.base[i * 2], yr = it.base[i * 2 + 1]; // yr: −1(아래)…0(위)
+      const hang = Math.sin(Math.min(1, (yr + 1) * 1.15 + 0.05) * Math.PI);
+      const bz = it.bulge * Math.sin(((u + half) / g.len) * Math.PI) * hang;
+      pos.setXYZ(i, u, g.y1 + yr * H * scale, -bz);
+      const shade = 1 - Math.min(0.28, Math.abs(bz) * 0.35) - 0.06 * Math.sin(u * 2.3);
+      col.setXYZ(i, shade, shade, shade * 0.97);
+    }
+    pos.needsUpdate = true;
+    col.needsUpdate = true;
+
+    this.poseRope(it.halyard, ropeEnds(g, 'halyard'), held === 'halyard', HALYARD);
+    this.poseRope(it.sheet, ropeEnds(g, 'sheet'), held === 'sheet', SHEET);
+  }
+
+  /** 줄: 위 끝(활대)에서 갑판의 매듭까지. 잡을 수 있는 아래 부분에 매듭을 달아 보여 준다 */
+  private poseRope(r: Rope, e: ReturnType<typeof ropeEnds>, held: boolean, mat: THREE.LineBasicMaterial): void {
+    const p = r.line.geometry.getAttribute('position') as THREE.BufferAttribute;
+    p.setXYZ(0, e.tx, e.ty, e.tz);
+    p.setXYZ(1, e.bx, e.by, e.bz);
+    p.needsUpdate = true;
+    r.line.material = held ? ROPE_HELD : mat;
+    // 매듭: 갑판 쪽에서 위로 ROPE_GRAB_LENGTH 만큼 올라간 자리 (잡는 곳)
+    const len = Math.hypot(e.tx - e.bx, e.ty - e.by, e.tz - e.bz) || 1;
+    const f = Math.min(1, ROPE_GRAB_LENGTH / len) * 0.6;
+    r.knot.position.set(e.bx + (e.tx - e.bx) * f, e.by + (e.ty - e.by) * f, e.bz + (e.tz - e.bz) * f);
+    r.knot.material = held ? KNOT_HELD : KNOT_MAT;
   }
 
   /** 풍향계: 깃발이 겉보기 바람(배 속도를 뺀)이 불어 가는 쪽을 가리킨다. 약하면 늘어져 흔들린다 */
@@ -104,72 +229,6 @@ export class SailViews {
       this.root.remove(v.root);
       this.vanes.delete(k);
     }
-  }
-
-  private create(g: SailGroup): Item {
-    const geo = new THREE.PlaneGeometry(g.len, 1, COLS, ROWS);
-    geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array((COLS + 1) * (ROWS + 1) * 3).fill(1), 3));
-    const cloth = new THREE.Mesh(geo, CLOTH);
-    cloth.frustumCulled = false;
-    const yard = new THREE.Mesh(yardGeo, YARD);
-    yard.scale.x = g.len + 0.3;
-    const rope = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]), ROPE);
-    rope.frustumCulled = false;
-    const pivot = new THREE.Group();
-    pivot.add(cloth, yard, rope);
-    this.root.add(pivot);
-    return { group: g, pivot, cloth, yard, rope, bulge: 0, len: g.len };
-  }
-
-  private remove(id: number, it: Item): void {
-    this.root.remove(it.pivot);
-    it.cloth.geometry.dispose();
-    it.rope.geometry.dispose();
-    this.items.delete(id);
-  }
-
-  private pose(it: Item, ship: Ship, wx: number, wz: number, held: boolean): void {
-    const g = it.group;
-    const h = clothHeight(g);
-    // 천 판의 로컬 x = 붐 방향 (sin θ, cos θ), 법선 = (cos θ, -sin θ). 회전축은 발자국 중심
-    it.pivot.position.set(g.cx, 0, g.cz);
-    it.pivot.rotation.y = g.trim - Math.PI / 2;
-    it.cloth.position.y = g.y1 - h / 2;
-    it.cloth.scale.y = h;
-    it.yard.position.y = g.y1 - 0.06;
-
-    // 풍하 쪽 불룩함: 겉보기 바람(배 속도를 뺀)이 천의 어느 쪽에서 오는지에 따라 방향이 정해진다
-    const fx = wx - ship.vx, fz = wz - ship.vz;
-    const nx = Math.cos(g.trim), nz = -Math.sin(g.trim); // 로컬 법선 (선박 로컬 x,z)
-    const lf = ship.dirToLocal(fx, 0, fz, { x: 0, y: 0, z: 0 });
-    const along = lf.x * nx + lf.z * nz; // 바람이 법선 방향으로 미는 정도
-    const speed = Math.min(1, Math.hypot(fx, fz) / 8);
-    const target = Math.sign(along) * Math.min(1, Math.abs(along) / 6) * speed * g.set * Math.min(0.9, 0.11 * g.len);
-    it.bulge += (target - it.bulge) * 0.12;
-    const pos = it.cloth.geometry.getAttribute('position') as THREE.BufferAttribute;
-    const col = it.cloth.geometry.getAttribute('color') as THREE.BufferAttribute;
-    for (let r = 0; r <= ROWS; r++) {
-      const v = r / ROWS; // 0 = 위, 1 = 아래 (PlaneGeometry 는 위에서 시작)
-      const hang = Math.sin(Math.min(1, v * 1.15 + 0.05) * Math.PI); // 위·아래 끝은 덜 불룩
-      for (let c = 0; c <= COLS; c++) {
-        const u = c / COLS;
-        const i = r * (COLS + 1) + c;
-        const bz = it.bulge * Math.sin(u * Math.PI) * hang;
-        pos.setZ(i, -bz); // 천의 로컬 +z 는 법선의 반대쪽이라 부호를 뒤집는다
-        const shade = 1 - Math.min(0.28, Math.abs(bz) * 0.35) - 0.06 * Math.sin(u * Math.PI * 5); // 주름 느낌의 명암
-        col.setXYZ(i, shade, shade, shade * 0.97);
-      }
-    }
-    pos.needsUpdate = true;
-    col.needsUpdate = true;
-
-    // 줄: 붐 뒤쪽 끝에서 갑판 쪽(돛 뭉치 아래)으로 늘어진다
-    const rp = it.rope.geometry.getAttribute('position') as THREE.BufferAttribute;
-    const end = g.len / 2;
-    rp.setXYZ(0, end, g.y1 - 0.06, 0);
-    rp.setXYZ(1, end, g.y0 - 0.6, 0);
-    rp.needsUpdate = true;
-    it.rope.material = held ? ROPE_HELD : ROPE;
   }
 
   dispose(): void {

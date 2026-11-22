@@ -217,7 +217,10 @@ export class Game implements InputHost {
       else {
         this.hud.toast(use.text, use.ok ? 'good' : 'warn');
         if (use.type === 'mounted') this.hud.toast(this.touchMode ? '왼쪽 스틱: 좌·우 = 조타륜 (방향타 블록이 있어야 듣는다)' : 'A·D 조타륜 / E 내리기');
-        if (use.type === 'roped') this.hud.toast(this.touchMode ? '왼쪽 스틱: 위·아래 = 돛 펴기·접기, 좌·우 = 돛 각도' : 'W·S 돛 펴기·접기 / A·D 돛 각도 / E 줄 놓기');
+        if (use.type === 'roped') {
+          const halyard = p.ropeKind === 'halyard';
+          this.hud.toast(halyard ? (this.touchMode ? '왼쪽 스틱 위·아래 = 돛 올리고 내리기' : 'W 돛 올리기 / S 내리기 / E 줄 놓기') : this.touchMode ? '왼쪽 스틱 좌·우 = 돛 각도' : 'A·D 돛 각도 / E 줄 놓기');
+        }
       }
       return;
     }
@@ -506,7 +509,7 @@ export class Game implements InputHost {
     // 월드·선박 메시
     const b = CONFIG.render.streamBudgetMs;
     this.chunks.stream(p.x, p.y, p.z, this.state === 'loading' ? b.loading : playing ? b.play : b.menu);
-    this.ships.update(sim, alpha, p.rope ? { ship: p.rope, group: p.ropeGroup } : undefined);
+    this.ships.update(sim, alpha, p.rope ? { ship: p.rope, group: p.ropeGroup, kind: p.ropeKind } : undefined);
 
     if (this.state === 'loading') this.updateLoading(p);
 

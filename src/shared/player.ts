@@ -32,6 +32,8 @@ export interface PlayerState {
   rope: number;
   /** 잡고 있는 줄이 매인 돛 뭉치 id (rope 가 0 이 아닐 때) */
   ropeGroup: number;
+  /** 잡고 있는 줄: halyard(할야드) = W/S 로 돛 올리고 내리기, sheet(시트) = A/D 로 돛 각도 */
+  ropeKind: 'halyard' | 'sheet';
   /** 물에서 나온 직후 남은 시간(초). 이 동안은 벽을 기어오를 수 있다 */
   wetT: number;
   /** 짐 무게로 줄어든 속도·점프 배율 (인벤토리에서 매 틱 정해진다) */
@@ -69,7 +71,7 @@ export interface PlayerContext {
 export function createPlayer(id = 1, x = 0, y = 0, z = 0): PlayerState {
   return {
     id, x, y, z, vx: 0, vy: 0, vz: 0, yaw: 0, pitch: 0,
-    onGround: false, fly: false, inWater: false, headUnder: false, groundShip: 0, mounted: 0, rope: 0, ropeGroup: 0, wetT: 0, speedMul: 1, jumpMul: 1, mass: CONFIG.player.bodyMass, swingCd: 0,
+    onGround: false, fly: false, inWater: false, headUnder: false, groundShip: 0, mounted: 0, rope: 0, ropeGroup: 0, ropeKind: 'halyard', wetT: 0, speedMul: 1, jumpMul: 1, mass: CONFIG.player.bodyMass, swingCd: 0,
     px: x, py: y, pz: z,
   };
 }

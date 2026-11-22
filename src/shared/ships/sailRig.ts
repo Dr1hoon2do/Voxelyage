@@ -5,6 +5,11 @@
  * 돛 블록은 선체 메시·충돌에 들어가지 않는다. 대신 뭉치마다 천 한 장(엔티티)으로 그려지고,
  * 천은 뭉치의 발자국 중심(돛대 자리)을 축으로 각도에 따라 돈다. 조준(pick)도 천 판을 직접 맞춘다.
  *
+ * 줄은 둘이다. 플레이어는 천이 아니라 줄을 잡는다:
+ *   할야드(halyard) — 돛을 올리고 내린다 (폄). 활대 가운데에서 갑판 쪽으로 내려온다.
+ *   시트(sheet)     — 붐을 당기고 푼다 (각도). 붐 뒤쪽 끝에서 갑판 쪽으로 내려온다.
+ * 두 줄 모두 갑판 위 한 점에 매어 있고, 그 근처(아래 1.8 m)를 조준하면 잡을 수 있다.
+ *
  * 좌표: 선박 로컬(블록 좌표계). 선수 = -z, 우현 = +x. 붐은 trim = 0 이면 선미(+z) 쪽, + 면 우현으로 벌어진다:
  *   붐 방향 = (sin trim, cos trim) (x, z).  trim = π/2 면 선체와 직각(사각돛이 뒷바람을 받는 모양).
  */
@@ -27,7 +32,11 @@ export interface SailGroup {
   /** 아래 끝 y(칸 아래면), 위 끝 y (칸 윗면) */
   y0: number;
   y1: number;
+  /** 줄을 매는 갑판 높이 (돛 아래 첫 단단한 칸의 윗면, 없으면 y0 - 2). Ship 이 채운다 */
+  deck: number;
 }
+
+export type RopeKind = 'halyard' | 'sheet';
 
 /** 접었을 때 활대에 말려 있는 모습의 높이 (m) */
 export const FURLED_HEIGHT = 0.25;
@@ -97,7 +106,7 @@ function describe(cells: number[], from: { id: number; set: number; trim: number
   const axis: 0 | 1 = x1 - x0 >= z1 - z0 ? 0 : 1;
   return {
     id: from.id, cells, set: from.set, trim: from.trim ?? restTrim(axis),
-    cx: (x0 + x1) / 2, cz: (z0 + z1) / 2, axis, len: axis === 0 ? x1 - x0 : z1 - z0, y0, y1,
+    cx: (x0 + x1) / 2, cz: (z0 + z1) / 2, axis, len: axis === 0 ? x1 - x0 : z1 - z0, y0, y1, deck: y0 - 2,
   };
 }
 
@@ -135,14 +144,62 @@ export function rayPanel(g: SailGroup, ox: number, oy: number, oz: number, dx: n
     nx = -nx;
     nz = -nz;
   }
-  // 쉼 자세에서 같은 자리의 칸: 쉼 방향 좌표 = 중심 + u, 높이 = 위 끝에서 비율을 맞춘 값
+  // 쉼 자세에서 같은 자리의 칸. 그 자리에 칸이 없으면(구멍) 천이 없는 곳이라 지나친다
   const along = g.axis === 0 ? g.cx + u : g.cz + u;
   const yy = g.y0 + ((hy - pickBottom) / Math.max(g.y1 - pickBottom, 1e-6)) * (g.y1 - g.y0);
-  let best = 0, bd = Infinity;
+  let best = -1, bd = Infinity;
   for (let i = 0; i < g.cells.length; i += 3) {
     const a = (g.axis === 0 ? g.cells[i] : g.cells[i + 2]) + 0.5;
     const d = (a - along) ** 2 + (g.cells[i + 1] + 0.5 - yy) ** 2;
     if (d < bd) { bd = d; best = i; }
   }
+  if (best < 0 || bd > 0.55) return null;
   return { t, x: g.cells[best], y: g.cells[best + 1], z: g.cells[best + 2], nx, nz };
+}
+
+/** 줄 한 가닥의 양 끝(선박 로컬): top = 위 끝(활대), bottom = 갑판에 매인 곳 */
+export function ropeEnds(g: SailGroup, kind: RopeKind): { tx: number; ty: number; tz: number; bx: number; by: number; bz: number } {
+  const aft = g.cz + AFT_OFFSET;
+  if (kind === 'halyard') return { tx: g.cx, ty: g.y1 - 0.06, tz: g.cz, bx: g.cx - 0.55, by: g.deck + 0.15, bz: aft };
+  const e = g.len / 2;
+  return { tx: g.cx + Math.sin(g.trim) * e, ty: g.y1 - 0.06, tz: g.cz + Math.cos(g.trim) * e, bx: g.cx + 0.55, by: g.deck + 0.15, bz: aft };
+}
+
+/** 줄을 매는 자리가 돛 회전축에서 선미 쪽으로 떨어진 거리(m) */
+export const AFT_OFFSET = 1.6;
+/** 줄에서 잡을 수 있는 아래쪽 길이(m)와 조준 반지름(m) */
+export const ROPE_GRAB_LENGTH = 1.8;
+export const ROPE_GRAB_RADIUS = 0.3;
+
+export interface RopeHit {
+  t: number;
+  kind: RopeKind;
+}
+
+/** 로컬 레이와 두 줄의 잡을 수 있는 부분(아래쪽)의 가장 가까운 교차. 없으면 null */
+export function rayRope(g: SailGroup, ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, maxDist: number): RopeHit | null {
+  let best: RopeHit | null = null;
+  for (const kind of ['halyard', 'sheet'] as const) {
+    const e = ropeEnds(g, kind);
+    // 선분: bottom 에서 top 쪽으로 ROPE_GRAB_LENGTH 만큼
+    let sx = e.tx - e.bx, sy = e.ty - e.by, sz = e.tz - e.bz;
+    const len = Math.hypot(sx, sy, sz) || 1;
+    const f = Math.min(1, ROPE_GRAB_LENGTH / len);
+    sx *= f; sy *= f; sz *= f;
+    // 레이(o + t d) 와 선분(b + s·S, s∈[0,1]) 의 최근접
+    const wx = ox - e.bx, wy = oy - e.by, wz = oz - e.bz;
+    const a = dx * dx + dy * dy + dz * dz, b = dx * sx + dy * sy + dz * sz, c = sx * sx + sy * sy + sz * sz;
+    const d = dx * wx + dy * wy + dz * wz, ee = sx * wx + sy * wy + sz * wz;
+    const den = a * c - b * b;
+    let s = den > 1e-9 ? (a * ee - b * d) / den : 0;
+    s = Math.max(0, Math.min(1, s));
+    let t = (b * s - d) / a;
+    if (t < 0 || t > maxDist) continue;
+    // t 를 고정하고 s 를 다시 맞춘 뒤 거리 계산
+    s = Math.max(0, Math.min(1, (ee + b * t) / (c || 1)));
+    const px = ox + dx * t - (e.bx + sx * s), py = oy + dy * t - (e.by + sy * s), pz = oz + dz * t - (e.bz + sz * s);
+    if (px * px + py * py + pz * pz > ROPE_GRAB_RADIUS * ROPE_GRAB_RADIUS) continue;
+    if (!best || t < best.t) best = { t, kind };
+  }
+  return best;
 }
