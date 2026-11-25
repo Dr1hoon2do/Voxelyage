@@ -1,0 +1,284 @@
+Voxelyage(복셀리지) 코드 구조 설명서
+
+저장소 위치는 Voxelyage 폴더이고, 현재 빌드(아티팩트 v49) 기준입니다.
+설명은 큰 구조에서 시작해서 폴더별, 파일별로 내려갑니다.
+
+
+1. 전체 그림
+
+    i. 기술 구성
+        a. 언어: TypeScript
+        b. 빌드: Vite (npm run dev, npm run build)
+        c. 화면: Three.js (3D 렌더링)
+        d. 물리: Rapier (WASM 물리 엔진)
+        e. 모바일 조이스틱: nipplejs
+        f. 테스트: Vitest (tests 폴더, 27개 파일, 318개 테스트)
+    ii. 규모
+        a. src 안 TypeScript 파일 144개, 약 17000줄
+        b. 가장 큰 파일: ship.ts(919줄), game.ts(879줄), sim.ts(591줄), players.ts(557줄), input.ts(422줄)
+    iii. 핵심 설계 원칙: 판정과 화면의 분리
+        a. src/shared: 게임 규칙 전부. 화면(DOM)과 Three.js를 모릅니다. 나중에 서버에서 그대로 돌릴 수 있습니다.
+        b. src/client: 화면, 입력, 소리, 저장소. 규칙은 직접 바꾸지 않고 shared의 Sim에 요청만 합니다.
+        c. 클라이언트가 서버에 보내는 모든 행동은 protocol.ts의 명령(ClientCommand)으로 모이고, sim.apply 한 곳에서 처리합니다. 멀티플레이를 염두에 둔 구조입니다.
+    iv. 한 판의 중심은 Sim 클래스입니다. 월드, 선박, 플레이어, 엔티티, 모든 시스템을 들고 있고 1초에 60번(틱) 갱신됩니다.
+
+
+2. 폴더 지도
+
+    i. 최상위
+        a. index.html: 모든 HUD와 메뉴 화면의 뼈대와 스타일(CSS)이 한 파일에 들어 있습니다.
+        b. package.json, tsconfig.json, vite.config.ts: 프로젝트 설정
+        c. README.md, docs: 설명 문서
+        d. tests: 테스트
+        e. src: 소스
+    ii. src/shared (게임 규칙, 서버가 될 부분)
+        a. core: 설정과 기초 도구
+        b. world: 블록, 청크, 지형 생성, 구조물, 물, 채굴 재질
+        c. physics: Rapier 물리 연결
+        d. ships: 선박, 돛, 닻, 자동 항해, 갑판 길찾기
+        e. entity: 월드를 돌아다니는 것들(엔티티)의 클래스
+        f. npc: 말을 걸 수 있는 사람(상인) 클래스
+        g. gameplay: 아이템, 인벤토리, 레시피, 상호작용, 콘텐츠 데이터
+        h. systems: 기능별 시스템 27개 (전투, 선원, 거래, 날씨 등)
+        i. combat, progress, quests: 작은 데이터 정의
+        j. 루트 파일: sim.ts, player.ts, protocol.ts, saveFormat.ts, diagnostics.ts
+    iii. src/client (화면과 입력)
+        a. game.ts: 클라이언트 본체
+        b. input: 키보드, 마우스, 터치
+        c. render: 3D 그리기 전부
+        d. ui: HUD와 각종 창
+        e. settings: 설정 정의와 저장
+        f. storage: IndexedDB 저장
+        g. swing.ts: 휘두르기 동작 상태
+        h. main.ts: 시작점(Game을 만들기만 함)
+
+
+3. 실행 흐름: 한 프레임에 일어나는 일
+
+    i. 시작: main.ts가 Game을 만듭니다. 주소에 ?debug를 붙이면 콘솔에서 window.__vox로 게임 객체를 만질 수 있습니다.
+    ii. Game은 Three.js의 애니메이션 루프에 frame 함수를 연결합니다. 이 함수가 매 프레임(화면 주사율)마다 호출됩니다.
+    iii. frame 함수가 하는 일(game.ts 638줄부터)
+        a. 지난 프레임과의 시간 차이(dt, 최대 0.1초)를 구합니다.
+        b. stepSim: 시간을 누적했다가 1/60초가 찰 때마다 sim.tick을 호출합니다. 한 프레임에 최대 5번까지입니다.
+            1) 이때 sampleInput이 키보드, 터치 상태를 읽어 PlayerInput(이동 방향, 점프, 달리기 등)을 만들어 넘깁니다.
+        c. 카메라를 이전 틱과 현재 틱 사이로 보간해 부드럽게 놓습니다.
+        d. 물속인지, 배 안인지 판정해 화면 효과를 켭니다.
+        e. 청크 메시를 시간 예산 안에서 만들고(chunks.stream), 먼 지형(LOD)을 갱신합니다.
+        f. 선박, 닻, 바닥 아이템, 엔티티, 날씨, 목적지 표식을 그립니다.
+        g. 시뮬레이션이 낸 효과(총구 불꽃, 폭발)와 알림 메시지를 꺼내 화면에 보입니다.
+        h. HUD를 0.1초에 한 번 갱신하고 gl.render로 한 장을 그립니다.
+    iv. sim.tick 한 번에 일어나는 일(sim.ts 242줄부터, 이 순서대로)
+        a. 시간 누적, 플레이어 이전 위치 저장
+        b. 바람 계산, 플레이어마다 이동 속도 배율 계산(짐 무게, 허기)
+        c. 생존 시스템이 입력을 걸러냄(지쳤으면 달리기 불가, 죽었으면 입력 무시)
+        d. 물리 한 걸음(선박, 플레이어, 엔티티, 바닥 아이템, 닻, 충돌 충격) 후 충격을 블록 피해로 변환
+        e. 바닥 아이템 수명, 생존(체력, 기력, 숨), 허기, 유통기한 변환
+        f. 바다 위 NPC 배, 야생 동물, 탐험 기록, 선원 일, 엔티티 갱신, 항구 상인 배치
+        g. 진단 기록, 가만히 놓인 잔해를 월드 블록으로 굳히기, 빈 배 치우기
+        h. 닻 정리와 갱신, 물 흐름 한 걸음
+    v. 플레이어가 하는 행동(블록 캐기, 놓기, 사용, 공격, 제작, 먹기, 낚시, 거래 등)은 틱 사이에 sim.apply 또는 해당 메서드로 즉시 처리됩니다.
+
+
+4. src/shared/core (기초)
+
+    i. config.ts: 게임의 모든 숫자 설정. 시간, 생존, 체력, 월드 생성, 선박 물리, 돛, 닻, 채굴 일률, 인벤토리 한도 등을 한곳에서 고칩니다.
+    ii. constants.ts: 청크 크기(16), 월드 높이(128), 해수면 높이(40), 틱 속도(60)
+    iii. math3d.ts: 선박 물리용 수학(벡터, 쿼터니언, 행렬). Three.js에 의존하지 않습니다.
+    iv. noise.ts: 서버와 클라이언트가 같은 결과를 내는 결정적 해시와 노이즈
+
+
+5. src/shared/world (월드, 블록, 지형)
+
+    i. blocks.ts: 블록 id 목록(Block)과 블록별 정보표(BLOCK_INFO: 이름, 색, 고체 여부, 배 조립 가능 여부, 질량, 발광). 조타륜은 방향마다 id가 다릅니다.
+    ii. blockmodels.ts: 모양이 있는 블록(조타륜, 닻, 노, 대포의 박스 모델), 방향(Facing), 사용 가능한 블록 종류(UseKind)
+    iii. materials.ts: 블록 재질. 필요한 도구, 부수는 데 필요한 일량, 충격에 약한 정도, 드랍 아이템. 도구별 효율표와 한 번 휘두르는 시간도 여기 있습니다.
+    iv. world.ts: Chunk(16x16x16 블록을 Uint8Array 하나로 저장)와 World(청크 모음, 블록 읽고 쓰기, 피해 누적)
+    v. worldgen.ts: 청크 하나의 블록을 만듭니다. 해저 높이, 여울, 깊은 바다, 섬 지형 반영, 물 채우기, 나무와 항구 가판 배치
+    vi. structures.ts, structures/island.ts: 섬 같은 구조물의 생성 틀. 섬의 모양, 크기, 나무 배치, 항구 위치와 가판 건축
+    vii. structure.ts: 구조 지탱 규칙. 지탱을 잃은 블록 덩어리를 찾아냅니다.
+    viii. water.ts: 복셀 물. 수면 아래를 파면 물이 차오르는 규칙
+    ix. mesher.ts: 청크 블록을 화면용 면(메시)으로 만듭니다. 안 보이는 면은 빼고, 물속 색조와 등불 밝기를 구워 넣습니다.
+    x. lampLight.ts: 등불 같은 발광 블록이 주변 면을 밝히는 계산
+    xi. raycast.ts: 시선이 닿는 블록 찾기
+    xii. harborNames.ts: 섬 위치에서 항구 이름을 만들기
+
+
+6. src/shared/physics (Rapier 연결)
+
+    i. init.ts: WASM 엔진 초기화. Sim을 만들기 전에 한 번 기다려야 합니다.
+    ii. engine.ts: 물리 조율. 한 걸음마다 지형, 선박, 플레이어, 아이템, 엔티티를 순서대로 처리합니다.
+    iii. terrain.ts: 청크마다 고체 블록을 직육면체로 합쳐 지형 충돌체를 만듭니다. boxes.ts가 합치는 알고리즘입니다.
+    iv. shipBodies.ts: 선박과 잔해의 충돌체와 강체
+    v. players.ts: 플레이어(회전 잠금 캡슐)와 이동 컨트롤러. 걷기, 수영, 점프, 물에서 기어오르기, 배 위 이동. 가장 복잡한 물리 파일입니다.
+    vi. anchorBodies.ts: 닻(무거운 공과 로프 관절)
+    vii. dropBodies.ts: 바닥 아이템 더미(작은 공)
+    viii. entityColliders.ts: 엔티티의 키네마틱 캡슐(플레이어와 부딪히기용)
+    ix. impacts.ts: 충돌 힘을 모아 어느 블록이 얼마나 다쳤는지 계산
+    x. groups.ts: 충돌 그룹(누가 누구와 부딪히는지). registry.ts: 충돌체와 주인 대응표. sleep.ts: 구조물 잠들기 결정
+
+
+7. src/shared/ships (선박)
+
+    i. ship.ts: Ship 클래스. 블록으로 만든 하나의 강체입니다. 블록 저장, 질량과 무게중심, 부력, 돛 힘, 방향타, 노, 파손과 분리까지 담당합니다. 가장 큰 파일입니다.
+    ii. shipBuilder.ts: 선박 조립과 시작 돛배(SLOOP) 설계도
+    iii. sail.ts: 돛의 바람 힘 모델(순수 함수). 겉보기 바람으로 힘을 계산합니다.
+    iv. sailRig.ts: 붙어 있는 돛 블록을 한 돛(SailGroup)으로 묶고, 활대와 줄(할야드, 시트) 위치를 정합니다.
+    v. anchors.ts: 닻 데이터
+    vi. autopilot.ts: 목적지로 가려면 키, 돛, 노를 어떻게 해야 하는지 계산(맞바람이면 지그재그 항로)
+    vii. deckNav.ts: 갑판 위 걸을 수 있는 칸을 찾고 길을 잡습니다(선원 이동용).
+    viii. shipStations.ts: 선원이 서서 일하는 자리 목록. shipOrders.ts: 배에 내려진 지침(돛, 닻, 노, 목적지, 사격)
+
+
+8. src/shared/entity (엔티티: 블록이 아닌, 돌아다니는 것)
+
+    i. 상속 구조
+        a. Entity(entity.ts): 위치, 종류, 저장과 복원, 설명 문구. 모든 엔티티의 부모입니다.
+        b. LivingEntity(livingEntity.ts): 체력과 피해 받기, 편(team) 개념이 있는 엔티티
+            1) Npc(npc/npc.ts): 말을 걸 수 있는 사람(상인)
+            2) CrewMember: 고용한 선원, 해적 선원
+            3) Fish: 물고기, Seagull: 갈매기
+        c. Projectile(projectile.ts): 날아가는 것. Bullet(탄환), Cannonball(포탄)
+        d. FishingBobber: 낚시찌
+    ii. entityBody.ts: 걷는 엔티티의 몸(중력, 바닥 따라 걷기, 벽과 물 피하기, 배 위 로컬 좌표 모드)
+    iii. crewMember.ts, crewCombat.ts: 선원의 일과 전투 행동(가까우면 칼, 멀면 총, 배 밖으로 떨어지지 않기)
+    iv. entityRegistry.ts: 저장된 스냅샷에서 엔티티를 되살리는 종류 등록소(defineEntityType)
+    v. 새 엔티티 종류를 만드는 법: 클래스를 만들고 defineEntityType으로 등록한 뒤, 클라이언트에 모델 클래스를 등록하면 됩니다.
+
+
+9. src/shared/npc
+
+    i. kinds.ts: NPC 종류 등록소. 종류 정의 데이터는 gameplay/content/npcKinds.ts에 있습니다.
+    ii. npc.ts: Npc 엔티티
+    iii. npcBrain.ts: NPC의 행동(서 있다가 어슬렁거리고, 플레이어를 쳐다봄)
+    iv. merchant.ts: 상인 장부(재고, 재입고, 가격)
+
+
+10. src/shared/gameplay (아이템과 콘텐츠 데이터)
+
+    i. 틀(코드)과 데이터(콘텐츠)가 나뉘어 있습니다. 새 아이템, 레시피, 상호작용, NPC는 content 폴더에 한 줄 추가하는 방식입니다.
+    ii. 틀
+        a. itemRegistry.ts: ItemDef(아이템 정의 항목), WeaponDef(무기 항목), defineItem 등록 함수
+        b. items.ts: Inventory 클래스(주머니, 배낭, 무게 계산, 이동 속도 배율), 시작 키트와 보급품
+        c. recipes.ts: 레시피 틀(제작대 분류, 만들 수 있는지 확인, 제작)
+        d. interactions.ts: 상호작용 등록소(조준한 대상에 우클릭했을 때 무엇이 일어나는지, 우선순위순)
+        e. batch.ts, freshness.ts: 음식의 만든 시각을 키에 담아 신선도를 계산
+        f. drops.ts: 바닥 아이템 더미 데이터
+    iii. 데이터(content 폴더)
+        a. itemIds.ts: 아이템 번호(한 번 정하면 바꾸지 않음, 저장에 들어감)
+        b. items.ts: 아이템 정의 전부
+        c. recipes.ts: 레시피 전부
+        d. interactions.ts: 조타륜, 줄, 닻, 노, 상인, 대포, 수리 상호작용
+        e. npcKinds.ts: NPC 종류(상인의 모습과 판매 목록)
+
+
+11. src/shared/systems (기능별 시스템, Sim이 하나씩 들고 있음)
+
+    i. 월드와 건축
+        a. building.ts: 블록 놓기, 조타륜을 눌러 배로 조립
+        b. mining.ts: 블록 캐기(도구와 재질에 따른 피해, 부서지면 드랍)
+        c. collapse.ts: 지탱을 잃은 블록을 잔해로 떼어 냄
+        d. impacts.ts: 충돌 충격을 블록 피해로 변환
+        e. dropSystem.ts: 바닥 아이템 관리
+    ii. 시간과 환경
+        a. worldClock.ts: 월드 시계(하루 20분, 24시)
+        b. weather.ts: 시간과 시드로 정해지는 날씨(맑음, 흐림, 비, 폭풍)
+    iii. 생존
+        a. vitals.ts: 체력, 기력, 숨, 사망과 부활
+        b. hunger.ts: 허기와 먹기
+        c. spoilage.ts: 유통기한이 지난 음식을 썩은 음식으로 변환
+    iv. 배
+        a. anchoring.ts: 닻 내리기와 올리기
+        b. crew.ts: 선원 고용, 자리 배정, 지침 실행, 자동 항해
+    v. 전투
+        a. combat.ts: 선분 충돌 검사, 근접, 총, 대포, 폭발, 가까운 적 찾기
+        b. effects.ts: 화면에 알릴 순간 효과(총구 불꽃, 폭발, 물보라)
+        c. events.ts: 플레이어에게 알릴 짧은 소식
+    vi. 엔티티와 세계 채우기
+        a. entities.ts: 엔티티 관리(생성, 갱신, 저장, 조준 대상 찾기)
+        b. harbors.ts: 항구에 상인 세우기
+        c. fauna.ts: 야생 동물을 플레이어 근처에서만 생성
+        d. seaTraffic.ts: 상선과 해적선 생성, 이동, 승선, 약탈, 제거
+        e. fishing.ts: 낚시(찌 던지기, 건지기)
+    vii. 경제와 진행
+        a. trade.ts: 사고팔기(전부 아니면 전무)
+        b. reputation.ts: 세력 평판
+        c. quests.ts: 의뢰 생성, 수락, 진행, 보상
+        d. progress.ts: 플레이어별 진행 기록 관리
+        e. exploration.ts: 탐험 지도와 항구 발견
+        f. treasure.ts: 보물 지도
+        g. stations.ts: 제작대(화덕) 근처인지 판단
+
+
+12. 그 밖의 shared 파일
+
+    i. sim.ts: 위의 모든 시스템을 조립하는 중심. 틱, 월드와 선박 목록, 플레이어, 저장 스냅샷, 각종 위임 메서드
+    ii. player.ts: 플레이어 상태(위치, 속도, 체력, 기력, 허기, 잡고 있는 줄이나 노)와 입력(PlayerInput)
+    iii. protocol.ts: 클라이언트 명령 목록(use, place, swing, attack, eat, craft, collect 등)과 sim.apply가 실행하는 곳
+    iv. saveFormat.ts: 저장 버전(현재 9)과 이전 버전을 순서대로 변환하는 마이그레이션
+    v. diagnostics.ts: 이상 동작을 잡기 위한 마지막 몇 초의 기록
+    vi. combat/teams.ts: 편과 적대 관계. progress/playerProgress.ts: 진행 기록 데이터. quests/quest.ts: 의뢰 데이터 정의
+
+
+13. src/client (화면과 입력)
+
+    i. main.ts: 시작점
+    ii. game.ts: 클라이언트 본체(879줄)
+        a. 상태(제목, 로딩, 플레이, 일시정지, 가방, 거래, 일지, 사망)를 가진 상태 기계
+        b. 프레임 루프, 입력 읽기, 메뉴 연결, 저장과 불러오기, 시뮬레이션과 모든 화면 요소를 이어 붙이는 곳
+    iii. input/input.ts: 키보드와 마우스(KeyboardMouseInput), 터치(TouchInput), 입력 상태(Controls)
+    iv. swing.ts: 휘두르기 모션의 상태 기계(언제 한 번 내려치는지, 무기와 블록에 따라 어디로 보낼지)
+    v. render (3D 그리기)
+        a. renderer.ts: Three.js 장면, 카메라, 안개, 조준 상자, 먼바다
+        b. chunkManager.ts: 플레이어 주변 청크를 만들고 메싱하고 해제(시간 예산 제한)
+        c. lodTerrain.ts: 먼 섬을 단순한 높이 격자로 그림
+        d. shipView.ts, sailView.ts, anchorView.ts, oarView.ts: 선박, 돛, 닻, 노
+        e. effects.ts: 1인칭 도구 모델과 타격 파편
+        f. sky.ts, rain.ts, atmosphere.ts, lighting.ts: 하늘, 비, 낮밤과 날씨, 장면 밝기와 등불 빛
+        g. entities 폴더: 엔티티 모델. entityViews.ts가 모든 엔티티를 그리고 humanoidModel, animalModels, bobberModel, projectileModels가 종류별 모양입니다. 새 종류는 models.ts에 등록합니다.
+        h. fishingView.ts, gotoMarker.ts, balanceView.ts, physicsDebug.ts: 낚싯줄, 목적지 표식, 무게중심 표시, 물리 디버그
+    vi. ui (화면 요소)
+        a. hud.ts: HUD 요소를 직접 다루는 클래스
+        b. hudPresenter.ts: 무엇을 보일지 정해서 hud에 넘김(조준 설명, 배 패널, 핫바)
+        c. inventoryUi.ts, tradeUi.ts, journalUi.ts, mapView.ts, settingsScreen.ts, screens.ts: 가방, 거래, 항해일지와 지도, 설정, 메뉴 전환
+    vii. settings/settings.ts: 설정 항목 정의와 저장. storage/save.ts: IndexedDB 저장(스냅샷 + 수정된 청크 + 블록 피해)
+
+
+14. 데이터 흐름 예시
+
+    i. 블록 하나를 캐는 경우
+        a. 좌클릭: input이 휘두르기 요청을 만들고 swing.ts가 모션을 돌립니다.
+        b. 타격 시점에 조준한 블록을 sim 쪽 채굴 시스템에 전달합니다.
+        c. mining.ts가 MATERIAL 표로 피해량을 계산해 청크의 피해 값에 더합니다.
+        d. 피해가 1이 되면 블록이 사라지고, yield와 bonus 규칙대로 바닥 아이템이 생깁니다.
+        e. 지탱을 잃은 블록이 있으면 collapse.ts가 잔해로 분리합니다.
+        f. 클라이언트는 바뀐 청크를 다시 메싱해서 그립니다.
+    ii. 상인과 거래하는 경우
+        a. 우클릭: 조준 대상이 엔티티(NPC)이면 상호작용 등록소의 npcTalk이 실행됩니다.
+        b. 거래 화면이 열리고 tradeUi가 trade.ts에서 가격표(Quote)를 받아 그립니다.
+        c. 사기, 팔기는 sim 위임 메서드로 처리되고 성공하면 인벤토리와 상인 재고가 바뀝니다.
+    iii. 선원에게 목적지로 가라고 하는 경우
+        a. G 키: game.crewCommand가 조준한 바다 위치를 구해 명령을 보냅니다.
+        b. crew.ts가 배의 ShipOrders에 목적지를 기록합니다.
+        c. 매 틱 autopilot.ts가 키 각도, 돛 각도, 노를 계산하고 선원이 해당 자리에서 줄과 노를 조작합니다.
+
+
+15. 새로 무언가 추가할 때 손댈 곳
+
+    i. 아이템: content/itemIds.ts에 번호, content/items.ts에 정의
+    ii. 레시피: content/recipes.ts에 defineRecipe 한 줄
+    iii. 블록: blocks.ts(id와 정보), materials.ts(재질과 드랍), mesher 쪽 색, 필요하면 blockmodels.ts
+    iv. 상호작용(우클릭 기능): content/interactions.ts에 defineInteraction
+    v. NPC 종류: content/npcKinds.ts
+    vi. 엔티티 종류: shared/entity에 클래스, defineEntityType 등록, client/render/entities에 모델 등록
+    vii. 새 시스템: shared/systems에 클래스, sim.ts에서 생성하고 tick에 호출, 저장이 필요하면 snapshot과 saveFormat 버전 올리기
+    viii. 설정 숫자: core/config.ts
+    ix. 새 플레이어 행동: protocol.ts에 명령 추가, sim.apply에서 처리, client에서 호출
+
+
+16. 현재 구조의 약한 곳(알아 두시면 좋은 점)
+
+    i. ship.ts(919줄), game.ts(879줄), players.ts(557줄)는 한 파일에 책임이 많이 몰려 있습니다. 분리 후보입니다.
+    ii. 블록 정보가 세 곳에 나뉘어 있습니다. blocks.ts(BLOCK_INFO), materials.ts(MATERIAL), blockmodels.ts(UseKind). BLOCK_INFO의 hardness 항목은 지금 쓰이지 않습니다.
+    iii. 도구 기능이 데이터가 아니라 코드에 박혀 있습니다(예: 낚싯대는 tool 값이 rod인지 코드가 확인).
+    iv. index.html 한 파일에 모든 메뉴와 HUD의 뼈대와 스타일이 들어 있습니다.
+    v. 네트워크(멀티플레이 접속)는 아직 없고, 명령과 스냅샷 구조만 준비되어 있습니다.
