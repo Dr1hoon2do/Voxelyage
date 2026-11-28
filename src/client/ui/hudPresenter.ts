@@ -56,13 +56,15 @@ export class HudPresenter {
     const list = holdList(inv);
     const hour = inv.clock?.hourStamp ?? null;
     const dur = (id: number) => (id ? inv.store.durabilityRatio(id) : null);
-    const sig = `${list.join(',')}|${inv.held}|${list.map((id) => (id ? inv.count(id) : 0)).join(',')}|${list.map((id) => Math.round((dur(id) ?? 0) * 100)).join(',')}|${hour}`;
+    const fl = list.map((id) => (id ? Math.round(inv.store.get(id)?.fluid?.ml ?? 0) : 0)).join(',');
+    const sig = `${fl}|${list.join(',')}|${inv.held}|${list.map((id) => (id ? inv.count(id) : 0)).join(',')}|${list.map((id) => Math.round((dur(id) ?? 0) * 100)).join(',')}|${hour}`;
     if (sig === this.hotSig) return;
     this.hotSig = sig;
     const entries = list.map((id) => {
       if (id === 0) return { name: '맨손', hex: 0xd9b38c, amount: '', bar: null };
       const n = inv.count(id);
-      return { name: shortLabel(id, hour), hex: ITEMS[id].hex, amount: n > 1 || isWeightUnit(id) ? formatAmount(id, n) : '', bar: dur(id) };
+      const ml = id ? inv.store.get(id)?.fluid?.ml : undefined;
+      return { name: shortLabel(id, hour), hex: ITEMS[id].hex, amount: ml && ml >= 1 ? `${Math.round(ml)}ml` : n > 1 || isWeightUnit(id) ? formatAmount(id, n) : '', bar: dur(id) };
     });
     this.hud.setHotbar(entries, Math.max(0, list.indexOf(inv.held)));
   }

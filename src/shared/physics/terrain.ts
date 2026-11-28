@@ -7,6 +7,8 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import { BLOCK_SOLID } from '../world/blocks';
 import { BLOCK_COLLIDER } from '../world/blockmodels';
+import { isLeafBlock } from '../world/blocks';
+import { LEAF_GROUPS } from './groups';
 import { CONFIG } from '../core/config';
 import { chunkKey, type Chunk, type World } from '../world/world';
 import { mergeBoxes } from './boxes';
@@ -112,6 +114,8 @@ export class TerrainColliders {
     const old = this.recs.get(c.k);
     if (old) this.remove(c.k, old);
     const ids = new Uint16Array(4096);
+    const leafIds = new Uint16Array(4096); // 잎은 따로 합친다 (구조물과는 부딪히지 않는 그룹)
+    let anyLeaf = false;
     let any = false;
     const small: number[] = []; // 칸보다 작은 충돌 모양을 가진 블록의 칸 번호
     const d = c.data;
@@ -123,7 +127,10 @@ export class TerrainColliders {
           any = true;
           continue;
         }
-        ids[i] = 1; // 재질을 구분하지 않고 합친다
+        if (isLeafBlock(id)) {
+          leafIds[i] = 1;
+          anyLeaf = true;
+        } else ids[i] = 1; // 재질을 구분하지 않고 합친다
         any = true;
       }
     }
@@ -138,6 +145,19 @@ export class TerrainColliders {
             .setFrictionCombineRule(RAPIER.CoefficientCombineRule.Min)
             .setRestitution(0)
             .setRestitutionCombineRule(RAPIER.CoefficientCombineRule.Min),
+          body,
+        );
+        this.registry.set(col.handle, { kind: 'terrain', key: c.k });
+      }
+    }
+    if (anyLeaf) {
+      for (const [x, y, z, dx, dy, dz] of mergeBoxes(leafIds, 16, 16, 16)) {
+        const col = this.world.createCollider(
+          RAPIER.ColliderDesc.cuboid(dx / 2, dy / 2, dz / 2)
+            .setTranslation(x + dx / 2, y + dy / 2, z + dz / 2)
+            .setFriction(CONFIG.ship.friction)
+            .setRestitution(0)
+            .setCollisionGroups(LEAF_GROUPS),
           body,
         );
         this.registry.set(col.handle, { kind: 'terrain', key: c.k });

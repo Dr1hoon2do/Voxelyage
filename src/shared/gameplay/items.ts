@@ -315,6 +315,8 @@ export class Inventory {
   labelOf(key: number, nowHour: number | null): string {
     const base = itemLabel(key, nowHour);
     const r = isInstanceKey(key) ? this.store.durabilityRatio(key) : null;
+    const fl = isInstanceKey(key) ? this.store.get(key)?.fluid : undefined;
+    if (fl && fl.ml >= 1) return `${base} (${fl.kind === 'salt' ? '바닷물' : '물'} ${Math.round(fl.ml)}ml)`;
     return r === null ? base : `${base} (내구 ${Math.round(r * 100)}%)`;
   }
 

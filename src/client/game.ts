@@ -307,7 +307,8 @@ export class Game implements InputHost {
       this.eat();
       return;
     }
-    if (inv.held && ITEMS[inv.held]?.fluidCap || (inv.heldKey() && ITEMS[baseOf(inv.heldKey())]?.fluidCap)) {
+    const drinkSpot = !inv.heldKey() && !!sim.thirst.waterAhead(p, this.dir.x, this.dir.y, this.dir.z); // 맨손으로 물을 보고 있으면 떠 마신다
+    if (drinkSpot || (inv.heldKey() && ITEMS[baseOf(inv.heldKey())]?.fluidCap)) {
       this.eat();
       if (this.drinking) setTimeout(() => this.stopDrinking(), 1500); // 터치: 한 번 누르면 잠깐 마신다
       return;
