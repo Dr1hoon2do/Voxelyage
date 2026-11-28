@@ -60,10 +60,12 @@
       #cross::after { left: -1px; top: -7px; width: 2px; height: 14px; }
       #mine { position: absolute; left: -22px; top: 20px; width: 44px; height: 3px; background: rgba(255,255,255,.18); overflow: hidden; }
       #mp { position: absolute; inset: 0; background: var(--accent); transform-origin: left; transform: scaleX(0); }
-      #target { position: absolute; left: 50%; top: calc(50% + 34px); transform: translateX(-50%); font-size: 12px; line-height: 1.4; color: #fff; text-shadow: 0 0 4px #000; white-space: pre; text-align: center; }
+      #target { position: absolute; left: 50%; top: calc(50% + 34px); transform: translateX(-50%); font-size: 12px; line-height: 1.4; color: #fff; background: #000; padding: 2px 8px; white-space: pre; text-align: center; }
+      #target:empty { display: none; }
       #wgt { color: var(--mist); }
-      #toasts { position: absolute; left: 50%; bottom: 96px; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 6px; width: min(520px, calc(100% - 32px)); }
-      .toast { background: var(--panel); border-left: 3px solid var(--accent); padding: 6px 12px; font-size: 13px; animation: tin .25s ease-out, tout .6s ease-in 3.4s forwards; }
+      /* 메시지 창: 왼쪽 가운데, 바탕은 투명하고 글자가 있는 줄만 검정 바탕에 흰 글씨 */
+      #toasts { position: absolute; left: max(12px, env(safe-area-inset-left, 0px)); top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; align-items: flex-start; gap: 3px; width: min(380px, 42vw); background: transparent; pointer-events: none; }
+      .toast { background: #000; color: #fff; border-left: 3px solid var(--accent); padding: 4px 10px; font-size: 13px; max-width: 100%; box-sizing: border-box; animation: tin .25s ease-out, tout .6s ease-in 3.4s forwards; }
       .toast.good { border-color: var(--good); } .toast.warn { border-color: var(--bad); }
       @keyframes tin { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
       @keyframes tout { to { opacity: 0; } }
@@ -248,12 +250,12 @@
       body.touch .slot i { width: 22px; height: 22px; }
       body.touch .slot kbd, body.touch .slot span { display: none; }
       body.touch .slot.on { transform: none; }
-      body.touch #toasts { bottom: 16px; width: min(300px, calc(100% - 400px)); }
+      body.touch #toasts { width: min(300px, 40vw); }
       body.touch #tl { padding: 6px 10px; }
       body.touch #tl .big { font-size: 20px; }
       body.touch #shipPanel { top: 92px; width: 168px; }
       body.touch #target { display: none; }
-      @media (orientation: portrait) { body.touch #toasts { bottom: 250px; width: calc(100% - 32px); } body.touch #hotbar { max-width: calc(100% - 90px); } }
+      @media (orientation: portrait) { body.touch #toasts { width: calc(100% - 32px); } body.touch #hotbar { max-width: calc(100% - 90px); } }
       @media (max-height: 460px) { .card h1 { font-size: 30px; } .card p, .keys { font-size: 12px; } .btn { padding: 9px 20px; } }
     </style>
   </head>
