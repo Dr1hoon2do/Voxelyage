@@ -11,7 +11,7 @@ import type { Ship } from '../ships/ship';
 import type { Sim, Target } from '../sim';
 import { blockStateDef, newBlockState, type BlockState, type BlockStateDef, type BlockStateSnapshot, type SlotContents } from '../world/blockStates';
 import type { World } from '../world/world';
-import { Block } from '../world/blocks';
+import { BLOCK_BASE, Block } from '../world/blocks';
 import { workstationOf, type WorkCtx } from '../world/workstations';
 
 /** 창을 열고 물건을 옮길 수 있는 거리 (m) */
@@ -66,6 +66,28 @@ export class BlockStateSystem {
     return blockStateDef(this.bodyOf(t).getBlock(t.x, t.y, t.z));
   }
 
+  /**
+   * 이어 붙은 수레 상자는 한 덩어리로 센다: 칸 수 x 50kg 를 같이 쓴다.
+   * 덩어리의 칸들을 (y, z, x) 순으로 돌려준다. 앞의 것이 '대표 칸'이라 새 짐은 거기에 쌓인다. 수레 상자가 아니면 그 칸 하나.
+   */
+  groupOf(t: Place): Place[] {
+    const body = this.bodyOf(t);
+    if (BLOCK_BASE[body.getBlock(t.x, t.y, t.z)] !== Block.CartBox) return [t];
+    const seen = new Set<string>([`${t.x},${t.y},${t.z}`]);
+    const cells: Place[] = [t];
+    for (let i = 0; i < cells.length; i++) {
+      const c = cells[i];
+      for (const [dx, dy, dz] of [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]]) {
+        const x = c.x + dx, y = c.y + dy, z = c.z + dz;
+        const k = `${x},${y},${z}`;
+        if (seen.has(k) || BLOCK_BASE[body.getBlock(x, y, z)] !== Block.CartBox) continue;
+        seen.add(k);
+        cells.push({ kind: t.kind, ship: t.ship, x, y, z });
+      }
+    }
+    return cells.sort((a, b) => a.y - b.y || a.z - b.z || a.x - b.x);
+  }
+
   /** 칸의 상태. 없으면 만든다 (정의가 있는 블록일 때). 블록이 바뀐 낡은 상태는 버린다 */
   stateAt(t: Place, create = true): BlockState | undefined {
     const body = this.bodyOf(t);
@@ -95,17 +117,20 @@ export class BlockStateSystem {
   view(p: PlayerState, t: Place): ContainerView | null {
     const def = this.defAt(t);
     if (!def || !this.inReach(p, t)) return null;
-    const state = this.stateAt(t)!;
+    const group = this.groupOf(t);
+    const states = group.map((g) => this.stateAt(g)!);
+    const state = states[0];
     const inv = this.sim.inventoryOf(p);
     const hour = this.sim.clock.hourStamp;
     const ws = workstationOf(this.bodyOf(t).getBlock(t.x, t.y, t.z));
-    const ctx = this.ctx(t, state, 0, 0);
+    const ctx = this.ctx(group[0], state, 0, 0);
     return {
-      title: def.title,
+      title: group.length > 1 ? `${def.title} (${group.length}칸 이어 붙음)` : def.title,
       status: ws?.status?.(ctx) ?? '',
       actions: (ws?.actions ?? []).map((a) => ({ id: a.id, label: a.label, why: a.can?.(ctx, p) ?? null })),
       slots: def.slots.map((sd) => {
-        const c = state.slots[sd.name] ?? {};
+        const c: SlotContents = {};
+        for (const st of states) for (const k in st.slots[sd.name] ?? {}) c[k] = (c[k] ?? 0) + st.slots[sd.name][k];
         const items = Object.keys(c)
           .map(Number)
           .filter((k) => c[k] > 0)
@@ -114,7 +139,7 @@ export class BlockStateSystem {
           .allKeys()
           .filter((k) => sd.accepts(baseOf(k)) && inv.count(k) > 0 && ITEMS[k].kind !== 'container')
           .map((k) => ({ key: k, label: inv.labelOf(k, hour), n: inv.count(k) }));
-        return { name: sd.name, label: sd.label, capacity: sd.capacity, used: this.mass(c), items, candidates };
+        return { name: sd.name, label: sd.label, capacity: sd.capacity * group.length, used: this.mass(c), items, candidates };
       }),
     };
   }
@@ -128,8 +153,10 @@ export class BlockStateSystem {
     const sd = def?.slots.find((s) => s.name === slot);
     if (!def || !sd) return { ok: false, text: '열 수 없다', moved: 0 };
     if (!this.inReach(p, t)) return { ok: false, text: '너무 멀다', moved: 0 };
-    const state = this.stateAt(t)!;
-    const c = (state.slots[slot] ??= {});
+    const group = this.groupOf(t);
+    const states = group.map((g) => this.stateAt(g)!);
+    const cells = states.map((st) => (st.slots[slot] ??= {}));
+    const c = cells[0];
     const inv = this.sim.inventoryOf(p);
     n = Math.floor(n);
     if (n < 1) return { ok: false, text: '옮길 양이 없다', moved: 0 };
@@ -138,19 +165,26 @@ export class BlockStateSystem {
       if (!sd.accepts(baseOf(key))) return { ok: false, text: `${name}은(는) ${sd.label}에 넣을 수 없다`, moved: 0 };
       const have = inv.count(key);
       if (have < 1) return { ok: false, text: '그만큼 갖고 있지 않다', moved: 0 };
-      const room = Math.floor((sd.capacity - this.mass(c) + 1e-9) / this.unitMass(key));
+      const used = cells.reduce((m, cc) => m + this.mass(cc), 0);
+      const room = Math.floor((sd.capacity * group.length - used + 1e-9) / this.unitMass(key));
       const move = Math.min(n, have, room);
       if (move < 1) return { ok: false, text: `${sd.label}이(가) 가득 찼다`, moved: 0 };
       inv.remove(key, move);
       c[key] = (c[key] ?? 0) + move;
       return { ok: true, text: `${name} 넣었다`, moved: move };
     }
-    const there = c[key] ?? 0;
+    const there = cells.reduce((m, cc) => m + (cc[key] ?? 0), 0);
     if (there < 1) return { ok: false, text: '그만큼 들어 있지 않다', moved: 0 };
     const got = inv.add(key, Math.min(n, there));
     if (got < 1) return { ok: false, text: '가방에 자리가 없다', moved: 0 };
-    c[key] = there - got;
-    if (c[key] <= 0) delete c[key];
+    let left = got;
+    for (const cc of cells) {
+      const take = Math.min(left, cc[key] ?? 0);
+      if (take < 1) continue;
+      cc[key] -= take;
+      if (cc[key] <= 0) delete cc[key];
+      left -= take;
+    }
     return { ok: true, text: `${name} 꺼냈다`, moved: got };
   }
 
@@ -185,10 +219,17 @@ export class BlockStateSystem {
             const id = body.getBlock(x, y, z);
             const def = id > 0 ? blockStateDef(id) : undefined;
             if (!def) continue;
-            const place: Place = { kind: ship ? 'ship' : 'world', ship, x, y, z };
+            let place: Place = { kind: ship ? 'ship' : 'world', ship, x, y, z };
+            let title = def.title;
+            if (BLOCK_BASE[id] === Block.CartBox) {
+              const g = this.groupOf(place);
+              if (g[0].x !== x || g[0].y !== y || g[0].z !== z) continue; // 이어 붙은 상자는 대표 칸 하나만 목록에 올린다
+              if (g.length > 1) title = `${def.title} (${g.length}칸)`;
+              place = g[0];
+            }
             const w = this.worldPos(place);
             const dist = Math.hypot(w.x - p.x, w.y - (p.y + 0.9), w.z - p.z);
-            if (dist <= reach + 0.5) out.push({ place, title: def.title, dist, block: id });
+            if (dist <= reach + 0.5) out.push({ place, title, dist, block: id });
           }
     };
     scan(this.sim.world, undefined, Math.floor(p.x), Math.floor(p.y + 0.9), Math.floor(p.z));

@@ -281,7 +281,7 @@ export class Game implements InputHost {
     if (use) {
       if (use.type === 'dismount') this.controls.dismount = true;
       else if (use.type === 'trade') this.openTrade(use.data!);
-      else if (use.type === 'container') this.openInventory(stationId(BlockStateSystem.place(t!)));
+      else if (use.type === 'container') this.openInventory(stationId(sim.blockStates.groupOf(BlockStateSystem.place(t!))[0]));
       else {
         this.hud.toast(use.text, use.ok ? 'good' : 'warn');
         if (use.type === 'carted') this.hud.toast(this.touchMode ? '걸어 다니면 수레가 따라온다 (놓기 버튼으로 놓기)' : '걸어 다니면 수레가 따라온다 (E 또는 우클릭으로 놓기)');

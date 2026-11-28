@@ -121,13 +121,12 @@ describe('수레 끌기', () => {
     expect(f.jump).toBe(false);
     const s = sim.ships[0];
     const place = boxPlace(s);
-    // 상자 하나의 칸에 51kg(돌 3개 + ...)는 안 들어간다
     const inv = sim.inventoryOf(p);
     inv.add(Item.Stone, 4); // 15kg씩
     const key = inv.allKeys().find((k) => k === Item.Stone)!;
     p.x = s.x; p.z = s.z; // 가까이
     const r = sim.blockStates.transfer(p, place as never, 'cargo', key, 4, 'in');
-    expect(r.moved).toBe(3); // 45kg
+    expect(r.moved).toBe(4); // 상자 2칸이 합쳐져 100kg 이라 4개(60kg)가 다 들어간다
     void BlockStateSystem;
   });
 });
@@ -166,5 +165,31 @@ describe('나무 종류별 수레 (world/woods.ts 표)', () => {
     w.setBlock(0, 40, 0, 38 + 0);
     w.setBlock(1, 40, 0, 38 + 6); // 참나무 상자
     expect(cartBoxGroupOk(w, 1, 40, 0)).toBe(true);
+  });
+});
+
+describe('이어 붙은 수레 상자는 용량을 합쳐 쓴다', () => {
+  it('상자 2칸이면 100kg 까지 실리고, 어느 칸에서 열어도 같은 짐이 보인다', () => {
+    const { sim, p, handle } = buildCart();
+    sim.use(p, handle);
+    const s = sim.ships[0];
+    const boxes: ReturnType<typeof boxPlace>[] = [];
+    for (let i = 0; i < s.solid.length; i += 3) if (s.body.getBlock(s.solid[i], s.solid[i + 1], s.solid[i + 2]) === Block.CartBox) boxes.push({ kind: 'ship', ship: s, x: s.solid[i], y: s.solid[i + 1], z: s.solid[i + 2] });
+    expect(boxes).toHaveLength(2);
+    const inv = sim.inventoryOf(p);
+    inv.add(Item.Stone, 4); // 15kg씩 (가방 무게 한도 때문에 나눠 넣는다)
+    p.x = s.x; p.z = s.z;
+    sim.blockStates.transfer(p, boxes[1], 'cargo', Item.Stone, 4, 'in');
+    inv.add(Item.Stone, 4);
+    const r = sim.blockStates.transfer(p, boxes[0], 'cargo', Item.Stone, 4, 'in');
+    expect(r.moved).toBe(2); // 60kg + 30kg = 90kg, 100kg 안에서 2개만 더
+    const v0 = sim.blockStates.view(p, boxes[0])!, v1 = sim.blockStates.view(p, boxes[1])!;
+    expect(v0.slots[0].capacity).toBe(100);
+    expect(v0.slots[0].used).toBeCloseTo(90, 5);
+    expect(v1.slots[0].used).toBeCloseTo(90, 5);
+    expect(sim.cart.cargoKg(s)).toBeCloseTo(90, 5);
+    const out = sim.blockStates.transfer(p, boxes[0], 'cargo', Item.Stone, 2, 'out'); // 다른 칸에 쌓인 짐도 꺼낼 수 있다
+    expect(out.moved).toBe(2);
+    expect(sim.cart.cargoKg(s)).toBeCloseTo(60, 5);
   });
 });
