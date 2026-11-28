@@ -7,7 +7,7 @@
  * 터치 시점은 조이스틱이 아니라 드래그다. 손가락이 움직인 만큼 곧바로 돌아서(속도가 아니라 변위) 정밀하게 조준할 수 있고,
  * 캐기·놓기·점프 버튼을 누른 손가락을 끌어도 시점이 돈다. 버튼을 누른 채 다른 손가락으로 오른쪽 화면을 끌어도 된다.
  */
-import { TouchStick } from './touchStick';
+import { TouchStick, type StickMode } from './touchStick';
 import { CONFIG } from '../../shared/core/config';
 
 const clamp = (v: number, a: number, b: number) => (v < a ? a : v > b ? b : v);
@@ -170,6 +170,13 @@ export class TouchInput {
 
   enabled = false;
   private stick: TouchStick | null = null;
+  private stickMode: StickMode = 'fixed';
+
+  /** 설정: 조이스틱 고정 또는 따라가기 */
+  setStickMode(m: StickMode): void {
+    this.stickMode = m;
+    this.stick?.setMode(m);
+  }
   /** 시점 드래그를 받는 손가락들(오른쪽 영역과 버튼들). releaseAll 에서 한꺼번에 놓는다 */
   private readonly fingers: { f: Finger; end: () => void }[] = [];
 
@@ -183,6 +190,7 @@ export class TouchInput {
     const c = game.controls;
     game.setTouchMode(true);
     this.stick = new TouchStick($('zoneL'), CONFIG.touch.joystickSize, CONFIG.touch.joystickColor);
+    this.stick.setMode(this.stickMode);
     window.addEventListener('blur', () => this.releaseAll());
     window.addEventListener('orientationchange', () => this.releaseAll());
 
@@ -291,6 +299,10 @@ export class TouchInput {
     el.addEventListener('pointercancel', up);
     el.addEventListener('lostpointercapture', up);
     this.fingers.push({ f, end });
+  }
+
+  setStickVisible(on: boolean): void {
+    this.stick?.setVisible(on);
   }
 
   /** 이동 조이스틱의 값을 Controls 로 옮긴다 (프레임마다) */

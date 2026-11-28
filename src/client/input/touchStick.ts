@@ -3,6 +3,8 @@
  * 손가락 하나만 번호(pointerId)로 추적하고, 놓음·취소·포인터 잃음·화면 이탈 어느 것으로든 반드시 풀린다.
  * 놓자마자 다시 눌러도 바로 새 스틱이 생긴다 (이전 손가락의 놓음 신호를 기다리지 않는다).
  */
+export type StickMode = 'fixed' | 'follow';
+
 export class TouchStick {
   /** -1~1, 오른쪽 +, 위 + */
   x = 0;
@@ -10,6 +12,8 @@ export class TouchStick {
   /** 0~1 */
   strength = 0;
 
+  /** fixed: 화면의 정해진 자리에 늘 보이고, follow: 누른 자리에 생기고 손가락을 따라온다 */
+  private mode: StickMode = 'fixed';
   private id: number | null = null;
   private ox = 0;
   private oy = 0;
@@ -34,9 +38,33 @@ export class TouchStick {
     zone.addEventListener('pointerup', (e) => this.up(e));
     zone.addEventListener('pointercancel', (e) => this.up(e));
     zone.addEventListener('lostpointercapture', (e) => this.up(e));
+    window.addEventListener('resize', () => this.layoutFixed());
     window.addEventListener('blur', () => this.release());
     document.addEventListener('visibilitychange', () => this.release());
     window.addEventListener('touchcancel', () => this.release(), true);
+  }
+
+  /** 모드를 바꾼다: 고정이면 정해진 자리에 늘 보인다 */
+  setMode(mode: StickMode): void {
+    this.mode = mode;
+    this.release();
+    this.layoutFixed();
+  }
+
+  /** 고정 모드의 자리: 왼쪽 아래 */
+  private layoutFixed(): void {
+    if (this.mode !== 'fixed') return;
+    const half = this.size / 2;
+    this.ox = Math.max(24, window.innerWidth * 0.05) + half + 12;
+    this.oy = window.innerHeight - half - Math.max(28, window.innerHeight * 0.08);
+    this.base.style.left = `${this.ox}px`;
+    this.base.style.top = `${this.oy}px`;
+    this.base.style.opacity = '.55';
+  }
+
+  /** 화면에 그릴지 (창이 열려 있을 때는 숨긴다) */
+  setVisible(on: boolean): void {
+    this.base.style.visibility = on ? 'visible' : 'hidden';
   }
 
   get active(): boolean {
@@ -48,8 +76,10 @@ export class TouchStick {
     e.preventDefault();
     if (this.id !== null) this.release(); // 이전 손가락의 놓음을 놓쳤어도 새 손가락이 우선
     this.id = e.pointerId;
-    this.ox = e.clientX;
-    this.oy = e.clientY;
+    if (this.mode === 'follow') {
+      this.ox = e.clientX;
+      this.oy = e.clientY;
+    } else this.layoutFixed();
     try {
       this.zone.setPointerCapture(e.pointerId);
     } catch {
@@ -58,7 +88,8 @@ export class TouchStick {
     this.base.style.left = `${this.ox}px`;
     this.base.style.top = `${this.oy}px`;
     this.base.style.opacity = '1';
-    this.set(0, 0);
+    if (this.mode === 'fixed') this.move(e);
+    else this.set(0, 0);
   }
 
   private move(e: PointerEvent): void {
@@ -66,7 +97,7 @@ export class TouchStick {
     const half = this.size / 2;
     let dx = e.clientX - this.ox, dy = e.clientY - this.oy;
     const d = Math.hypot(dx, dy);
-    if (d > half) {
+    if (d > half && this.mode === 'follow') {
       // 손가락이 멀리 가면 스틱 중심이 따라온다 (끝까지 밀려 있는 상태를 유지)
       const k = (d - half) / d;
       this.ox += dx * k;
@@ -94,7 +125,7 @@ export class TouchStick {
     }
     this.id = null;
     this.x = this.y = this.strength = 0;
-    this.base.style.opacity = '0';
+    this.base.style.opacity = this.mode === 'fixed' ? '.55' : '0';
     this.knob.style.transform = 'translate(0,0)';
   }
 
@@ -105,6 +136,6 @@ export class TouchStick {
     this.x = k ? Math.cos(a) * this.strength : 0;
     this.y = k ? Math.sin(a) * this.strength : 0;
     const half = this.size / 2;
-    this.knob.style.transform = `translate(${x * half * 0.9}px,${-y * half * 0.9}px)`;
+    this.knob.style.transform = `translate(${Math.cos(a) * k * half * 0.9}px,${-Math.sin(a) * k * half * 0.9}px)`;
   }
 }

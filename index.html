@@ -41,7 +41,7 @@
       .vbar i { position: absolute; inset: 0; transform-origin: left; }
       .vbar span { position: absolute; left: 5px; top: 0; font-size: 9px; line-height: 12px; color: rgba(255,255,255,.85); text-shadow: 0 0 2px #000; pointer-events: none; }
       .vbar.hp i { background: linear-gradient(90deg, #b8353a, #e0606a); }
-      .vbar.st i { background: linear-gradient(90deg, #4aa84a, #8fdc6a); } .vbar.st.tired i { background: #6a8a5a; }
+      .vbar.st i { background: linear-gradient(90deg, #8fd33f, #c8f46a); } .vbar.st.tired i { background: #7f9a5a; }
       .vbar.hg i.back { background: #e0872e; } .vbar.hg i.front { background: #e6c441; }
       .vbar.th i.back { background: #2f6fd0; } .vbar.th i.front { background: #7fd4f0; }
       .vbar.br { background: #12303f; } .vbar.br i { background: linear-gradient(90deg, #4f9ac0, #9fdcff); }
@@ -148,6 +148,8 @@
 
       /* 상단 가운데 버튼 줄 */
       #topBtns { position: absolute; left: 50%; top: max(8px, env(safe-area-inset-top, 0px)); transform: translateX(-50%); display: flex; gap: 8px; pointer-events: auto; }
+      /* 가방 버튼: 상태 막대 오른쪽 (마인크래프트 BE 와 비슷하게) */
+      #btnInv { position: absolute; left: calc(50% + min(190px, 22vw) + 12px); bottom: max(8px, env(safe-area-inset-bottom, 0px)); width: 58px; height: 46px; border-radius: 10px; font-size: 13px; display: grid; pointer-events: auto; }
       #topBtns .tbtn { width: 56px; height: 38px; border-radius: 10px; font-size: 13px; }
       /* 오른쪽 세로 3칸: 왼손, 오른손, 등 */
       #slotsR { position: absolute; right: max(8px, env(safe-area-inset-right, 0px)); top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; gap: 8px; pointer-events: auto; }
@@ -189,9 +191,13 @@
       .chip.on { background: var(--accent); color: #1b1203; border-color: var(--accent); }
       .chip.st { border-color: var(--accent-dim); color: var(--accent); } .chip.st.on { color: #1b1203; }
       .chip em { font-style: normal; font-size: 11px; background: var(--bad); color: #fff; border-radius: 9px; padding: 0 6px; margin-left: 6px; }
-      #invFilterRow { display: flex; gap: 6px; align-items: center; flex: none; }
-      #invFilterRow .chipbar { flex: 1; min-width: 0; }
-      #btnSort { flex: none; padding: 6px 10px; border-radius: 14px; white-space: nowrap; }
+      #invMain { flex: 1; min-height: 0; display: flex; gap: 6px; }
+      #invMain #invList { flex: 1; min-width: 0; }
+      /* 분류 버튼은 오른쪽 가장자리에 세로로 붙는다 */
+      #invSide { flex: 0 0 82px; display: flex; flex-direction: column; gap: 4px; overflow-y: auto; touch-action: pan-y; }
+      #invFilters { display: flex; flex-direction: column; gap: 4px; }
+      #invSide .chip { border-radius: 6px; text-align: left; padding: 8px 8px; white-space: normal; line-height: 1.2; min-height: 34px; width: 100%; }
+      #btnSort { padding: 8px 8px; border-radius: 6px; white-space: normal; line-height: 1.2; text-align: left; }
       #invSummary .wline { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; font-size: 13px; }
       #invSummary small { color: var(--mist); }
       #invSummary .tier { font-weight: 700; } .tier.t0 { color: var(--good); } .tier.t1 { color: #e8c24a; } .tier.t2 { color: #f0903a; } .tier.t3 { color: var(--bad); }
@@ -295,13 +301,12 @@
             <div class="vbar th" title="수분 (앞쪽이 다 닳면 뒤쪽이 닳는다)"><i class="back" id="thBack"></i><i class="front" id="thFront"></i><span>수분</span></div>
           </div>
         </div>
+        <button class="tbtn" id="btnInv" type="button" aria-label="가방">가방</button>
         <div id="slotsR"></div>
         <div id="pickList"></div>
         <div id="craftProg"><span id="craftName"></span><div class="bar"><i id="craftBar"></i></div></div>
         <div id="topBtns">
-          <button class="tbtn" id="btnInv" type="button" aria-label="가방">가방</button>
           <button class="tbtn" id="btnPause" type="button" aria-label="메뉴">메뉴</button>
-          <button class="tbtn" id="btnJournal" type="button" aria-label="항해일지">일지</button>
         </div>
         <button class="tbtn" id="bUse" type="button">줍기<small>아이템</small></button>
         <div id="acts">
@@ -390,8 +395,10 @@
           </div>
           <div id="invRight">
             <div id="invSummary"></div>
-            <div id="invFilterRow"><div class="chipbar" id="invFilters"></div><button class="mini" id="btnSort" type="button">정렬</button></div>
-            <div id="invList"></div>
+            <div id="invMain">
+              <div id="invList"></div>
+              <div id="invSide"><div id="invFilters"></div><button class="mini" id="btnSort" type="button">정렬</button></div>
+            </div>
           </div>
         </div>
 
@@ -401,15 +408,6 @@
           <div class="stack"><button class="btn" id="btnRespawn" type="button">다시 일어나기</button></div>
         </div>
 
-        <div class="card" id="scrJournal" hidden>
-          <h2>항해일지</h2>
-          <canvas id="mapCanvas" width="560" height="360" style="width:100%;max-width:560px;border:1px solid var(--line);background:#0b1b27"></canvas>
-          <div class="stack" style="flex-direction:row;gap:8px"><button class="mini" id="mapZoomIn" type="button">+ 확대</button><button class="mini" id="mapZoomOut" type="button">− 축소</button><small id="jDone" style="align-self:center"></small></div>
-          <section class="isec"><h3>의뢰</h3><div id="jQuests"></div></section>
-          <section class="isec"><h3>평판</h3><div id="jRep"></div></section>
-          <section class="isec"><h3>기록</h3><div id="jLog"></div></section>
-          <div class="stack"><button class="btn" id="btnJournalClose" type="button">닫기 (J)</button></div>
-        </div>
 
         <div class="card" id="scrTrade" hidden>
           <h2 id="tradeTitle">거래</h2>

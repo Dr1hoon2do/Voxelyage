@@ -21,10 +21,10 @@ const SLOT_NAME: Record<Slot, string> = { left: '왼손', right: '오른손', ba
 const TIER_TEXT = ['편안함', '무거움 (이동 -20%)', '아주 무거움 (이동 -50%, 달리기·점프 불가)', '짓눌림 (이동 -75%, 체력이 깎인다)'];
 const FILTERS: { id: string; name: string }[] = [
   { id: 'all', name: '전체' },
-  { id: 'tool', name: CAT_NAME.tool },
-  { id: 'material', name: CAT_NAME.material },
-  { id: 'food', name: CAT_NAME.food },
-  { id: 'block', name: CAT_NAME.block },
+  { id: 'tool', name: '도구' },
+  { id: 'material', name: '재료' },
+  { id: 'food', name: '음식·물' },
+  { id: 'block', name: '건축' },
 ];
 type Sort = 'cat' | 'name' | 'weight';
 const SORT_NAME: Record<Sort, string> = { cat: '분류순', name: '이름순', weight: '무게순' };
@@ -60,7 +60,7 @@ export class InventoryScreen {
     root.addEventListener('pointerdown', () => (this.pressing = true), true);
     window.addEventListener('pointerup', () => (this.pressing = false), true);
     window.addEventListener('pointercancel', () => (this.pressing = false), true);
-    for (const id of ['ctxBar', 'invFilters']) enableDragScroll($(id));
+    enableDragScroll($('ctxBar'));
     $('btnSort').dataset.act = 'sort';
   }
 

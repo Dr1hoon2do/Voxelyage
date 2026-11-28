@@ -27,6 +27,7 @@ const [sensLo, sensHi] = CONFIG.touch.sensRange;
 
 export const SETTING_DEFS: SettingDef[] = [
   { key: 'lookScale', section: '조작', label: '시점 감도', type: 'range', default: 1, min: sensLo, max: sensHi, step: 0.05, format: (v) => `×${v.toFixed(2)}` },
+  { key: 'joystickMode', section: '조작', label: '이동 조이스틱', hint: '고정: 왼쪽 아래에 늘 보인다. 따라가기: 누른 자리에 생기고 손가락을 따라온다', type: 'choice', default: 'fixed', choices: [['fixed', '고정'], ['follow', '따라가기']] },
   { key: 'autoSwing', section: '조작', label: '누르고 있으면 계속 휘두르기', type: 'toggle', default: true },
 
   { key: 'viewDistance', section: '화면', label: '시야 거리', hint: '먼 섬은 단순한 모양으로 그린다. 멀수록 항해에는 좋지만 조금 느려진다', type: 'choice', default: '32', choices: [['24', '24청크 (약 380m)'], ['32', '32청크 (약 510m)'], ['48', '48청크 (약 770m)'], ['64', '64청크 (약 1km)'], ['96', '96청크 (약 1.5km)']] },

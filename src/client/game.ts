@@ -23,7 +23,6 @@ import { EntityViews } from './render/entities/entityViews';
 import { Atmosphere } from './render/atmosphere';
 import { GotoMarker } from './render/gotoMarker';
 import { TradeUi } from './ui/tradeUi';
-import { JournalUi } from './ui/journalUi';
 import { PhysicsDebugView } from './render/physicsDebug';
 import { ChunkManager } from './render/chunkManager';
 import { LodTerrain } from './render/lodTerrain';
@@ -46,7 +45,7 @@ import { seedFromText } from './util';
 
 export { seedFromText };
 
-type State = 'menu' | 'loading' | 'ready' | 'playing' | 'paused' | 'inv' | 'trade' | 'dead' | 'journal';
+type State = 'menu' | 'loading' | 'ready' | 'playing' | 'paused' | 'inv' | 'trade' | 'dead';
 
 const $ = (id: string) => document.getElementById(id) as HTMLElement;
 
@@ -90,7 +89,6 @@ export class Game implements InputHost {
   private readonly tradeUi: TradeUi;
   /** 시작 안내문의 원래(배 위에서 시작) 문구 */
   private shipIntro: string | null = null;
-  private readonly journalUi: JournalUi;
   private tradeNpc = 0;
   private anomalySeen = 0;
 
@@ -115,14 +113,6 @@ export class Game implements InputHost {
       accept: (id) => this.tradeAct(() => this.sim!.acceptQuest(this.player!, this.tradeNpc, id)),
       turnIn: () => this.tradeAct(() => this.sim!.turnInQuests(this.player!, this.tradeNpc)),
       close: () => this.closeTrade(),
-    });
-    this.journalUi = new JournalUi({
-      abandon: (id) => {
-        const r = this.sim!.abandonQuest(this.player!, id);
-        this.hud.toast(r.text, r.ok ? '' : 'warn');
-        this.journalUi.render(this.sim!, this.player!);
-      },
-      close: () => this.closeJournal(),
     });
     this.viewModel = new ViewModel(this.gl.camera);
     this.fx = new Particles(this.gl.scene);
@@ -152,10 +142,6 @@ export class Game implements InputHost {
       e.preventDefault();
       if (this.state === 'playing') this.pause();
     });
-    $('btnJournal').addEventListener('pointerdown', (e) => {
-      e.preventDefault();
-      this.toggleJournal();
-    });
     $('btnRespawn').addEventListener('click', () => this.respawn());
     for (const [id, k] of [['cbSails', 'sails'], ['cbAnchor', 'anchor'], ['cbRow', 'row'], ['cbFire', 'fire'], ['cbGoto', 'goto'], ['cbHalt', 'halt']] as const) {
       $(id).addEventListener('pointerdown', (e) => {
@@ -165,7 +151,6 @@ export class Game implements InputHost {
     }
     window.addEventListener('keydown', (e) => {
       if (e.code === 'KeyI' && !e.repeat) this.toggleInventory();
-      if ((e.code === 'KeyJ' || e.code === 'KeyM') && !e.repeat) this.toggleJournal();
     });
     setInterval(() => {
       if (this.state === 'playing') void this.flush();
@@ -189,7 +174,7 @@ export class Game implements InputHost {
   /* ---------------- 설정 ---------------- */
   private initSettings(): void {
     buildSettingsUi($('setBody'), this.settings, this.touchMode);
-    for (const key of ['autoSwing', 'renderScale', 'showCoords']) this.applySetting(key, this.settings.get(key));
+    for (const key of ['autoSwing', 'renderScale', 'showCoords', 'joystickMode']) this.applySetting(key, this.settings.get(key));
     this.settings.onChange((k, v) => this.applySetting(k, v));
   }
 
@@ -198,6 +183,9 @@ export class Game implements InputHost {
     switch (key) {
       case 'autoSwing':
         this.swing.auto = !!value;
+        break;
+      case 'joystickMode':
+        this.touch.setStickMode(value === 'follow' ? 'follow' : 'fixed');
         break;
       case 'renderScale':
         this.gl.setRenderScale(Number(value));
@@ -373,27 +361,6 @@ export class Game implements InputHost {
     this.screens.show('scrInv');
     this.invScreen.show(ctx, station);
   }
-  /* ---------------- 항해일지 ---------------- */
-  toggleJournal(): void {
-    if (this.state === 'playing') this.openJournal();
-    else if (this.state === 'journal') this.closeJournal();
-  }
-  private openJournal(): void {
-    if (!this.sim || !this.player) return;
-    this.state = 'journal';
-    this.swing.cancel();
-    this.releaseControls();
-    this.journalUi.render(this.sim, this.player);
-    this.screens.show('scrJournal');
-  }
-  private closeJournal(): void {
-    if (this.state !== 'journal') return;
-    if (!this.touchMode) this.kb.lock();
-    this.state = 'playing';
-    this.last = performance.now();
-    this.screens.show(null);
-  }
-
   /* ---------------- 사망 ---------------- */
   private enterDead(sim: Sim, p: PlayerState): void {
     this.state = 'dead';
@@ -657,7 +624,7 @@ export class Game implements InputHost {
   /** 현재 세계를 IndexedDB 에 저장 */
   async flush(): Promise<void> {
     const sim = this.sim;
-    if (!sim || (this.state !== 'playing' && this.state !== 'paused' && this.state !== 'inv' && this.state !== 'trade' && this.state !== 'dead' && this.state !== 'journal')) return;
+    if (!sim || (this.state !== 'playing' && this.state !== 'paused' && this.state !== 'inv' && this.state !== 'trade' && this.state !== 'dead')) return;
     await this.store.save(sim.snapshot(), sim.world.takeDirty(), sim.world.takeDamageDirty());
   }
 
@@ -694,6 +661,7 @@ export class Game implements InputHost {
 
     // 가방·상자·거래 창을 열어도 게임은 멈추지 않는다 (멈추는 것은 일시정지 메뉴뿐)
     if (playing || this.state === 'dead' || this.state === 'inv' || this.state === 'trade') this.stepSim(sim, dt);
+    if (this.touchMode) this.touch.setStickVisible(playing);
     if (playing && this.touchMode) {
       this.touch.poll();
       if (p.exhausted && this.controls.sprintToggle) {
