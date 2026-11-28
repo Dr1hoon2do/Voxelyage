@@ -28,7 +28,7 @@ defineBlockState({
 
 /** 수레 상자: 블록 하나당 짐칸 50kg (이어 붙이면 칸마다 따로, 최대 3x3 = 450kg). 안에 든 무게는 수레를 무겁게 한다 */
 defineBlockState({
-  block: Block.CartBox,
+  block: Block.CartBox, // 나무 종류별 수레 상자도 같은 정의를 쓴다 (BLOCK_BASE)
   title: '수레 상자',
   slots: [{ name: 'cargo', label: '짐칸', capacity: 50, accepts: (item) => ITEMS[item]?.kind !== 'container' }],
 });

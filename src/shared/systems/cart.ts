@@ -9,7 +9,7 @@
 import { CONFIG } from '../core/config';
 import type { PlayerState } from '../player';
 import type { Ship } from '../ships/ship';
-import { Block } from '../world/blocks';
+import { BLOCK_BASE, Block } from '../world/blocks';
 import type { Sim } from '../sim';
 
 const tmp = { x: 0, y: 0, z: 0 };
@@ -67,7 +67,7 @@ export class CartSystem {
       if (!p.cart) continue;
       const ship = sim.getShip(p.cart);
       const [cx, cy, cz] = p.cartCell;
-      if (!ship || p.dead || p.fly || p.mounted || p.rope || p.oar || ship.body.getBlock(cx, cy, cz) !== Block.CartHandle) {
+      if (!ship || p.dead || p.fly || p.mounted || p.rope || p.oar || BLOCK_BASE[ship.body.getBlock(cx, cy, cz)] !== Block.CartHandle) {
         this.release(p, ship);
         continue;
       }

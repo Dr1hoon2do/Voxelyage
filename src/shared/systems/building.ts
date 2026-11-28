@@ -2,7 +2,7 @@
  * 블록 놓기와 조타륜 조립: 놓을 수 있는 곳인지(지탱·겹침) 보고, 방향 있는 블록은 보는 쪽으로 놓는다.
  */
 import { MATERIAL } from '../world/materials';
-import { BLOCK_REPLACEABLE, BLOCK_SOLID, Block } from '../world/blocks';
+import { BLOCK_BASE, BLOCK_REPLACEABLE, BLOCK_SOLID, Block } from '../world/blocks';
 import { FACING_VEC, facingFromDir, hasFacing, withFacing, type FacingId } from '../world/blockmodels';
 import { ITEMS } from '../gameplay/items';
 import { playerOverlapsBox, type PlayerState } from '../player';
@@ -21,7 +21,7 @@ export function cartBoxGroupOk(body: { getBlock(x: number, y: number, z: number)
     for (const [dx, dy, dz] of [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]]) {
       const nx = cx + dx, ny = cy + dy, nz = cz + dz;
       const k = `${nx},${ny},${nz}`;
-      if (seen.has(k) || body.getBlock(nx, ny, nz) !== Block.CartBox) continue;
+      if (seen.has(k) || BLOCK_BASE[body.getBlock(nx, ny, nz)] !== Block.CartBox) continue;
       seen.add(k);
       stack.push([nx, ny, nz]);
       x0 = Math.min(x0, nx); x1 = Math.max(x1, nx); y0 = Math.min(y0, ny); y1 = Math.max(y1, ny); z0 = Math.min(z0, nz); z1 = Math.max(z1, nz);
@@ -79,7 +79,7 @@ export class BuildingSystem {
         this.placeReason = 'unsupported';
         return false;
       }
-      if (ok && id === Block.CartBox && !cartBoxGroupOk(this.sim.world, x, y, z)) {
+      if (ok && BLOCK_BASE[id] === Block.CartBox && !cartBoxGroupOk(this.sim.world, x, y, z)) {
         this.sim.world.setBlock(x, y, z, b);
         this.placeReason = 'cartlimit';
         return false;
@@ -99,7 +99,7 @@ export class BuildingSystem {
     }
     if (BLOCK_SOLID[id] && playerOverlapsBox(player, x0 + 0.05, y0 + 0.05, z0 + 0.05, x1 - 0.05, y1 - 0.05, z1 - 0.05)) return false;
     const placed = ship.body.setBlock(x, y, z, id);
-    if (placed && id === Block.CartBox && !cartBoxGroupOk(ship.body, x, y, z)) {
+    if (placed && BLOCK_BASE[id] === Block.CartBox && !cartBoxGroupOk(ship.body, x, y, z)) {
       ship.body.setBlock(x, y, z, Block.Air);
       this.placeReason = 'cartlimit';
       return false;

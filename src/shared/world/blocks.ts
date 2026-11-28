@@ -1,3 +1,4 @@
+import { CART_PARTS, CART_PART_NAME, WOODS, cartBlockId, shade } from './woods';
 export const Block = {
   Air: 0,
   Grass: 1,
@@ -103,10 +104,17 @@ export const BLOCK_INFO: BlockInfo[] = [
   { name: '나무 물통', hex: 0x8a6035, solid: true, craft: true, mass: 0.7, hardness: 0.3 },
   { name: '빗물받이', hex: 0x9a7448, solid: true, craft: true, mass: 0.4, hardness: 0.25 },
   { name: '증류기', hex: 0x7a5a44, solid: true, craft: true, mass: 1.2, hardness: 0.4 },
-  { name: '수레 상자', hex: 0xa07a48, solid: true, craft: true, mass: 0.35, hardness: 0.3 },
-  { name: '수레 바퀴', hex: 0x6a4a2a, solid: true, craft: true, mass: 0.2, hardness: 0.25 },
-  { name: '수레 손잡이', hex: 0x8a6a3a, solid: true, craft: true, mass: 0.1, hardness: 0.2 },
 ];
+
+/** 수레 블록: 나무 종류마다 상자, 바퀴, 손잡이 (woods.ts 의 표대로 만든다. id 는 38 부터 3개씩) */
+const CART_BASE_MASS = [0.35, 0.2, 0.1];
+const CART_HARDNESS = [0.3, 0.25, 0.2];
+const CART_COLOR_SHADE = [1, 0.7, 0.85];
+WOODS.forEach((wd, w) => {
+  for (let p = 0; p < 3; p++) {
+    BLOCK_INFO[cartBlockId(w, p)] = { name: `${wd.name} ${CART_PART_NAME[CART_PARTS[p]]}`, hex: shade(wd.color, CART_COLOR_SHADE[p]), solid: true, craft: true, mass: CART_BASE_MASS[p] * wd.weight, hardness: CART_HARDNESS[p] };
+  }
+});
 
 /** 충돌은 없지만 조준해서 때리거나 주울 수 있는 블록 (식물, 바닥의 부싯돌) */
 export const BLOCK_PICKABLE = new Uint8Array(256);
@@ -131,11 +139,17 @@ export const isLeafBlock = (id: number): boolean => LEAF_FLAG[id] === 1;
 
 /** 배 위에서는 칸이 아니라 따로(엔티티로) 그리는 블록: 돛(천), 풍향계(깃발), 노. 충돌도 없다 */
 export const BLOCK_ENTITY = new Uint8Array(256);
-BLOCK_ENTITY[Block.Sail] = BLOCK_ENTITY[Block.Vane] = BLOCK_ENTITY[Block.Oar] = BLOCK_ENTITY[Block.CartHandle] = 1; // 손잡이는 걸리지 않고 지나갈 수 있다
+BLOCK_ENTITY[Block.Sail] = BLOCK_ENTITY[Block.Vane] = BLOCK_ENTITY[Block.Oar] = 1;
+WOODS.forEach((_, w) => (BLOCK_ENTITY[cartBlockId(w, 2)] = 1)); // 수레 손잡이는 걸리지 않고 지나갈 수 있다
 
 /** 방향 변형 블록의 기준(북) 블록. 변형이 아니면 자기 자신 */
 export const BLOCK_BASE = new Uint8Array(256);
 for (let i = 0; i < 256; i++) BLOCK_BASE[i] = i;
+WOODS.forEach((_, w) => {
+  BLOCK_BASE[cartBlockId(w, 0)] = Block.CartBox;
+  BLOCK_BASE[cartBlockId(w, 1)] = Block.CartWheel;
+  BLOCK_BASE[cartBlockId(w, 2)] = Block.CartHandle;
+});
 BLOCK_BASE[Block.HelmE] = BLOCK_BASE[Block.HelmS] = BLOCK_BASE[Block.HelmW] = Block.Helm;
 
 /** 핫바 순서 (크리에이티브: 무한) */

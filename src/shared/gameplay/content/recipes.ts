@@ -3,7 +3,10 @@
  * 아래는 제작 틀이 동작하는지 보여 주는 기본 레시피다 (수량은 자리표시값, 콘텐츠 작업 때 조정한다).
  */
 import { RECIPES, defineRecipe } from '../recipes';
+import { WOODS, cartItemId } from '../../world/woods';
 import { Item } from './itemIds';
+
+const CART_SECONDS: Record<string, number> = { box: 8, wheel: 6, handle: 3 };
 
 /* ---------- 첫 도구 루프: 맨손으로 줍고 엮어서 도구를 만든다 ---------- */
 defineRecipe({ id: 'grass_rope', name: '풀 로프 꼬기', station: 'hand', inputs: [[Item.GrassStalk, 4]], output: [Item.GrassRope, 1] });
@@ -45,10 +48,12 @@ defineRecipe({ id: 'water_barrel', name: '나무 물통 짜기', station: 'hand'
 defineRecipe({ id: 'rain_catcher', name: '빗물받이 만들기', station: 'hand', needTool: 'axe', inputs: [[Item.PinePlank, 2], [Item.GrassRope, 1]], output: [Item.RainCatcher, 1] });
 defineRecipe({ id: 'distiller', name: '증류기 만들기', station: 'hand', inputs: [[Item.Pot, 1], [Item.Stone, 4], [Item.GrassRope, 2]], output: [Item.Distiller, 1] });
 
-/* ---------- 수레 ---------- */
-defineRecipe({ id: 'cart_box', name: '수레 상자 짜기', station: 'hand', needTool: 'axe', inputs: [[Item.PinePlank, 4], [Item.GrassRope, 3]], output: [Item.CartBox, 1] });
-defineRecipe({ id: 'cart_wheel', name: '수레 바퀴 깎기', station: 'hand', needTool: 'axe', inputs: [[Item.PinePlank, 2], [Item.Branch, 2], [Item.GrassRope, 2]], output: [Item.CartWheel, 1] });
-defineRecipe({ id: 'cart_handle', name: '수레 손잡이 만들기', station: 'hand', inputs: [[Item.Branch, 3], [Item.GrassRope, 2]], output: [Item.CartHandle, 1] });
+/* ---------- 수레: 나무 종류마다 레시피를 만든다 (world/woods.ts). 판자는 그 나무의 것만 쓴다 ---------- */
+WOODS.forEach((wd, w) => {
+  defineRecipe({ id: `cart_box_${wd.key}`, name: `${wd.name} 수레 상자 짜기`, station: 'hand', needTool: 'axe', inputs: [[wd.plank, 4], [Item.GrassRope, 3]], output: [cartItemId(w, 0), 1] });
+  defineRecipe({ id: `cart_wheel_${wd.key}`, name: `${wd.name} 수레 바퀴 깎기`, station: 'hand', needTool: 'axe', inputs: [[wd.plank, 2], [Item.Branch, 2], [Item.GrassRope, 2]], output: [cartItemId(w, 1), 1] });
+  defineRecipe({ id: `cart_handle_${wd.key}`, name: `${wd.name} 수레 손잡이 만들기`, station: 'hand', inputs: [[wd.plank, 1], [Item.Branch, 2], [Item.GrassRope, 2]], output: [cartItemId(w, 2), 1] });
+});
 
 /* ---------- 제작 창의 하위 분류와 걸리는 시간 ---------- */
 export const RECIPE_CATEGORIES = ['로프와 끈', '그릇과 가방', '건축 재료와 장치', '수레', '조리와 보존', '배 부품'] as const;
@@ -59,11 +64,10 @@ const CATEGORY: Record<string, (typeof RECIPE_CATEGORIES)[number]> = {
   water_barrel: '건축 재료와 장치', rain_catcher: '건축 재료와 장치', distiller: '건축 재료와 장치', stove: '건축 재료와 장치',
   charcoal_powder: '건축 재료와 장치', composite_resin: '건축 재료와 장치',
   salt_fish: '조리와 보존', dry_fruit: '조리와 보존', salt: '조리와 보존',
-  cart_box: '수레', cart_wheel: '수레', cart_handle: '수레',
   cloth: '배 부품', rudder: '배 부품', vane: '배 부품', keel: '배 부품', anchor: '배 부품', oar: '배 부품', lamp: '배 부품', helm: '배 부품', rod: '그릇과 가방',
 };
-const SECONDS: Record<string, number> = { cart_box: 8, cart_wheel: 6, cart_handle: 3, plank: 4, plank_pine: 4, plank_oak: 5, plank_bamboo: 3, stove: 8, water_barrel: 10, rain_catcher: 6, distiller: 12, raw_pot: 6, backpack: 8, composite_resin: 5, anchor: 8, rudder: 6, helm: 6, keel: 6 };
+const SECONDS: Record<string, number> = { plank: 4, plank_pine: 4, plank_oak: 5, plank_bamboo: 3, stove: 8, water_barrel: 10, rain_catcher: 6, distiller: 12, raw_pot: 6, backpack: 8, composite_resin: 5, anchor: 8, rudder: 6, helm: 6, keel: 6 };
 for (const r of RECIPES) {
-  r.cat = CATEGORY[r.id] ?? '배 부품';
-  r.seconds = SECONDS[r.id] ?? r.seconds;
+  r.cat = CATEGORY[r.id] ?? (r.id.startsWith('cart_') ? '수레' : '배 부품');
+  r.seconds = SECONDS[r.id] ?? (r.id.startsWith('cart_') ? CART_SECONDS[r.id.split('_')[1]] : r.seconds);
 }

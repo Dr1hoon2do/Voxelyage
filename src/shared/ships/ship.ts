@@ -12,7 +12,7 @@
  *   방향타 — 속도에 비례해 선체를 돌린다
  *   접촉   — 겉면 블록을 반지름 0.5 구로 보고 월드 고체 복셀과의 겹침에 비례해 밀어낸다 (스프링-댐퍼)
  */
-import { BLOCK_ENTITY, BLOCK_MASS, BLOCK_SOLID, Block, isLogBlock } from '../world/blocks';
+import { BLOCK_BASE, BLOCK_ENTITY, BLOCK_MASS, BLOCK_SOLID, Block, isLogBlock } from '../world/blocks';
 import { FACING_VEC, facingOf, isHelm, type FacingId } from '../world/blockmodels';
 import { CONFIG } from '../core/config';
 import { SEA_LEVEL } from '../core/constants';
@@ -457,8 +457,8 @@ export class Ship {
         if (id === Block.Rudder) rudders.push(lx, ly, lz);
         if (id === Block.Keel) keels.push(lx, ly, lz);
         if (id === Block.Oar) oars.push(lx, ly, lz);
-        if (id === Block.CartWheel) wheels.push(lx, ly, lz);
-        if (id === Block.CartHandle) cartHandles.push(lx, ly, lz);
+        if (BLOCK_BASE[id] === Block.CartWheel) wheels.push(lx, ly, lz);
+        if (BLOCK_BASE[id] === Block.CartHandle) cartHandles.push(lx, ly, lz);
         if (id === Block.Vane) vanes.push(lx, ly, lz);
         if (id === Block.Anchor) anchorBlocks.push(lx, ly, lz);
         if (id === Block.Cannon) cannonBlocks.push(lx, ly, lz);

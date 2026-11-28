@@ -7,7 +7,7 @@
  * - 잠들기는 우리가 정하고(SleepManager), 여기서는 엔진 몸체를 재우고 깨운다.
  */
 import RAPIER from '@dimforge/rapier3d-compat';
-import { Block, BLOCK_ENTITY, BLOCK_MASS } from '../world/blocks';
+import { BLOCK_BASE, Block, BLOCK_ENTITY, BLOCK_MASS } from '../world/blocks';
 import { CONFIG } from '../core/config';
 import { WORLD_GROUPS } from './groups';
 import type { Ship } from '../ships/ship';
@@ -170,10 +170,10 @@ export class ShipBodies {
       // 수레: 바퀴는 얇고 마찰이 거의 없고, 상자는 바닥에서 조금 띄워 바퀴만 땅에 닿게 한다
       let hx = dx / 2, hy = dy / 2, hz = dz / 2, oy = 0;
       let friction = C.friction;
-      if (id === Block.CartWheel) {
+      if (BLOCK_BASE[id] === Block.CartWheel) {
         hx = Math.min(hx, 0.17);
         friction = CONFIG.cart.wheelFriction;
-      } else if (id === Block.CartBox) {
+      } else if (BLOCK_BASE[id] === Block.CartBox) {
         hy -= 0.125;
         oy = 0.125;
       }

@@ -3,7 +3,7 @@
  *  - buildSloop: 시작 선박 설계도 (선수 = -z)
  *  - assembleShip: 월드에 지어 둔 구조물(조타륜에 이어진 craft 블록)을 하나의 선박으로 조립한다
  */
-import { BLOCK_CRAFT, Block } from '../world/blocks';
+import { BLOCK_BASE, BLOCK_CRAFT, Block } from '../world/blocks';
 import { isHelm } from '../world/blockmodels';
 import { CONFIG } from '../core/config';
 import { Ship } from './ship';
@@ -66,7 +66,7 @@ export function buildSloop(ship: Ship): void {
  */
 export function assembleShip(world: World, id: number, hx: number, hy: number, hz: number): Ship | null {
   const origin = world.getBlock(hx, hy, hz);
-  if (!isHelm(origin) && origin !== Block.CartHandle) return null; // 조타륜(배) 또는 수레 손잡이(수레)가 조립의 기준 칸이다
+  if (!isHelm(origin) && BLOCK_BASE[origin] !== Block.CartHandle) return null; // 조타륜(배) 또는 수레 손잡이(수레)가 조립의 기준 칸이다
   const found: number[] = [];
   const seen = new Set<number>();
   const keyOf = (x: number, y: number, z: number) => ((x + 4096) * 8192 + (y + 4096)) * 8192 + (z + 4096);

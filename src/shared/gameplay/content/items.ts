@@ -1,6 +1,7 @@
 /** 아이템 정의 데이터 (질량 kg, 종류, 색, 놓을 블록, 도구 등급, 가방 용량) */
 import { Block } from '../../world/blocks';
 import { defineItem } from '../itemRegistry';
+import { CART_PARTS, CART_PART_NAME, WOODS, cartBlockId, cartItemId, shade } from '../../world/woods';
 import { Item } from './itemIds';
 
 defineItem({ id: Item.Dirt, name: '흙', mass: 18, kind: 'material', hex: 0x8b5a2b, block: Block.Dirt, perBlock: 2, value: 1 });
@@ -97,7 +98,14 @@ defineItem({ id: Item.RainCatcher, name: '빗물받이', mass: 6, kind: 'materia
 defineItem({ id: Item.Distiller, name: '증류기', mass: 18, kind: 'material', hex: 0x7a5a44, block: Block.Distiller, perBlock: 1, value: 60 });
 defineItem({ id: Item.CompositeResin, name: '복합수지', mass: 0.001, kind: 'material', hex: 0x6a4a2a, unit: 'g', value: 0 });
 
-/* ---------- 수레 ---------- */
-defineItem({ id: Item.CartBox, name: '수레 상자', mass: 10, kind: 'material', hex: 0xa07a48, block: Block.CartBox, perBlock: 1, value: 25 });
-defineItem({ id: Item.CartWheel, name: '수레 바퀴', mass: 5, kind: 'material', hex: 0x6a4a2a, block: Block.CartWheel, perBlock: 1, value: 15 });
-defineItem({ id: Item.CartHandle, name: '수레 손잡이', mass: 3, kind: 'material', hex: 0x8a6a3a, block: Block.CartHandle, perBlock: 1, value: 10 });
+/* ---------- 수레: 나무 종류마다 상자, 바퀴, 손잡이 (world/woods.ts 의 표대로) ---------- */
+WOODS.forEach((wd, w) => {
+  const part = [
+    { mass: 10, value: 25, shade: 1 },
+    { mass: 5, value: 15, shade: 0.7 },
+    { mass: 3, value: 10, shade: 0.85 },
+  ];
+  part.forEach((pt, p) => {
+    defineItem({ id: cartItemId(w, p), name: `${wd.name} ${CART_PART_NAME[CART_PARTS[p]]}`, mass: pt.mass * wd.weight, kind: 'material', hex: shade(wd.color, pt.shade), block: cartBlockId(w, p), perBlock: 1, value: Math.round(pt.value * (0.8 + 0.2 * wd.sturdy)) });
+  });
+});

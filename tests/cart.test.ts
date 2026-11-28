@@ -131,3 +131,40 @@ describe('수레 끌기', () => {
     void BlockStateSystem;
   });
 });
+
+describe('나무 종류별 수레 (world/woods.ts 표)', () => {
+  it('나무마다 블록, 아이템, 레시피, 모델이 빠짐없이 만들어진다', async () => {
+    const { WOODS, cartBlockId, cartItemId } = await import('../src/shared/world/woods');
+    const { BLOCK_BASE, BLOCK_INFO } = await import('../src/shared/world/blocks');
+    const { BLOCK_MODEL } = await import('../src/shared/world/blockmodels');
+    const { MATERIAL } = await import('../src/shared/world/materials');
+    const { ITEMS } = await import('../src/shared/gameplay/itemRegistry');
+    const { RECIPES } = await import('../src/shared/gameplay/recipes');
+    expect(cartBlockId(WOODS.length - 1, 2)).toBeLessThan(256);
+    const ids = new Set<number>();
+    WOODS.forEach((wd, w) => {
+      for (let p = 0; p < 3; p++) {
+        const b = cartBlockId(w, p), it = cartItemId(w, p);
+        expect(ids.has(b)).toBe(false);
+        ids.add(b);
+        expect(BLOCK_INFO[b].name).toContain(wd.name);
+        expect(BLOCK_MODEL[b]).toBeDefined();
+        expect(BLOCK_BASE[b]).toBe(38 + p);
+        expect(MATERIAL[b]?.yield?.[0]).toBe(it);
+        expect(ITEMS[it].block).toBe(b);
+      }
+      for (const part of ['box', 'wheel', 'handle']) {
+        const r = RECIPES.find((x) => x.id === `cart_${part}_${wd.key}`);
+        expect(r, `${wd.key} ${part}`).toBeDefined();
+        expect(r!.inputs.some(([i]) => i === wd.plank)).toBe(true);
+      }
+    });
+  });
+
+  it('참나무 수레 상자는 참나무 판자로 만들고, 다른 나무와 섞어 이어 붙여도 된다', () => {
+    const w = new World({ autoGenerate: true, generate: groundGen() });
+    w.setBlock(0, 40, 0, 38 + 0);
+    w.setBlock(1, 40, 0, 38 + 6); // 참나무 상자
+    expect(cartBoxGroupOk(w, 1, 40, 0)).toBe(true);
+  });
+});
