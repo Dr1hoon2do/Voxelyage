@@ -43,6 +43,8 @@ export class Inventory {
    * 장비한 아이템도 가방 안에 그대로 있고, 칸은 그 키를 가리킬 뿐이다.
    */
   slots: { left: number; right: number; back: number } = { left: 0, right: 0, back: 0 };
+  /** 등에서 꺼내 든 도구의 키 (0 = 없음): 다른 것을 들면 이 도구는 등으로 돌아간다 */
+  backOrigin = 0;
   /** 지금 쓰는 손 (held 가 가리키는 손) */
   active: 'left' | 'right' = 'right';
 
@@ -327,6 +329,7 @@ export class Inventory {
   cleanSlots(): void {
     const S = this.slots;
     for (const sl of ['left', 'right', 'back'] as const) if (S[sl] > 0 && this.count(S[sl]) === 0) S[sl] = 0;
+    if (this.backOrigin > 0 && S.left !== this.backOrigin && S.right !== this.backOrigin) this.backOrigin = 0;
     if (S.left === -1 && !(S.right > 0)) S.left = 0;
     if (S.right === -1 && !(S.left > 0)) S.right = 0;
   }
@@ -378,6 +381,11 @@ export class Inventory {
       // 등에서 꺼내 들었으면, 들고 있던 도구는 등으로
       const tool = prev.find((k) => ITEMS[baseOf(k)]?.kind === 'tool' && k !== key && this.count(k) > 0);
       if (tool) S.back = tool;
+      this.backOrigin = key;
+    } else if (this.backOrigin > 0 && prev.includes(this.backOrigin) && !S.back && this.count(this.backOrigin) > 0) {
+      // 등에서 꺼내 든 도구를 두고 다른 것을 들면, 그 도구는 다시 등으로 돌아간다 (등이 비어 있을 때)
+      S.back = this.backOrigin;
+      this.backOrigin = 0;
     }
     return true;
   }
@@ -385,6 +393,7 @@ export class Inventory {
   /** 칸을 비운다 (물건은 가방에 그대로). 양손 도구면 두 손이 다 빈다 */
   unequip(slot: 'left' | 'right' | 'back'): void {
     const S = this.slots;
+    if (slot !== 'back' && S[slot] === this.backOrigin) this.backOrigin = 0;
     if (slot === 'back') {
       S.back = 0;
       return;
@@ -410,6 +419,7 @@ export class Inventory {
         const t = this.twoHandSlot() ?? this.active;
         this.unequip(t);
         this.slots.back = h;
+        if (h === this.backOrigin) this.backOrigin = 0;
       }
     }
   }
@@ -540,23 +550,25 @@ export class Inventory {
   }
 
   /* ---------------- 저장 ---------------- */
-  snapshot(): { pockets: Contents; bags: Bag[]; held: number; slots?: { left: number; right: number; back: number }; active?: 'left' | 'right' } {
+  snapshot(): { pockets: Contents; bags: Bag[]; held: number; slots?: { left: number; right: number; back: number }; active?: 'left' | 'right'; backOrigin?: number } {
     return {
       pockets: clone(this.pockets),
       bags: this.bags.map((b) => ({ item: b.item, contents: clone(b.contents), worn: b.worn, at: b.at, slow: b.slow })),
       held: this.held,
       slots: { ...this.slots },
       active: this.active,
+      backOrigin: this.backOrigin,
     };
   }
-  restore(s: { pockets: Contents; bags: Bag[]; held: number; slots?: { left: number; right: number; back: number }; active?: 'left' | 'right' }): void {
+  restore(s: { pockets: Contents; bags: Bag[]; held: number; slots?: { left: number; right: number; back: number }; active?: 'left' | 'right'; backOrigin?: number }): void {
     this.pockets = clone(s.pockets);
     this.bags = s.bags.map((b) => ({ item: b.item, contents: clone(b.contents), worn: b.worn, at: b.at, slow: b.slow }));
     this.slots = s.slots ? { ...s.slots } : { left: 0, right: 0, back: 0 };
     this.active = s.active ?? 'right';
+    this.backOrigin = s.backOrigin ?? 0;
     if (!s.slots) this.held = s.held;
   }
-  static from(s: { pockets: Contents; bags: Bag[]; held: number; slots?: { left: number; right: number; back: number }; active?: 'left' | 'right' }, store?: ItemStore): Inventory {
+  static from(s: { pockets: Contents; bags: Bag[]; held: number; slots?: { left: number; right: number; back: number }; active?: 'left' | 'right'; backOrigin?: number }, store?: ItemStore): Inventory {
     const inv = new Inventory();
     if (store) inv.store = store;
     inv.restore(s);

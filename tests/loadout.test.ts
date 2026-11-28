@@ -162,3 +162,44 @@ describe('줍기와 제작 시간', () => {
     expect(inv.count(Item.GrassRope)).toBe(1);
   });
 });
+
+describe('등에서 꺼낸 도구', () => {
+  it('등에 걸었던 도구를 든 채로 다른 것을 들면 그 도구는 다시 등으로 돌아간다', () => {
+    const { inv } = setup();
+    inv.add(Item.Axe, 1);
+    inv.add(Item.Knife, 1);
+    inv.add(Item.Flint, 1);
+    const axe = inv.keysOf(Item.Axe)[0];
+    const flint = inv.keysOf(Item.Flint)[0] ?? Item.Flint;
+    inv.equip('back', axe);
+    inv.quickSlot('back'); // 등의 도끼를 꺼내 든다 (등은 빈다)
+    expect(inv.held).toBe(axe);
+    expect(inv.slots.back).toBe(0);
+    inv.equip('right', flint); // 다른 것을 들면
+    expect(inv.held).toBe(flint);
+    expect(inv.slots.back).toBe(axe); // 도끼는 등으로
+    expect(inv.backOrigin).toBe(0);
+  });
+
+  it('가방에서 꺼내 든 도구는 다른 것을 들어도 등으로 가지 않는다', () => {
+    const { inv } = setup();
+    inv.add(Item.Knife, 1);
+    inv.add(Item.Flint, 1);
+    inv.equip('right', inv.keysOf(Item.Knife)[0]);
+    inv.equip('right', inv.keysOf(Item.Flint)[0] ?? Item.Flint);
+    expect(inv.slots.back).toBe(0);
+  });
+
+  it('등이 이미 차 있으면 돌려보내지 않는다', () => {
+    const { inv } = setup();
+    inv.add(Item.Axe, 1);
+    inv.add(Item.Knife, 1);
+    inv.add(Item.Flint, 1);
+    const axe = inv.keysOf(Item.Axe)[0], knife = inv.keysOf(Item.Knife)[0];
+    inv.equip('back', axe);
+    inv.quickSlot('back'); // 도끼를 든다
+    inv.slots.back = knife; // 그 사이 등에 칼을 걸었다
+    inv.equip('right', inv.keysOf(Item.Flint)[0] ?? Item.Flint);
+    expect(inv.slots.back).toBe(knife);
+  });
+});
