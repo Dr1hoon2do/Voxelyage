@@ -15,6 +15,10 @@ export abstract class LivingEntity extends Entity {
   hurtAt = -99;
   /** 마지막으로 때린 플레이어 (0 = 없음). 죽을 때 전리품 판정에 쓴다 */
   lastHitBy = 0;
+  /** 경도: 충돌 같은 약한 충격은 이 값만큼 무뎌진다 (이 이하는 피해 0) */
+  hardness = 15;
+  /** 몸무게 (kg): 부딪힐 때 에너지 계산에 쓴다 */
+  bodyMass = 70;
 
   get dead(): boolean {
     return this.health <= 0;

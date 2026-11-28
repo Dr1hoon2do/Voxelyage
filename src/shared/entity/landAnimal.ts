@@ -22,6 +22,8 @@ export interface SpeciesDef {
   /** 공격적인가: 가까이 오면 달려들어 문다 */
   aggressive: boolean;
   bite: number;
+  /** 몸무게 (kg) */
+  mass: number;
   /** 날고기, 가죽, 뼈 */
   meat: number;
   hide: number;
@@ -29,9 +31,9 @@ export interface SpeciesDef {
 }
 
 export const SPECIES: Record<Species, SpeciesDef> = {
-  boar: { name: '멧돼지', hp: 45, walk: 1.2, run: 5.2, width: 0.8, height: 0.8, aggressive: true, bite: 9, meat: 3, hide: 1, bone: 2 },
-  chicken: { name: '닭', hp: 6, walk: 0.9, run: 3.6, width: 0.4, height: 0.5, aggressive: false, bite: 0, meat: 1, hide: 0, bone: 1 },
-  cow: { name: '소', hp: 70, walk: 0.9, run: 3.4, width: 1.0, height: 1.3, aggressive: false, bite: 0, meat: 5, hide: 2, bone: 3 },
+  boar: { name: '멧돼지', hp: 45, walk: 1.2, run: 5.2, width: 0.8, height: 0.8, aggressive: true, bite: 9, mass: 90, meat: 3, hide: 1, bone: 2 },
+  chicken: { name: '닭', hp: 6, walk: 0.9, run: 3.6, width: 0.4, height: 0.5, aggressive: false, bite: 0, mass: 3, meat: 1, hide: 0, bone: 1 },
+  cow: { name: '소', hp: 70, walk: 0.9, run: 3.4, width: 1.0, height: 1.3, aggressive: false, bite: 0, mass: 500, meat: 5, hide: 2, bone: 3 },
 };
 
 const wrap = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));
@@ -52,6 +54,7 @@ export class LandAnimal extends LivingEntity {
     this.width = d.width;
     this.height = d.height;
     this.maxHealth = this.health = d.hp;
+    this.bodyMass = d.mass;
     this.team = 'wild';
     this.persistent = false;
     this.heading = hash2(id, 9, seed) * Math.PI * 2;

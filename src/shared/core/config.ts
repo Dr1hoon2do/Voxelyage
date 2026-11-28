@@ -161,6 +161,12 @@ export const CONFIG = {
   },
 
   /* ---------- 충돌 피해 / 소지 (블록 피해 규칙은 world/damage.ts, 재료 능력치는 world/materials.ts) ---------- */
+  /** 충돌이 생명체에 주는 피해: 에너지(J)를 체력으로 바꾸는 비율과, 생명체 기본 경도(이 이하의 약한 충격은 피해 0) */
+  bodyImpact: {
+    hpPerJoule: 0.02,
+    hardness: 15,
+    structureShare: 0.5, // 에너지 중 구조물 칸이 받는 비율
+  },
   work: {
     impactEfficiency: 0.3, // 충격 에너지 중 칸을 부수는 데 쓰이는 비율
     impactMinSpeed: 1.8, // 이보다 느린 접촉은 피해를 주지 않는다 (m/s)

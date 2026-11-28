@@ -183,7 +183,7 @@ export class Sim implements PlayerContext {
   readonly trade = new TradeSystem(this);
   /** 플레이어에게 알릴 소식 (클라이언트가 꺼내 토스트로 보여 준다) */
   readonly events = new SimEvents();
-  private readonly impacts = new ImpactSystem(this);
+  readonly impacts = new ImpactSystem(this);
 
   constructor(
     readonly seed: number,
@@ -325,6 +325,7 @@ export class Sim implements PlayerContext {
       entries.push({ p, input: this.vitals.filterInput(p, inputs[i] ?? emptyInput()) });
     }
     // 구조물(선박·잔해)과 플레이어의 물리: 힘 계산, 엔진 적분(지형·구조물·플레이어 충돌 포함), 충격 피해
+    this.impacts.applyBodies();
     this.impacts.apply(this.physics.step(this.ships, dt, env, this, entries, this.drops, this.anchorSystem.list, this.entityPoses()));
     this.dropSystem.age(dt);
     this.vitals.update(dt, entries);
