@@ -404,3 +404,28 @@ describe('선박 분리', () => {
     expect(tested).toBeGreaterThan(3);
   });
 });
+
+describe('이웃 나무와 수관이 얽힌 나무 쓰러뜨리기', () => {
+  it('얽힌 잎도 베인 줄기에 달린 것은 함께 쓰러지고, 이웃 나무의 잎은 그대로 선다', () => {
+    const sim = flatSim();
+    sim.world.ensureChunk(0, 2, 0);
+    plantTree(sim.world, 0, 0, 6);
+    plantTree(sim.world, 3, 0, 6); // 수관이 맞닿는 이웃 나무
+    const p = sim.addPlayer(-3.5, 40, 0.5);
+    sim.inventories.set(p.id, starterKit());
+    const leavesBefore = count(sim.world, Block.Leaves);
+    sim.breakTarget(T(0, 41, 0, Block.Log), p);
+    const fallen = sim.ships.reduce((n, s) => n + s.solid.length / 3, 0);
+    // 쓰러진 쪽: 줄기 4칸 + 그 나무의 잎 (잎이 한 덩이의 절반쯤은 있어야 한다)
+    expect(fallen).toBeGreaterThan(4 + 8);
+    // 이웃 나무 둘레의 잎은 남아 있다
+    let neighborLeaves = 0;
+    for (let x = 2; x <= 5; x++) for (let y = 44; y <= 48; y++) for (let z = -2; z <= 2; z++) if (sim.world.getBlock(x, y, z) === Block.Leaves) neighborLeaves++;
+    expect(neighborLeaves).toBeGreaterThan(8);
+    expect(count(sim.world, Block.Leaves)).toBeLessThan(leavesBefore);
+    // 베인 나무 꼭대기 둘레(서쪽)에는 잎이 하나도 남지 않는다
+    let left = 0;
+    for (let x = -2; x <= 0; x++) for (let y = 44; y <= 48; y++) for (let z = -2; z <= 2; z++) if (sim.world.getBlock(x, y, z) === Block.Leaves) left++;
+    expect(left).toBe(0);
+  });
+});

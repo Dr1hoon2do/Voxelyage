@@ -8,6 +8,7 @@ import { Ship } from '../ships/ship';
 import { extractBody } from '../ships/shipBuilder';
 import type { Sim } from '../sim';
 import { findUnsupported, groupCells, isLeaf, isStruct } from '../world/structure';
+import { isLeafBlock } from '../world/blocks';
 
 export class CollapseSystem {
   /** 잔해를 굳히는 중에는 월드 변경 알림으로 잠든 구조물을 깨우지 않는다 */
@@ -62,15 +63,67 @@ export class CollapseSystem {
     if (bad.length) this.collapse(bad, push);
   }
 
+  /**
+   * 쓰러지는 줄기 덩어리(g)의 잎을 모두 함께 떨어뜨리려고, 이웃 나무의 잎과 얽힌 수관을 나눈다.
+   * 모든 통나무에서 잎을 따라 가장 가까운 통나무(잎 칸 수로 센 거리)를 찾아 잎마다 임자를 정하고,
+   * 쓰러지는 덩어리의 통나무가 임자인 잎을 덩어리에 더한다 (이웃 나무의 임자인 잎은 그대로 선다).
+   */
+  private crownOf(g: number[]): number[] {
+    const world = this.sim.world;
+    const R = 8;
+    let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;
+    const mine = new Set<number>();
+    const key = (x: number, y: number, z: number) => ((x - 100000) * 4096 + y) * 262144 + (z + 100000); // 겹치지 않는 정수 키
+    for (let i = 0; i < g.length; i += 3) {
+      x0 = Math.min(x0, g[i]); x1 = Math.max(x1, g[i]);
+      y0 = Math.min(y0, g[i + 1]); y1 = Math.max(y1, g[i + 1]);
+      z0 = Math.min(z0, g[i + 2]); z1 = Math.max(z1, g[i + 2]);
+      mine.add(key(g[i], g[i + 1], g[i + 2]));
+    }
+    // 시작점: 영역 안의 모든 통나무 (임자 1 = 쓰러지는 덩어리, 0 = 이웃)
+    const owner = new Map<number, number>();
+    const queue: [number, number, number][] = [];
+    for (let x = x0 - R; x <= x1 + R; x++)
+      for (let y = y0 - R; y <= y1 + R; y++)
+        for (let z = z0 - R; z <= z1 + R; z++) {
+          if (!isLogBlock(world.getBlock(x, y, z))) continue;
+          owner.set(key(x, y, z), mine.has(key(x, y, z)) ? 1 : 0);
+          queue.push([x, y, z]);
+        }
+    // 잎은 대각선으로 이어진 것도 한 수관으로 본다 (야자수 잎은 비스듬히 뻗는다)
+    const D26: number[][] = [];
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (let c = -1; c <= 1; c++) if (a || b || c) D26.push([a, b, c]);
+    const extra: number[] = [];
+    for (let qi = 0; qi < queue.length; qi++) {
+      const [x, y, z] = queue[qi];
+      const o = owner.get(key(x, y, z))!;
+      for (const [dx, dy, dz] of D26) {
+        const nx = x + dx, ny = y + dy, nz = z + dz;
+        const k = key(nx, ny, nz);
+        if (owner.has(k) || !isLeafBlock(world.getBlock(nx, ny, nz))) continue;
+        owner.set(k, o);
+        queue.push([nx, ny, nz]);
+        if (o === 1 && !mine.has(k)) extra.push(nx, ny, nz);
+      }
+    }
+    return extra;
+  }
+
   /** 지탱을 잃은 칸들을 덩어리별로 잔해 선박으로 떼어 낸다. 잎뿐인 덩어리는 시든다 */
   private collapse(flat: number[], push: { x: number; z: number }): void {
-    for (const g of groupCells(flat)) {
+    for (let g of groupCells(flat)) {
+      // 앞선 덩어리가 수관으로 가져간 칸은 빼고 본다
+      const alive: number[] = [];
+      for (let i = 0; i < g.length; i += 3) if (isStruct(this.sim.world.getBlock(g[i], g[i + 1], g[i + 2]))) alive.push(g[i], g[i + 1], g[i + 2]);
+      g = alive;
+      if (!g.length) continue;
       let allLeaves = true;
       for (let i = 0; i < g.length; i += 3) if (!isLeaf(this.sim.world.getBlock(g[i], g[i + 1], g[i + 2]))) allLeaves = false;
       if (allLeaves) {
         for (let i = 0; i < g.length; i += 3) this.sim.world.setBlock(g[i], g[i + 1], g[i + 2], Block.Air);
         continue;
       }
+      g = [...g, ...this.crownOf(g)]; // 이웃 나무와 얽힌 수관도 이 줄기에 달린 잎은 함께 쓰러진다
       const ship = extractBody(this.sim.world, g, this.sim.nextShipId++);
       // 꼭대기가 push 쪽으로 넘어가도록 살짝 밀고 돌린다 (ω = 위 × push)
       ship.vx = push.x * 0.4;

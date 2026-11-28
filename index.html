@@ -180,7 +180,8 @@
       .inv2 { display: flex; gap: 10px; width: 100%; height: 100%; padding: max(8px, env(safe-area-inset-top, 0px)) max(10px, env(safe-area-inset-right, 0px)) max(8px, env(safe-area-inset-bottom, 0px)) max(10px, env(safe-area-inset-left, 0px)); box-sizing: border-box; }
       .inv2[hidden] { display: none; }
       #invLeft, #invRight { flex: 1 1 0; width: 0; min-width: 0; overflow: hidden; display: flex; flex-direction: column; gap: 6px; min-height: 0; }
-      #invLeft { border: 1px solid var(--line); background: rgba(8,24,36,.62); padding: 6px; }
+      /* 위쪽 줄(닫기, 칩)은 상자 밖, 상자는 그 아래 */
+      #ctxBody { border: 1px solid var(--line); background: rgba(8,24,36,.62); padding: 6px; }
       #ctxBody > *, #invList > * { min-width: 0; max-width: 100%; }
       #ctxBody, #invList { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; touch-action: pan-y; display: flex; flex-direction: column; gap: 4px; }
       #invTop { display: flex; gap: 6px; align-items: center; flex: none; min-width: 0; }
