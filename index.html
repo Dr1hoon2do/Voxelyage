@@ -148,8 +148,8 @@
 
       /* 상단 가운데 버튼 줄 */
       #topBtns { position: absolute; left: 50%; top: max(8px, env(safe-area-inset-top, 0px)); transform: translateX(-50%); display: flex; gap: 8px; pointer-events: auto; }
-      /* 가방 버튼: 상태 막대 오른쪽 (마인크래프트 BE 와 비슷하게) */
-      #btnInv { position: absolute; left: calc(50% + min(190px, 22vw) + 12px); bottom: max(8px, env(safe-area-inset-bottom, 0px)); width: 58px; height: 46px; border-radius: 10px; font-size: 13px; display: grid; pointer-events: auto; }
+      /* 가방 버튼: 화면 오른쪽 아래 구석 */
+      #btnInv { position: absolute; right: max(8px, env(safe-area-inset-right, 0px)); bottom: max(8px, env(safe-area-inset-bottom, 0px)); width: 58px; height: 46px; border-radius: 10px; font-size: 13px; display: grid; pointer-events: auto; }
       #topBtns .tbtn { width: 56px; height: 38px; border-radius: 10px; font-size: 13px; }
       /* 오른쪽 세로 3칸: 왼손, 오른손, 등 */
       #slotsR { position: absolute; right: max(8px, env(safe-area-inset-right, 0px)); top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; gap: 8px; pointer-events: auto; }
