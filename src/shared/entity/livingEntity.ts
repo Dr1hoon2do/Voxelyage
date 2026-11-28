@@ -3,6 +3,7 @@
  * 죽으면 onDeath 가 불리고(기본: 월드에서 사라진다) 전리품은 하위 클래스가 정한다.
  * team 은 편(player, pirate, merchant, wild …)이라서 누가 누구를 적으로 보는지 정할 때 쓴다.
  */
+import { CONFIG } from '../core/config';
 import type { Sim } from '../sim';
 import { Entity, type EntitySnapshot } from './entity';
 
@@ -19,6 +20,33 @@ export abstract class LivingEntity extends Entity {
   hardness = 15;
   /** 몸무게 (kg): 부딪힐 때 에너지 계산에 쓴다 */
   bodyMass = 70;
+
+  /** 밀려나는 중인 속도 (m/s) */
+  kbx = 0;
+  kbz = 0;
+
+  /** 맞은 방향(dx, dz)으로 밀린다: 가벼울수록 많이, 힘(power)이 클수록 많이 */
+  knockback(dx: number, dz: number, power = 1): void {
+    const l = Math.hypot(dx, dz);
+    if (l < 1e-6) return;
+    const K = CONFIG.knockback;
+    const k = K.speed * power * Math.max(0.35, Math.min(2, K.refMass / this.bodyMass));
+    this.kbx = (dx / l) * k;
+    this.kbz = (dz / l) * k;
+  }
+
+  /** 밀려나는 동안의 이동. 밀리는 중이면 true (그동안 스스로 움직이지 않는다) */
+  protected knocked(dt: number, move: (vx: number, vz: number) => void): boolean {
+    if (Math.hypot(this.kbx, this.kbz) < 0.3) {
+      this.kbx = this.kbz = 0;
+      return false;
+    }
+    move(this.kbx, this.kbz);
+    const f = Math.exp(-dt / CONFIG.knockback.tau);
+    this.kbx *= f;
+    this.kbz *= f;
+    return true;
+  }
 
   get dead(): boolean {
     return this.health <= 0;

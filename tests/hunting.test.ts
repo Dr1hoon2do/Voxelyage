@@ -85,3 +85,33 @@ describe('사냥', () => {
     expect(inv.count(Item.BoneRod)).toBe(1);
   });
 });
+
+describe('공격 속도와 넉백', () => {
+  it('휘두르는 시간마다 이어서 때리면 거절 없이 매번 맞는다', () => {
+    const { sim, p, inv } = setup();
+    inv.add(Item.Knife, 1);
+    inv.held = inv.keysOf(Item.Knife)[0];
+    const cow = sim.fauna.spawnLandAt('cow', p.x, p.y, p.z - 2);
+    let hits = 0;
+    for (let i = 0; i < 4; i++) {
+      if (sim.attack(p, 0, -0.3, -0.954).hit) hits++;
+      run(sim, 0.45); // 칼 한 번 휘두르는 시간
+      cow.x = p.x; cow.z = p.z - 2; // 밀려난 것을 되돌려 놓는다
+    }
+    expect(hits).toBe(4);
+  });
+
+  it('맞으면 뒤로 밀리고, 가벼운 동물이 더 많이 밀린다', () => {
+    const { sim, p, inv } = setup();
+    inv.add(Item.Knife, 1);
+    inv.held = inv.keysOf(Item.Knife)[0];
+    const chicken = sim.fauna.spawnLandAt('chicken', p.x, p.y, p.z - 1.5);
+    const cow = sim.fauna.spawnLandAt('cow', p.x - 1.5, p.y, p.z - 1.5);
+    const dist = (e: { z: number }) => Math.abs(e.z - (p.z - 1.5));
+    chicken.knockback(0, -1, 1);
+    cow.knockback(0, -1, 1);
+    run(sim, 0.6);
+    expect(dist(chicken)).toBeGreaterThan(dist(cow));
+    expect(dist(cow)).toBeGreaterThan(0.1);
+  });
+});

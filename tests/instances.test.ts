@@ -153,9 +153,7 @@ describe('도구 만들기(부품 조합)', () => {
     inv.add(Item.GrassRope, 1);
     const r = sim.apply(p, { type: 'craftTool', tool: Item.Knife, head: Item.Flint, handle: Item.Branch, lashing: Item.GrassRope });
     expect(r.ok).toBe(true);
-    expect(inv.count(Item.Knife)).toBe(0); // 제작은 시간이 걸린다
-    for (let i = 0; i < 140; i++) sim.tick(0.05, [{ moveX: 0, moveZ: 0, jump: false, down: false, sprint: false, toggleFly: false, dismount: false }]);
-    expect(inv.count(Item.Knife)).toBe(1);
+    expect(inv.count(Item.Knife)).toBe(1); // 제작은 시간이 걸리지 않는다
   });
 });
 

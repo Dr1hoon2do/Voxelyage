@@ -135,7 +135,8 @@ describe('줍기와 제작 시간', () => {
     expect(sim.apply(p, { type: 'pickup', drop: far.id }).ok).toBe(false);
   });
 
-  it('제작은 시간이 걸리고, 움직이면 끊겨 재료가 그대로다', () => {
+  it('제작 시간을 켜면 시간이 걸리고, 움직이면 끊겨 재료가 그대로다', () => {
+    CONFIG.crafting.timed = true;
     const { sim, p, inv } = setup();
     inv.add(Item.GrassStalk, 4);
     const r = RECIPES.find((x) => x.id === 'grass_rope')!;
@@ -151,5 +152,13 @@ describe('줍기와 제작 시간', () => {
     for (let i = 0; i < 70; i++) sim.tick(0.05, [idle]);
     expect(inv.count(Item.GrassRope)).toBe(1);
     expect(inv.count(Item.GrassStalk)).toBe(0);
+    CONFIG.crafting.timed = false;
+  });
+
+  it('기본은 제작에 시간이 걸리지 않는다', () => {
+    const { sim, p, inv } = setup();
+    inv.add(Item.GrassStalk, 4);
+    expect(sim.apply(p, { type: 'craft', recipe: 'grass_rope' }).ok).toBe(true);
+    expect(inv.count(Item.GrassRope)).toBe(1);
   });
 });

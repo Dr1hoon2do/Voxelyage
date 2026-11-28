@@ -161,6 +161,10 @@ export const CONFIG = {
   },
 
   /* ---------- 충돌 피해 / 소지 (블록 피해 규칙은 world/damage.ts, 재료 능력치는 world/materials.ts) ---------- */
+  /** 제작: timed 가 true 면 시간이 걸린다(움직이면 끊김). 지금은 끈다 (폰에서 기다리는 동안 할 일이 없다) */
+  crafting: { timed: false },
+  /** 맞았을 때 밀려나는 정도: 기본 속도(m/s)와 줄어드는 시간 상수(초), 몸무게 기준(kg)이 가벼울수록 많이 밀린다 */
+  knockback: { speed: 4.5, tau: 0.18, refMass: 80 },
   /** 충돌이 생명체에 주는 피해: 에너지(J)를 체력으로 바꾸는 비율과, 생명체 기본 경도(이 이하의 약한 충격은 피해 0) */
   bodyImpact: {
     hpPerJoule: 0.02,

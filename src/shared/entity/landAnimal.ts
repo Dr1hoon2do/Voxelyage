@@ -87,6 +87,12 @@ export class LandAnimal extends LivingEntity {
     const sim = ctx.sim;
     const def = SPECIES[this.species];
     this.biteCd = Math.max(0, this.biteCd - dt);
+    this.speed = 0;
+    if (this.knocked(dt, (vx, vz) => {
+        this.vx = vx;
+        this.vz = vz;
+        ctx.body.step(this, dt, vx, vz);
+      })) return; // 맞아서 밀려나는 중
     // 가장 가까운 산 플레이어
     let np = null as (typeof sim.players)[number] | null;
     let nd = Infinity;

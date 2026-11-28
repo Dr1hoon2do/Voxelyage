@@ -17,7 +17,7 @@ import type { PlayerState } from '../player';
 import type { Ship } from '../ships/ship';
 import type { Sim, Target } from '../sim';
 import { BLOCK_SOLID, Block } from '../world/blocks';
-import { MATERIAL, blockDamageFraction } from '../world/materials';
+import { MATERIAL, SWING_TIME, blockDamageFraction } from '../world/materials';
 import { raycastVoxels } from '../world/raycast';
 
 export type RayTestHit =
@@ -187,12 +187,14 @@ export class CombatSystem {
     const spear = baseOf(inv.heldKey()) === Item.Spear;
     const reach = spear ? 3.2 : (def?.reach ?? 2.2);
     const base = spear && tool.damage ? tool.damage : def?.damage ?? (tool.cls === 'axe' ? 9 : tool.cls === 'pick' ? 7 : tool.cls === 'shovel' ? 6 : 4);
-    p.swingCd = def?.cooldown ?? 0.6;
+    // 공격 대기는 휘두르는 시간에 맞춘다 (대기가 더 길면 이어 휘두를 때 두 번에 한 번 거절된다)
+    p.swingCd = Math.min(def?.cooldown ?? Infinity, SWING_TIME[tool.cls]) * 0.9;
     const strong = this.sim.vitals.canWork(p);
     this.sim.vitals.spend(p, CONFIG.vitals.swingCost * 1.3);
     const h = this.rayTest(p.x, p.y + CONFIG.player.eye, p.z, dx, dy, dz, reach, { team: 'player', ignorePlayer: p.id, water: false });
     if (h && h.kind === 'entity') {
-      h.entity.takeDamage(base * (strong ? 1 : 0.5), this.sim, 'player', p.id);
+      const killed = h.entity.takeDamage(base * (strong ? 1 : 0.5), this.sim, 'player', p.id);
+      if (!killed) h.entity.knockback(dx, dz, spear ? 1.4 : tool.cls === 'axe' || tool.cls === 'pick' ? 1.2 : tool.cls === 'blade' ? 0.8 : 1);
       if (spear && tool.instance) this.sim.mining.wearTool(p, tool.instance, base);
       this.sim.effects.push('hit', h.x, h.y, h.z, 1);
       return { ok: true, hit: true };

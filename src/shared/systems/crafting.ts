@@ -3,6 +3,7 @@
  * 제작을 시작하면 진행 막대가 차고, 걸어서 자리를 벗어나거나 맞으면 끊겨 처음부터 다시 해야 한다.
  * 끝나면 그때 재료를 쓰고 결과물을 준다 (재료가 없어졌거나 자리가 없으면 실패).
  */
+import { CONFIG } from '../core/config';
 import { ITEMS } from '../gameplay/items';
 import { RECIPES, type Recipe } from '../gameplay/recipes';
 import type { ToolParts } from '../gameplay/toolParts';
@@ -43,13 +44,27 @@ export class CraftingSystem {
     if (!r) return { ok: false, text: '없는 레시피' };
     const c = this.sim.canCraftNow(p, r);
     if (!c.ok) return { ok: false, text: c.text };
+    if (!CONFIG.crafting.timed) return this.finishNow(p, { kind: 'recipe', recipe: id });
     this.jobs.set(p.id, { kind: 'recipe', recipe: id, name: r.name, total: r.seconds ?? DEFAULT_SECONDS, t: 0, x: p.x, z: p.z, startedAt: this.sim.time });
     return { ok: true, text: '' };
   }
 
   startTool(p: PlayerState, tool: number, parts: Partial<ToolParts>): { ok: boolean; text: string } {
+    if (!CONFIG.crafting.timed) return this.finishNow(p, { kind: 'tool', tool, parts });
     this.jobs.set(p.id, { kind: 'tool', tool, parts: { ...parts }, name: `${ITEMS[tool]?.name ?? '도구'} 만들기`, total: TOOL_SECONDS, t: 0, x: p.x, z: p.z, startedAt: this.sim.time });
     return { ok: true, text: '' };
+  }
+
+  /** 시간 없이 바로 만든다 (CONFIG.crafting.timed 가 꺼져 있을 때) */
+  private finishNow(p: PlayerState, j: { kind: 'recipe' | 'tool'; recipe?: string; tool?: number; parts?: Partial<ToolParts> }): { ok: boolean; text: string } {
+    if (j.kind === 'recipe') {
+      const r = RECIPES.find((x) => x.id === j.recipe)!;
+      const res = this.sim.craft(p, r);
+      if (res.ok) return { ok: true, text: `${r.name}: ${ITEMS[r.output[0]].name} ${r.output[1]}개` };
+      return { ok: false, text: res.reason === 'full' ? '더는 들 수 없다 (최대 무게)' : res.reason === 'station' ? '제작대 가까이에서만 만들 수 있다' : res.reason === 'tool' ? '도구가 필요하다' : '재료가 모자라다' };
+    }
+    const res = this.sim.craftTool(p, j.tool!, j.parts!);
+    return { ok: res.ok, text: res.text };
   }
 
   cancel(p: PlayerState, why = ''): void {
