@@ -1,0 +1,184 @@
+/**
+ * BlockStateSystem — 내용물이 있는 설치 블록(화덕, 건조대, 물통 …)의 상태를 다룬다.
+ * 블록 정의(world/blockStates.ts)에 따라 상태를 만들고, 플레이어와 칸 사이에 물건을 옮기고, 블록이 부서지면 내용물을 떨어뜨린다.
+ * 상태는 블록이 있는 World(월드 또는 선박 몸체)에 붙어 있어서 블록과 함께 옮겨 다닌다. 갱신(타이머)은 이 시스템이 맡는다.
+ */
+import { baseOf } from '../gameplay/batch';
+import { ITEMS } from '../gameplay/items';
+import { isInstanceKey } from '../gameplay/itemInstances';
+import type { PlayerState } from '../player';
+import type { Ship } from '../ships/ship';
+import type { Sim, Target } from '../sim';
+import { blockStateDef, newBlockState, type BlockState, type BlockStateDef, type BlockStateSnapshot, type SlotContents } from '../world/blockStates';
+import type { World } from '../world/world';
+
+/** 창을 열고 물건을 옮길 수 있는 거리 (m) */
+export const CONTAINER_REACH = 5.5;
+
+export interface SlotView {
+  name: string;
+  label: string;
+  capacity: number;
+  used: number;
+  items: { key: number; label: string; n: number; mass: number }[];
+  /** 내 가방에서 이 칸에 넣을 수 있는 것 */
+  candidates: { key: number; label: string; n: number }[];
+}
+
+export interface ContainerView {
+  title: string;
+  slots: SlotView[];
+}
+
+export interface TransferResult {
+  ok: boolean;
+  text: string;
+  moved: number;
+}
+
+type Place = { kind: 'world' | 'ship'; ship?: Ship; x: number; y: number; z: number };
+
+export class BlockStateSystem {
+  constructor(private readonly sim: Sim) {}
+
+  private bodyOf(t: Place): World {
+    return t.kind === 'ship' ? t.ship!.body : this.sim.world;
+  }
+
+  /** 칸의 월드 좌표 (거리 판정용) */
+  private worldPos(t: Place): { x: number; y: number; z: number } {
+    if (t.kind === 'ship') return t.ship!.localToWorld(t.x + 0.5, t.y + 0.5, t.z + 0.5, { x: 0, y: 0, z: 0 });
+    return { x: t.x + 0.5, y: t.y + 0.5, z: t.z + 0.5 };
+  }
+
+  inReach(p: PlayerState, t: Place): boolean {
+    const w = this.worldPos(t);
+    return Math.hypot(w.x - p.x, w.y - (p.y + 1), w.z - p.z) <= CONTAINER_REACH;
+  }
+
+  /** 이 칸의 블록이 상태를 가지는 블록이면 그 정의 */
+  defAt(t: Place): BlockStateDef | undefined {
+    return blockStateDef(this.bodyOf(t).getBlock(t.x, t.y, t.z));
+  }
+
+  /** 칸의 상태. 없으면 만든다 (정의가 있는 블록일 때). 블록이 바뀐 낡은 상태는 버린다 */
+  stateAt(t: Place, create = true): BlockState | undefined {
+    const body = this.bodyOf(t);
+    const def = blockStateDef(body.getBlock(t.x, t.y, t.z));
+    let s = body.stateAt(t.x, t.y, t.z);
+    if (s && (!def || s.kind !== def.block)) {
+      body.takeState(t.x, t.y, t.z);
+      s = undefined;
+    }
+    if (!s && def && create) {
+      s = newBlockState(def);
+      body.setState(t.x, t.y, t.z, s);
+    }
+    return s;
+  }
+
+  private mass(c: SlotContents): number {
+    let m = 0;
+    for (const k in c) m += (isInstanceKey(Number(k)) ? this.sim.items.massOf(Number(k)) : ITEMS[k].mass) * c[k];
+    return m;
+  }
+  private unitMass(key: number): number {
+    return isInstanceKey(key) ? this.sim.items.massOf(key) : ITEMS[key].mass;
+  }
+
+  /** 창에 보여 줄 내용. 멀리 있거나 상태를 가진 블록이 아니면 null */
+  view(p: PlayerState, t: Place): ContainerView | null {
+    const def = this.defAt(t);
+    if (!def || !this.inReach(p, t)) return null;
+    const state = this.stateAt(t)!;
+    const inv = this.sim.inventoryOf(p);
+    const hour = this.sim.clock.hourStamp;
+    return {
+      title: def.title,
+      slots: def.slots.map((sd) => {
+        const c = state.slots[sd.name] ?? {};
+        const items = Object.keys(c)
+          .map(Number)
+          .filter((k) => c[k] > 0)
+          .map((k) => ({ key: k, label: inv.labelOf(k, hour), n: c[k], mass: this.unitMass(k) * c[k] }));
+        const candidates = inv
+          .allKeys()
+          .filter((k) => sd.accepts(baseOf(k)) && inv.count(k) > 0 && ITEMS[k].kind !== 'container')
+          .map((k) => ({ key: k, label: inv.labelOf(k, hour), n: inv.count(k) }));
+        return { name: sd.name, label: sd.label, capacity: sd.capacity, used: this.mass(c), items, candidates };
+      }),
+    };
+  }
+
+  /**
+   * 물건을 옮긴다. in: 내 가방 → 칸, out: 칸 → 내 가방. 담기는 만큼만 옮긴다 (n 이 더 커도 된다).
+   * 칸은 무게로 센다: 용도에 맞는 재료만 들어가고, 한도를 넘으면 더 못 넣는다.
+   */
+  transfer(p: PlayerState, t: Place, slot: string, key: number, n: number, dir: 'in' | 'out'): TransferResult {
+    const def = this.defAt(t);
+    const sd = def?.slots.find((s) => s.name === slot);
+    if (!def || !sd) return { ok: false, text: '열 수 없다', moved: 0 };
+    if (!this.inReach(p, t)) return { ok: false, text: '너무 멀다', moved: 0 };
+    const state = this.stateAt(t)!;
+    const c = (state.slots[slot] ??= {});
+    const inv = this.sim.inventoryOf(p);
+    n = Math.floor(n);
+    if (n < 1) return { ok: false, text: '옮길 양이 없다', moved: 0 };
+    const name = ITEMS[key]?.name ?? '?';
+    if (dir === 'in') {
+      if (!sd.accepts(baseOf(key))) return { ok: false, text: `${name}은(는) ${sd.label}에 넣을 수 없다`, moved: 0 };
+      const have = inv.count(key);
+      if (have < 1) return { ok: false, text: '그만큼 갖고 있지 않다', moved: 0 };
+      const room = Math.floor((sd.capacity - this.mass(c) + 1e-9) / this.unitMass(key));
+      const move = Math.min(n, have, room);
+      if (move < 1) return { ok: false, text: `${sd.label}이(가) 가득 찼다`, moved: 0 };
+      inv.remove(key, move);
+      c[key] = (c[key] ?? 0) + move;
+      return { ok: true, text: `${name} 넣었다`, moved: move };
+    }
+    const there = c[key] ?? 0;
+    if (there < 1) return { ok: false, text: '그만큼 들어 있지 않다', moved: 0 };
+    const got = inv.add(key, Math.min(n, there));
+    if (got < 1) return { ok: false, text: '가방에 자리가 없다', moved: 0 };
+    c[key] = there - got;
+    if (c[key] <= 0) delete c[key];
+    return { ok: true, text: `${name} 꺼냈다`, moved: got };
+  }
+
+  /** 블록이 부서졌다: 내용물을 그 자리에 떨어뜨리고 상태를 지운다. 액체는 사라진다 */
+  dropContents(body: World, ship: Ship | undefined, x: number, y: number, z: number): void {
+    const s = body.takeState(x, y, z);
+    if (!s) return;
+    for (const slot of Object.values(s.slots)) {
+      for (const k in slot) if (slot[k] > 0) this.sim.dropSystem.spawnItemAt(Number(k), slot[k], ship, x, y, z);
+    }
+  }
+
+  /* ---------------- 저장 ---------------- */
+  snapshotWorld(): BlockStateSnapshot[] {
+    return [...this.sim.world.states].map(([k, state]) => {
+      const [x, y, z] = k.split(',').map(Number);
+      return { x, y, z, state: structuredClone(state) };
+    });
+  }
+  restoreWorld(list: readonly BlockStateSnapshot[] | undefined): void {
+    this.sim.world.states.clear();
+    for (const s of list ?? []) this.sim.world.setState(s.x, s.y, s.z, structuredClone(s.state));
+  }
+
+  /** 칸 안에 든 아이템 키 (개별 아이템 데이터를 저장하려고 센다) */
+  referencedKeys(): number[] {
+    const out: number[] = [];
+    const scan = (w: World) => {
+      for (const s of w.states.values()) for (const slot of Object.values(s.slots)) for (const k in slot) if (slot[k] > 0) out.push(Number(k));
+    };
+    scan(this.sim.world);
+    for (const ship of this.sim.ships) scan(ship.body);
+    return out;
+  }
+
+  /** 시스템용 타깃 */
+  static place(t: Target): Place {
+    return { kind: t.kind === 'ship' ? 'ship' : 'world', ship: t.ship, x: t.x, y: t.y, z: t.z };
+  }
+}

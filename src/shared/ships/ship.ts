@@ -19,6 +19,7 @@ import { SEA_LEVEL } from '../core/constants';
 import { Quat, invert3, type V3 } from '../core/math3d';
 import { raycastVoxels, type RayHit } from '../world/raycast';
 import { sailForce } from './sail';
+import type { BlockStateSnapshot } from '../world/blockStates';
 import { buildSailGroups, rayPanel, rayRope, setPivot, type RopeKind, type SailGroup } from './sailRig';
 import { waterSurface } from '../world/water';
 import { World } from '../world/world';
@@ -52,6 +53,8 @@ export interface ShipSnapshot {
   chunks: [number, Uint8Array][];
   damage?: [number, Float32Array][];
   debris?: boolean;
+  /** 내용물이 있는 블록의 상태 (로컬 칸 좌표) */
+  states?: BlockStateSnapshot[];
 }
 
 const tmpV: V3 = { x: 0, y: 0, z: 0 };
@@ -875,6 +878,10 @@ export class Ship {
       chunks,
       damage,
       debris: this.debris,
+      states: [...this.body.states].map(([k, state]) => {
+        const [x, y, z] = k.split(',').map(Number);
+        return { x, y, z, state: structuredClone(state) };
+      }),
     };
   }
 
@@ -893,6 +900,7 @@ export class Ship {
       const cx = Math.floor(k / 16777216) - 2048;
       ship.body.ensureChunk(cx, cy, cz)!.damage = Float32Array.from(d);
     }
+    for (const st of s.states ?? []) ship.body.setState(st.x, st.y, st.z, structuredClone(st.state));
     ship.refresh();
     [ship.x, ship.y, ship.z] = s.pos as [number, number, number];
     ship.q.set(s.q[0], s.q[1], s.q[2], s.q[3]);

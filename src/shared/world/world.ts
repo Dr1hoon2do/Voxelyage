@@ -3,6 +3,7 @@
  * World — 청크 보관, 블록 읽기/쓰기, 변경 추적(dirty = 저장, touched = 다시 메싱).
  * 월드 본체와 선박 몸체(로컬 복셀)가 같은 클래스를 쓴다.
  */
+import type { BlockState } from './blockStates';
 import { Block, BLOCK_SOLID } from './blocks';
 import { isLightSource } from './lampLight';
 import { CHUNK_VOLUME, WORLD_HEIGHT, WORLD_HEIGHT_CHUNKS, crackStage } from '../core/constants';
@@ -58,6 +59,8 @@ export class World {
   readonly savedDamage = new Map<number, Float32Array>(); // 언로드됐거나 세이브에서 읽은 피해
   readonly damageDirty = new Set<number>();
   readonly touched = new Set<Chunk>(); // 다시 메싱할 청크
+  /** 내용물이 있는 블록의 상태 (칸 좌표 'x,y,z' → 상태). 블록 피해처럼 블록과 함께 옮겨 다닌다 */
+  readonly states = new Map<string, BlockState>();
   onBlockChange: ((x: number, y: number, z: number, oldId: number, newId: number) => void) | null = null;
 
   private readonly gen: ((cx: number, cy: number, cz: number) => Uint8Array) | undefined;
@@ -159,6 +162,25 @@ export class World {
     }
     this.onBlockChange?.(x, y, z, old, id);
     return true;
+  }
+
+  /* ---------------- 블록 상태 ---------------- */
+  stateAt(x: number, y: number, z: number): BlockState | undefined {
+    return this.states.get(`${x},${y},${z}`);
+  }
+  setState(x: number, y: number, z: number, s: BlockState): void {
+    this.states.set(`${x},${y},${z}`, s);
+  }
+  takeState(x: number, y: number, z: number): BlockState | undefined {
+    const k = `${x},${y},${z}`;
+    const s = this.states.get(k);
+    this.states.delete(k);
+    return s;
+  }
+  /** 칸의 상태를 다른 World 의 칸으로 옮긴다 (블록을 옮길 때 피해와 함께 부른다) */
+  moveState(x: number, y: number, z: number, to: World, tx: number, ty: number, tz: number): void {
+    const s = this.takeState(x, y, z);
+    if (s) to.setState(tx, ty, tz, s);
   }
 
   /* ---------------- 피해 누적 ---------------- */

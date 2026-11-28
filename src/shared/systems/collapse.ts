@@ -131,6 +131,7 @@ export class CollapseSystem {
         child.body.setBlock(x, y, z, ship.body.getBlock(x, y, z));
         const dmg = ship.body.getDamage(x, y, z);
         if (dmg > 0) child.body.addDamage(x, y, z, dmg);
+        ship.body.moveState(x, y, z, child.body, x, y, z); // 내용물이 있는 블록의 상태도 함께
       }
       for (const [x, y, z] of cells) ship.body.setBlock(x, y, z, Block.Air);
       child.refresh();
@@ -185,7 +186,7 @@ export class CollapseSystem {
       for (let c = 0; c < 3; c++) S[r * 3 + c] = c === best ? Math.sign(R[r * 3 + best]) : 0;
     }
     const sol = ship.solid;
-    const cells: { x: number; y: number; z: number; id: number; dmg: number }[] = [];
+    const cells: { x: number; y: number; z: number; id: number; dmg: number; from: [number, number, number] }[] = [];
     const seen = new Set<number>();
     for (let i = 0; i < sol.length; i += 3) {
       const lx = sol[i] + 0.5 - ship.comX, ly = sol[i + 1] + 0.5 - ship.comY, lz = sol[i + 2] + 0.5 - ship.comZ;
@@ -199,14 +200,18 @@ export class CollapseSystem {
         return false;
       }
       seen.add(k);
-      cells.push({ x: wx, y: wy, z: wz, id: rotateBlockBy(ship.body.getBlock(sol[i], sol[i + 1], sol[i + 2]), S), dmg: ship.body.getDamage(sol[i], sol[i + 1], sol[i + 2]) });
+      cells.push({ x: wx, y: wy, z: wz, id: rotateBlockBy(ship.body.getBlock(sol[i], sol[i + 1], sol[i + 2]), S), dmg: ship.body.getDamage(sol[i], sol[i + 1], sol[i + 2]), from: [sol[i], sol[i + 1], sol[i + 2]] });
     }
     for (const c of cells) {
       this.sim.world.setBlock(c.x, c.y, c.z, c.id);
       if (c.dmg > 0) this.sim.world.addDamage(c.x, c.y, c.z, c.dmg);
+      ship.body.moveState(c.from[0], c.from[1], c.from[2], this.sim.world, c.x, c.y, c.z);
     }
     if (findUnsupported(this.sim.world, cells.map((c) => [c.x, c.y, c.z] as [number, number, number])).length) {
-      for (const c of cells) this.sim.world.setBlock(c.x, c.y, c.z, Block.Air); // 되돌린다: 땅에 닿지 않는다
+      for (const c of cells) {
+        this.sim.world.setBlock(c.x, c.y, c.z, Block.Air); // 되돌린다: 땅에 닿지 않는다
+        this.sim.world.moveState(c.x, c.y, c.z, ship.body, c.from[0], c.from[1], c.from[2]);
+      }
       ship.noSolidify = true;
       return false;
     }

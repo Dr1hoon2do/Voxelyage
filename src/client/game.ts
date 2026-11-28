@@ -15,6 +15,8 @@ import { initPhysics } from '../shared/physics';
 import { emptyInput, inWater, type PlayerInput, type PlayerState } from '../shared/player';
 import { DiagnosticRecorder } from '../shared/diagnostics';
 import { Sim, type Target } from '../shared/sim';
+import { BlockStateSystem } from '../shared/systems/blockStates';
+import { targetToRef } from '../shared/protocol';
 import { AnchorViews } from './render/anchorView';
 import { BalanceView } from './render/balanceView';
 import { FishingView } from './render/fishingView';
@@ -22,6 +24,7 @@ import { EntityViews } from './render/entities/entityViews';
 import { Atmosphere } from './render/atmosphere';
 import { GotoMarker } from './render/gotoMarker';
 import { TradeUi } from './ui/tradeUi';
+import { ContainerUi } from './ui/containerUi';
 import { JournalUi } from './ui/journalUi';
 import { PhysicsDebugView } from './render/physicsDebug';
 import { ChunkManager } from './render/chunkManager';
@@ -42,7 +45,7 @@ import { seedFromText } from './util';
 
 export { seedFromText };
 
-type State = 'menu' | 'loading' | 'ready' | 'playing' | 'paused' | 'inv' | 'trade' | 'dead' | 'journal';
+type State = 'menu' | 'loading' | 'ready' | 'playing' | 'paused' | 'inv' | 'trade' | 'container' | 'dead' | 'journal';
 
 const $ = (id: string) => document.getElementById(id) as HTMLElement;
 
@@ -81,6 +84,8 @@ export class Game implements InputHost {
   private atmosphere: Atmosphere | null = null;
   private gotoMarker: GotoMarker | null = null;
   private readonly tradeUi: TradeUi;
+  private readonly contUi: ContainerUi;
+  private contTarget: Target | null = null;
   private readonly journalUi: JournalUi;
   private tradeNpc = 0;
   private anomalySeen = 0;
@@ -106,6 +111,10 @@ export class Game implements InputHost {
       () => (this.sim && this.player ? this.sim.stationsNear(this.player) : []),
       (tool, parts) => this.craftToolUi(tool, parts),
     );
+    this.contUi = new ContainerUi({
+      move: (slot, key, n, dir) => this.moveContainer(slot, key, n, dir),
+      close: () => this.closeContainer(),
+    });
     this.tradeUi = new TradeUi({
       buy: (item, n) => this.tradeAct(() => this.sim!.buyFrom(this.player!, this.tradeNpc, item, n)),
       sell: (key, n) => this.tradeAct(() => this.sim!.sellTo(this.player!, this.tradeNpc, key, n)),
@@ -276,6 +285,7 @@ export class Game implements InputHost {
     if (use) {
       if (use.type === 'dismount') this.controls.dismount = true;
       else if (use.type === 'trade') this.openTrade(use.data!);
+      else if (use.type === 'container') this.openContainer(t!);
       else {
         this.hud.toast(use.text, use.ok ? 'good' : 'warn');
         if (use.type === 'mounted') this.hud.toast(this.touchMode ? '왼쪽 스틱: 좌·우 = 조타륜 (방향타 블록이 있어야 듣는다)' : 'A·D 조타륜 / E 내리기');
@@ -324,6 +334,7 @@ export class Game implements InputHost {
     if (this.state === 'playing') this.openInventory();
     else if (this.state === 'inv') this.closeInventory();
     else if (this.state === 'trade') this.closeTrade();
+    else if (this.state === 'container') this.closeContainer();
   }
   private openInventory(): void {
     if (!this.sim || !this.player) return;
@@ -371,6 +382,34 @@ export class Game implements InputHost {
     this.state = 'playing';
     this.last = performance.now();
     this.screens.show(null);
+    this.presenter.invalidateHotbar();
+  }
+
+  /* ---------------- 내용물 창 (화덕 등) ---------------- */
+  private openContainer(t: Target): void {
+    if (!this.sim || !this.player) return;
+    this.state = 'container';
+    this.contTarget = t;
+    this.swing.cancel();
+    this.releaseControls();
+    this.contUi.render(this.sim.blockStates.view(this.player, BlockStateSystem.place(t)));
+    this.screens.show('scrContainer');
+  }
+  private closeContainer(): void {
+    if (this.state !== 'container') return;
+    if (!this.touchMode) this.kb.lock();
+    this.state = 'playing';
+    this.last = performance.now();
+    this.contTarget = null;
+    this.screens.show(null);
+    this.presenter.invalidateHotbar();
+  }
+  private moveContainer(slot: string, key: number, n: number, dir: 'in' | 'out'): void {
+    const sim = this.sim, p = this.player, t = this.contTarget;
+    if (!sim || !p || !t) return;
+    const r = sim.apply(p, { type: 'transfer', target: targetToRef(t), slot, item: key, n, dir });
+    this.contUi.render(sim.blockStates.view(p, BlockStateSystem.place(t)), r.text ?? '');
+    if (!r.ok && r.text) this.hud.toast(r.text, 'warn');
     this.presenter.invalidateHotbar();
   }
 
@@ -614,7 +653,7 @@ export class Game implements InputHost {
   /** 현재 세계를 IndexedDB 에 저장 */
   async flush(): Promise<void> {
     const sim = this.sim;
-    if (!sim || (this.state !== 'playing' && this.state !== 'paused' && this.state !== 'inv' && this.state !== 'trade' && this.state !== 'dead' && this.state !== 'journal')) return;
+    if (!sim || (this.state !== 'playing' && this.state !== 'paused' && this.state !== 'inv' && this.state !== 'trade' && this.state !== 'container' && this.state !== 'dead' && this.state !== 'journal')) return;
     await this.store.save(sim.snapshot(), sim.world.takeDirty(), sim.world.takeDamageDirty());
   }
 

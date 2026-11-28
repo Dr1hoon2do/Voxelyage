@@ -96,6 +96,7 @@ export function assembleShip(world: World, id: number, hx: number, hy: number, h
     ship.body.setBlock(x - hx, y - hy, z - hz, world.getBlock(x, y, z));
     const dmg = world.getDamage(x, y, z);
     if (dmg > 0) ship.body.addDamage(x - hx, y - hy, z - hz, dmg); // 누적 피해도 그대로 가져간다
+    world.moveState(x, y, z, ship.body, x - hx, y - hy, z - hz); // 내용물이 있는 블록의 상태도 함께
   }
   for (let i = 0; i < found.length; i += 3) world.setBlock(found[i], found[i + 1], found[i + 2], Block.Air);
   ship.placeAt(hx, hy, hz);
@@ -114,6 +115,7 @@ export function extractBody(world: World, flat: number[], id: number): Ship {
     ship.body.setBlock(x - ox, y - oy, z - oz, world.getBlock(x, y, z));
     const dmg = world.getDamage(x, y, z);
     if (dmg > 0) ship.body.addDamage(x - ox, y - oy, z - oz, dmg);
+    world.moveState(x, y, z, ship.body, x - ox, y - oy, z - oz);
   }
   for (let i = 0; i < flat.length; i += 3) world.setBlock(flat[i], flat[i + 1], flat[i + 2], Block.Air);
   ship.debris = true;

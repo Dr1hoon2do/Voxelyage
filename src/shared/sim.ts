@@ -19,6 +19,8 @@ import { craft, type CraftCheck, type Recipe } from './gameplay/recipes';
 import { SAVE_VERSION, migrateSnapshot } from './saveFormat';
 import { raycastVoxels, type RayHit } from './world/raycast';
 import { ITEMS, Inventory, provisions, starterKit } from './gameplay/items';
+import type { BlockStateSnapshot } from './world/blockStates';
+import { BlockStateSystem } from './systems/blockStates';
 import { ItemStore, isInstanceKey, type ItemInstanceSnapshot } from './gameplay/itemInstances';
 import { TOOL_KINDS, checkToolParts, type ToolParts } from './gameplay/toolParts';
 import { Physics } from './physics';
@@ -94,6 +96,8 @@ export interface SimSnapshot {
   inventories?: [number, ReturnType<Inventory['snapshot']>][];
   /** 개별 아이템(도구, 물통): 인벤토리와 바닥에 있는 것의 부품·내구도·담긴 양 */
   items?: ItemInstanceSnapshot[];
+  /** 월드의 내용물 있는 블록 상태 (배 위의 것은 배 저장에 들어 있다) */
+  blockStates?: BlockStateSnapshot[];
   seed: number;
   time: number;
   nextShipId: number;
@@ -136,6 +140,7 @@ export class Sim implements PlayerContext {
   windAngleOverride: number | null = null;
   /** 시스템들: 구현은 systems/ 아래에 있고, 여기서는 연결만 한다 */
   readonly mining = new MiningSystem(this);
+  readonly blockStates = new BlockStateSystem(this);
   readonly building = new BuildingSystem(this);
   readonly collapse = new CollapseSystem(this);
   readonly dropSystem = new DropSystem(this);
@@ -251,6 +256,7 @@ export class Sim implements PlayerContext {
     const keep = new Set<number>();
     for (const inv of this.inventories.values()) for (const k of inv.allKeys()) if (isInstanceKey(k)) keep.add(k);
     for (const d of this.drops) if (isInstanceKey(d.item)) keep.add(d.item);
+    for (const k of this.blockStates.referencedKeys()) if (isInstanceKey(k)) keep.add(k);
     return keep;
   }
 
@@ -602,6 +608,7 @@ export class Sim implements PlayerContext {
       players: this.players.map((p) => ({ ...p })),
       inventories: [...this.inventories].map(([id, inv]) => [id, inv.snapshot()]),
       items: this.items.snapshot(this.referencedItemKeys()),
+      blockStates: this.blockStates.snapshotWorld(),
       anchors: this.anchorSystem.snapshot(),
       entities: this.entities.snapshot().entities,
       nextEntityId: this.entities.nextId,
@@ -621,6 +628,7 @@ export class Sim implements PlayerContext {
     sim.ships = s.ships.map((x) => Ship.deserialize(x));
     sim.players = s.players.map((p) => ({ ...p }));
     sim.items.restore(s.items ?? []);
+    sim.blockStates.restoreWorld(s.blockStates);
     for (const [id, snap] of s.inventories ?? []) {
       const inv = Inventory.from(snap, sim.items);
       inv.clock = sim.clock;

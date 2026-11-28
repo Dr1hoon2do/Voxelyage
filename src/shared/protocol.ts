@@ -5,6 +5,7 @@
  * 서버는 sim.apply(player, command) 한 곳에서 받아 검증·실행하고, 결과는 상태(스냅샷)와 소식(events/effects)으로 돌려준다.
  * 모든 명령은 JSON 으로 직렬화되는 값만 가진다 (대상은 블록 좌표와 배·엔티티 id).
  */
+import { BlockStateSystem } from './systems/blockStates';
 import type { Recipe } from './gameplay/recipes';
 import { RECIPES } from './gameplay/recipes';
 import type { PlayerState } from './player';
@@ -37,6 +38,7 @@ export type ClientCommand =
   | { type: 'eat' }
   | { type: 'rod'; dir: [number, number, number] }
   | { type: 'craft'; recipe: string }
+  | { type: 'transfer'; target: TargetRef; slot: string; item: number; n: number; dir: 'in' | 'out' }
   | { type: 'craftTool'; tool: number; head: number; handle: number; lashing: number; glue?: number }
   | { type: 'collect' }
   | { type: 'drop'; item: number; n: number; dir: [number, number] }
@@ -105,6 +107,12 @@ export function applyCommand(sim: Sim, p: PlayerState, c: ClientCommand): Comman
     }
     case 'craftTool': {
       const r = sim.craftTool(p, c.tool, { head: c.head, handle: c.handle, lashing: c.lashing, glue: c.glue });
+      return { ok: r.ok, text: r.text };
+    }
+    case 'transfer': {
+      const t = refToTarget(sim, c.target);
+      if (!t) return { ok: false };
+      const r = sim.blockStates.transfer(p, BlockStateSystem.place(t), c.slot, c.item, c.n, c.dir);
       return { ok: r.ok, text: r.text };
     }
     case 'collect':

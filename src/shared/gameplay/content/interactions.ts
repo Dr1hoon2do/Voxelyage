@@ -1,6 +1,7 @@
 import { Item } from '../content/itemIds';
 import { Npc } from '../../npc/npc';
 /** 상호작용 정의. 새 '사용'은 defineInteraction 으로 더한다 (우선순위가 큰 것이 먼저). */
+import { blockStateDef } from '../../world/blockStates';
 import { facingOf, useKind, FACING_NAME_SHIP, FACING_NAME_WORLD } from '../../world/blockmodels';
 import { defineInteraction } from '../interactions';
 
@@ -142,4 +143,19 @@ defineInteraction({
     return { type: 'repaired', text: '판자를 덧대 수리했다', ok: true };
   },
   hint: () => '금이 간 곳 — {사용}으로 판자를 덧대 수리 (판자 1)',
+});
+
+/**
+ * 내용물이 있는 블록(화덕 등): 쓰면 내용물 창을 연다. 클라이언트는 type 'container' 를 받아 조준한 블록의 창을 띄운다.
+ */
+defineInteraction({
+  id: 'container',
+  priority: 94,
+  match: (c) => useKind(c.target.id) === 'container' && c.target.kind !== 'entity',
+  run: (c) => {
+    const t = c.target;
+    if (!c.sim.blockStates.inReach(c.player, { kind: t.kind === 'ship' ? 'ship' : 'world', ship: t.ship, x: t.x, y: t.y, z: t.z })) return { type: 'failed', text: '너무 멀다', ok: false };
+    return { type: 'container', text: '', ok: true };
+  },
+  hint: (c) => `${blockStateDef(c.target.id)?.title ?? '상자'} — {사용}으로 열기`,
 });

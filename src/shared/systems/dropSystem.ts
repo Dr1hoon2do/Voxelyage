@@ -21,6 +21,7 @@ export class DropSystem {
 
   /** 블록이 부서진 자리(월드 칸 또는 선박 로컬 칸)에 그 재료 더미를 떨어뜨린다 */
   spawnYield(id: number, ship: Ship | undefined, x: number, y: number, z: number): void {
+    this.sim.blockStates.dropContents(ship ? ship.body : this.sim.world, ship, x, y, z); // 내용물이 있던 블록이면 내용물도 떨어진다
     const m = MATERIAL[id];
     if (!m?.yield) return;
     this.spawnItemAt(m.yield[0], m.yield[1], ship, x, y, z);
