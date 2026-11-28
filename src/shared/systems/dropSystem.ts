@@ -5,12 +5,15 @@
 import { CONFIG } from '../core/config';
 import { DROP_LIFETIME, dropLimit, mergeDrops, type Drop } from '../gameplay/drops';
 import { MATERIAL } from '../world/materials';
-import { batchKey, isBatchKey } from '../gameplay/batch';
+import { baseOf, batchKey, isBatchKey } from '../gameplay/batch';
 import { ITEMS } from '../gameplay/items';
 import { hash2 } from '../core/noise';
 import type { PlayerState } from '../player';
 import type { Ship } from '../ships/ship';
 import type { Sim } from '../sim';
+
+/** 제작에 바닥 아이템을 쓸 수 있는 거리 (m) */
+export const CRAFT_REACH = 4;
 
 export class DropSystem {
   list: Drop[] = [];
@@ -88,6 +91,41 @@ export class DropSystem {
       }
     }
     return best;
+  }
+
+  /** 가까이(reach m) 바닥에 있는 이 기본 아이템의 개수 (제작에 쓸 수 있다) */
+  groundCount(p: PlayerState, item: number, reach = CRAFT_REACH): number {
+    let n = 0;
+    for (const d of this.list) if (d.n > 0 && baseOf(d.item) === item && Math.hypot(d.x - p.x, d.y - (p.y + 0.9), d.z - p.z) <= reach) n += d.n;
+    return n;
+  }
+
+  /** 가까운 바닥 더미에서 n 개를 가져간다 (가까운 것부터). 가져간 기록을 돌려준다 */
+  takeGround(p: PlayerState, item: number, n: number, reach = CRAFT_REACH): { drop: Drop; n: number }[] {
+    const out: { drop: Drop; n: number }[] = [];
+    const near = this.list.filter((d) => d.n > 0 && baseOf(d.item) === item && Math.hypot(d.x - p.x, d.y - (p.y + 0.9), d.z - p.z) <= reach).sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z));
+    for (const d of near) {
+      if (n <= 0) break;
+      const t = Math.min(d.n, n);
+      d.n -= t;
+      n -= t;
+      out.push({ drop: d, n: t });
+    }
+    this.list = this.list.filter((d) => d.n > 0 || out.some((o) => o.drop === d));
+    return out;
+  }
+
+  /** 다 가져가 비어 버린 더미를 치운다 */
+  prune(): void {
+    this.list = this.list.filter((d) => d.n > 0);
+  }
+
+  /** takeGround 로 가져간 것을 바닥에 되돌린다 */
+  giveBack(taken: { drop: Drop; n: number }[]): void {
+    for (const t of taken) {
+      t.drop.n += t.n;
+      if (!this.list.includes(t.drop)) this.list.push(t.drop);
+    }
   }
 
   /** 플레이어 가까이(reach m)의 더미 목록, 가까운 순서 */

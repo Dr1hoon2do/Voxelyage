@@ -28,6 +28,7 @@ import './gameplay/content'; // 아이템·레시피·상호작용 정의를 레
 import { DiagnosticRecorder } from './diagnostics';
 import type { Anchor, AnchorSnapshot } from './ships/anchors';
 import type { Drop, DropSnapshot } from './gameplay/drops';
+import { baseOf } from './gameplay/batch';
 import { Ship, type ShipSnapshot } from './ships/ship';
 import type { RopeKind } from './ships/sailRig';
 import { SLOOP, buildSloop } from './ships/shipBuilder';
@@ -282,18 +283,22 @@ export class Sim implements PlayerContext {
     const inv = this.inventoryOf(p);
     const used = [parts.head, parts.handle, parts.lashing, parts.glue].filter((x): x is number => x !== undefined);
     const amount = (item: number) => (item === parts.glue && ITEMS[item]?.unit === 'g' ? 20 : 1); // 접착제(g)는 20g 쓴다
-    for (const item of new Set(used)) {
-      const need = used.filter((x) => x === item).reduce((a, x) => a + amount(x), 0);
-      if (inv.count(item) < need) return { ok: false, text: `${ITEMS[item].name}이(가) 모자란다` };
+    // 부품 재료는 가방과 가까운 바닥의 것을 합쳐서 쓴다
+    const needs = [...new Set(used)].map((item): [number, number] => [item, used.filter((x) => x === item).reduce((a, x) => a + amount(x), 0)]);
+    for (const [item, need] of needs) {
+      if (this.poolCount(p, item) < need) return { ok: false, text: `${ITEMS[item].name}이(가) 모자란다` };
     }
+    const pull = this.pullFromGround(p, needs);
     const snap = inv.snapshot();
     for (const item of used) inv.remove(item, amount(item));
     const inst = this.items.createTool(tool, parts as ToolParts);
     if (inv.add(inst.key, 1) < 1) {
       inv.restore(snap);
       this.items.delete(inst.key);
+      pull.revert();
       return { ok: false, text: '가방에 자리가 없다' };
     }
+    this.dropSystem.prune();
     return { ok: true, text: `${ITEMS[tool].name}을(를) 만들었다`, key: inst.key };
   }
 
@@ -571,13 +576,55 @@ export class Sim implements PlayerContext {
   /** 레시피대로 만든다 (재료가 모자라거나, 제작대가 멀거나, 결과물이 들어갈 자리가 없으면 아무것도 바꾸지 않는다) */
   craft(player: PlayerState, recipe: Recipe): CraftCheck {
     if (!this.stations.near(player, recipe.station)) return { ok: false, reason: 'station' };
-    return craft(this.inventoryOf(player), recipe);
+    const inv = this.inventoryOf(player);
+    const pull = this.pullFromGround(player, recipe.inputs);
+    const res = craft(inv, recipe);
+    if (res.ok) this.dropSystem.prune();
+    else pull.revert();
+    return res;
   }
 
-  /** 지금 만들 수 있나 (제작을 시작하기 전 확인). 못 하면 이유 글 */
+  /** 가방과 가까운 바닥(약 4m)을 합친 개수: 제작은 바닥에 떨어진 재료도 쓴다 */
+  poolCount(player: PlayerState, item: number): number {
+    return this.inventoryOf(player).count(item) + this.dropSystem.groundCount(player, item);
+  }
+
+  /**
+   * 가방에 모자란 재료를 가까운 바닥에서 가방으로 끌어온다 (제작 직전). 제작이 실패하면 revert 로 모두 되돌린다.
+   * 무게 한도 때문에 다 못 담은 몫은 바닥에 그대로 남는다.
+   */
+  private pullFromGround(player: PlayerState, needs: readonly (readonly [number, number])[]): { revert(): void } {
+    const inv = this.inventoryOf(player);
+    const log: { taken: { drop: Drop; n: number }[]; key: number; added: number }[] = [];
+    for (const [item, n] of needs) {
+      const missing = n - inv.count(item);
+      if (missing <= 0) continue;
+      const taken = this.dropSystem.takeGround(player, item, missing);
+      for (const t of taken) {
+        const added = inv.add(t.drop.item, t.n);
+        if (added < t.n) this.dropSystem.giveBack([{ drop: t.drop, n: t.n - added }]); // 못 담은 몫은 바닥에
+        log.push({ taken: [{ drop: t.drop, n: added }], key: t.drop.item, added });
+      }
+    }
+    return {
+      revert: () => {
+        for (const l of log) {
+          inv.remove(l.key, l.added);
+          this.dropSystem.giveBack(l.taken);
+        }
+      },
+    };
+  }
+
+  /** 지금 만들 수 있나 (제작을 시작하기 전 확인). 가방과 가까운 바닥의 재료를 합쳐서 본다. 못 하면 이유 글 */
   canCraftNow(player: PlayerState, recipe: Recipe): { ok: boolean; text: string } {
     if (!this.stations.near(player, recipe.station)) return { ok: false, text: '제작대 가까이에서만 만들 수 있다' };
-    const c = canCraft(this.inventoryOf(player), recipe);
+    const inv = this.inventoryOf(player);
+    if (recipe.needTool && !inv.holdable().some((k) => ITEMS[baseOf(k)]?.tool === recipe.needTool)) return { ok: false, text: '도구가 필요하다' };
+    if (recipe.inputs.some(([item, n]) => this.poolCount(player, item) < n)) return { ok: false, text: '재료가 모자라다' };
+    const pull = this.pullFromGround(player, recipe.inputs);
+    const c = canCraft(inv, recipe);
+    pull.revert();
     if (c.ok) return { ok: true, text: '' };
     return { ok: false, text: c.reason === 'full' ? '더는 들 수 없다 (최대 무게)' : c.reason === 'tool' ? '도구가 필요하다' : '재료가 모자라다' };
   }

@@ -203,3 +203,42 @@ describe('등에서 꺼낸 도구', () => {
     expect(inv.slots.back).toBe(knife);
   });
 });
+
+describe('바닥 재료로 제작', () => {
+  it('가방에 없는 재료도 가까운 바닥에 있으면 쓴다 (먼 것은 못 쓴다)', () => {
+    const { sim, p, inv } = setup();
+    const r = RECIPES.find((x) => x.id === 'grass_rope')!;
+    inv.add(Item.GrassStalk, 1);
+    sim.spawnDrop(Item.GrassStalk, 2, p.x + 1, p.y + 1, p.z);
+    sim.spawnDrop(Item.GrassStalk, 5, p.x + 30, p.y + 1, p.z); // 먼 곳
+    expect(sim.poolCount(p, Item.GrassStalk)).toBe(3);
+    expect(sim.canCraftNow(p, r).ok).toBe(false); // 3 < 4
+    sim.spawnDrop(Item.GrassStalk, 1, p.x, p.y + 1, p.z + 1);
+    expect(sim.canCraftNow(p, r).ok).toBe(true);
+    expect(sim.apply(p, { type: 'craft', recipe: r.id }).ok).toBe(true);
+    expect(inv.count(Item.GrassRope)).toBe(1);
+    expect(inv.count(Item.GrassStalk)).toBe(0);
+    expect(sim.drops.filter((d) => d.item === Item.GrassStalk && d.x < p.x + 10).length).toBe(0); // 쓴 바닥 더미는 사라졌다
+    expect(sim.drops.some((d) => d.n === 5)).toBe(true); // 먼 더미는 그대로
+  });
+
+  it('제작이 실패하면 바닥 재료는 그대로다', () => {
+    const { sim, p, inv } = setup();
+    inv.add(Item.Backpack, 1);
+    sim.spawnDrop(Item.GrassStalk, 3, p.x + 1, p.y + 1, p.z);
+    expect(sim.craft(p, RECIPES.find((x) => x.id === 'grass_rope')!).ok).toBe(false);
+    expect(sim.drops.reduce((a, d) => a + (d.item === Item.GrassStalk ? d.n : 0), 0)).toBe(3);
+    expect(inv.count(Item.GrassStalk)).toBe(0);
+  });
+
+  it('도구 부품도 바닥에서 쓴다', () => {
+    const { sim, p, inv } = setup();
+    sim.spawnDrop(Item.Flint, 1, p.x + 1, p.y + 1, p.z);
+    sim.spawnDrop(Item.Branch, 1, p.x + 1, p.y + 1, p.z);
+    inv.add(Item.GrassRope, 1);
+    const r = sim.craftTool(p, Item.Axe, { head: Item.Flint, handle: Item.Branch, lashing: Item.GrassRope });
+    expect(r.ok).toBe(true);
+    expect(inv.count(Item.Axe)).toBe(1);
+    expect(sim.drops.length).toBe(0);
+  });
+});
