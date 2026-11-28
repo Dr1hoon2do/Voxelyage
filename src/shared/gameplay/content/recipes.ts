@@ -2,7 +2,7 @@
  * 제작 레시피 데이터. 새 레시피는 defineRecipe({...}) 한 줄이면 된다.
  * 아래는 제작 틀이 동작하는지 보여 주는 기본 레시피다 (수량은 자리표시값, 콘텐츠 작업 때 조정한다).
  */
-import { defineRecipe } from '../recipes';
+import { RECIPES, defineRecipe } from '../recipes';
 import { Item } from './itemIds';
 
 /* ---------- 첫 도구 루프: 맨손으로 줍고 엮어서 도구를 만든다 ---------- */
@@ -44,3 +44,20 @@ defineRecipe({ id: 'composite_resin', name: '복합수지 끓이기', station: '
 defineRecipe({ id: 'water_barrel', name: '나무 물통 짜기', station: 'hand', needTool: 'axe', inputs: [[Item.PinePlank, 4], [Item.GrassRope, 2]], output: [Item.WaterBarrel, 1] });
 defineRecipe({ id: 'rain_catcher', name: '빗물받이 만들기', station: 'hand', needTool: 'axe', inputs: [[Item.PinePlank, 2], [Item.GrassRope, 1]], output: [Item.RainCatcher, 1] });
 defineRecipe({ id: 'distiller', name: '증류기 만들기', station: 'hand', inputs: [[Item.Pot, 1], [Item.Stone, 4], [Item.GrassRope, 2]], output: [Item.Distiller, 1] });
+
+/* ---------- 제작 창의 하위 분류와 걸리는 시간 ---------- */
+export const RECIPE_CATEGORIES = ['로프와 끈', '그릇과 가방', '건축 재료와 장치', '조리와 보존', '배 부품'] as const;
+const CATEGORY: Record<string, (typeof RECIPE_CATEGORIES)[number]> = {
+  grass_rope: '로프와 끈', nettle_rope: '로프와 끈',
+  backpack: '그릇과 가방', canteen: '그릇과 가방', leather_flask: '그릇과 가방', raw_pot: '그릇과 가방', bone_rod: '그릇과 가방',
+  plank: '건축 재료와 장치', plank_pine: '건축 재료와 장치', plank_oak: '건축 재료와 장치', plank_bamboo: '건축 재료와 장치',
+  water_barrel: '건축 재료와 장치', rain_catcher: '건축 재료와 장치', distiller: '건축 재료와 장치', stove: '건축 재료와 장치',
+  charcoal_powder: '건축 재료와 장치', composite_resin: '건축 재료와 장치',
+  salt_fish: '조리와 보존', dry_fruit: '조리와 보존', salt: '조리와 보존',
+  cloth: '배 부품', rudder: '배 부품', vane: '배 부품', keel: '배 부품', anchor: '배 부품', oar: '배 부품', lamp: '배 부품', helm: '배 부품', rod: '그릇과 가방',
+};
+const SECONDS: Record<string, number> = { plank: 4, plank_pine: 4, plank_oak: 5, plank_bamboo: 3, stove: 8, water_barrel: 10, rain_catcher: 6, distiller: 12, raw_pot: 6, backpack: 8, composite_resin: 5, anchor: 8, rudder: 6, helm: 6, keel: 6 };
+for (const r of RECIPES) {
+  r.cat = CATEGORY[r.id] ?? '배 부품';
+  r.seconds = SECONDS[r.id] ?? r.seconds;
+}

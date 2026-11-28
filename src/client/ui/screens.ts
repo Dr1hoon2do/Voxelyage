@@ -1,7 +1,7 @@
 /** 메뉴 화면 전환. 설정 화면처럼 여러 곳에서 열리는 화면은 돌아갈 곳을 기억한다. */
 const $ = (id: string) => document.getElementById(id) as HTMLElement;
 
-export const SCREEN_IDS = ['scrTitle', 'scrNew', 'scrLoad', 'scrPause', 'scrHow', 'scrInv', 'scrTrade', 'scrContainer', 'scrJournal', 'scrDead', 'scrDiag', 'scrSettings'];
+export const SCREEN_IDS = ['scrTitle', 'scrNew', 'scrLoad', 'scrPause', 'scrHow', 'scrInv', 'scrTrade', 'scrJournal', 'scrDead', 'scrDiag', 'scrSettings'];
 
 export class Screens {
   private current: string | null = null;
@@ -10,6 +10,7 @@ export class Screens {
   show(id: string | null): void {
     this.current = id;
     $('screen').hidden = id === null;
+    $('screen').classList.toggle('invmode', id === 'scrInv'); // 가방은 뒤의 게임이 비치는 전체 화면 패널
     for (const s of SCREEN_IDS) $(s).hidden = s !== id;
   }
 

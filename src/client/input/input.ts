@@ -237,14 +237,6 @@ export class TouchInput {
       },
     });
 
-    const tap = (id: string, fn: () => void) =>
-      $(id).addEventListener('pointerdown', (e) => {
-        e.preventDefault();
-        fn();
-      });
-    tap('btnPause', () => {
-      if (game.isPlaying) game.pause();
-    });
   }
 
   /** 시점 회전 (손가락이 움직인 픽셀 → 라디안) */

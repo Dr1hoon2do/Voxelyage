@@ -5,6 +5,7 @@
  * 서버는 sim.apply(player, command) 한 곳에서 받아 검증·실행하고, 결과는 상태(스냅샷)와 소식(events/effects)으로 돌려준다.
  * 모든 명령은 JSON 으로 직렬화되는 값만 가진다 (대상은 블록 좌표와 배·엔티티 id).
  */
+import { ITEMS } from './gameplay/items';
 import { BlockStateSystem } from './systems/blockStates';
 import type { Recipe } from './gameplay/recipes';
 import { RECIPES } from './gameplay/recipes';
@@ -46,6 +47,7 @@ export type ClientCommand =
   | { type: 'unequip'; slot: 'left' | 'right' | 'back' }
   | { type: 'quick'; slot: 'left' | 'right' | 'back' }
   | { type: 'pickup'; drop: number; n?: number }
+  | { type: 'wear'; bag: number }
   | { type: 'transfer'; target: TargetRef; slot: string; item: number; n: number; dir: 'in' | 'out' }
   | { type: 'stationAction'; target: TargetRef; action: string }
   | { type: 'craftTool'; tool: number; head: number; handle: number; lashing: number; glue?: number }
@@ -140,6 +142,13 @@ export function applyCommand(sim: Sim, p: PlayerState, c: ClientCommand): Comman
     case 'quick':
       sim.inventoryOf(p).quickSlot(c.slot);
       return { ok: true };
+    case 'wear': {
+      const inv = sim.inventoryOf(p);
+      if (c.bag < 0) inv.unwear();
+      else if (ITEMS[inv.bags[c.bag]?.item ?? 0]?.reduction !== undefined) inv.wear(c.bag);
+      else return { ok: false };
+      return { ok: true };
+    }
     case 'pickup': {
       const r = sim.dropSystem.pickup(p, c.drop, c.n);
       return { ok: r.got > 0, text: r.text };

@@ -40,7 +40,7 @@ export interface TransferResult {
   moved: number;
 }
 
-type Place = { kind: 'world' | 'ship'; ship?: Ship; x: number; y: number; z: number };
+export type Place = { kind: 'world' | 'ship'; ship?: Ship; x: number; y: number; z: number };
 
 export class BlockStateSystem {
   constructor(private readonly sim: Sim) {}
@@ -160,6 +160,32 @@ export class BlockStateSystem {
     for (const slot of Object.values(s.slots)) {
       for (const k in slot) if (slot[k] > 0) this.sim.dropSystem.spawnItemAt(Number(k), slot[k], ship, x, y, z);
     }
+  }
+
+  /** 플레이어 가까이(reach m)의 내용물 있는 블록들 (화덕, 증류기, 물통 …), 가까운 순서. 월드와 배 위 모두 */
+  nearbyStations(p: PlayerState, reach = 2.2): { place: Place; title: string; dist: number; block: number }[] {
+    const out: { place: Place; title: string; dist: number; block: number }[] = [];
+    const r = Math.ceil(reach) + 1;
+    const scan = (body: World, ship: Ship | undefined, cx: number, cy: number, cz: number) => {
+      for (let y = cy - r; y <= cy + r; y++)
+        for (let z = cz - r; z <= cz + r; z++)
+          for (let x = cx - r; x <= cx + r; x++) {
+            const id = body.getBlock(x, y, z);
+            const def = id > 0 ? blockStateDef(id) : undefined;
+            if (!def) continue;
+            const place: Place = { kind: ship ? 'ship' : 'world', ship, x, y, z };
+            const w = this.worldPos(place);
+            const dist = Math.hypot(w.x - p.x, w.y - (p.y + 0.9), w.z - p.z);
+            if (dist <= reach + 0.5) out.push({ place, title: def.title, dist, block: id });
+          }
+    };
+    scan(this.sim.world, undefined, Math.floor(p.x), Math.floor(p.y + 0.9), Math.floor(p.z));
+    for (const s of this.sim.ships) {
+      if (Math.hypot(p.x - s.x, p.y - s.y, p.z - s.z) > s.radius + reach + 2) continue;
+      const l = s.worldToLocal(p.x, p.y + 0.9, p.z, { x: 0, y: 0, z: 0 });
+      scan(s.body, s, Math.floor(l.x), Math.floor(l.y), Math.floor(l.z));
+    }
+    return out.sort((a, b) => a.dist - b.dist);
   }
 
   private ctx(t: Place, state: BlockState, gs: number, dt: number): WorkCtx {

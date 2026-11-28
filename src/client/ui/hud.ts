@@ -37,30 +37,73 @@ export class Hud {
     uw: $('uw'),
     bJump: $('bJump'),
     wgt: $('wgt'),
-    hotbar: $('hotbar'),
+    slotsR: $('slotsR'),
+    pickList: $('pickList'),
+    craftProg: $('craftProg'),
+    craftName: $('craftName'),
+    craftBar: $('craftBar'),
     pickHint: $('pickHint'),
     bUse: $('bUse'),
   };
   private pickText = '';
   private mineShown = -1;
 
-  constructor(private readonly onSelect: (i: number) => void) {}
+  private pickSig = '';
 
-  /** 손에 들 수 있는 것(맨손, 도구, 재료) 목록. 숫자 키 1~9 / 탭으로 고른다 */
-  setHotbar(entries: { name: string; hex: number; amount: string; bar: number | null }[], selected: number): void {
-    const bar = this.el.hotbar;
-    bar.textContent = '';
-    entries.slice(0, 9).forEach((e, i) => {
+  constructor(
+    private readonly onSlot: (slot: 'left' | 'right' | 'back') => void,
+    private readonly onPick: (dropId: number) => void,
+  ) {}
+
+  /** 오른쪽 세로 3칸 (왼손, 오른손, 등). 누르면 그 칸을 쓴다 */
+  setSlots(entries: { slot: 'left' | 'right' | 'back'; label: string; name: string; hex: number; amount: string; bar: number | null; on: boolean; two: boolean }[]): void {
+    const box = this.el.slotsR;
+    box.textContent = '';
+    entries.forEach((e) => {
       const s = document.createElement('div');
-      s.className = 'slot' + (i === selected ? ' on' : '');
+      s.className = 'slot' + (e.on ? ' on' : '') + (e.two ? ' two' : '');
       const dur = e.bar === null ? '' : `<em class="dur${e.bar < 0.25 ? ' low' : ''}"><b style="width:${Math.round(e.bar * 100)}%"></b></em>`;
-      s.innerHTML = `<i style="background:#${e.hex.toString(16).padStart(6, '0')}"></i><span>${e.name}${e.amount ? ` ${e.amount}` : ''}</span>${dur}<kbd>${i + 1}</kbd>`;
+      s.innerHTML = `<small>${e.label}</small><i style="background:${e.name ? '#' + e.hex.toString(16).padStart(6, '0') : 'transparent'}"></i><span>${e.name || '비었음'}${e.amount ? ` ${e.amount}` : ''}</span>${dur}`;
       s.addEventListener('pointerdown', (ev) => {
         ev.preventDefault();
-        this.onSelect(i);
+        this.onSlot(e.slot);
       });
-      bar.appendChild(s);
+      box.appendChild(s);
     });
+  }
+
+  /** 가까이 떨어진 아이템 목록 (눌러서 줍는다). 비면 숨긴다 */
+  setPickList(items: { id: number; name: string; amount: string; hex: number }[]): void {
+    const sig = items.map((i) => `${i.id}:${i.amount}`).join(',');
+    if (sig === this.pickSig) return;
+    this.pickSig = sig;
+    const box = this.el.pickList;
+    box.classList.toggle('show', items.length > 0);
+    box.textContent = '';
+    for (const it of items.slice(0, 4)) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.innerHTML = `<i style="background:#${it.hex.toString(16).padStart(6, '0')}"></i><span>${it.name}</span><small>${it.amount}</small>`;
+      b.addEventListener('pointerdown', (ev) => {
+        ev.preventDefault();
+        this.onPick(it.id);
+      });
+      box.appendChild(b);
+    }
+    if (items.length > 4) {
+      const m = document.createElement('small');
+      m.style.color = 'var(--mist)';
+      m.textContent = `외 ${items.length - 4}개 (가방의 주변 바닥)`;
+      box.appendChild(m);
+    }
+  }
+
+  /** 제작 진행 막대 (없으면 숨김) */
+  setCraft(name: string | null, frac: number): void {
+    this.el.craftProg.classList.toggle('show', name !== null);
+    if (name === null) return;
+    if (this.el.craftName.textContent !== name) this.el.craftName.textContent = name;
+    this.el.craftBar.style.transform = `scaleX(${Math.max(0, Math.min(1, frac))})`;
   }
 
   /** 줍을 수 있는 아이템 안내 (없으면 숨김) */

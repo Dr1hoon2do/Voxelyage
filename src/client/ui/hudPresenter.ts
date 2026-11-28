@@ -21,9 +21,6 @@ const KNOTS = 1.944;
 const TAG_NAME: Record<BlockTag, string> = { wood: '목재', stone: '돌', soil: '흙', plant: '식물', cloth: '천', misc: '기타' };
 const SAIL_TMP = new Float64Array(2);
 
-/** 손에 들 수 있는 것: [맨손(0), ...도구와 재료] */
-export const holdList = (inv: Inventory): number[] => [0, ...inv.holdable()];
-
 /** 조준한 블록 설명: 이름, 누적 피해, 분류와 지금 도구로 남은 타격 횟수 (경도 이하라 상처도 못 내면 못 부순다고 알린다) */
 export function describeTarget(sim: Sim, p: PlayerState, t: Target, inv: Inventory, dmg: number, touch: boolean): string {
   const hint = sim.useHint(p, t);
@@ -47,36 +44,45 @@ export class HudPresenter {
 
   constructor(private readonly hud: Hud) {}
 
-  /** 핫바를 다음 갱신 때 다시 그린다 */
+  /** 슬롯을 다음 갱신 때 다시 그린다 */
   invalidateHotbar(): void {
     this.hotSig = '';
   }
 
+  /** 오른쪽 세로 3칸 */
   syncHotbar(inv: Inventory): void {
-    const list = holdList(inv);
+    const S = inv.slots;
+    const two = inv.twoHandSlot();
     const hour = inv.clock?.hourStamp ?? null;
-    const dur = (id: number) => (id ? inv.store.durabilityRatio(id) : null);
-    const fl = list.map((id) => (id ? Math.round(inv.store.get(id)?.fluid?.ml ?? 0) : 0)).join(',');
-    const sig = `${fl}|${list.join(',')}|${inv.held}|${list.map((id) => (id ? inv.count(id) : 0)).join(',')}|${list.map((id) => Math.round((dur(id) ?? 0) * 100)).join(',')}|${hour}`;
+    const info = (key: number) => {
+      if (key <= 0) return { name: '', hex: 0, amount: '', bar: null as number | null };
+      const d = ITEMS[key];
+      const ml = inv.store.get(key)?.fluid?.ml;
+      return { name: shortLabel(key, hour), hex: d.hex, amount: ml && ml >= 1 ? `${Math.round(ml)}ml` : inv.count(key) > 1 || isWeightUnit(key) ? formatAmount(key, inv.count(key)) : '', bar: inv.store.durabilityRatio(key) };
+    };
+    const slots: { slot: 'left' | 'right' | 'back'; label: string }[] = [{ slot: 'left', label: '왼손' }, { slot: 'right', label: '오른손' }, { slot: 'back', label: '등' }];
+    const entries = slots.map(({ slot, label }) => {
+      const raw = S[slot];
+      const key = raw === -1 ? S[slot === 'left' ? 'right' : 'left'] : raw;
+      return { slot, label, ...info(key), on: slot !== 'back' && (two ? raw > 0 : inv.active === slot), two: raw === -1 };
+    });
+    const sig = entries.map((e) => `${e.slot}|${e.name}|${e.amount}|${e.on}|${e.two}|${Math.round((e.bar ?? 0) * 100)}`).join(';') + `|${hour}`;
     if (sig === this.hotSig) return;
     this.hotSig = sig;
-    const entries = list.map((id) => {
-      if (id === 0) return { name: '맨손', hex: 0xd9b38c, amount: '', bar: null };
-      const n = inv.count(id);
-      const ml = id ? inv.store.get(id)?.fluid?.ml : undefined;
-      return { name: shortLabel(id, hour), hex: ITEMS[id].hex, amount: ml && ml >= 1 ? `${Math.round(ml)}ml` : n > 1 || isWeightUnit(id) ? formatAmount(id, n) : '', bar: dur(id) };
-    });
-    this.hud.setHotbar(entries, Math.max(0, list.indexOf(inv.held)));
+    this.hud.setSlots(entries);
   }
 
-  /** 가까운 바닥 아이템 줍기 안내 */
-  updatePickHint(sim: Sim, p: PlayerState, playing: boolean, touch: boolean): void {
-    const d = playing && !p.mounted ? sim.nearestDrop(p) : null;
-    if (!d) {
-      this.hud.setPick('', touch);
+  /** 가까운 바닥 아이템 목록 (눌러서 줍는다) */
+  updatePickHint(sim: Sim, p: PlayerState, playing: boolean, _touch: boolean): void {
+    if (!playing || p.mounted) {
+      this.hud.setPickList([]);
       return;
     }
-    this.hud.setPick(`${ITEMS[d.item]?.name ?? '아이템'} ×${d.n} 줍기`, touch);
+    const inv = sim.inventoryOf(p);
+    const list = sim.dropSystem.nearby(p).map(({ drop }) => ({ id: drop.id, name: ITEMS[drop.item]?.name ?? '아이템', amount: formatAmount(drop.item, drop.n), hex: ITEMS[drop.item]?.hex ?? 0x888888 }));
+    void inv;
+    this.hud.setPickList(list);
+    this.hud.setPick('', _touch);
   }
 
   /** 상태줄·가방 무게·핫바·배 패널 (0.1초에 한 번) */
@@ -99,7 +105,9 @@ export class HudPresenter {
     this.hud.setJumpMode(!!mounted || !!p.rope || !!p.oar);
     const inv = sim.inventoryOf(p);
     const wgt = inv.effectiveWeight();
-    this.hud.setWeight(`짐 ${wgt.toFixed(1)} kg · 속도 ${Math.round(inv.speedMul() * 100)}%`, wgt > CONFIG.inventory.comfort);
+    this.hud.setWeight(`짐 ${wgt.toFixed(1)} / ${inv.carryLimit()} kg · 속도 ${Math.round(inv.speedMul() * 100)}%`, inv.overloadTier() > 0);
+    const job = sim.crafting.jobOf(p);
+    this.hud.setCraft(job ? job.name : null, job ? job.t / job.total : 0);
     this.syncHotbar(inv);
     const rigged = mounted ?? (p.rope ? sim.getShip(p.rope) : undefined);
     if (!rigged) {
