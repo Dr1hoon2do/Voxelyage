@@ -119,6 +119,7 @@ export const CONFIG = {
     bodyMass: 75, // 맨몸 무게(kg). 짐 무게가 더해져 올라선 구조물을 누른다
     walk: 5,
     sprint: 7.5,
+    sneakMul: 0.4, // 웅크리면 걷기 속도의 40%
     fly: 13,
     flySprint: 26,
     groundAccel: 14,

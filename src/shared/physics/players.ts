@@ -177,7 +177,8 @@ export class PlayerController {
       wx /= wl;
       wz /= wl;
     }
-    let speed = (input.sprint ? C.sprint : C.walk) * p.speedMul;
+    const sneaking = !!input.sneak && !p.fly;
+    let speed = (sneaking ? C.walk * C.sneakMul : input.sprint ? C.sprint : C.walk) * p.speedMul;
     if (p.fly) speed = input.sprint ? C.flySprint : C.fly;
     if (wet) speed *= C.swim.speedMul;
     let wantX = wx * speed, wantZ = wz * speed;

@@ -142,6 +142,7 @@
       body.touch #bPlace { grid-column: 1; grid-row: 1; }
       body.touch #bJump { grid-column: 1; grid-row: 2; }
       body.touch #bSprint { grid-column: 2; grid-row: 3; width: 72px; height: 48px; border-radius: 24px; }
+      body.touch #bSneak { grid-column: 1; grid-row: 3; width: 64px; height: 48px; border-radius: 24px; }
       #pickHint { position: absolute; left: 50%; bottom: 150px; transform: translateX(-50%); padding: 6px 12px; border-radius: 6px; background: var(--panel); border: 1px solid var(--accent-dim); color: var(--text); font-size: 13px; white-space: nowrap; display: none; pointer-events: none; }
       #pickHint kbd { margin-right: 6px; }
       #pickHint.show { display: block; }
@@ -315,6 +316,7 @@
         <div id="acts">
           <button class="tbtn" id="bPlace" type="button">놓기<small>조타륜·블록</small></button>
           <button class="tbtn" id="bJump" type="button">점프</button>
+          <button class="tbtn" id="bSneak" type="button">웅크리기</button>
           <button class="tbtn" id="bSprint" type="button">달리기</button>
           <button class="tbtn" id="bMine" type="button">휘두르기<small>끌면 시점</small></button>
         </div>

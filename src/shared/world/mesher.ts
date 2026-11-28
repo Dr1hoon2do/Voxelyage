@@ -5,7 +5,7 @@
  * 일반 블록은 solid, 물은 water 메시로 따로 나온다 (물은 반투명 재질을 쓴다).
  */
 import { BLOCK_INFO, BLOCK_LINEAR, Block, hexToLinear } from './blocks';
-import { BLOCK_FULL, BLOCK_MODEL } from './blockmodels';
+import { BLOCK_FULL, BLOCK_JOIN, BLOCK_MODEL } from './blockmodels';
 import { CONFIG } from '../core/config';
 import { SEA_LEVEL, WATER_TOP, crackStage } from '../core/constants';
 import { hash3 } from '../core/noise';
@@ -206,6 +206,7 @@ export function meshChunk(world: World, c: Chunk, hide?: Uint8Array, underwaterT
         if (model) {
           const jit = (0.94 + 0.12 * hash3(wx, wy, wz)) * crack;
           for (const b of model) {
+            if (b.join !== undefined && BLOCK_JOIN[pad[pi + FDELTA[b.join]]]) continue;
             for (let f = 0; f < 6; f++) {
               const fc = FC[f];
               const k = SH[f] * jit;

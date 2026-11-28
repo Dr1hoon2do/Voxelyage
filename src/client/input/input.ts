@@ -20,6 +20,8 @@ export class Controls {
   moveY = 0; // 이동 스틱 (-1~1, 위가 +)
   /** 달리기 토글 (터치 버튼): 켜 두면 계속 달린다 */
   sprintToggle = false;
+  /** 웅크리기 토글 (터치 버튼) */
+  sneakToggle = false;
   jumpButton = false;
   mineButton = false;
   flyToggle = false; // 일회성
@@ -47,6 +49,9 @@ export class Controls {
   }
   get sprint(): boolean {
     return !!(this.keys.ShiftLeft || this.keys.ShiftRight || this.sprintToggle);
+  }
+  get sneak(): boolean {
+    return !!(this.keys.KeyC || this.keys.ControlLeft || this.sneakToggle);
   }
   get jump(): boolean {
     return !!(this.keys.Space || this.jumpButton);
@@ -235,6 +240,11 @@ export class TouchInput {
       e.preventDefault();
       c.sprintToggle = !c.sprintToggle;
       $('bSprint').classList.toggle('on', c.sprintToggle);
+    });
+    $('bSneak').addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      c.sneakToggle = !c.sneakToggle;
+      $('bSneak').classList.toggle('on', c.sneakToggle);
     });
     // 놓기: 가볍게 탭하면 동작하고, 끌면 시점만 돈다 (끌려다가 블록이 놓이는 일이 없게 뗄 때 판정)
     this.finger($('bPlace'), {

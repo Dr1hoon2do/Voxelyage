@@ -83,6 +83,8 @@ export interface PlayerInput {
   jump: boolean;
   down: boolean;
   sprint: boolean;
+  /** 웅크리기: 천천히 걷고 달릴 수 없다 (클라이언트에서는 우클릭이 상호작용 대신 블록 놓기가 된다) */
+  sneak?: boolean;
   toggleFly: boolean;
   /** 조타륜에서 내리기 */
   dismount: boolean;

@@ -74,6 +74,8 @@ export interface ModelBox {
   z1: number;
   /** 선형 RGB */
   rgb: [number, number, number];
+  /** 이 상자는 벽이다: 이 면(0 +x, 1 -x, 4 +z, 5 -z)의 이웃이 BLOCK_JOIN 블록이면 그리지 않는다 (이어 붙은 칸 사이가 트인다) */
+  join?: number;
 }
 
 const box = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, hex: number): ModelBox => ({
@@ -197,10 +199,11 @@ function distillerModel(): ModelBox[] {
 /** 수레 상자: 바닥에서 조금 띄운 나무 상자(위가 열림) */
 function cartBoxModel(color: number): ModelBox[] {
   const W = color, D = shade(color, 0.76);
+  const wall = (x0: number, z0: number, x1: number, z1: number, join: number): ModelBox => ({ ...box(x0, 6, z0, x1, 16, z1, W), join });
   return [
-    box(0.5, 4, 0.5, 15.5, 6, 15.5, D), // 바닥판
-    box(0.5, 6, 0.5, 15.5, 13, 2, W), box(0.5, 6, 14, 15.5, 13, 15.5, W), // 앞뒤 판
-    box(0.5, 6, 2, 2, 13, 14, W), box(14, 6, 2, 15.5, 13, 14, W), // 양옆 판
+    box(0, 4, 0, 16, 6, 16, D), // 바닥판 (바퀴가 땅에 닿게 바닥에서 4/16 띄운다). 칸 크기는 기본 블록과 같고 위만 뚫려 있다
+    box(0, 6, 0, 2, 16, 2, W), box(14, 6, 0, 16, 16, 2, W), box(0, 6, 14, 2, 16, 16, W), box(14, 6, 14, 16, 16, 16, W), // 네 모서리 기둥
+    wall(14, 2, 16, 14, 0), wall(0, 2, 2, 14, 1), wall(2, 14, 14, 16, 4), wall(2, 0, 14, 2, 5), // 벽: +x, -x, +z, -z
   ];
 }
 
@@ -232,6 +235,10 @@ BLOCK_COLLIDER[Block.Bamboo] = [[6.1, 0, 6.1, 9.9, 16, 9.9]];
 BLOCK_COLLIDER[Block.WaterBarrel] = [[2.2, 0, 2.2, 13.8, 14, 13.8]];
 BLOCK_COLLIDER[Block.RainCatcher] = [[1, 0, 1, 15, 6, 15]];
 BLOCK_COLLIDER[Block.Distiller] = [[2, 0, 2, 15.5, 15, 14]];
+
+/** 이어 붙으면 벽이 트이는 블록 (수레 상자) */
+export const BLOCK_JOIN = new Uint8Array(256);
+for (let w = 0; w < WOODS.length; w++) BLOCK_JOIN[cartBlockId(w, 0)] = 1;
 
 /** 블록 id → 모델 (없으면 일반 정육면체) */
 export const BLOCK_MODEL: (ModelBox[] | undefined)[] = new Array(256).fill(undefined);
