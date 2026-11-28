@@ -56,10 +56,16 @@ export class StationPanel {
     const slots = view.slots
       .map((s) => {
         const inside = s.items.length ? s.items.map((i) => row(i, s.name, 'stTake')).join('') : '<div class="iempty">비어 있음</div>';
-        const cand = s.candidates.length ? s.candidates.map((i) => row(i, s.name, 'stPut')).join('') : '<div class="iempty">넣을 수 있는 물건이 없다</div>';
-        return `<div class="sect"><div class="shead"><b>${s.label}</b><span>${fmtKg(s.used)} / ${fmtKg(s.capacity)} kg</span></div>${inside}<div class="sub">내 가방에서 넣기</div>${cand}</div>`;
+        return `<div class="sect"><div class="shead"><b>${s.label}</b><span>${fmtKg(s.used)} / ${fmtKg(s.capacity)} kg</span></div>${inside}</div>`;
       })
       .join('');
-    return `<div class="sect"><div class="shead"><b>${st.title}</b><span>${st.dist.toFixed(1)}m</span></div>${top}</div>${slots}`;
+    return `<div class="sect"><div class="shead"><b>${st.title}</b><span>${st.dist.toFixed(1)}m</span></div>${top}</div>${slots}<small class="note">오른쪽 인벤토리에서 아이템을 눌러 펼친 뒤 "넣기"를 누르면 들어간다</small>`;
+  }
+
+  /** 이 작업대가 열려 있을 때, 내 아이템 key 를 넣을 수 있는 칸들 (오른쪽 목록의 행동 단추용) */
+  slotsFor(st: StationEntry, key: number, ctx: InvContext): { slot: string; label: string; step: number }[] {
+    const view = ctx.sim.blockStates.view(ctx.player, st.place);
+    if (!view) return [];
+    return view.slots.filter((s) => s.candidates.some((c) => c.key === key)).map((s) => ({ slot: s.name, label: s.label, step: STEP(key) }));
   }
 }

@@ -1,55 +1,68 @@
-/** 가방 화면의 제작 칸: 하위 분류(로프와 끈, 도구 …), 재료 가진 정도 표시, 진행 막대. 도구 만들기(부품 조합)도 여기 있다 */
+/**
+ * 왼쪽 제작 칸: 하위 분류 칩(가로로 넘김)과 레시피 목록. 도구 만들기는 두 단계다.
+ *  1) 만들 도구를 고른다  2) 부품 칸마다 재료를 고르면서 예상 성능을 본다
+ * 제작은 시간이 걸리지 않는다.
+ */
 import { ITEMS } from '../../shared/gameplay/items';
-import { RECIPES, canCraft, type Recipe, type Station } from '../../shared/gameplay/recipes';
+import { RECIPES, canCraft, type Station } from '../../shared/gameplay/recipes';
 import { RECIPE_CATEGORIES } from '../../shared/gameplay/content/recipes';
-import { PARTS, PART_SLOTS, PART_SLOT_NAME, TOOL_KINDS, computeToolStats, type PartSlot, type ToolParts } from '../../shared/gameplay/toolParts';
+import { PARTS, PART_SLOTS, PART_SLOT_NAME, TOOL_KINDS, computeToolStats, type PartSlot, type ToolKind, type ToolParts } from '../../shared/gameplay/toolParts';
 import { fmtKg, hexOf } from './itemInfo';
-import { esc, type InvContext } from './invContext';
+import type { InvContext } from './invContext';
 
 const STATION_NAME: Record<string, string> = { stove: '화덕' };
 const TOOL_TAB = '도구 만들기';
+const r1 = (n: number): string => (Math.round(n * 10) / 10).toString();
+
+/** 부품 하나가 주는 값 글 */
+function contrib(slot: PartSlot, item: number, kind: ToolKind): string {
+  const d = PARTS[item];
+  if (slot === 'head') return `피해 ${r1((d.damage ?? 0) * kind.damageFactor)} · 경도 ${r1(d.hardness ?? 0)}`;
+  if (slot === 'handle') return `내구도 ${r1(d.durability ?? 0)}`;
+  if (slot === 'lashing') return `강도 ${r1(d.strength ?? 0)}`;
+  return `경도 +${Math.round((d.hardnessBonus ?? 0) * 100)}% (20g)`;
+}
 
 export class CraftPanel {
   sub: string = '전체';
-  private toolSel = Number(Object.keys(TOOL_KINDS)[0] ?? 0);
+  private toolSel: number | null = null;
   private parts: Partial<ToolParts> = {};
+  private openSlot: PartSlot | null = null;
 
   /** 클릭 처리. 처리했으면 true */
   click(act: string, el: HTMLElement, ctx: InvContext): boolean {
-    if (act === 'sub') this.sub = el.dataset.sub!;
-    else if (act === 'toolKind') {
+    if (act === 'sub') {
+      this.sub = el.dataset.sub!;
+      this.toolSel = null;
+    } else if (act === 'toolPick') {
       this.toolSel = Number(el.dataset.tool);
       this.parts = {};
+      this.openSlot = null;
+    } else if (act === 'toolBack') {
+      this.toolSel = null;
+      this.openSlot = null;
+    } else if (act === 'partOpen') {
+      const s = el.dataset.slot as PartSlot;
+      this.openSlot = this.openSlot === s ? null : s;
+    } else if (act === 'partSet') {
+      this.parts[el.dataset.slot as PartSlot] = Number(el.dataset.item) || undefined;
+      this.openSlot = null;
     } else if (act === 'craft') {
       const r = ctx.cmd({ type: 'craft', recipe: el.dataset.recipe! });
-      if (!r.ok && r.text) ctx.toast(r.text, 'warn');
+      ctx.toast(r.text ?? '', r.ok ? 'good' : 'warn');
     } else if (act === 'craftTool') {
       const p = this.parts;
-      const r = ctx.cmd({ type: 'craftTool', tool: this.toolSel, head: p.head!, handle: p.handle!, lashing: p.lashing!, glue: p.glue });
+      const r = ctx.cmd({ type: 'craftTool', tool: this.toolSel!, head: p.head!, handle: p.handle!, lashing: p.lashing!, glue: p.glue });
+      ctx.toast(r.text ?? '', r.ok ? 'good' : 'warn');
       this.parts = {};
-      if (!r.ok && r.text) ctx.toast(r.text, 'warn');
-    } else if (act === 'craftCancel') ctx.cmd({ type: 'craftCancel' });
-    else return false;
-    return true;
-  }
-
-  change(el: HTMLSelectElement): boolean {
-    if (el.dataset.act !== 'toolPart') return false;
-    this.parts[el.dataset.slot as PartSlot] = Number(el.value) || undefined;
+    } else return false;
     return true;
   }
 
   render(ctx: InvContext): string {
-    const { sim, player } = ctx;
-    const inv = sim.inventoryOf(player);
     const chips = ['전체', ...RECIPE_CATEGORIES, TOOL_TAB].map((c) => `<button class="chip ${c === this.sub ? 'on' : ''}" data-act="sub" data-sub="${c}">${c}</button>`).join('');
-    const job = sim.crafting.jobOf(player);
-    const prog = job
-      ? `<div class="cjob"><span>${esc(job.name)} ${Math.min(100, Math.floor((job.t / job.total) * 100))}%</span><div class="ibar"><i style="transform:scaleX(${Math.min(1, job.t / job.total)})"></i></div><button class="mini warn" data-act="craftCancel">취소</button><small>움직이거나 맞으면 끊긴다</small></div>`
-      : '';
-    const body = this.sub === TOOL_TAB ? this.toolSection(ctx) : this.recipes(ctx);
-    void inv;
-    return `<div class="chips">${chips}</div>${prog}${body}`;
+    const body = this.sub === TOOL_TAB ? (this.toolSel === null ? this.toolList(ctx) : this.toolDetail(ctx)) : this.recipes(ctx);
+    return `<div class="chipbar sub" data-drag>${chips}</div>${body}`;
   }
 
   private recipes(ctx: InvContext): string {
@@ -61,44 +74,67 @@ export class CraftPanel {
     return list
       .map((r) => {
         const c = canCraft(inv, r);
-        const ins = r.inputs
-          .map(([i, n]) => {
-            const have = inv.count(i);
-            return `<span class="need ${have >= n ? 'ok' : 'no'}">${ITEMS[i].name} ${have}/${n}</span>`;
-          })
-          .join('');
+        const ins = r.inputs.map(([i, n]) => `<span class="need ${inv.count(i) >= n ? 'ok' : 'no'}">${ITEMS[i].name} ${inv.count(i)}/${n}</span>`).join('');
         const [oi, on] = r.output;
         const tool = r.needTool ? `<span class="need ${inv.holdable().some((k) => ITEMS[k]?.tool === r.needTool) ? 'ok' : 'no'}">도구 필요</span>` : '';
         const st = r.station !== 'hand' ? `<span class="need ok">${STATION_NAME[r.station] ?? r.station} 근처</span>` : '';
-        const why = c.ok ? '' : c.reason === 'full' ? '더는 들 수 없다' : c.reason === 'tool' ? '도구가 필요하다' : '재료가 모자라다';
-        return `<div class="ir recipe"><i style="background:${hexOf(ITEMS[oi].hex)}"></i><div class="nm"><b>${r.name}</b><small>${ins}${tool}${st}</small></div><div class="wt">${fmtKg(ITEMS[oi].mass * on)} kg<small>${r.seconds ?? 3}초</small></div><button class="mini" data-act="craft" data-recipe="${r.id}" ${c.ok ? '' : 'disabled'} title="${why}">만들기</button></div>`;
+        return `<div class="ir recipe"><i style="background:${hexOf(ITEMS[oi].hex)}"></i><div class="nm"><b>${r.name}</b><small>${ins}${tool}${st}</small></div><div class="wt">${fmtKg(ITEMS[oi].mass * on)} kg</div><button class="mini" data-act="craft" data-recipe="${r.id}" ${c.ok ? '' : 'disabled'}>만들기</button></div>`;
       })
       .join('');
   }
 
-  /** 도구 만들기: 도구 종류를 고르고, 부품 칸마다 가진 재료 중에서 골라 조합한다. 예상 능력치가 바로 보인다 */
-  private toolSection(ctx: InvContext): string {
+  /** 1단계: 만들 도구를 고른다 */
+  private toolList(ctx: InvContext): string {
     const inv = ctx.sim.inventoryOf(ctx.player);
-    const kinds = Object.keys(TOOL_KINDS).map(Number);
-    const kind = TOOL_KINDS[this.toolSel];
-    const chips = kinds.map((t) => `<button class="chip ${t === this.toolSel ? 'on' : ''}" data-act="toolKind" data-tool="${t}">${ITEMS[t].name}</button>`).join('');
-    const slots = PART_SLOTS.map((slot) => {
-      const options = Object.keys(PARTS).map(Number).filter((item) => PARTS[item].slot === slot && inv.count(item) > 0);
+    const rows = Object.keys(TOOL_KINDS)
+      .map(Number)
+      .map((t) => {
+        const kind = TOOL_KINDS[t];
+        const missing = kind.required.filter((slot) => !Object.keys(PARTS).some((i) => PARTS[Number(i)].slot === slot && inv.count(Number(i)) > 0));
+        const state = missing.length ? `<small class="need no">${missing.map((s) => PART_SLOT_NAME[s]).join(', ')} 재료가 없다</small>` : '<small class="need ok">만들 수 있다</small>';
+        return `<div class="ir ${missing.length ? 'dim' : ''}" data-act="toolPick" data-tool="${t}"><i style="background:${hexOf(ITEMS[t].hex)}"></i><div class="nm"><b>${ITEMS[t].name}</b><small>${(ITEMS[t].hands ?? 1) === 2 ? '양손' : '한손'} · 필수 부품: ${kind.required.map((s) => PART_SLOT_NAME[s]).join(', ')}</small>${state}</div></div>`;
+      });
+    return `<div class="sub">만들 도구를 고르세요</div>${rows.join('')}`;
+  }
+
+  /** 2단계: 부품을 고르고 예상 성능을 본다 */
+  private toolDetail(ctx: InvContext): string {
+    const inv = ctx.sim.inventoryOf(ctx.player);
+    const tool = this.toolSel!;
+    const kind = TOOL_KINDS[tool];
+    // 가진 재료 중 칸마다 기본값 정하기 (필수 칸은 첫 재료)
+    const owned = (slot: PartSlot) => Object.keys(PARTS).map(Number).filter((i) => PARTS[i].slot === slot && inv.count(i) > 0);
+    for (const slot of PART_SLOTS) {
+      const options = owned(slot);
       const required = kind.required.includes(slot);
       if (required && this.parts[slot] === undefined && options.length) this.parts[slot] = options[0];
       if (this.parts[slot] !== undefined && !options.includes(this.parts[slot]!)) this.parts[slot] = required ? options[0] : undefined;
-      const cur = this.parts[slot];
-      const opts = (required ? '' : '<option value="0">(없음)</option>') + options.map((o) => `<option value="${o}" ${o === cur ? 'selected' : ''}>${ITEMS[o].name} (${inv.count(o)})</option>`).join('');
-      return `<div class="ir"><div class="nm"><b>${PART_SLOT_NAME[slot]}</b>${required ? '' : '<small>선택</small>'}</div><select data-act="toolPart" data-slot="${slot}" ${options.length ? '' : 'disabled'}>${options.length ? opts : '<option>가진 재료 없음</option>'}</select></div>`;
-    }).join('');
-    const ready = kind.required.every((s) => this.parts[s] !== undefined);
-    let preview = '<small>필수 부품을 모두 골라야 한다</small>';
-    if (ready) {
-      const st = computeToolStats(kind, this.parts as ToolParts);
-      preview = `<small>예상 피해 ${Math.round(st.damage * 10) / 10} · 내구도 ${Math.round(st.durability)} · 강도 ${Math.round(st.strength * 10) / 10} · 경도 ${Math.round(st.hardness * 10) / 10} · ${(ITEMS[this.toolSel].hands ?? 1) === 2 ? '양손' : '한손'}</small>`;
     }
-    return `<div class="chips">${chips}</div>${slots}<div class="ir">${preview}<button class="mini" data-act="craftTool" ${ready ? '' : 'disabled'}>${ITEMS[this.toolSel].name} 만들기 (6초)</button></div>`;
+    const ready = kind.required.every((s) => this.parts[s] !== undefined);
+    // 성능 막대: 가능한 최대값 대비
+    const all = Object.keys(PARTS).map(Number);
+    const max = (f: (i: number) => number) => Math.max(1, ...all.map(f));
+    const mDmg = max((i) => (PARTS[i].damage ?? 0) * kind.damageFactor);
+    const mDur = max((i) => PARTS[i].durability ?? 0);
+    const mStr = max((i) => PARTS[i].strength ?? 0);
+    const mHard = max((i) => (PARTS[i].hardness ?? 0) * (1 + Math.max(0, ...all.map((g) => PARTS[g].hardnessBonus ?? 0))));
+    const st = ready ? computeToolStats(kind, this.parts as ToolParts) : null;
+    const bar = (label: string, v: number | null, m: number) => `<div class="stat"><span>${label}</span><div class="sbar"><i style="width:${v === null ? 0 : Math.min(100, (v / m) * 100)}%"></i></div><b>${v === null ? '-' : r1(v)}</b></div>`;
+    const stats = `<div class="stats">${bar('피해', st?.damage ?? null, mDmg)}${bar('내구도', st?.durability ?? null, mDur)}${bar('강도', st?.strength ?? null, mStr)}${bar('경도', st?.hardness ?? null, mHard)}</div>`;
+    const rows = PART_SLOTS.map((slot) => {
+      const required = kind.required.includes(slot);
+      const cur = this.parts[slot];
+      const options = owned(slot);
+      const open = this.openSlot === slot;
+      const label = cur !== undefined ? `${ITEMS[cur].name}<small>${contrib(slot, cur, kind)}</small>` : options.length ? '<small>선택 안 함</small>' : `<small class="need ${required ? 'no' : ''}">가진 재료가 없다</small>`;
+      const head = `<div class="ir part ${open ? 'open' : ''}" data-act="partOpen" data-slot="${slot}"><i style="background:${cur !== undefined ? hexOf(ITEMS[cur].hex) : 'transparent'}"></i><div class="nm"><b>${PART_SLOT_NAME[slot]} <em class="tag ${required ? '' : 'opt'}">${required ? '필수' : '선택'}</em></b>${label}</div><div class="wt">${open ? '접기' : '바꾸기'}</div></div>`;
+      if (!open) return head;
+      const choices = [
+        ...(required ? [] : [`<div class="ir choice ${cur === undefined ? 'sel' : ''}" data-act="partSet" data-slot="${slot}" data-item="0"><div class="nm"><b>쓰지 않음</b></div></div>`]),
+        ...options.map((o) => `<div class="ir choice ${o === cur ? 'sel' : ''}" data-act="partSet" data-slot="${slot}" data-item="${o}"><i style="background:${hexOf(ITEMS[o].hex)}"></i><div class="nm"><b>${ITEMS[o].name} <small>${inv.count(o)}개 있음</small></b><small>${contrib(slot, o, kind)}</small></div></div>`),
+      ];
+      return head + (choices.length ? choices.join('') : '<div class="iempty">가진 재료가 없다</div>');
+    }).join('');
+    return `<div class="toolhead"><button class="mini" data-act="toolBack">도구 목록</button><b>${ITEMS[tool].name}</b><small>${(ITEMS[tool].hands ?? 1) === 2 ? '양손' : '한손'}</small></div>${stats}${rows}<div class="stick"><button class="btn" data-act="craftTool" ${ready ? '' : 'disabled'}>${ready ? `${ITEMS[tool].name} 만들기` : '필수 부품 재료가 모자라다'}</button></div>`;
   }
 }
-
-export type { Recipe };
