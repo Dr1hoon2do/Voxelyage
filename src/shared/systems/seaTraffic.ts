@@ -18,6 +18,10 @@ import { stationsOf } from '../ships/shipStations';
 import type { Sim } from '../sim';
 import { Block } from '../world/blocks';
 
+/** 이 밝기(0 밤~1 낮) 아래를 밤으로 보고, 해저가 해수면 아래 이만큼 이상이면 깊은 바다로 본다 */
+const PIRATE_NIGHT = 0.3;
+const PIRATE_DEEP = 22;
+
 export type TrafficKind = 'merchant' | 'pirate';
 
 export interface TrafficSnapshot {
@@ -96,11 +100,20 @@ export class SeaTraffic {
       // 밤과 폭풍에는 해적이 더 많다
       const night = 1 - sim.clock.daylight;
       const pirateP = 0.3 + 0.25 * night + 0.15 * sim.weather.at().storm;
-      const kind: TrafficKind = hash2(n, 4, sim.seed + 91) < pirateP ? 'pirate' : 'merchant';
+      let kind: TrafficKind = hash2(n, 4, sim.seed + 91) < pirateP ? 'pirate' : 'merchant';
       const spot = this.findSpot(p.x, p.z, n);
       if (!spot) continue;
+      // 해적선은 밤이나 깊은 바다에서만 나타난다 (낮에 얕은 바다에서 생존 중인데 갑자기 나타나 쏘는 일을 막는다)
+      if (kind === 'pirate' && !(sim.clock.daylight < PIRATE_NIGHT || this.isDeep(spot.x, spot.z))) kind = 'merchant';
       this.spawn(kind, spot.x, spot.z, kind === 'pirate' ? Math.atan2(-(p.x - spot.x), -(p.z - spot.z)) : hash2(n, 5, sim.seed) * Math.PI * 2);
     }
+  }
+
+  /** 깊은 바다인가: 둘레 몇 점의 해저가 모두 깊다 (육지에서 먼 망망대해) */
+  private isDeep(x: number, z: number): boolean {
+    const gen = this.sim.gen;
+    for (const [dx, dz] of [[0, 0], [30, 0], [-30, 0], [0, 30], [0, -30]]) if (gen.surfaceAt(x + dx, z + dz) > SEA_LEVEL - PIRATE_DEEP) return false;
+    return true;
   }
 
   /** 플레이어 둘레에서 깊은 바다(섬·여울이 없는) 자리를 찾는다 */

@@ -29,6 +29,7 @@ import { ChunkManager } from './render/chunkManager';
 import { LodTerrain } from './render/lodTerrain';
 import { GameRenderer } from './render/renderer';
 import { DropsView, Particles, ViewModel } from './render/effects';
+import { ExplosionEffects } from './render/explosionFx';
 import { Hud } from './ui/hud';
 import { HudPresenter, describeTarget } from './ui/hudPresenter';
 import { InventoryScreen } from './ui/inventoryScreen';
@@ -66,6 +67,9 @@ export class Game implements InputHost {
   private readonly invScreen: InventoryScreen;
   private readonly viewModel: ViewModel;
   private readonly fx: Particles;
+  private readonly explosions: ExplosionEffects;
+  /** 폭발로 화면이 흔들리는 세기 (빠르게 줄어든다) */
+  private shake = 0;
   private readonly dropsView: DropsView;
   private readonly swing: SwingController;
 
@@ -122,6 +126,7 @@ export class Game implements InputHost {
     });
     this.viewModel = new ViewModel(this.gl.camera);
     this.fx = new Particles(this.gl.scene);
+    this.explosions = new ExplosionEffects(this.gl.scene);
     this.dropsView = new DropsView(this.gl.scene);
     this.swing = new SwingController(this.controls, this.fx);
     this.kb = new KeyboardMouseInput(this);
@@ -705,7 +710,9 @@ export class Game implements InputHost {
     const ex = p.px + (p.x - p.px) * alpha;
     const ey = p.py + (p.y - p.py) * alpha + CONFIG.player.eye;
     const ez = p.pz + (p.z - p.pz) * alpha;
-    this.gl.placeCamera(ex, ey, ez, p.yaw, p.pitch + this.swing.kick, this.controls.sprint && playing);
+    this.shake *= Math.exp(-dt * 5);
+    const sh = this.shake > 0.003 ? this.shake : 0;
+    this.gl.placeCamera(ex, ey, ez, p.yaw + (Math.random() - 0.5) * sh, p.pitch + this.swing.kick + (Math.random() - 0.5) * sh, this.controls.sprint && playing);
     this.eye.set(ex, ey, ez);
 
     // 물속/선체 안 판정 → 시야 효과
@@ -731,6 +738,7 @@ export class Game implements InputHost {
     if (playing) this.tickDrinking(dt);
     this.updateViewModel(now, p, playing);
     this.fx.update(dt);
+    this.explosions.update(dt);
     this.dropsView.update(sim.drops, now / 1000);
     for (const f of sim.effects.drain()) this.playFx(f);
     for (const n of sim.events.drain()) if (!n.player || n.player === p.id) this.hud.toast(n.text, n.kind === 'bad' ? 'warn' : n.kind);
@@ -829,7 +837,12 @@ export class Game implements InputHost {
     const b = (hex: number, n: number, up = 1) => this.fx.burst(f.x, f.y, f.z, hex, 0, up, 0, n);
     switch (f.kind) {
       case 'muzzle': b(0xffb040, 6, 0.3); b(0xb0b0b0, 5, 0.6); break;
-      case 'explosion': b(0xff8a2a, Math.min(14, 8 + Math.round(f.size * 2))); b(0x3a3a3a, 10, 1.4); b(0xe0e0e0, 8, 0.8); break;
+      case 'explosion': {
+        b(0xff8a2a, Math.min(14, 8 + Math.round(f.size * 2)));
+        b(0x3a3a3a, 10, 1.4);
+        this.shake = Math.max(this.shake, this.explosions.explode(f.x, f.y, f.z, f.size, this.eye.x, this.eye.y, this.eye.z) * 0.06);
+        break;
+      }
       case 'splash': b(0xcfe8ff, Math.min(16, 8 + Math.round(f.size * 3)), 1.8); break;
       case 'hit': b(0xffe9c0, 6); b(0xb02020, 4); break;
       case 'break': b(0x9a7a50, 4); break;

@@ -6,7 +6,7 @@
  *  Oscillator    시간에 따른 흔들림 한 개: 꼬리, 날개, 머리 쪼기 …
  *
  * 모델의 좌표 약속: 모델은 앞이 +z 인 상태로 EntityViews 에 넘긴다(EntityViews 가 방향을 맞춘다).
- * 팔다리 축은 x 축 회전이고, 양의 회전은 발끝을 앞(+z)으로 보낸다.
+ * 팔다리 축은 x 축 회전이다. 위쪽 끝(관절)을 축으로 하고, 양의 회전은 발끝을 뒤(-z)로 보낸다.
  */
 import * as THREE from 'three';
 
@@ -31,7 +31,16 @@ export interface GaitOptions {
 }
 
 export class GaitAnimator {
-  private phase = 0;
+  private phase_ = 0;
+  private level_ = 0;
+
+  /** 지금 걸음 주기의 위상(rad)과 걸음 정도(0~1): 몸이 오르내리는 것처럼 걸음에 맞추는 다른 몸짓이 읽는다 */
+  get phase(): number {
+    return this.phase_;
+  }
+  get level(): number {
+    return this.level_;
+  }
 
   constructor(
     private readonly limbs: readonly Limb[],
@@ -40,11 +49,12 @@ export class GaitAnimator {
 
   /** 프레임마다: speed 는 엔티티의 지금 속력 */
   update(dt: number, speed: number): void {
-    this.phase = (this.phase + (speed / this.o.stride) * dt * Math.PI * 2) % (Math.PI * 2);
+    this.phase_ = (this.phase_ + (speed / this.o.stride) * dt * Math.PI * 2) % (Math.PI * 2);
     const k = Math.min(1, speed / this.o.fullSpeed);
+    this.level_ += (k - this.level_) * Math.min(1, dt * 8);
     const follow = Math.min(1, dt * 14);
     for (const l of this.limbs) {
-      const target = Math.sin(this.phase + l.phase) * this.o.maxSwing * l.amp * k;
+      const target = Math.sin(this.phase_ + l.phase) * this.o.maxSwing * l.amp * k;
       l.pivot.rotation.x += (target - l.pivot.rotation.x) * follow;
     }
   }

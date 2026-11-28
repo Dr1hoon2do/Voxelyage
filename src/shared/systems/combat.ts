@@ -340,7 +340,11 @@ export class CombatSystem {
       for (const p of sim.players) {
         if (p.dead) continue;
         const d = Math.hypot(p.x - x, p.y + 0.9 - y, p.z - z);
-        if (d < reach) sim.vitals.damage(p, damage * (1 - d / reach), '폭발');
+        if (d < reach) {
+          const dmg = damage * (1 - d / reach);
+          sim.vitals.damage(p, dmg, '폭발');
+          sim.events.push(p.id, `폭발에 맞았다 (체력 -${Math.ceil(dmg)})`, 'bad');
+        }
       }
     }
     // 블록

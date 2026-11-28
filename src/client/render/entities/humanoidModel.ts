@@ -9,6 +9,7 @@ import { NPC_KINDS } from '../../../shared/npc/kinds';
 import { Npc } from '../../../shared/npc/npc';
 import { CrewMember } from '../../../shared/entity/crewMember';
 import type { EntityModel } from './entityModel';
+import { GaitAnimator, Limb } from './gait';
 import { LivingEntity } from '../../../shared/entity/livingEntity';
 import type { Sim } from '../../../shared/sim';
 
@@ -42,16 +43,16 @@ export class HumanoidModel implements EntityModel {
   private readonly legR: THREE.Group;
   private readonly armL: THREE.Group;
   private readonly armR: THREE.Group;
-  private phase: number;
-  /** 걸음 정도 0~1 (부드럽게) */
-  private walk = 0;
+  private readonly legGait: GaitAnimator;
+  private readonly armGait: GaitAnimator;
+  private readonly seed: number;
   /** 일하는 몸짓의 강도 0~1 (부드럽게) */
   private work = 0;
   private workPhase = 0;
 
   constructor(e: Entity) {
     const look = (e instanceof Npc ? NPC_KINDS[e.kind]?.look : e instanceof CrewMember ? e.look : undefined) ?? { skin: 0xd9a37a, shirt: 0x888888, pants: 0x444444 };
-    this.phase = e.id;
+    this.seed = e.id;
     const body = this.body;
     this.root.add(body);
     this.legL = limb(body, look.pants, 0.22, 0.75, 0.26, -0.13, 0.75);
@@ -72,22 +73,22 @@ export class HumanoidModel implements EntityModel {
       box(head, look.hat, 0.32, 0.14, 0.32, 0, 0.44, 0);
     }
     body.add(head);
+    // 걸음은 gait.ts 의 애니메이터가 맡는다: 다리는 엇갈리게, 팔은 다리와 반대로
+    const gait = { stride: 1.0, maxSwing: 0.75, fullSpeed: 1.1 };
+    this.legGait = new GaitAnimator([new Limb(this.legL, 0), new Limb(this.legR, Math.PI)], gait);
+    this.armGait = new GaitAnimator([new Limb(this.armL, Math.PI, 0.8), new Limb(this.armR, 0, 0.8)], gait);
   }
 
   update(e: Entity, dt: number, time: number, sim: Sim): void {
-    // 걸음: 걷는 속력에 비례해 다리·팔이 엇갈려 흔들린다
-    this.walk += (Math.min(1, e.speed / 1.1) - this.walk) * Math.min(1, dt * 8);
-    this.phase += e.speed * 6.2 * dt;
-    const swing = Math.sin(this.phase) * 0.75 * this.walk;
-    this.legL.rotation.x = swing;
-    this.legR.rotation.x = -swing;
-    const idle = Math.sin(time * 1.5 + e.id) * (1 - this.walk);
-    this.armL.rotation.x = -swing * 0.8 + idle * 0.05;
-    this.armR.rotation.x = swing * 0.8 - idle * 0.05;
+    // 걸음: 걷는 속력에 맞춰 다리와 팔이 엇갈려 흔들린다 (일하는 중에는 팔을 건드리지 않는다)
+    this.legGait.update(dt, e.speed);
+    const walking = this.legGait.level;
+    const acting = e.action !== 'none' && walking < 0.3;
+    if (!acting && this.work < 0.05) this.armGait.update(dt, e.speed);
+    const idle = Math.sin(time * 1.5 + this.seed) * (1 - walking);
     this.armL.rotation.z = -0.04 - idle * 0.015;
     this.armR.rotation.z = 0.04 + idle * 0.015;
     // 일하는 몸짓: 줄 당기기(팔을 위로 번갈아 끌어내림), 노 젓기(두 팔을 함께 앞뒤로), 조타(두 팔을 앞으로 내밀어 쥠)
-    const acting = e.action !== 'none' && this.walk < 0.3;
     this.work += ((acting ? 1 : 0) - this.work) * Math.min(1, dt * 8);
     this.workPhase += dt * (e.action === 'row' ? 3.2 : 5);
     if (this.work > 0.02) {
@@ -111,8 +112,8 @@ export class HumanoidModel implements EntityModel {
       this.armR.rotation.x = ar;
     }
     // 몸: 걸음마다 오르내리고, 서 있을 때는 숨 쉰다
-    this.body.position.y = Math.abs(Math.sin(this.phase)) * 0.05 * this.walk + Math.sin(time * 1.8 + e.id) * 0.01 * (1 - this.walk);
-    this.body.rotation.z = Math.sin(this.phase) * 0.03 * this.walk;
+    this.body.position.y = Math.abs(Math.sin(this.legGait.phase)) * 0.05 * walking + Math.sin(time * 1.8 + this.seed) * 0.01 * (1 - walking);
+    this.body.rotation.z = Math.sin(this.legGait.phase) * 0.03 * walking;
     // 맞으면 잠깐 붉게 번쩍인다
     const hurt = e instanceof LivingEntity ? Math.max(0, 1 - (sim.time - e.hurtAt) / 0.3) : 0;
     this.tintHurt(hurt);

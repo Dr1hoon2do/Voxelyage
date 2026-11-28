@@ -34,16 +34,16 @@
       .bar { height: 6px; background: #12303f; position: relative; overflow: hidden; }
       .bar i { position: absolute; inset: 0; background: linear-gradient(90deg, #4f9ac0, var(--accent)); transform-origin: left; transform: scaleX(0); }
       .bar i.rev { background: var(--bad); transform-origin: right; }
-      .vbar { height: 7px; background: #2a1517; position: relative; overflow: hidden; margin-top: 3px; }
-      .vbar i { position: absolute; inset: 0; background: linear-gradient(90deg, #b8353a, #e0606a); transform-origin: left; }
-      .vbar.st { background: #2a2512; } .vbar.st i { background: linear-gradient(90deg, #c9a02d, #f2d46a); }
-      .vbar.st.tired i { background: #8a7a4a; }
-      .vbar.hg, .vbar.th { height: 6px; display: flex; gap: 2px; background: none; overflow: visible; }
-      .vbar.hg i, .vbar.th i { position: relative; inset: auto; height: 100%; transform: none; }
-      .vbar.hg i:first-child, .vbar.th i:first-child { flex: 6; } .vbar.hg i:last-child, .vbar.th i:last-child { flex: 4; }
-      .vbar.hg i { background: #2a2512; } .vbar.th i { background: #12303f; }
-      .vbar.hg i.on:first-child { background: #e6c441; } .vbar.hg i.on:last-child { background: #e0872e; }
-      .vbar.th i.on:first-child { background: #7fd4f0; } .vbar.th i.on:last-child { background: #2f6fd0; }
+      /* 아래 가운데 상태 막대 (마인크래프트처럼). 허기와 수분은 두 겹: 앞(밝은) 막대가 다 닳면 뒤(진한) 막대가 닳는다 */
+      #vitals { position: absolute; left: 50%; bottom: max(10px, env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); width: min(380px, 44vw); display: flex; flex-direction: column; gap: 4px; pointer-events: none; }
+      .vrow { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+      .vbar { height: 12px; background: #0e1a22; position: relative; overflow: hidden; border: 1px solid rgba(0,0,0,.6); }
+      .vbar i { position: absolute; inset: 0; transform-origin: left; }
+      .vbar span { position: absolute; left: 5px; top: 0; font-size: 9px; line-height: 12px; color: rgba(255,255,255,.85); text-shadow: 0 0 2px #000; pointer-events: none; }
+      .vbar.hp i { background: linear-gradient(90deg, #b8353a, #e0606a); }
+      .vbar.st i { background: linear-gradient(90deg, #4aa84a, #8fdc6a); } .vbar.st.tired i { background: #6a8a5a; }
+      .vbar.hg i.back { background: #e0872e; } .vbar.hg i.front { background: #e6c441; }
+      .vbar.th i.back { background: #2f6fd0; } .vbar.th i.front { background: #7fd4f0; }
       .vbar.br { background: #12303f; } .vbar.br i { background: linear-gradient(90deg, #4f9ac0, #9fdcff); }
       #crewBar { position: absolute; right: 12px; top: 120px; display: none; flex-direction: column; gap: 6px; pointer-events: auto; touch-action: none; }
       #crewBar.show { display: flex; }
@@ -179,7 +179,9 @@
       #invLeft { border: 1px solid var(--line); background: rgba(8,24,36,.62); padding: 6px; }
       #ctxBody > *, #invList > * { min-width: 0; max-width: 100%; }
       #ctxBody, #invList { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; touch-action: pan-y; display: flex; flex-direction: column; gap: 4px; }
-      #invRight .btn { padding: 8px 16px; font-size: 14px; flex: none; }
+      #invTop { display: flex; gap: 6px; align-items: center; flex: none; min-width: 0; }
+      #invTop .btn { flex: none; padding: 6px 14px; border-radius: 14px; font-size: 13px; min-height: 30px; text-align: center; }
+      #invTop .chipbar { flex: 1; min-width: 0; }
       /* 가로로 넘기는 작은 칩 줄 */
       .chipbar { display: flex; gap: 6px; overflow-x: auto; white-space: nowrap; flex: none; scrollbar-width: none; touch-action: pan-x; -webkit-overflow-scrolling: touch; padding-bottom: 2px; cursor: grab; }
       .chipbar::-webkit-scrollbar { display: none; }
@@ -208,7 +210,7 @@
       .inv2 .ir .dur { width: 40px; height: 6px; background: #12303f; } .inv2 .ir .dur b { display: block; height: 100%; background: var(--good); } .inv2 .ir .dur.low b { background: var(--bad); }
       .inv2 .tag { font-style: normal; font-size: 10px; background: var(--accent); color: #1b1203; padding: 0 5px; margin-left: 4px; align-self: flex-start; } .inv2 .tag.opt { background: #3a5568; color: var(--text); }
       .inv2 .iacts { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 6px 8px 8px; border: 1px solid var(--accent-dim); border-top: 0; background: rgba(8,24,36,.8); flex: none; }
-      .inv2 .mini { padding: 8px 11px; font-size: 13px; } .inv2 .mini.put { border-color: var(--accent); color: var(--accent); }
+      .inv2 .mini { padding: 8px 11px; font-size: 13px; white-space: nowrap; } .inv2 .mini.put { border-color: var(--accent); color: var(--accent); }
       .inv2 .need { display: inline-block; margin: 2px 8px 0 0; font-size: 11px; } .inv2 .need.ok { color: var(--good); } .inv2 .need.no { color: var(--bad); }
       .inv2 .sect { display: flex; flex-direction: column; gap: 4px; margin-bottom: 6px; flex: none; }
       .inv2 .shead { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; } .inv2 .shead span { color: var(--mist); font-size: 12px; }
@@ -218,6 +220,11 @@
       .inv2 .note { color: var(--mist); }
       .inv2 .iempty { color: var(--mist); padding: 12px 4px; }
       /* 도구 만들기 */
+      /* 제작: 하위 분류는 세로로 길게 (전부 한눈에), 오른쪽에 목록 */
+      .inv2 .craftwrap { display: flex; gap: 6px; align-items: flex-start; min-width: 0; }
+      .inv2 .subcol { flex: 0 0 88px; display: flex; flex-direction: column; gap: 4px; position: sticky; top: 0; }
+      .inv2 .subcol .chip { border-radius: 6px; text-align: left; padding: 8px 8px; white-space: normal; line-height: 1.2; min-height: 34px; }
+      .inv2 .craftlist { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
       .inv2 .toolhead { display: flex; align-items: center; gap: 10px; flex: none; } .inv2 .toolhead b { font-size: 16px; }
       .inv2 .stats { display: flex; flex-direction: column; gap: 5px; padding: 8px; border: 1px solid var(--line); background: rgba(8,24,36,.7); flex: none; }
       .inv2 .stat { display: grid; grid-template-columns: 50px 1fr 46px; align-items: center; gap: 8px; font-size: 13px; }
@@ -262,12 +269,6 @@
         <div id="zoneL" class="zone" aria-label="이동 조이스틱 영역"></div>
         <div id="zoneR" class="zone" aria-label="시점 드래그 영역"></div>
         <section id="tl" class="panel" aria-label="상태">
-          <div class="big"><span id="spd">0.0</span> <small>노트</small></div>
-          <div class="vbar" title="체력"><i id="hpBar"></i></div>
-          <div class="vbar st" id="stWrap" title="기력"><i id="stBar"></i></div>
-          <div class="vbar hg" title="허기"><i id="hgFront"></i><i id="hgBack"></i></div>
-          <div class="vbar th" title="수분"><i id="thFront"></i><i id="thBack"></i></div>
-          <div class="vbar br" id="brWrap" title="숨" hidden><i id="brBar"></i></div>
           <small id="clk"></small>
           <small id="hdg">북 0°</small>
           <small id="pos"></small>
@@ -283,6 +284,17 @@
         <div id="target"></div>
         <div id="toasts"></div>
         <div id="pickHint"></div>
+        <div id="vitals" aria-label="플레이어 상태">
+          <div class="vbar br" id="brWrap" title="숨" hidden><i id="brBar"></i><span>숨</span></div>
+          <div class="vrow">
+            <div class="vbar hp" title="체력"><i id="hpBar"></i><span>체력</span></div>
+            <div class="vbar st" id="stWrap" title="기력"><i id="stBar"></i><span>기력</span></div>
+          </div>
+          <div class="vrow">
+            <div class="vbar hg" title="허기 (앞쪽이 다 닳면 뒤쪽이 닳는다)"><i class="back" id="hgBack"></i><i class="front" id="hgFront"></i><span>허기</span></div>
+            <div class="vbar th" title="수분 (앞쪽이 다 닳면 뒤쪽이 닳는다)"><i class="back" id="thBack"></i><i class="front" id="thFront"></i><span>수분</span></div>
+          </div>
+        </div>
         <div id="slotsR"></div>
         <div id="pickList"></div>
         <div id="craftProg"><span id="craftName"></span><div class="bar"><i id="craftBar"></i></div></div>
@@ -373,14 +385,13 @@
 
         <div id="scrInv" class="inv2" hidden>
           <div id="invLeft">
-            <div class="chipbar" id="ctxBar"></div>
+            <div id="invTop"><button class="btn" id="btnInvClose" type="button">닫기</button><div class="chipbar" id="ctxBar"></div></div>
             <div id="ctxBody"></div>
           </div>
           <div id="invRight">
             <div id="invSummary"></div>
             <div id="invFilterRow"><div class="chipbar" id="invFilters"></div><button class="mini" id="btnSort" type="button">정렬</button></div>
             <div id="invList"></div>
-            <button class="btn" id="btnInvClose" type="button">닫기 (I)</button>
           </div>
         </div>
 

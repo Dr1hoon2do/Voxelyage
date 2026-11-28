@@ -62,7 +62,7 @@ export class CraftPanel {
   render(ctx: InvContext): string {
     const chips = ['전체', ...RECIPE_CATEGORIES, TOOL_TAB].map((c) => `<button class="chip ${c === this.sub ? 'on' : ''}" data-act="sub" data-sub="${c}">${c}</button>`).join('');
     const body = this.sub === TOOL_TAB ? (this.toolSel === null ? this.toolList(ctx) : this.toolDetail(ctx)) : this.recipes(ctx);
-    return `<div class="chipbar sub" data-drag>${chips}</div>${body}`;
+    return `<div class="craftwrap"><div class="subcol">${chips}</div><div class="craftlist">${body}</div></div>`;
   }
 
   private recipes(ctx: InvContext): string {

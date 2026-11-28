@@ -5,7 +5,6 @@ const COMPASS = ['북', '북동', '동', '남동', '남', '남서', '서', '북�
 
 export class Hud {
   private readonly el = {
-    spd: $('spd'),
     clk: $('clk'),
     hp: $('hpBar'),
     st: $('stBar'),
@@ -126,18 +125,13 @@ export class Hud {
 
   /** 허기·수분 2단 막대 (0~1). 앞 막대 60%, 뒤 막대 40%. 칸이 줄어드는 만큼 채움 */
   setNeeds(hunger: number, thirst: number): void {
-    const bar = (f: HTMLElement, b: HTMLElement, v: number) => {
-      const front = Math.max(0, Math.min(1, (v - 0.4) / 0.6));
-      const back = Math.max(0, Math.min(1, v / 0.4));
-      f.style.background = ''; b.style.background = '';
-      f.classList.add('on'); b.classList.add('on');
-      f.style.opacity = String(0.25 + 0.75 * front);
-      b.style.opacity = String(0.25 + 0.75 * back);
-      f.style.clipPath = `inset(0 ${(1 - front) * 100}% 0 0)`;
-      b.style.clipPath = `inset(0 ${(1 - back) * 100}% 0 0)`;
+    // 두 겹: 앞(밝은 색)이 앞 60%를 쓰고, 다 닳은 뒤에야 뒤(진한 색, 나머지 40%)가 닳기 시작한다. 둘 다 같은 자리에 겹쳐 있다
+    const layer = (f: HTMLElement, b: HTMLElement, v: number) => {
+      f.style.transform = `scaleX(${Math.max(0, Math.min(1, (v - 0.4) / 0.6))})`;
+      b.style.transform = `scaleX(${Math.max(0, Math.min(1, v / 0.4))})`;
     };
-    bar(this.el.hgF, this.el.hgB, hunger);
-    bar(this.el.thF, this.el.thB, thirst);
+    layer(this.el.hgF, this.el.hgB, hunger);
+    layer(this.el.thF, this.el.thB, thirst);
   }
 
   /** 선원 지시 막대: 선원이 있는 배 위에 있을 때만 보인다. 상태에 맞게 단추 이름이 바뀐다 */
@@ -180,8 +174,7 @@ export class Hud {
     this.el.pos.hidden = !on;
   }
 
-  setStatus(knots: number, yaw: number, x: number, y: number, z: number): void {
-    this.el.spd.textContent = knots.toFixed(1);
+  setStatus(_knots: number, yaw: number, x: number, y: number, z: number): void {
     // 북 = -z. yaw 가 늘면 왼쪽으로 도니까 나침반 각도(시계 방향)는 -yaw
     const deg = (((-yaw * 180) / Math.PI) % 360 + 360) % 360;
     this.el.hdg.textContent = `${COMPASS[Math.round(deg / 45) % 8]} ${Math.round(deg)}°`;
