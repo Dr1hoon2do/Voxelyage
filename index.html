@@ -192,6 +192,9 @@
       .chipbar { display: flex; gap: 6px; overflow-x: auto; white-space: nowrap; flex: none; scrollbar-width: none; touch-action: pan-x; -webkit-overflow-scrolling: touch; padding-bottom: 2px; cursor: grab; }
       .chipbar::-webkit-scrollbar { display: none; }
       .chip { position: relative; flex: none; font: 600 13px system-ui, sans-serif; color: var(--text); background: rgba(8,24,36,.7); border: 1px solid var(--line); border-radius: 14px; padding: 6px 12px; min-height: 30px; cursor: pointer; }
+      .chip.sm { font-size: 12px; padding: 3px 9px; min-height: 24px; border-radius: 12px; }
+      .chip.dim:not(.on) { opacity: .5; }
+      .recipe .opts { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 5px; }
       .chip.on { background: var(--accent); color: #1b1203; border-color: var(--accent); }
       .chip.st { border-color: var(--accent-dim); color: var(--accent); } .chip.st.on { color: #1b1203; }
       .chip em { font-style: normal; font-size: 11px; background: var(--bad); color: #fff; border-radius: 9px; padding: 0 6px; margin-left: 6px; }

@@ -17,6 +17,8 @@ export interface WoodDef {
   name: string;
   /** 이 나무의 판자 아이템 (제작 재료) */
   plank: number;
+  /** 판자를 켜는 원목 아이템 (대나무는 대나무 줄기) */
+  log: number;
   /** 대표 색 (수레 상자 판자색). 어두운 판, 테두리, 축 색은 여기서 계산한다 */
   color: number;
   /** 질량 배율 (야자수 1) */
@@ -26,10 +28,10 @@ export interface WoodDef {
 }
 
 export const WOODS: readonly WoodDef[] = [
-  { key: 'palm', name: '야자수', plank: Item.Plank, color: 0xa07a48, weight: 1, sturdy: 0.8 },
-  { key: 'pine', name: '소나무', plank: Item.PinePlank, color: 0xd2a86a, weight: 0.8, sturdy: 1 },
-  { key: 'oak', name: '참나무', plank: Item.OakPlank, color: 0x9a6b3a, weight: 1.4, sturdy: 1.3 },
-  { key: 'bamboo', name: '대나무', plank: Item.BambooPlank, color: 0xd8c47a, weight: 0.7, sturdy: 0.7 },
+  { key: 'palm', name: '야자수', plank: Item.Plank, log: Item.Log, color: 0xa07a48, weight: 1, sturdy: 0.8 },
+  { key: 'pine', name: '소나무', plank: Item.PinePlank, log: Item.PineLog, color: 0xd2a86a, weight: 0.8, sturdy: 1 },
+  { key: 'oak', name: '참나무', plank: Item.OakPlank, log: Item.OakLog, color: 0x9a6b3a, weight: 1.4, sturdy: 1.3 },
+  { key: 'bamboo', name: '대나무', plank: Item.BambooPlank, log: Item.Bamboo, color: 0xd8c47a, weight: 0.7, sturdy: 0.7 },
 ];
 
 /** 수레 부품 종류 */

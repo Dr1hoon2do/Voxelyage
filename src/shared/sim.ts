@@ -44,6 +44,7 @@ import { SpoilageSystem } from './systems/spoilage';
 import { HungerSystem, type EatResult } from './systems/hunger';
 import { CraftingSystem } from './systems/crafting';
 import { CartSystem } from './systems/cart';
+import { RegrowthSystem } from './systems/regrowth';
 import { ThirstSystem, type DrinkResult } from './systems/thirst';
 import { FishingSystem } from './systems/fishing';
 import { StationSystem } from './systems/stations';
@@ -160,6 +161,7 @@ export class Sim implements PlayerContext {
   readonly spoilage = new SpoilageSystem(this);
   readonly hunger = new HungerSystem(this);
   readonly thirst = new ThirstSystem(this);
+  readonly regrowth = new RegrowthSystem(this);
   readonly fishing = new FishingSystem(this);
   readonly stations = new StationSystem(this);
   readonly vitals = new VitalsSystem(this);
@@ -337,6 +339,7 @@ export class Sim implements PlayerContext {
     this.impacts.applyBodies();
     this.impacts.apply(this.physics.step(this.ships, dt, env, this, entries, this.drops, this.anchorSystem.list, this.entityPoses()));
     this.dropSystem.age(dt);
+    this.regrowth.update(dt);
     this.vitals.update(dt, entries);
     this.hunger.update(dt);
     this.thirst.update(dt);

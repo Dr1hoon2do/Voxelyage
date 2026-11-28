@@ -28,6 +28,8 @@ export class CraftPanel {
   private toolSel: number | null = null;
   private parts: Partial<ToolParts> = {};
   private openSlot: PartSlot | null = null;
+  /** 묶음 레시피(재료만 다른 같은 물건)에서 고른 레시피 id: 묶음 id -> 레시피 id */
+  private groupSel: Record<string, string> = {};
 
   /** 클릭 처리. 처리했으면 true */
   click(act: string, el: HTMLElement, ctx: InvContext): boolean {
@@ -47,6 +49,8 @@ export class CraftPanel {
     } else if (act === 'partSet') {
       this.parts[el.dataset.slot as PartSlot] = Number(el.dataset.item) || undefined;
       this.openSlot = null;
+    } else if (act === 'recipePick') {
+      this.groupSel[el.dataset.group!] = el.dataset.recipe!;
     } else if (act === 'craft') {
       const r = ctx.cmd({ type: 'craft', recipe: el.dataset.recipe! });
       ctx.toast(r.text ?? '', r.ok ? 'good' : 'warn');
@@ -67,20 +71,38 @@ export class CraftPanel {
 
   private recipes(ctx: InvContext): string {
     const { sim, player } = ctx;
-    const inv = sim.inventoryOf(player);
     const stations: Station[] = ['hand', ...sim.stationsNear(player)];
     const list = RECIPES.filter((r) => stations.includes(r.station) && (this.sub === '전체' || r.cat === this.sub));
     if (!list.length) return '<div class="iempty">이 분류에서 만들 수 있는 것이 없다</div>';
-    return list
-      .map((r) => {
-        const c = sim.canCraftNow(player, r);
-        const ins = r.inputs.map(([i, n]) => { const have = sim.poolCount(player, i); return `<span class="need ${have >= n ? 'ok' : 'no'}">${ITEMS[i].name} ${have}/${n}</span>`; }).join('');
-        const [oi, on] = r.output;
-        const tool = r.needTool ? `<span class="need ${inv.holdable().some((k) => ITEMS[k]?.tool === r.needTool) ? 'ok' : 'no'}">도구 필요</span>` : '';
-        const st = r.station !== 'hand' ? `<span class="need ok">${STATION_NAME[r.station] ?? r.station} 근처</span>` : '';
-        return `<div class="ir recipe"><i style="background:${hexOf(ITEMS[oi].hex)}"></i><div class="nm"><b>${r.name}</b><small>${ins}${tool}${st}</small></div><div class="wt">${fmtKg(ITEMS[oi].mass * on)} kg</div><button class="mini" data-act="craft" data-recipe="${r.id}" ${c.ok ? '' : 'disabled'} title="${c.text}">만들기</button></div>`;
-      })
-      .join('');
+    // 재료만 다른 같은 물건(판자 종류 등)은 한 줄로 묶고, 그 안에서 재료를 고른다
+    const seen = new Set<string>();
+    const rows: string[] = [];
+    for (const r of list) {
+      if (!r.group) {
+        rows.push(this.row(r, null, ctx));
+        continue;
+      }
+      if (seen.has(r.group.id)) continue;
+      seen.add(r.group.id);
+      const members = list.filter((x) => x.group?.id === r.group!.id);
+      const chosen = members.find((x) => x.id === this.groupSel[r.group!.id]) ?? members.find((x) => sim.canCraftNow(player, x).ok) ?? members[0];
+      rows.push(this.row(chosen, members, ctx));
+    }
+    return rows.join('');
+  }
+
+  /** 레시피 한 줄. members 가 있으면 재료 고르기 칩을 붙인다 */
+  private row(r: (typeof RECIPES)[number], members: (typeof RECIPES) | null, ctx: InvContext): string {
+    const { sim, player } = ctx;
+    const inv = sim.inventoryOf(player);
+    const c = sim.canCraftNow(player, r);
+    const ins = r.inputs.map(([i, n]) => { const have = sim.poolCount(player, i); return `<span class="need ${have >= n ? 'ok' : 'no'}">${ITEMS[i].name} ${have}/${n}</span>`; }).join('');
+    const [oi, on] = r.output;
+    const tool = r.needTool ? `<span class="need ${inv.holdable().some((k) => ITEMS[k]?.tool === r.needTool) ? 'ok' : 'no'}">도구 필요</span>` : '';
+    const st = r.station !== 'hand' ? `<span class="need ok">${STATION_NAME[r.station] ?? r.station} 근처</span>` : '';
+    const opts = members ? `<div class="opts">${members.map((m) => `<button class="chip sm ${m.id === r.id ? 'on' : ''} ${sim.canCraftNow(player, m).ok ? '' : 'dim'}" data-act="recipePick" data-group="${r.group!.id}" data-recipe="${m.id}">${m.group!.label}</button>`).join('')}</div>` : '';
+    const title = members ? `${r.group!.name} <small>${r.group!.label}</small>` : r.name;
+    return `<div class="ir recipe"><i style="background:${hexOf(ITEMS[oi].hex)}"></i><div class="nm"><b>${title}</b><small>${ins}${tool}${st}</small>${opts}</div><div class="wt">${fmtKg(ITEMS[oi].mass * on)} kg</div><button class="mini" data-act="craft" data-recipe="${r.id}" ${c.ok ? '' : 'disabled'} title="${c.text}">만들기</button></div>`;
   }
 
   /** 1단계: 만들 도구를 고른다 */

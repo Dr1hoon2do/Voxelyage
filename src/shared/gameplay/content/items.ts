@@ -59,7 +59,7 @@ defineItem({ id: Item.Nettle, name: '쐐기풀', mass: 0.03, kind: 'material', h
 /* ---------- 도구 부품 (머리, 손잡이, 로프) ---------- */
 defineItem({ id: Item.Knife, name: '칼', mass: 0.4, kind: 'tool', hex: 0x8c949c, tool: 'blade', quality: 1, value: 18, instance: true });
 defineItem({ id: Item.Flint, name: '부싯돌', mass: 0.3, kind: 'material', hex: 0x2b2b30, value: 2 });
-defineItem({ id: Item.Branch, name: '나뭇가지', mass: 0.5, kind: 'material', hex: 0x8a6a3a, value: 1 });
+defineItem({ id: Item.Branch, name: '나무막대', mass: 0.5, kind: 'material', hex: 0x8a6a3a, value: 1 });
 defineItem({ id: Item.NettleRope, name: '쐐기풀 로프', mass: 0.1, kind: 'material', hex: 0x5f8a4a, value: 4 });
 defineItem({ id: Item.GrassRope, name: '풀 로프', mass: 0.1, kind: 'material', hex: 0x9bb05a, value: 2 });
 

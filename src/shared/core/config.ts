@@ -161,6 +161,16 @@ export const CONFIG = {
   },
 
   /* ---------- 충돌 피해 / 소지 (블록 피해 규칙은 world/damage.ts, 재료 능력치는 world/materials.ts) ---------- */
+  /** 풀 다시 자라기 (systems/regrowth.ts) */
+  regrow: {
+    samplesPerSec: 6, // 플레이어마다 초당 살펴보는 칸 수
+    radius: 48, // 플레이어 둘레 반경(m)
+    chance: 0.25, // 살펴본 칸에 풀이 돋을 확률
+    rainMul: 2.5, // 비 올 때 배율
+    crowd: 7, // 5x5 안에 풀이 이만큼 있으면 더 안 심는다
+    scanUp: 8,
+    scanDown: 16,
+  },
   /** 수레: 짐 무게(kg)별로 끌 수 있는 정도. 기준 무게(inventory.base)의 배수로 정한다 */
   cart: {
     comfort: 12.5, // 이 배수(기본 150kg)까지는 편하게 끈다

@@ -155,9 +155,10 @@ describe('나무 종류별 수레 (world/woods.ts 표)', () => {
         expect(ITEMS[it].block).toBe(b);
       }
       for (const part of ['box', 'wheel', 'handle']) {
-        const r = RECIPES.find((x) => x.id === `cart_${part}_${wd.key}`);
+        const r = RECIPES.find((x) => x.id === (w === 0 ? `cart_${part}` : `cart_${part}_${wd.key}`));
         expect(r, `${wd.key} ${part}`).toBeDefined();
         expect(r!.inputs.some(([i]) => i === wd.plank)).toBe(true);
+        expect(r!.group?.id).toBe(`cart_${part}`); // 제작 창에서는 나무 종류가 한 줄로 묶인다
       }
     });
   });
