@@ -8,11 +8,13 @@ import { SEA_LEVEL } from '../core/constants';
 import { hash2 } from '../core/noise';
 import { Fish } from '../entity/fish';
 import { Seagull } from '../entity/seagull';
+import { LandAnimal, type Species } from '../entity/landAnimal';
 import type { Sim } from '../sim';
 
 const FISH_NEAR = 70;
 const MAX_FISH_PER_PLAYER = 16;
 const MAX_GULLS_PER_PLAYER = 4;
+const MAX_LAND_PER_PLAYER = 4;
 const DESPAWN = 120;
 const EVERY = 1.5;
 
@@ -78,7 +80,7 @@ export class FaunaSystem {
   private cull(): void {
     const sim = this.sim;
     for (const e of sim.entities.list) {
-      if (!(e instanceof Fish || e instanceof Seagull)) continue;
+      if (!(e instanceof Fish || e instanceof Seagull || e instanceof LandAnimal)) continue;
       let d = Infinity;
       for (const p of sim.players) d = Math.min(d, Math.hypot(p.x - e.x, p.z - e.z));
       if (d > DESPAWN) e.removed = true;
@@ -94,6 +96,10 @@ export class FaunaSystem {
       const fish = sim.entities.ofType(Fish).filter((f) => !f.removed && Math.hypot(f.x - p.x, f.z - p.z) < FISH_NEAR).length;
       if (fish < MAX_FISH_PER_PLAYER) this.spawnSchool(p.x, p.z);
       const gulls = sim.entities.ofType(Seagull).filter((g) => !g.removed && Math.hypot(g.x - p.x, g.z - p.z) < 100).length;
+      if (sim.gen.version >= 2) {
+        const land = sim.entities.ofType(LandAnimal).filter((a) => !a.removed && Math.hypot(a.x - p.x, a.z - p.z) < 90).length;
+        if (land < MAX_LAND_PER_PLAYER && hash2(this.n++, 8, sim.seed) < 0.5) this.spawnLand(p.x, p.z);
+      }
       if (gulls < MAX_GULLS_PER_PLAYER && hash2(this.n++, 7, sim.seed) < 0.4) this.spawnGull(p.x, p.z);
     }
   }
@@ -125,6 +131,30 @@ export class FaunaSystem {
       sim.entities.spawn(new Fish(sim.entities.newId(), water ? fx : x, y, water ? fz : z, school, sim.seed));
     }
     return school;
+  }
+
+  /** 플레이어 둘레의 풀밭에 육지 동물을 한 마리 만든다 (멧돼지, 닭, 소). 만들었으면 true */
+  private spawnLand(px: number, pz: number): boolean {
+    const sim = this.sim;
+    for (let k = 0; k < 6; k++) {
+      const a = hash2(this.n++, 41, sim.seed) * Math.PI * 2;
+      const d = 28 + hash2(this.n++, 42, sim.seed) * 40;
+      const x = Math.floor(px + Math.cos(a) * d), z = Math.floor(pz + Math.sin(a) * d);
+      const h = sim.gen.surfaceAt(x, z);
+      if (!sim.world.hasChunkAt(x, h, z)) continue;
+      if (sim.world.getBlock(x, h, z) !== Block.Grass || sim.world.getBlock(x, h + 1, z) !== Block.Air || sim.world.getBlock(x, h + 2, z) !== Block.Air) continue;
+      const r = hash2(this.n++, 43, sim.seed);
+      this.spawnLandAt(r < 0.3 ? 'boar' : r < 0.6 ? 'chicken' : 'cow', x + 0.5, h + 1, z + 0.5);
+      return true;
+    }
+    return false;
+  }
+
+  /** (x,y,z) 에 육지 동물을 만든다 (시험·특별한 자리용) */
+  spawnLandAt(species: Species, x: number, y: number, z: number): LandAnimal {
+    const e = new LandAnimal(this.sim.entities.newId(), x, y, z, species, this.sim.seed);
+    this.sim.entities.spawn(e);
+    return e;
   }
 
   private spawnGull(px: number, pz: number): void {

@@ -38,6 +38,7 @@ export type ClientCommand =
   | { type: 'eat' }
   | { type: 'drink'; dir: [number, number, number]; seconds: number }
   | { type: 'fill'; dir: [number, number, number] }
+  | { type: 'throw'; dir: [number, number, number] }
   | { type: 'rod'; dir: [number, number, number] }
   | { type: 'craft'; recipe: string }
   | { type: 'transfer'; target: TargetRef; slot: string; item: number; n: number; dir: 'in' | 'out' }
@@ -106,6 +107,11 @@ export function applyCommand(sim: Sim, p: PlayerState, c: ClientCommand): Comman
     }
     case 'fill': {
       const r = sim.fillHeld(p, c.dir);
+      return { ok: r.ok, text: r.text };
+    }
+    case 'throw': {
+      const l = Math.hypot(...c.dir) || 1;
+      const r = sim.combat.throwSpear(p, c.dir[0] / l, c.dir[1] / l, c.dir[2] / l);
       return { ok: r.ok, text: r.text };
     }
     case 'rod': {

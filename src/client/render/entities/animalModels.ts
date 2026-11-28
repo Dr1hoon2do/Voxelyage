@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import type { Entity } from '../../../shared/entity/entity';
 import { Fish } from '../../../shared/entity/fish';
+import { LandAnimal } from '../../../shared/entity/landAnimal';
 import type { EntityModel } from './entityModel';
 
 const BOX = new THREE.BoxGeometry(1, 1, 1);
@@ -77,6 +78,48 @@ export class GullModel implements EntityModel {
     const flap = Math.sin(time * 9 + e.id * 2) * 0.7;
     this.wingL.rotation.z = flap;
     this.wingR.rotation.z = -flap;
+  }
+
+  dispose(): void {
+    disposeAll(this.root);
+  }
+}
+
+/** 육지 동물: 네모 몸통에 머리와 다리. 걸을 때 다리가 번갈아 움직인다 (앞면은 -z) */
+export class LandAnimalModel implements EntityModel {
+  readonly root = new THREE.Group();
+  private readonly legs: THREE.Mesh[] = [];
+
+  constructor(e: Entity) {
+    const sp = e instanceof LandAnimal ? e.species : 'cow';
+    if (sp === 'boar') {
+      part(this.root, 0x5a3d2b, 0.5, 0.42, 0.95, 0, 0.5, 0); // 몸통
+      part(this.root, 0x4a3022, 0.4, 0.38, 0.4, 0, 0.5, -0.62); // 머리
+      part(this.root, 0xc79a8a, 0.22, 0.16, 0.16, 0, 0.45, -0.88); // 코
+      part(this.root, 0xefe8d0, 0.05, 0.05, 0.14, 0.13, 0.4, -0.86); // 엄니
+      part(this.root, 0xefe8d0, 0.05, 0.05, 0.14, -0.13, 0.4, -0.86);
+      for (const [x, z] of [[0.17, -0.3], [-0.17, -0.3], [0.17, 0.3], [-0.17, 0.3]]) this.legs.push(part(this.root, 0x3a271b, 0.12, 0.3, 0.12, x, 0.15, z));
+    } else if (sp === 'chicken') {
+      part(this.root, 0xf2efe6, 0.24, 0.26, 0.34, 0, 0.33, 0);
+      part(this.root, 0xf2efe6, 0.14, 0.18, 0.14, 0, 0.5, -0.2);
+      part(this.root, 0xd9382f, 0.04, 0.07, 0.1, 0, 0.62, -0.2); // 볏
+      part(this.root, 0xe0a030, 0.05, 0.04, 0.08, 0, 0.5, -0.31); // 부리
+      part(this.root, 0xd9d4c4, 0.2, 0.2, 0.14, 0, 0.36, 0.2); // 꼬리
+      for (const x of [0.06, -0.06]) this.legs.push(part(this.root, 0xe0a030, 0.03, 0.18, 0.03, x, 0.09, 0));
+    } else {
+      part(this.root, 0xe9e4d8, 0.7, 0.62, 1.2, 0, 0.95, 0);
+      part(this.root, 0x3a3733, 0.72, 0.3, 0.4, 0, 1.02, 0.1); // 얼룩
+      part(this.root, 0xe9e4d8, 0.42, 0.4, 0.4, 0, 1.15, -0.78); // 머리
+      part(this.root, 0xd9b8a8, 0.3, 0.16, 0.12, 0, 1.04, -1.0); // 주둥이
+      part(this.root, 0xcfcab8, 0.06, 0.12, 0.06, 0.16, 1.4, -0.7); // 뿔
+      part(this.root, 0xcfcab8, 0.06, 0.12, 0.06, -0.16, 1.4, -0.7);
+      for (const [x, z] of [[0.24, -0.4], [-0.24, -0.4], [0.24, 0.4], [-0.24, 0.4]]) this.legs.push(part(this.root, 0xd8d3c4, 0.16, 0.6, 0.16, x, 0.3, z));
+    }
+  }
+
+  update(e: Entity, _dt: number, time: number): void {
+    const swing = Math.sin(time * (4 + e.speed * 3)) * Math.min(1, e.speed) * 0.5;
+    this.legs.forEach((l, i) => (l.rotation.x = i % 2 === 0 ? swing : -swing));
   }
 
   dispose(): void {

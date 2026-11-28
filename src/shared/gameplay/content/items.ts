@@ -87,3 +87,6 @@ defineItem({ id: Item.Bone, name: '뼈', mass: 0.3, kind: 'material', hex: 0xe8e
 
 /* ---------- 접착류 (9단계) ---------- */
 defineItem({ id: Item.Resin, name: '송진', mass: 0.001, kind: 'material', hex: 0xe0a53a, unit: 'g', value: 0 });
+defineItem({ id: Item.Spear, name: '작살', mass: 1.2, kind: 'tool', hex: 0x9a7a4a, tool: 'blade', quality: 1, value: 20, instance: true });
+defineItem({ id: Item.LeatherFlask, name: '가죽 물통', mass: 0.4, kind: 'material', hex: 0x9a7448, instance: true, fluidCap: 500, value: 14 });
+defineItem({ id: Item.BoneRod, name: '뼈 막대', mass: 0.4, kind: 'material', hex: 0xe8e2cf, value: 6 });

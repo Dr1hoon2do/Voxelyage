@@ -51,7 +51,7 @@ export class MiningSystem {
   }
 
   /** 도구가 닳는다. 내구도가 다하면 부서져 사라진다 */
-  private wearTool(p: PlayerState, inst: { key: number; durability: number; strength: number; hardness: number }, raw: number): void {
+  wearTool(p: PlayerState, inst: { key: number; durability: number; strength: number; hardness: number }, raw: number): void {
     const wear = reduceDamage(raw, inst.strength, inst.hardness) * CONFIG.tools.wearScale;
     if (wear <= 0) return;
     inst.durability -= wear;

@@ -10,6 +10,7 @@ definePart(Item.Flint, { slot: 'head', damage: 8, hardness: 4 });
 /** 손잡이: 내구도 (일반 나뭇가지 = 1티어 재료) */
 definePart(Item.Branch, { slot: 'handle', durability: 1000 });
 /** 로프: 강도 (풀 줄기로 꼰 로프 = 1티어 재료) */
+definePart(Item.BoneRod, { slot: 'handle', durability: 3000 });
 definePart(Item.GrassRope, { slot: 'lashing', strength: 5 });
 definePart(Item.NettleRope, { slot: 'lashing', strength: 7 });
 
@@ -20,3 +21,4 @@ defineToolKind(Item.Pickaxe, { cls: 'pick', damageFactor: 1, required: ['head', 
 defineToolKind(Item.Shovel, { cls: 'shovel', damageFactor: 1, required: ['head', 'handle', 'lashing'], defaults: DEFAULTS });
 defineToolKind(Item.Knife, { cls: 'blade', damageFactor: 0.625, required: ['head', 'handle', 'lashing'], defaults: DEFAULTS });
 defineToolKind(Item.FishingRod, { cls: 'rod', damageFactor: 0.125, required: ['head', 'handle', 'lashing'], defaults: DEFAULTS });
+defineToolKind(Item.Spear, { cls: 'blade', damageFactor: 1.5, required: ['head', 'handle', 'lashing'], defaults: DEFAULTS });

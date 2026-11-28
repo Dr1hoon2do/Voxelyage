@@ -24,6 +24,7 @@ export const Item = {
   Cutlass: 24,
   Pistol: 25,
   Knife: 26,
+  Spear: 27,
   Backpack: 30,
   Barrel: 31,
   /** 음식과 소금 */
@@ -72,5 +73,7 @@ export const Item = {
   Hide: 89,
   Bone: 90,
   Resin: 91,
+  LeatherFlask: 92,
+  BoneRod: 93,
 } as const;
 

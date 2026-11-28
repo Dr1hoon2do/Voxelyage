@@ -34,3 +34,7 @@ defineRecipe({ id: 'salt_fish', name: '생선 소금 절임', station: 'stove', 
 defineRecipe({ id: 'dry_fruit', name: '열매 말리기', station: 'stove', inputs: [[Item.Fruit, 4], [Item.Plank, 1]], output: [Item.DriedFruit, 4] });
 // 소금은 바닷물을 졸여 얻는 것이 맞지만 물 퍼 담기가 아직 없어서, 모래를 졸이는 자리표시 레시피를 둔다
 defineRecipe({ id: 'salt', name: '소금 졸이기 (임시)', station: 'stove', inputs: [[Item.Sand, 4], [Item.Plank, 1]], output: [Item.Salt, 2] });
+
+/* ---------- 사냥 (8단계) ---------- */
+defineRecipe({ id: 'leather_flask', name: '가죽 물통 꿰매기', station: 'hand', needTool: 'blade', inputs: [[Item.Hide, 1], [Item.GrassRope, 1]], output: [Item.LeatherFlask, 1] });
+defineRecipe({ id: 'bone_rod', name: '뼈 막대 깎기', station: 'hand', needTool: 'blade', inputs: [[Item.Bone, 2]], output: [Item.BoneRod, 1] });

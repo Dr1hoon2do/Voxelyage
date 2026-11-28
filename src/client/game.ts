@@ -927,6 +927,15 @@ export class Game implements InputHost {
     this.drinking = true;
   }
 
+  /** 손에 든 작살을 던진다 (Q) */
+  throwHeld(): void {
+    const sim = this.sim, p = this.player;
+    if (!sim || !p || this.state !== 'playing') return;
+    const r = sim.apply(p, { type: 'throw', dir: [this.dir.x, this.dir.y, this.dir.z] });
+    if (r.text) this.hud.toast(r.text, 'warn');
+    this.presenter.invalidateHotbar();
+  }
+
   /** 마시기 멈춤 (R 키를 뗐다) */
   stopDrinking(): void {
     this.drinking = false;

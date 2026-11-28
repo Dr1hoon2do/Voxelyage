@@ -12,6 +12,7 @@ import { LivingEntity } from '../entity/livingEntity';
 import { ITEMS } from '../gameplay/items';
 import type { WeaponDef } from '../gameplay/itemRegistry';
 import { Item } from '../gameplay/content/itemIds';
+import { baseOf } from '../gameplay/batch';
 import type { PlayerState } from '../player';
 import type { Ship } from '../ships/ship';
 import type { Sim, Target } from '../sim';
@@ -183,18 +184,48 @@ export class CombatSystem {
     const inv = this.sim.inventoryOf(p);
     const tool = inv.tool();
     const def = w?.def;
-    const reach = def?.reach ?? 2.2;
-    const base = def?.damage ?? (tool.cls === 'axe' ? 9 : tool.cls === 'pick' ? 7 : tool.cls === 'shovel' ? 6 : 4);
+    const spear = baseOf(inv.heldKey()) === Item.Spear;
+    const reach = spear ? 3.2 : (def?.reach ?? 2.2);
+    const base = spear && tool.damage ? tool.damage : def?.damage ?? (tool.cls === 'axe' ? 9 : tool.cls === 'pick' ? 7 : tool.cls === 'shovel' ? 6 : 4);
     p.swingCd = def?.cooldown ?? 0.6;
     const strong = this.sim.vitals.canWork(p);
     this.sim.vitals.spend(p, CONFIG.vitals.swingCost * 1.3);
     const h = this.rayTest(p.x, p.y + CONFIG.player.eye, p.z, dx, dy, dz, reach, { team: 'player', ignorePlayer: p.id, water: false });
     if (h && h.kind === 'entity') {
       h.entity.takeDamage(base * (strong ? 1 : 0.5), this.sim, 'player', p.id);
+      if (spear && tool.instance) this.sim.mining.wearTool(p, tool.instance, base);
       this.sim.effects.push('hit', h.x, h.y, h.z, 1);
       return { ok: true, hit: true };
     }
     return { ok: true, hit: false };
+  }
+
+  /** 작살을 던진다: 눈에서 dir 로 날아가 처음 맞은 것에 피해를 주고, 맞은 자리(또는 떨어진 자리)에 떨어져 주울 수 있다 */
+  throwSpear(p: PlayerState, dx: number, dy: number, dz: number): { ok: boolean; text?: string } {
+    if (p.dead) return { ok: false };
+    const inv = this.sim.inventoryOf(p);
+    const key = inv.heldKey();
+    if (!key || baseOf(key) !== Item.Spear) return { ok: false, text: '작살을 들어야 던질 수 있다' };
+    if (p.swingCd > 0.05) return { ok: false };
+    const inst = this.sim.items.get(key);
+    const dmg = ((inst?.damage ?? 12) * 1.2) * (this.sim.vitals.canWork(p) ? 1 : 0.5);
+    p.swingCd = 0.8;
+    this.sim.vitals.spend(p, CONFIG.vitals.swingCost * 1.5);
+    const ex = p.x, ey = p.y + CONFIG.player.eye, ez = p.z;
+    const len = 18;
+    const h = this.rayTest(ex, ey, ez, dx, dy, dz, len, { team: 'player', ignorePlayer: p.id, water: false });
+    inv.remove(key, 1);
+    let t = h ? Math.max(0, h.dist - 0.3) : len;
+    if (h?.kind === 'entity') {
+      h.entity.takeDamage(dmg, this.sim, 'player', p.id);
+      this.sim.effects.push('hit', h.x, h.y, h.z, 1);
+      if (inst) inst.durability -= 40; // 던져 맞히면 날이 상한다
+      t = Math.max(0, h.dist - 0.1);
+    }
+    // 포물선은 단순하게: 날아간 거리에 따라 약간 떨어진 높이에 떨어진다
+    const drop = (t / len) ** 2 * 3;
+    this.sim.dropSystem.spawnDrop(key, 1, ex + dx * t, ey + dy * t - drop, ez + dz * t, dx * 0.5, 0.4, dz * 0.5);
+    return { ok: true };
   }
 
   private fire(p: PlayerState, def: WeaponDef, dx: number, dy: number, dz: number): { ok: boolean; hit: boolean; text?: string } {

@@ -13,6 +13,8 @@ export abstract class LivingEntity extends Entity {
   team = 'neutral';
   /** 마지막으로 맞은 월드 시간(초) — 맞는 몸짓·번쩍임용 */
   hurtAt = -99;
+  /** 마지막으로 때린 플레이어 (0 = 없음). 죽을 때 전리품 판정에 쓴다 */
+  lastHitBy = 0;
 
   get dead(): boolean {
     return this.health <= 0;
@@ -23,6 +25,7 @@ export abstract class LivingEntity extends Entity {
     if (this.dead || amount <= 0) return false;
     this.health = Math.max(0, this.health - amount);
     this.hurtAt = sim.time;
+    if (byPlayer) this.lastHitBy = byPlayer;
     this.onHurt(sim, byTeam);
     if (this.health <= 0) {
       this.onDeath(sim);
