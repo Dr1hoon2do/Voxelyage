@@ -7,6 +7,7 @@
  * - 잠들기는 우리가 정하고(SleepManager), 여기서는 엔진 몸체를 재우고 깨운다.
  */
 import RAPIER from '@dimforge/rapier3d-compat';
+import { FACING_VEC, facingOf } from '../world/blockmodels';
 import { BLOCK_BASE, Block, BLOCK_ENTITY, BLOCK_MASS } from '../world/blocks';
 import { CONFIG } from '../core/config';
 import { WORLD_GROUPS } from './groups';
@@ -170,15 +171,25 @@ export class ShipBodies {
       // 수레: 바퀴는 얇고 마찰이 거의 없고, 상자는 바닥에서 조금 띄워 바퀴만 땅에 닿게 한다
       let hx = dx / 2, hy = dy / 2, hz = dz / 2, oy = 0;
       let friction = C.friction;
+      let ox = 0, oz = 0;
       if (BLOCK_BASE[id] === Block.CartWheel) {
-        hx = Math.min(hx, 0.17);
+        // 바퀴는 칸의 붙은 쪽 끝에 얇게 붙어 있다 (모델과 같게). 북·남향은 z 가 얇고, 동·서향은 x 가 얇다
+        const f = facingOf(id);
+        const out = FACING_VEC[f];
+        if (f % 2 === 1) {
+          hx = Math.min(hx, 0.1);
+          if (dx === 1) ox = -out[0] * 0.4;
+        } else {
+          hz = Math.min(hz, 0.1);
+          if (dz === 1) oz = -out[1] * 0.4;
+        }
         friction = CONFIG.cart.wheelFriction;
       } else if (BLOCK_BASE[id] === Block.CartBox) {
         hy -= 0.125;
         oy = 0.125;
       }
       const desc = RAPIER.ColliderDesc.cuboid(hx, hy, hz)
-        .setTranslation(s.minX + x + dx / 2 - s.comX, s.minY + y + dy / 2 - s.comY + oy, s.minZ + z + dz / 2 - s.comZ)
+        .setTranslation(s.minX + x + dx / 2 - s.comX + ox, s.minY + y + dy / 2 - s.comY + oy, s.minZ + z + dz / 2 - s.comZ + oz)
         .setMass(BLOCK_MASS[id] * dx * dy * dz)
         .setFriction(friction)
         .setFrictionCombineRule(RAPIER.CoefficientCombineRule.Min)

@@ -8,7 +8,7 @@
  * 모델이 있는 블록은 이웃의 면을 가리지 않는다(BLOCK_FULL 이 아니다). 그래서 작은 받침 주변에서도 바닥이 보인다.
  */
 import { BLOCK_BASE, BLOCK_SOLID, Block, hexToLinear } from './blocks';
-import { WOODS, cartBlockId, shade } from './woods';
+import { WOODS, cartBlockId, shade, wheelBlockId } from './woods';
 
 /** 방향. 선박 로컬에서는 N = 선수(-z), E = 우현(+x), S = 선미(+z), W = 좌현(-x) */
 export const Facing = { N: 0, E: 1, S: 2, W: 3 } as const;
@@ -33,18 +33,20 @@ export function facingFromDir(dx: number, dz: number): FacingId {
 export const rotateFacing = (f: FacingId, turns: number): FacingId => (((f + turns) % 4) + 4) % 4 as FacingId;
 
 /** 방향을 가질 수 있는 기준 블록 → 방향별 변형 id [북, 동, 남, 서] */
-const VARIANTS: Record<number, [number, number, number, number]> = {
-  [Block.Helm]: [Block.Helm, Block.HelmE, Block.HelmS, Block.HelmW],
-};
+/** 블록 id → 방향별 변형 id [북, 동, 남, 서]. 변형 어느 것으로 찾아도 같은 묶음이 나온다 (조타륜, 나무별 수레 바퀴) */
+const VARIANTS: ([number, number, number, number] | undefined)[] = new Array(256).fill(undefined);
+const addVariants = (quad: [number, number, number, number]): void => quad.forEach((id) => (VARIANTS[id] = quad));
+addVariants([Block.Helm, Block.HelmE, Block.HelmS, Block.HelmW]);
+WOODS.forEach((_, w) => addVariants([0, 1, 2, 3].map((f) => wheelBlockId(w, f)) as [number, number, number, number]));
 
-export const hasFacing = (base: number): boolean => VARIANTS[BLOCK_BASE[base]] !== undefined;
+export const hasFacing = (id: number): boolean => VARIANTS[id] !== undefined;
 /** 기준 블록(또는 변형)을 f 방향의 id 로. 방향이 없는 블록은 그대로 */
 export function withFacing(id: number, f: FacingId): number {
-  const v = VARIANTS[BLOCK_BASE[id]];
+  const v = VARIANTS[id];
   return v ? v[f] : id;
 }
 export function facingOf(id: number): FacingId {
-  const v = VARIANTS[BLOCK_BASE[id]];
+  const v = VARIANTS[id];
   const i = v ? v.indexOf(id) : 0;
   return (i < 0 ? 0 : i) as FacingId;
 }
@@ -207,19 +209,20 @@ function cartBoxModel(color: number): ModelBox[] {
   ];
 }
 
-/** 수레 바퀴: 옆에 붙는 둥근 바퀴(축이 x). 칸 아래까지 내려와 땅에 닿는다 */
+/** 수레 바퀴(북향): 얇은 둥근 바퀴가 칸의 남쪽 끝에 붙어 있다(축이 z, 바깥이 북쪽). 다른 방향은 돌려서 만든다. 칸 아래까지 내려와 땅에 닿는다 */
 function cartWheelModel(color: number): ModelBox[] {
   const rim = shade(color, 0.56), hub = shade(color, 1.15);
   const out: ModelBox[] = [];
-  const cy = 6.5, cz = 8;
+  const cy = 6.5, cx = 8;
+  const z0 = 13, z1 = 16; // 붙는 쪽(남) 끝
   for (let i = -3; i <= 3; i++)
     for (let j = -3; j <= 3; j++) {
       const d = Math.hypot(i, j);
-      if (d >= 2.3 && d <= 3.4) out.push(box(6.5, cy + j * 1.9 - 1, cz + i * 1.9 - 1, 9.5, cy + j * 1.9 + 1, cz + i * 1.9 + 1, rim)); // 테두리
+      if (d >= 2.3 && d <= 3.4) out.push(box(cx + i * 1.9 - 1, cy + j * 1.9 - 1, z0, cx + i * 1.9 + 1, cy + j * 1.9 + 1, z1, rim)); // 테두리
     }
-  out.push(box(5.5, cy - 1, cz - 1, 10.5, cy + 1, cz + 1, hub)); // 축
-  out.push(box(7, cy - 0.6, 2, 9, cy + 0.6, 14, hub)); // 살대
-  out.push(box(7, 1, cz - 0.6, 9, 12, cz + 0.6, hub));
+  out.push(box(cx - 1, cy - 1, z0 - 1, cx + 1, cy + 1, z1, hub)); // 축
+  out.push(box(2, cy - 0.6, z0 + 0.5, 14, cy + 0.6, z1 - 0.5, hub)); // 살대
+  out.push(box(cx - 0.6, 1, z0 + 0.5, cx + 0.6, 12, z1 - 0.5, hub));
   return out;
 }
 
@@ -250,13 +253,14 @@ BLOCK_MODEL[Block.RainCatcher] = catcherModel();
 BLOCK_MODEL[Block.Distiller] = distillerModel();
 WOODS.forEach((wd, w) => {
   BLOCK_MODEL[cartBlockId(w, 0)] = cartBoxModel(wd.color);
-  BLOCK_MODEL[cartBlockId(w, 1)] = cartWheelModel(wd.color);
+  const wheelN = cartWheelModel(wd.color);
+  for (let f = 0; f < 4; f++) BLOCK_MODEL[wheelBlockId(w, f)] = rotateModel(wheelN, f);
   BLOCK_MODEL[cartBlockId(w, 2)] = cartHandleModel(wd.color);
 });
 BLOCK_MODEL[Block.TallGrass] = bladesModel([0x6dbb3a, 0x5aa52e, 0x7bc84a], 9);
 BLOCK_MODEL[Block.Nettle] = bladesModel([0x3f7a3a, 0x2f6a30, 0x4f8a42], 11, true);
 const HELM_N = helmModel();
-VARIANTS[Block.Helm].forEach((id, f) => (BLOCK_MODEL[id] = rotateModel(HELM_N, f)));
+VARIANTS[Block.Helm]!.forEach((id, f) => (BLOCK_MODEL[id] = rotateModel(HELM_N, f)));
 
 /** 이웃의 면을 가리고 AO 를 만드는 '꽉 찬 불투명 정육면체'인가 (충돌용 BLOCK_SOLID 와 다르다) */
 export const BLOCK_FULL = new Uint8Array(256);

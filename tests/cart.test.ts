@@ -7,6 +7,7 @@ import { Sim, type Target } from '../src/shared/sim';
 import { cartBoxGroupOk } from '../src/shared/systems/building';
 import { BlockStateSystem } from '../src/shared/systems/blockStates';
 import type { Ship } from '../src/shared/ships/ship';
+import { wheelBlockId } from '../src/shared/world/woods';
 import { World } from '../src/shared/world/world';
 
 const groundGen = () => (_cx: number, cy: number): Uint8Array => {
@@ -38,7 +39,7 @@ function buildCart(wheels = true) {
   const Z = 20;
   sim.world.setBlock(0, 40, Z, Block.CartBox);
   sim.world.setBlock(0, 40, Z + 1, Block.CartBox);
-  if (wheels) for (const z of [0, 1]) for (const x of [-1, 1]) sim.world.setBlock(x, 40, Z + z, Block.CartWheel);
+  if (wheels) for (const z of [0, 1]) for (const x of [-1, 1]) sim.world.setBlock(x, 40, Z + z, wheelBlockId(0, x < 0 ? 3 : 1)); // 왼쪽은 서향, 오른쪽은 동향(바깥을 향함)
   sim.world.setBlock(0, 40, Z + 2, Block.CartHandle);
   const p = sim.addPlayer(0.5, 40, Z + 3.7);
   p.yaw = 0; // 앞 = -z
@@ -133,7 +134,7 @@ describe('수레 끌기', () => {
 
 describe('나무 종류별 수레 (world/woods.ts 표)', () => {
   it('나무마다 블록, 아이템, 레시피, 모델이 빠짐없이 만들어진다', async () => {
-    const { WOODS, cartBlockId, cartItemId } = await import('../src/shared/world/woods');
+    const { WOODS, cartBlockId, cartItemId, wheelBlockId } = await import('../src/shared/world/woods');
     const { BLOCK_BASE, BLOCK_INFO } = await import('../src/shared/world/blocks');
     const { BLOCK_MODEL } = await import('../src/shared/world/blockmodels');
     const { MATERIAL } = await import('../src/shared/world/materials');
@@ -149,6 +150,7 @@ describe('나무 종류별 수레 (world/woods.ts 표)', () => {
         expect(BLOCK_INFO[b].name).toContain(wd.name);
         expect(BLOCK_MODEL[b]).toBeDefined();
         expect(BLOCK_BASE[b]).toBe(38 + p);
+        if (p === 1) for (let f = 0; f < 4; f++) expect(BLOCK_MODEL[wheelBlockId(w, f)]).toBeDefined();
         expect(MATERIAL[b]?.yield?.[0]).toBe(it);
         expect(ITEMS[it].block).toBe(b);
       }
@@ -163,7 +165,7 @@ describe('나무 종류별 수레 (world/woods.ts 표)', () => {
   it('참나무 수레 상자는 참나무 판자로 만들고, 다른 나무와 섞어 이어 붙여도 된다', () => {
     const w = new World({ autoGenerate: true, generate: groundGen() });
     w.setBlock(0, 40, 0, 38 + 0);
-    w.setBlock(1, 40, 0, 38 + 6); // 참나무 상자
+    w.setBlock(1, 40, 0, 38 + 12); // 참나무 상자
     expect(cartBoxGroupOk(w, 1, 40, 0)).toBe(true);
   });
 });
@@ -191,5 +193,18 @@ describe('이어 붙은 수레 상자는 용량을 합쳐 쓴다', () => {
     const out = sim.blockStates.transfer(p, boxes[0], 'cargo', Item.Stone, 2, 'out'); // 다른 칸에 쌓인 짐도 꺼낼 수 있다
     expect(out.moved).toBe(2);
     expect(sim.cart.cargoKg(s)).toBeCloseTo(60, 5);
+  });
+});
+
+describe('수레 바퀴는 누른 면에 붙는다', () => {
+  it('상자의 동쪽 면을 누르면 동향, 남쪽 면을 누르면 남향 바퀴가 놓인다', () => {
+    const { sim, p } = buildCart(false);
+    const Z = 20;
+    const click = (x: number, z: number, nx: number, nz: number): Target => ({ kind: 'world', id: Block.CartBox, x, y: 40, z, nx, ny: 0, nz, dist: 1 });
+    expect(sim.building.placeAt(click(0, Z, 1, 0), Block.CartWheel, p)).toBe(true);
+    expect(sim.world.getBlock(1, 40, Z)).toBe(wheelBlockId(0, 1));
+    expect(sim.building.placeAt(click(0, Z, -1, 0), Block.CartWheel, p)).toBe(true);
+    expect(sim.world.getBlock(-1, 40, Z)).toBe(wheelBlockId(0, 3));
+    expect(sim.building.placeAt(click(0, Z + 1, 0, 1), Block.CartWheel, p)).toBe(false); // 그 자리는 손잡이가 있다
   });
 });

@@ -135,6 +135,8 @@ export class Ship {
   oars = new Int32Array(0);
   /** 수레 바퀴 칸과 손잡이 칸 (로컬 좌표) */
   wheels = new Int32Array(0);
+  /** 바퀴마다 축 방향 (0 로컬 x, 1 로컬 z) */
+  wheelAxis = new Uint8Array(0);
   cartHandles = new Int32Array(0);
   /** 손잡이가 끄는 힘 (월드, 수평)과 그 힘이 걸리는 점 (CartSystem 이 틱마다 정한다). 끌지 않으면 0 */
   pullFx = 0;
@@ -425,6 +427,7 @@ export class Ship {
     const keels: number[] = [];
     const oars: number[] = [];
     const wheels: number[] = [];
+    const wheelAxis: number[] = [];
     const cartHandles: number[] = [];
     const vanes: number[] = [];
     const anchorBlocks: number[] = [];
@@ -457,7 +460,10 @@ export class Ship {
         if (id === Block.Rudder) rudders.push(lx, ly, lz);
         if (id === Block.Keel) keels.push(lx, ly, lz);
         if (id === Block.Oar) oars.push(lx, ly, lz);
-        if (BLOCK_BASE[id] === Block.CartWheel) wheels.push(lx, ly, lz);
+        if (BLOCK_BASE[id] === Block.CartWheel) {
+          wheels.push(lx, ly, lz);
+          wheelAxis.push(facingOf(id) % 2 === 1 ? 0 : 1); // 동·서향 바퀴는 축이 x, 북·남향은 z
+        }
         if (BLOCK_BASE[id] === Block.CartHandle) cartHandles.push(lx, ly, lz);
         if (id === Block.Vane) vanes.push(lx, ly, lz);
         if (id === Block.Anchor) anchorBlocks.push(lx, ly, lz);
@@ -486,6 +492,7 @@ export class Ship {
     this.keels = Int32Array.from(keels);
     this.oars = Int32Array.from(oars);
     this.wheels = Int32Array.from(wheels);
+    this.wheelAxis = Uint8Array.from(wheelAxis);
     this.cartHandles = Int32Array.from(cartHandles);
     this.oarCmd = new Float32Array(oars.length / 3);
     this.vanes = Int32Array.from(vanes);
@@ -877,16 +884,20 @@ export class Ship {
     }
     if (this.wheels.length) {
       let grounded = false;
+      let axisZ = 0;
       for (let i = 0; i < this.wheels.length && !grounded; i += 3) {
         const lx = this.wheels[i] + 0.5 - comX, ly = this.wheels[i + 1] + 0.5 - comY, lz = this.wheels[i + 2] + 0.5 - comZ;
         const wx = this.x + R[0] * lx + R[1] * ly + R[2] * lz;
         const wy = this.y + R[3] * lx + R[4] * ly + R[5] * lz;
         const wz = this.z + R[6] * lx + R[7] * ly + R[8] * lz;
-        if (world.isSolid(Math.floor(wx), Math.floor(wy - 0.65), Math.floor(wz))) grounded = true;
+        if (world.isSolid(Math.floor(wx), Math.floor(wy - 0.65), Math.floor(wz))) {
+          grounded = true;
+          axisZ = this.wheelAxis[i / 3];
+        }
       }
       if (grounded) {
         const K = CONFIG.cart;
-        const ax = R[0], az = R[6]; // 바퀴 축 (로컬 x)이 가리키는 수평 방향
+        const ax = axisZ ? R[2] : R[0], az = axisZ ? R[8] : R[6]; // 바퀴 축(로컬 x 또는 z)이 가리키는 수평 방향
         const al = Math.hypot(ax, az) || 1;
         const ux = ax / al, uz = az / al;
         const vLat = this.vx * ux + this.vz * uz; // 옆으로 미끄러지는 속도

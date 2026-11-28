@@ -3,7 +3,7 @@
  */
 import { MATERIAL } from '../world/materials';
 import { BLOCK_BASE, BLOCK_REPLACEABLE, BLOCK_SOLID, Block } from '../world/blocks';
-import { FACING_VEC, facingFromDir, hasFacing, withFacing, type FacingId } from '../world/blockmodels';
+import { FACING_VEC, facingFromDir, hasFacing, rotateFacing, withFacing, type FacingId } from '../world/blockmodels';
 import { ITEMS } from '../gameplay/items';
 import { playerOverlapsBox, type PlayerState } from '../player';
 import type { Ship } from '../ships/ship';
@@ -66,7 +66,10 @@ export class BuildingSystem {
     const replace = t.kind === 'world' && BLOCK_REPLACEABLE[this.sim.world.getBlock(t.x, t.y, t.z)] === 1;
     const x = replace ? t.x : t.x + t.nx, y = replace ? t.y : t.y + t.ny, z = replace ? t.z : t.z + t.nz;
     // 방향이 있는 블록은 놓는 사람이 보는 방향을 향한다 (선박 위에서는 선박 기준 방향)
-    const id = hasFacing(baseId) ? withFacing(baseId, this.facingFor(player, t.kind === 'ship' ? t.ship : undefined)) : baseId;
+    let facing = this.facingFor(player, t.kind === 'ship' ? t.ship : undefined);
+    // 수레 바퀴는 누른 면에 붙는다: 옆면을 눌렀으면 그 면의 바깥쪽을 향하고, 위·아래면이면 보는 방향의 옆(굴러갈 방향)을 향한다
+    if (BLOCK_BASE[baseId] === Block.CartWheel) facing = !replace && (t.nx || t.nz) ? facingFromDir(t.nx, t.nz) : rotateFacing(facing, 1);
+    const id = hasFacing(baseId) ? withFacing(baseId, facing) : baseId;
     if (t.kind === 'world') {
       const b = this.sim.world.getBlock(x, y, z);
       if (b !== Block.Air && b !== Block.Water && BLOCK_REPLACEABLE[b] !== 1) return false;

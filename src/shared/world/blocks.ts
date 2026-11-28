@@ -1,4 +1,4 @@
-import { CART_PARTS, CART_PART_NAME, WOODS, cartBlockId, shade } from './woods';
+import { BLOCKS_PER_WOOD, CART_PARTS, CART_PART_NAME, WOODS, cartBlockId, shade } from './woods';
 export const Block = {
   Air: 0,
   Grass: 1,
@@ -111,8 +111,9 @@ const CART_BASE_MASS = [0.35, 0.2, 0.1];
 const CART_HARDNESS = [0.3, 0.25, 0.2];
 const CART_COLOR_SHADE = [1, 0.7, 0.85];
 WOODS.forEach((wd, w) => {
-  for (let p = 0; p < 3; p++) {
-    BLOCK_INFO[cartBlockId(w, p)] = { name: `${wd.name} ${CART_PART_NAME[CART_PARTS[p]]}`, hex: shade(wd.color, CART_COLOR_SHADE[p]), solid: true, craft: true, mass: CART_BASE_MASS[p] * wd.weight, hardness: CART_HARDNESS[p] };
+  for (let i = 0; i < BLOCKS_PER_WOOD; i++) {
+    const p = i < 3 ? i : 1; // 3~5 는 방향이 다른 바퀴
+    BLOCK_INFO[cartBlockId(w, i)] = { name: `${wd.name} ${CART_PART_NAME[CART_PARTS[p]]}`, hex: shade(wd.color, CART_COLOR_SHADE[p]), solid: true, craft: true, mass: CART_BASE_MASS[p] * wd.weight, hardness: CART_HARDNESS[p] };
   }
 });
 
@@ -149,6 +150,7 @@ WOODS.forEach((_, w) => {
   BLOCK_BASE[cartBlockId(w, 0)] = Block.CartBox;
   BLOCK_BASE[cartBlockId(w, 1)] = Block.CartWheel;
   BLOCK_BASE[cartBlockId(w, 2)] = Block.CartHandle;
+  for (let i = 3; i < BLOCKS_PER_WOOD; i++) BLOCK_BASE[cartBlockId(w, i)] = Block.CartWheel;
 });
 BLOCK_BASE[Block.HelmE] = BLOCK_BASE[Block.HelmS] = BLOCK_BASE[Block.HelmW] = Block.Helm;
 
