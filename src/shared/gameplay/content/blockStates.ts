@@ -4,6 +4,7 @@
  */
 import { Block } from '../../world/blocks';
 import { defineBlockState } from '../../world/blockStates';
+import { ITEMS } from '../itemRegistry';
 import { COOK, FUEL_SECONDS_PER_KG } from './cooking';
 
 /** 화덕: 조리칸(음식, 굽기 재료 2kg)과 연료칸(나무와 숯, 불쏘시개 4kg). 불 붙이기와 굽기는 content/workstations.ts */
@@ -23,4 +24,11 @@ defineBlockState({
   block: Block.Distiller,
   title: '증류기',
   slots: [{ name: 'fuel', label: '연료칸', capacity: 4, accepts: (item) => FUEL_SECONDS_PER_KG[item] !== undefined }],
+});
+
+/** 수레 상자: 블록 하나당 짐칸 50kg (이어 붙이면 칸마다 따로, 최대 3x3 = 450kg). 안에 든 무게는 수레를 무겁게 한다 */
+defineBlockState({
+  block: Block.CartBox,
+  title: '수레 상자',
+  slots: [{ name: 'cargo', label: '짐칸', capacity: 50, accepts: (item) => ITEMS[item]?.kind !== 'container' }],
 });

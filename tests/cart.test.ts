@@ -1,0 +1,133 @@
+import { describe, expect, it } from 'vitest';
+import { Block } from '../src/shared/world/blocks';
+import { TICK_DT } from '../src/shared/core/constants';
+import { emptyInput } from '../src/shared/player';
+import { Item } from '../src/shared/gameplay/items';
+import { Sim, type Target } from '../src/shared/sim';
+import { cartBoxGroupOk } from '../src/shared/systems/building';
+import { BlockStateSystem } from '../src/shared/systems/blockStates';
+import type { Ship } from '../src/shared/ships/ship';
+import { World } from '../src/shared/world/world';
+
+const groundGen = () => (_cx: number, cy: number): Uint8Array => {
+  const d = new Uint8Array(4096);
+  for (let ly = 0; ly < 16; ly++) for (let lz = 0; lz < 16; lz++) for (let lx = 0; lx < 16; lx++) {
+    const y = cy * 16 + ly;
+    d[lx + (lz << 4) + (ly << 8)] = y < 39 ? Block.Stone : y === 39 ? Block.Grass : 0;
+  }
+  return d;
+};
+
+describe('수레 상자 연결 제한', () => {
+  it('한 층에서 가로 3 x 세로 3 까지만 이어 붙는다', () => {
+    const w = new World({ autoGenerate: true, generate: groundGen() });
+    for (let x = 0; x < 3; x++) for (let z = 0; z < 3; z++) w.setBlock(x, 40, z, Block.CartBox);
+    expect(cartBoxGroupOk(w, 1, 40, 1)).toBe(true); // 3x3 은 된다
+    w.setBlock(3, 40, 0, Block.CartBox); // 넓이 4
+    expect(cartBoxGroupOk(w, 3, 40, 0)).toBe(false);
+    w.setBlock(3, 40, 0, Block.Air);
+    w.setBlock(0, 41, 0, Block.CartBox); // 위로 쌓기
+    expect(cartBoxGroupOk(w, 0, 41, 0)).toBe(false);
+  });
+});
+
+/** 수레: 상자 2칸(z 0,1), 양옆 바퀴 4개, 뒤쪽(z 2) 손잡이. 앞(-z)으로 민다 */
+function buildCart(wheels = true) {
+  const sim = new Sim(1, { autoGenerate: true, generate: groundGen() });
+  for (let cx = -1; cx <= 0; cx++) for (let cz = 0; cz <= 3; cz++) sim.world.ensureChunk(cx, 2, cz); // 청크 경계를 피해 z 20 근처에 짓는다
+  const Z = 20;
+  sim.world.setBlock(0, 40, Z, Block.CartBox);
+  sim.world.setBlock(0, 40, Z + 1, Block.CartBox);
+  if (wheels) for (const z of [0, 1]) for (const x of [-1, 1]) sim.world.setBlock(x, 40, Z + z, Block.CartWheel);
+  sim.world.setBlock(0, 40, Z + 2, Block.CartHandle);
+  const p = sim.addPlayer(0.5, 40, Z + 3.7);
+  p.yaw = 0; // 앞 = -z
+  const handle: Target = { kind: 'world', id: Block.CartHandle, x: 0, y: 40, z: Z + 2, nx: 0, ny: 1, nz: 0, dist: 1 };
+  return { sim, p, handle };
+}
+/** 조립된 수레에서 상자 칸 하나의 자리 (구조물 로컬 좌표) */
+function boxPlace(s: Ship) {
+  for (let i = 0; i < s.solid.length; i += 3) {
+    if (s.body.getBlock(s.solid[i], s.solid[i + 1], s.solid[i + 2]) === Block.CartBox) return { kind: 'ship' as const, ship: s, x: s.solid[i], y: s.solid[i + 1], z: s.solid[i + 2] };
+  }
+  throw new Error('상자 없음');
+}
+const walk = (sim: Sim, secs: number, forward = 1) => {
+  for (let i = 0; i < Math.round(secs / TICK_DT); i++) sim.tick(TICK_DT, [{ ...emptyInput(), moveZ: forward }]);
+};
+
+describe('수레 끌기', () => {
+  it('손잡이를 쓰면 땅의 블록이 수레(구조물)로 조립되고 손잡이를 잡는다', () => {
+    const { sim, p, handle } = buildCart();
+    const r = sim.use(p, handle)!;
+    expect(r.type).toBe('carted');
+    expect(sim.ships).toHaveLength(1);
+    expect(sim.ships[0].wheels.length / 3).toBe(4);
+    expect(p.cart).toBe(sim.ships[0].id);
+    // 다시 쓰면 놓는다
+    sim.use(p, { ...handle, kind: 'ship', ship: sim.ships[0], x: 0, y: 0, z: 0 });
+    expect(p.cart).toBe(0);
+  });
+
+  it('바퀴가 있으면 플레이어가 걷는 대로 수레가 따라온다', () => {
+    const { sim, p, handle } = buildCart();
+    sim.use(p, handle);
+    const s = sim.ships[0];
+    const z0 = s.z;
+    walk(sim, 3);
+    expect(s.z).toBeLessThan(z0 - 3); // 앞(-z)으로 나아갔다
+    expect(Math.hypot(p.x - s.x, p.z - s.z)).toBeLessThan(5); // 멀리 떨어지지 않는다
+    expect(p.cart).toBe(s.id);
+  });
+
+  it('바퀴가 없으면 땅에 끌려서 거의 못 움직이고, 플레이어도 손잡이에서 멀어지지 못한다', () => {
+    const { sim, p, handle } = buildCart(false);
+    sim.use(p, handle);
+    const s = sim.ships[0];
+    const z0 = s.z;
+    walk(sim, 3);
+    expect(z0 - s.z).toBeLessThan(2.5);
+    expect(Math.hypot(p.x - s.x, p.z - s.z)).toBeLessThan(5);
+  });
+
+  it('짐이 300kg을 넘으면 못 끈다', () => {
+    const { sim, p, handle } = buildCart();
+    sim.use(p, handle);
+    const s = sim.ships[0];
+    const st = sim.blockStates.stateAt(boxPlace(s));
+    expect(st).toBeDefined();
+    // 돌 21개 = 315kg (칸당 한도와 상관없이 상태에 직접 넣는다)
+    for (const slot of s.body.states.values()) slot.slots.cargo = { [Item.Stone]: 21 };
+    expect(sim.cart.cargoKg(s)).toBeGreaterThan(300);
+    expect(sim.cart.pullScale(sim.cart.cargoKg(s))).toBe(0);
+    const z0 = s.z;
+    walk(sim, 3);
+    expect(z0 - s.z).toBeLessThan(1.5);
+  });
+
+  it('짐 무게 단계: 150kg까지 편함, 300kg까지 힘이 35% 줄고, 넘으면 못 끈다', () => {
+    const { sim } = buildCart();
+    expect(sim.cart.pullScale(150)).toBe(1);
+    expect(sim.cart.pullScale(151)).toBeCloseTo(0.65, 9);
+    expect(sim.cart.pullScale(300)).toBeCloseTo(0.65, 9);
+    expect(sim.cart.pullScale(301)).toBe(0);
+  });
+
+  it('손잡이를 잡으면 달리기와 점프를 못 하고, 상자 칸은 50kg까지 담긴다', () => {
+    const { sim, p, handle } = buildCart();
+    sim.use(p, handle);
+    const f = sim.vitals.filterInput(p, { ...emptyInput(), sprint: true, jump: true });
+    expect(f.sprint).toBe(false);
+    expect(f.jump).toBe(false);
+    const s = sim.ships[0];
+    const place = boxPlace(s);
+    // 상자 하나의 칸에 51kg(돌 3개 + ...)는 안 들어간다
+    const inv = sim.inventoryOf(p);
+    inv.add(Item.Stone, 4); // 15kg씩
+    const key = inv.allKeys().find((k) => k === Item.Stone)!;
+    p.x = s.x; p.z = s.z; // 가까이
+    const r = sim.blockStates.transfer(p, place as never, 'cargo', key, 4, 'in');
+    expect(r.moved).toBe(3); // 45kg
+    void BlockStateSystem;
+  });
+});

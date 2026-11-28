@@ -68,6 +68,9 @@ const M: Record<number, MaterialInfo> = {
   [Block.WaterBarrel]: { tag: 'wood', hp: 100, hardness: 10, strength: 0, brittle: 2, toughness: legacy(30), yield: [Item.WaterBarrel, 1] },
   [Block.RainCatcher]: { tag: 'wood', hp: 60, hardness: 5, strength: 0, brittle: 2, toughness: legacy(20), yield: [Item.RainCatcher, 1] },
   [Block.Distiller]: { tag: 'stone', hp: 200, hardness: 10, strength: 0, brittle: 1, toughness: legacy(70), yield: [Item.Distiller, 1] },
+  [Block.CartBox]: { tag: 'wood', hp: 100, hardness: 10, strength: 0, brittle: 2, toughness: legacy(30), yield: [Item.CartBox, 1] },
+  [Block.CartWheel]: { tag: 'wood', hp: 80, hardness: 8, strength: 0, brittle: 2, toughness: legacy(25), yield: [Item.CartWheel, 1] },
+  [Block.CartHandle]: { tag: 'wood', hp: 40, hardness: 5, strength: 0, brittle: 2, toughness: legacy(15), yield: [Item.CartHandle, 1] },
   [Block.Stove]: { tag: 'stone', hp: 200, hardness: 10, strength: 0, brittle: 1, toughness: legacy(70), yield: [Item.Stove, 1] },
   // 자갈: 블록은 드랍하지 않고, 누적 피해 25%마다 부싯돌이 1개씩 (총 4개)
   [Block.Gravel]: { tag: 'soil', hp: 100, hardness: 0, strength: 0, brittle: 0.4, toughness: legacy(150, true), stepDrops: [{ step: 0.25, item: Item.Flint, n: 1 }] },

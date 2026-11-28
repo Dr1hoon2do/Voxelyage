@@ -11,19 +11,38 @@ import { assembleShip } from '../ships/shipBuilder';
 import type { InteractResult, Sim, Target } from '../sim';
 import { isStruct, findUnsupported } from '../world/structure';
 
+/** 이어 붙은 수레 상자 덩어리가 가로 3 x 세로 3 x 높이 1 안에 드나 (한 층, 최대 3x3) */
+export function cartBoxGroupOk(body: { getBlock(x: number, y: number, z: number): number }, x: number, y: number, z: number): boolean {
+  const seen = new Set<string>([`${x},${y},${z}`]);
+  const stack: [number, number, number][] = [[x, y, z]];
+  let x0 = x, x1 = x, y0 = y, y1 = y, z0 = z, z1 = z;
+  while (stack.length) {
+    const [cx, cy, cz] = stack.pop()!;
+    for (const [dx, dy, dz] of [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]]) {
+      const nx = cx + dx, ny = cy + dy, nz = cz + dz;
+      const k = `${nx},${ny},${nz}`;
+      if (seen.has(k) || body.getBlock(nx, ny, nz) !== Block.CartBox) continue;
+      seen.add(k);
+      stack.push([nx, ny, nz]);
+      x0 = Math.min(x0, nx); x1 = Math.max(x1, nx); y0 = Math.min(y0, ny); y1 = Math.max(y1, ny); z0 = Math.min(z0, nz); z1 = Math.max(z1, nz);
+    }
+  }
+  return x1 - x0 <= 2 && z1 - z0 <= 2 && y1 === y0;
+}
+
 export class BuildingSystem {
   /** 마지막 놓기가 실패한 이유 */
-  placeReason: '' | 'unsupported' | 'blocked' = '';
+  placeReason: '' | 'unsupported' | 'blocked' | 'cartlimit' = '';
 
   constructor(private readonly sim: Sim) {}
 
   /** 손에 든 재료로 조준한 면 바깥 칸에 블록을 놓는다 */
-  placeHeld(p: PlayerState, t: Target): 'ok' | 'noitem' | 'short' | 'blocked' | 'unsupported' {
+  placeHeld(p: PlayerState, t: Target): 'ok' | 'noitem' | 'short' | 'blocked' | 'unsupported' | 'cartlimit' {
     const inv = this.sim.inventoryOf(p);
     const d = inv.held ? ITEMS[inv.held] : undefined;
     if (!d || d.kind !== 'material' || d.block === undefined) return 'noitem';
     if (!inv.has(d.id, d.perBlock!)) return 'short';
-    if (!this.placeAt(t, d.block, p)) return this.placeReason === 'unsupported' ? 'unsupported' : 'blocked';
+    if (!this.placeAt(t, d.block, p)) return this.placeReason === 'unsupported' ? 'unsupported' : this.placeReason === 'cartlimit' ? 'cartlimit' : 'blocked';
     inv.remove(d.id, d.perBlock!);
     return 'ok';
   }
@@ -60,6 +79,11 @@ export class BuildingSystem {
         this.placeReason = 'unsupported';
         return false;
       }
+      if (ok && id === Block.CartBox && !cartBoxGroupOk(this.sim.world, x, y, z)) {
+        this.sim.world.setBlock(x, y, z, b);
+        this.placeReason = 'cartlimit';
+        return false;
+      }
       return ok;
     }
     const ship = t.ship!;
@@ -74,7 +98,36 @@ export class BuildingSystem {
       z0 = Math.min(z0, w.z); z1 = Math.max(z1, w.z);
     }
     if (BLOCK_SOLID[id] && playerOverlapsBox(player, x0 + 0.05, y0 + 0.05, z0 + 0.05, x1 - 0.05, y1 - 0.05, z1 - 0.05)) return false;
-    return ship.body.setBlock(x, y, z, id);
+    const placed = ship.body.setBlock(x, y, z, id);
+    if (placed && id === Block.CartBox && !cartBoxGroupOk(ship.body, x, y, z)) {
+      ship.body.setBlock(x, y, z, Block.Air);
+      this.placeReason = 'cartlimit';
+      return false;
+    }
+    return placed;
+  }
+
+  /**
+   * 수레 손잡이를 눌렀을 때: 땅 위의 수레면 연결된 블록을 구조물로 조립하고 바로 잡고, 이미 구조물이면 잡는다.
+   * 이미 잡고 있으면 놓는다.
+   */
+  interactCartHandle(player: PlayerState, t: Target): InteractResult {
+    if (player.cart) {
+      const s = this.sim.getShip(player.cart);
+      this.sim.cart.release(player, s);
+      return { type: 'cartOff', text: '손잡이를 놓았다' };
+    }
+    if (player.mounted || player.rope || player.oar) return { type: 'failed', text: '손에 쥔 것을 먼저 놓아야 한다' };
+    if (t.kind === 'ship') {
+      this.sim.cart.grab(player, t.ship!, t.x, t.y, t.z);
+      return { type: 'carted', text: '손잡이를 잡았다' };
+    }
+    const ship = assembleShip(this.sim.world, this.sim.nextShipId, t.x, t.y, t.z);
+    if (!ship) return { type: 'failed', text: '너무 커서 조립할 수 없다' };
+    this.sim.nextShipId++;
+    this.sim.ships.push(ship);
+    this.sim.cart.grab(player, ship, 0, 0, 0); // 손잡이 칸이 로컬 (0,0,0)
+    return { type: 'carted', text: `수레로 조립하고 손잡이를 잡았다 (블록 ${ship.solid.length / 3}개)` };
   }
 
   /** 조타륜을 눌렀을 때: 선박 위 조타륜이면 탑승, 월드의 조타륜이면 연결된 블록을 선박으로 조립 */

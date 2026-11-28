@@ -43,6 +43,10 @@ export const Block = {
   WaterBarrel: 35,
   RainCatcher: 36,
   Distiller: 37,
+  /** 수레: 짐 상자(칸당 50kg, 최대 3x3x1), 바퀴, 끌기 손잡이 */
+  CartBox: 38,
+  CartWheel: 39,
+  CartHandle: 40,
 } as const;
 
 export interface BlockInfo {
@@ -99,6 +103,9 @@ export const BLOCK_INFO: BlockInfo[] = [
   { name: '나무 물통', hex: 0x8a6035, solid: true, craft: true, mass: 0.7, hardness: 0.3 },
   { name: '빗물받이', hex: 0x9a7448, solid: true, craft: true, mass: 0.4, hardness: 0.25 },
   { name: '증류기', hex: 0x7a5a44, solid: true, craft: true, mass: 1.2, hardness: 0.4 },
+  { name: '수레 상자', hex: 0xa07a48, solid: true, craft: true, mass: 0.35, hardness: 0.3 },
+  { name: '수레 바퀴', hex: 0x6a4a2a, solid: true, craft: true, mass: 0.2, hardness: 0.25 },
+  { name: '수레 손잡이', hex: 0x8a6a3a, solid: true, craft: true, mass: 0.1, hardness: 0.2 },
 ];
 
 /** 충돌은 없지만 조준해서 때리거나 주울 수 있는 블록 (식물, 바닥의 부싯돌) */
@@ -124,7 +131,7 @@ export const isLeafBlock = (id: number): boolean => LEAF_FLAG[id] === 1;
 
 /** 배 위에서는 칸이 아니라 따로(엔티티로) 그리는 블록: 돛(천), 풍향계(깃발), 노. 충돌도 없다 */
 export const BLOCK_ENTITY = new Uint8Array(256);
-BLOCK_ENTITY[Block.Sail] = BLOCK_ENTITY[Block.Vane] = BLOCK_ENTITY[Block.Oar] = 1;
+BLOCK_ENTITY[Block.Sail] = BLOCK_ENTITY[Block.Vane] = BLOCK_ENTITY[Block.Oar] = BLOCK_ENTITY[Block.CartHandle] = 1; // 손잡이는 걸리지 않고 지나갈 수 있다
 
 /** 방향 변형 블록의 기준(북) 블록. 변형이 아니면 자기 자신 */
 export const BLOCK_BASE = new Uint8Array(256);

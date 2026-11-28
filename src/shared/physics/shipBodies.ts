@@ -7,7 +7,7 @@
  * - 잠들기는 우리가 정하고(SleepManager), 여기서는 엔진 몸체를 재우고 깨운다.
  */
 import RAPIER from '@dimforge/rapier3d-compat';
-import { BLOCK_ENTITY, BLOCK_MASS } from '../world/blocks';
+import { Block, BLOCK_ENTITY, BLOCK_MASS } from '../world/blocks';
 import { CONFIG } from '../core/config';
 import { WORLD_GROUPS } from './groups';
 import type { Ship } from '../ships/ship';
@@ -167,10 +167,20 @@ export class ShipBodies {
     const eventThreshold = s.mass * C.gravity * 1.5;
     for (const [x, y, z, dx, dy, dz] of mergeBoxes(ids, W, H, D)) {
       const id = ids[x + W * (z + D * y)];
-      const desc = RAPIER.ColliderDesc.cuboid(dx / 2, dy / 2, dz / 2)
-        .setTranslation(s.minX + x + dx / 2 - s.comX, s.minY + y + dy / 2 - s.comY, s.minZ + z + dz / 2 - s.comZ)
+      // 수레: 바퀴는 얇고 마찰이 거의 없고, 상자는 바닥에서 조금 띄워 바퀴만 땅에 닿게 한다
+      let hx = dx / 2, hy = dy / 2, hz = dz / 2, oy = 0;
+      let friction = C.friction;
+      if (id === Block.CartWheel) {
+        hx = Math.min(hx, 0.17);
+        friction = CONFIG.cart.wheelFriction;
+      } else if (id === Block.CartBox) {
+        hy -= 0.125;
+        oy = 0.125;
+      }
+      const desc = RAPIER.ColliderDesc.cuboid(hx, hy, hz)
+        .setTranslation(s.minX + x + dx / 2 - s.comX, s.minY + y + dy / 2 - s.comY + oy, s.minZ + z + dz / 2 - s.comZ)
         .setMass(BLOCK_MASS[id] * dx * dy * dz)
-        .setFriction(C.friction)
+        .setFriction(friction)
         .setFrictionCombineRule(RAPIER.CoefficientCombineRule.Min)
         .setRestitution(0)
         .setRestitutionCombineRule(RAPIER.CoefficientCombineRule.Min)

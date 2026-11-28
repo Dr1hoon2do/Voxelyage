@@ -97,6 +97,18 @@ defineInteraction({
   hint: (c) => `노 — {사용}으로 ${c.player.oar ? '놓기' : '잡기'}`,
 });
 
+/** 수레 손잡이: 잡으면 몸이 손잡이에 붙고, 걸어 다니는 대로 수레가 따라온다. 다시 쓰면 놓는다 */
+defineInteraction({
+  id: 'cartHandle',
+  priority: 93,
+  match: (c) => useKind(c.target.id) === 'cart',
+  run: (c) => {
+    const r = c.sim.building.interactCartHandle(c.player, c.target);
+    return { type: r.type, text: r.text, ok: r.type !== 'failed' };
+  },
+  hint: (c) => `수레 손잡이 — {사용}으로 ${c.player.cart ? '놓기' : '잡기'}`,
+});
+
 /** NPC 와 말하기: 상인이면 거래 창을 연다. 클라이언트는 type 'trade' 와 data(NPC id)를 받아 화면을 띄운다 */
 defineInteraction({
   id: 'npcTalk',

@@ -37,6 +37,10 @@ export interface PlayerState {
   /** 잡고 있는 노가 달린 선박 (0 = 없음)과 그 노의 칸. W/S 로 젓는다 */
   oar: number;
   oarCell: [number, number, number];
+  /** 수레 손잡이를 잡고 있는 구조물 (0 = 없음), 그 칸, 잡은 자리(플레이어 기준 오른쪽·앞쪽 m). 플레이어가 움직이는 대로 손잡이가 따라온다 */
+  cart: number;
+  cartCell: [number, number, number];
+  cartOff: [number, number];
   /** 물에서 나온 직후 남은 시간(초). 이 동안은 벽을 기어오를 수 있다 */
   wetT: number;
   /** 짐 무게로 줄어든 속도·점프 배율 (인벤토리에서 매 틱 정해진다) */
@@ -93,7 +97,7 @@ export interface PlayerContext {
 export function createPlayer(id = 1, x = 0, y = 0, z = 0): PlayerState {
   return {
     id, x, y, z, vx: 0, vy: 0, vz: 0, yaw: 0, pitch: 0,
-    onGround: false, fly: false, inWater: false, headUnder: false, groundShip: 0, mounted: 0, rope: 0, ropeGroup: 0, ropeKind: 'halyard', oar: 0, oarCell: [0, 0, 0], wetT: 0, speedMul: 1, jumpMul: 1, mass: CONFIG.player.bodyMass, hunger: 1, thirst: 1, saltStage: 0, saltT: 0, saltMl: 0, health: CONFIG.vitals.maxHealth, stamina: CONFIG.vitals.maxStamina, breath: 1, exhausted: false, dead: false, hurtAt: -99, hurtCause: '', swingCd: 0,
+    onGround: false, fly: false, inWater: false, headUnder: false, groundShip: 0, mounted: 0, rope: 0, ropeGroup: 0, ropeKind: 'halyard', oar: 0, oarCell: [0, 0, 0], cart: 0, cartCell: [0, 0, 0], cartOff: [0, 1], wetT: 0, speedMul: 1, jumpMul: 1, mass: CONFIG.player.bodyMass, hunger: 1, thirst: 1, saltStage: 0, saltT: 0, saltMl: 0, health: CONFIG.vitals.maxHealth, stamina: CONFIG.vitals.maxStamina, breath: 1, exhausted: false, dead: false, hurtAt: -99, hurtCause: '', swingCd: 0,
     px: x, py: y, pz: z,
   };
 }

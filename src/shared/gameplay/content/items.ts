@@ -96,3 +96,8 @@ defineItem({ id: Item.WaterBarrel, name: '나무 물통', mass: 12, kind: 'mater
 defineItem({ id: Item.RainCatcher, name: '빗물받이', mass: 6, kind: 'material', hex: 0x9a7448, block: Block.RainCatcher, perBlock: 1, value: 20 });
 defineItem({ id: Item.Distiller, name: '증류기', mass: 18, kind: 'material', hex: 0x7a5a44, block: Block.Distiller, perBlock: 1, value: 60 });
 defineItem({ id: Item.CompositeResin, name: '복합수지', mass: 0.001, kind: 'material', hex: 0x6a4a2a, unit: 'g', value: 0 });
+
+/* ---------- 수레 ---------- */
+defineItem({ id: Item.CartBox, name: '수레 상자', mass: 10, kind: 'material', hex: 0xa07a48, block: Block.CartBox, perBlock: 1, value: 25 });
+defineItem({ id: Item.CartWheel, name: '수레 바퀴', mass: 5, kind: 'material', hex: 0x6a4a2a, block: Block.CartWheel, perBlock: 1, value: 15 });
+defineItem({ id: Item.CartHandle, name: '수레 손잡이', mass: 3, kind: 'material', hex: 0x8a6a3a, block: Block.CartHandle, perBlock: 1, value: 10 });

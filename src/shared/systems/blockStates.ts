@@ -11,6 +11,7 @@ import type { Ship } from '../ships/ship';
 import type { Sim, Target } from '../sim';
 import { blockStateDef, newBlockState, type BlockState, type BlockStateDef, type BlockStateSnapshot, type SlotContents } from '../world/blockStates';
 import type { World } from '../world/world';
+import { Block } from '../world/blocks';
 import { workstationOf, type WorkCtx } from '../world/workstations';
 
 /** 창을 열고 물건을 옮길 수 있는 거리 (m) */
@@ -162,6 +163,17 @@ export class BlockStateSystem {
     }
   }
 
+  /** 몸체(월드 또는 구조물)의 수레 상자에 든 짐의 무게 (kg) */
+  cargoKg(body: World): number {
+    let kg = 0;
+    for (const [k, state] of body.states) {
+      if (state.kind !== Block.CartBox) continue;
+      for (const slot of Object.values(state.slots)) kg += this.mass(slot);
+      void k;
+    }
+    return kg;
+  }
+
   /** 플레이어 가까이(reach m)의 내용물 있는 블록들 (화덕, 증류기, 물통 …), 가까운 순서. 월드와 배 위 모두 */
   nearbyStations(p: PlayerState, reach = 2.2): { place: Place; title: string; dist: number; block: number }[] {
     const out: { place: Place; title: string; dist: number; block: number }[] = [];
@@ -185,7 +197,13 @@ export class BlockStateSystem {
       const l = s.worldToLocal(p.x, p.y + 0.9, p.z, { x: 0, y: 0, z: 0 });
       scan(s.body, s, Math.floor(l.x), Math.floor(l.y), Math.floor(l.z));
     }
-    return out.sort((a, b) => a.dist - b.dist);
+    out.sort((a, b) => a.dist - b.dist);
+    // 같은 이름이 여럿이면 가까운 순서로 번호를 붙인다 (수레 상자 1, 수레 상자 2 …)
+    const total: Record<string, number> = {};
+    for (const o of out) total[o.title] = (total[o.title] ?? 0) + 1;
+    const seen: Record<string, number> = {};
+    for (const o of out) if (total[o.title] > 1) o.title = `${o.title} ${(seen[o.title] = (seen[o.title] ?? 0) + 1)}`;
+    return out;
   }
 
   private ctx(t: Place, state: BlockState, gs: number, dt: number): WorkCtx {

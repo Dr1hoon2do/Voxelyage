@@ -34,6 +34,9 @@ const COST: Record<number, Cost> = {
   [Block.WaterBarrel]: { v: 0.04, h: 0.3, hang: 0.2 },
   [Block.RainCatcher]: { v: 0.04, h: 0.3, hang: 0.2 },
   [Block.Distiller]: { v: 0.04, h: 0.3, hang: 0.2 },
+  [Block.CartBox]: { v: 0.04, h: 0.3, hang: 0.2 },
+  [Block.CartWheel]: { v: 0.03, h: 0.3, hang: 0.2 },
+  [Block.CartHandle]: { v: 0.03, h: 0.2, hang: 0.2 },
   [Block.Cannon]: { v: 0.04, h: 0.25, hang: 0.2 },
   // 목재 종류별 통나무, 판자, 잎은 야자수와 같은 규칙을 따른다 (무게와 내구는 다르다)
   [Block.PineLog]: { v: 0.02, h: 0.12, hang: 0.1 },

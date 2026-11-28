@@ -79,5 +79,8 @@ export const Item = {
   RainCatcher: 95,
   Distiller: 96,
   CompositeResin: 97,
+  CartBox: 98,
+  CartWheel: 99,
+  CartHandle: 100,
 } as const;
 

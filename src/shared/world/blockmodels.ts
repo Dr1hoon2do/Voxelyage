@@ -56,8 +56,8 @@ export function rotateBlockBy(id: number, S: ReadonlyArray<number>): number {
 }
 
 /* ---------------- 사용 ---------------- */
-export type UseKind = 'helm' | 'anchor' | 'oar' | 'cannon' | 'container';
-const USE: Record<number, UseKind> = { [Block.Helm]: 'helm', [Block.Anchor]: 'anchor', [Block.Oar]: 'oar', [Block.Cannon]: 'cannon', [Block.Stove]: 'container', [Block.WaterBarrel]: 'container', [Block.RainCatcher]: 'container', [Block.Distiller]: 'container' };
+export type UseKind = 'helm' | 'anchor' | 'oar' | 'cannon' | 'container' | 'cart';
+const USE: Record<number, UseKind> = { [Block.Helm]: 'helm', [Block.Anchor]: 'anchor', [Block.Oar]: 'oar', [Block.Cannon]: 'cannon', [Block.Stove]: 'container', [Block.WaterBarrel]: 'container', [Block.RainCatcher]: 'container', [Block.Distiller]: 'container', [Block.CartBox]: 'container', [Block.CartHandle]: 'cart' };
 /** 이 블록을 '사용'(우클릭/놓기 버튼)하면 일어나는 일. 없으면 null */
 export const useKind = (id: number): UseKind | null => USE[BLOCK_BASE[id]] ?? null;
 export const isHelm = (id: number): boolean => useKind(id) === 'helm';
@@ -193,6 +193,38 @@ function distillerModel(): ModelBox[] {
   ];
 }
 
+/** 수레 상자: 바닥에서 조금 띄운 나무 상자(위가 열림) */
+function cartBoxModel(): ModelBox[] {
+  const W = 0xa07a48, D = 0x7a5a30;
+  return [
+    box(0.5, 4, 0.5, 15.5, 6, 15.5, D), // 바닥판
+    box(0.5, 6, 0.5, 15.5, 13, 2, W), box(0.5, 6, 14, 15.5, 13, 15.5, W), // 앞뒤 판
+    box(0.5, 6, 2, 2, 13, 14, W), box(14, 6, 2, 15.5, 13, 14, W), // 양옆 판
+  ];
+}
+
+/** 수레 바퀴: 옆에 붙는 둥근 바퀴(축이 x). 칸 아래까지 내려와 땅에 닿는다 */
+function cartWheelModel(): ModelBox[] {
+  const rim = 0x5a3b1f, hub = 0xb98a4a;
+  const out: ModelBox[] = [];
+  const cy = 6.5, cz = 8;
+  for (let i = -3; i <= 3; i++)
+    for (let j = -3; j <= 3; j++) {
+      const d = Math.hypot(i, j);
+      if (d >= 2.3 && d <= 3.4) out.push(box(6.5, cy + j * 1.9 - 1, cz + i * 1.9 - 1, 9.5, cy + j * 1.9 + 1, cz + i * 1.9 + 1, rim)); // 테두리
+    }
+  out.push(box(5.5, cy - 1, cz - 1, 10.5, cy + 1, cz + 1, hub)); // 축
+  out.push(box(7, cy - 0.6, 2, 9, cy + 0.6, 14, hub)); // 살대
+  out.push(box(7, 1, cz - 0.6, 9, 12, cz + 0.6, hub));
+  return out;
+}
+
+/** 수레 손잡이: 가로로 쥐는 막대와 받침 */
+function cartHandleModel(): ModelBox[] {
+  const W = 0x8a6a3a;
+  return [box(1, 7, 6.5, 15, 9, 9.5, W), box(1, 0, 6.8, 3.5, 7, 9.2, W), box(12.5, 0, 6.8, 15, 7, 9.2, W)];
+}
+
 /** 모양이 작은 블록의 충돌 상자 (1/16 칸 단위). 여기 없는 모델 블록은 칸 전체로 충돌한다 */
 export const BLOCK_COLLIDER: ([number, number, number, number, number, number][] | undefined)[] = new Array(256).fill(undefined);
 BLOCK_COLLIDER[Block.Bamboo] = [[6.1, 0, 6.1, 9.9, 16, 9.9]];
@@ -208,6 +240,9 @@ BLOCK_MODEL[Block.Bamboo] = bambooModel();
 BLOCK_MODEL[Block.WaterBarrel] = barrelModel();
 BLOCK_MODEL[Block.RainCatcher] = catcherModel();
 BLOCK_MODEL[Block.Distiller] = distillerModel();
+BLOCK_MODEL[Block.CartBox] = cartBoxModel();
+BLOCK_MODEL[Block.CartWheel] = cartWheelModel();
+BLOCK_MODEL[Block.CartHandle] = cartHandleModel();
 BLOCK_MODEL[Block.TallGrass] = bladesModel([0x6dbb3a, 0x5aa52e, 0x7bc84a], 9);
 BLOCK_MODEL[Block.Nettle] = bladesModel([0x3f7a3a, 0x2f6a30, 0x4f8a42], 11, true);
 const HELM_N = helmModel();

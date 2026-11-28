@@ -10,7 +10,7 @@
  * 청크(지형 수정)·피해는 IndexedDB 의 별도 저장소라서 client/save.ts 의 DB 버전이 따로 관리한다.
  */
 
-export const SAVE_VERSION = 14;
+export const SAVE_VERSION = 15;
 
 export class SaveTooNewError extends Error {
   constructor(readonly found: number) {
@@ -38,6 +38,11 @@ const MIGRATIONS: Record<number, (s: Raw) => Raw> = {
   3: (s) => {
     const players = (s.players as Record<string, unknown>[] | undefined) ?? [];
     return { ...s, players: players.map((p) => ({ ...p, hunger: p.hunger ?? 1 })), npcs: s.npcs ?? [] };
+  },
+  // 14 → 15: 플레이어의 수레 손잡이 상태
+  14: (s) => {
+    const players = (s.players as Record<string, unknown>[] | undefined) ?? [];
+    return { ...s, players: players.map((p) => ({ ...p, cart: 0, cartCell: [0, 0, 0], cartOff: [0, 1] })) };
   },
   // 13 → 14: 플레이어가 놓은 자연물 블록 표시
   13: (s) => ({ ...s, placed: s.placed ?? [] }),

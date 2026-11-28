@@ -20,7 +20,7 @@ export class VitalsSystem {
   /** 기력이 바닥났으면 달리기·점프를 막은 입력을 돌려준다. 죽은 플레이어는 아무 입력도 못 한다 */
   filterInput(p: PlayerState, input: PlayerInput): PlayerInput {
     if (p.dead) return { ...input, moveX: 0, moveZ: 0, jump: false, down: false, sprint: false, toggleFly: false, dismount: false };
-    const heavy = this.sim.inventoryOf(p).overloadTier() >= 2; // 짐이 너무 무거우면 달리기·점프 불가
+    const heavy = this.sim.inventoryOf(p).overloadTier() >= 2 || !!p.cart; // 짐이 너무 무겁거나 수레를 끌면 달리기·점프 불가
     if (!p.exhausted && !heavy) return input;
     return { ...input, sprint: false, jump: false };
   }

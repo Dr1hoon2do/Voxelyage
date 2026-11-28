@@ -43,6 +43,7 @@ import { SimEvents } from './systems/events';
 import { SpoilageSystem } from './systems/spoilage';
 import { HungerSystem, type EatResult } from './systems/hunger';
 import { CraftingSystem } from './systems/crafting';
+import { CartSystem } from './systems/cart';
 import { ThirstSystem, type DrinkResult } from './systems/thirst';
 import { FishingSystem } from './systems/fishing';
 import { StationSystem } from './systems/stations';
@@ -90,7 +91,7 @@ export interface Target extends RayHit {
 }
 
 export interface InteractResult {
-  type: 'mounted' | 'assembled' | 'failed';
+  type: 'mounted' | 'assembled' | 'failed' | 'carted' | 'cartOff';
   text: string;
 }
 
@@ -151,6 +152,7 @@ export class Sim implements PlayerContext {
   readonly mining = new MiningSystem(this);
   readonly blockStates = new BlockStateSystem(this);
   readonly crafting = new CraftingSystem(this);
+  readonly cart = new CartSystem(this);
   readonly building = new BuildingSystem(this);
   readonly collapse = new CollapseSystem(this);
   readonly dropSystem = new DropSystem(this);
@@ -324,12 +326,14 @@ export class Sim implements PlayerContext {
       const p = this.players[i];
       const inv = this.inventories.get(p.id);
       p.swingCd = Math.max(0, p.swingCd - dt);
-      p.speedMul = (inv ? inv.speedMul() : 1) * this.thirst.debuffMul(p); // 짐이 무겁거나 굶주리고 목마르면 느려진다
+      p.speedMul = (inv ? inv.speedMul() : 1) * this.thirst.debuffMul(p) * this.cart.speedScale(p); // 짐이 무겁거나 굶주리고 목마르거나 수레가 처지면 느려진다
       p.jumpMul = inv ? inv.jumpMul() : 1;
       p.mass = CONFIG.player.bodyMass + (inv ? inv.totalMass() : 0);
+      if (p.cart && inputs[i]?.dismount) this.cart.release(p, this.getShip(p.cart)); // 내리기 키로 손잡이를 놓는다
       entries.push({ p, input: this.vitals.filterInput(p, inputs[i] ?? emptyInput()) });
     }
     // 구조물(선박·잔해)과 플레이어의 물리: 힘 계산, 엔진 적분(지형·구조물·플레이어 충돌 포함), 충격 피해
+    this.cart.update(); // 수레 손잡이가 플레이어를 따라가게 끄는 힘을 정한다
     this.impacts.applyBodies();
     this.impacts.apply(this.physics.step(this.ships, dt, env, this, entries, this.drops, this.anchorSystem.list, this.entityPoses()));
     this.dropSystem.age(dt);
@@ -466,7 +470,7 @@ export class Sim implements PlayerContext {
     return this.mining.breakTarget(t, by);
   }
   /** 손에 든 재료로 조준한 면 바깥 칸에 블록을 놓는다 */
-  placeHeld(p: PlayerState, t: Target): 'ok' | 'noitem' | 'short' | 'blocked' | 'unsupported' {
+  placeHeld(p: PlayerState, t: Target): 'ok' | 'noitem' | 'short' | 'blocked' | 'unsupported' | 'cartlimit' {
     return this.building.placeHeld(p, t);
   }
   /** 조준한 면 바깥 칸에 블록을 놓는다 */

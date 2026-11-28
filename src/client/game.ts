@@ -283,6 +283,7 @@ export class Game implements InputHost {
       else if (use.type === 'container') this.openInventory(stationId(BlockStateSystem.place(t!)));
       else {
         this.hud.toast(use.text, use.ok ? 'good' : 'warn');
+        if (use.type === 'carted') this.hud.toast(this.touchMode ? '걸어 다니면 수레가 따라온다 (놓기 버튼으로 놓기)' : '걸어 다니면 수레가 따라온다 (E 또는 우클릭으로 놓기)');
         if (use.type === 'mounted') this.hud.toast(this.touchMode ? '왼쪽 스틱: 좌·우 = 조타륜 (방향타 블록이 있어야 듣는다)' : 'A·D 조타륜 / E 내리기');
         if (use.type === 'oared') this.hud.toast(this.touchMode ? '왼쪽 스틱 위·아래 = 젓기 (아래 = 거꾸로)' : 'W 젓기 / S 거꾸로 젓기 / E 노 놓기');
         if (use.type === 'roped') {
@@ -317,6 +318,7 @@ export class Game implements InputHost {
       const id = body.getBlock(t.x + t.nx, t.y + t.ny, t.z + t.nz);
       if (useKind(id) === 'helm') this.hud.toast(`조타륜을 ${this.facingText(id, t.kind === 'ship')}으로 놓았다`);
     } else if (r === 'noitem') this.hud.toast('손에 든 재료가 없다. 1~9로 재료를 고르세요', 'warn');
+    else if (r === 'cartlimit') this.hud.toast('수레 상자는 가로 3 x 세로 3 x 높이 1 까지만 이어 붙일 수 있다', 'warn');
     else if (r === 'unsupported') this.hud.toast('지탱할 곳이 없다. 땅에 닿게 이어 짓거나 배 위에 지으세요', 'warn');
     else if (r === 'short') {
       const d = ITEMS[inv.held];

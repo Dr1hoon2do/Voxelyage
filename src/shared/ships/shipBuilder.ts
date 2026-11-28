@@ -65,7 +65,8 @@ export function buildSloop(ship: Ship): void {
  * 블록은 월드에서 사라지고, 선박은 그 자리에 그대로 놓인다. 실패하면 null.
  */
 export function assembleShip(world: World, id: number, hx: number, hy: number, hz: number): Ship | null {
-  if (!isHelm(world.getBlock(hx, hy, hz))) return null;
+  const origin = world.getBlock(hx, hy, hz);
+  if (!isHelm(origin) && origin !== Block.CartHandle) return null; // 조타륜(배) 또는 수레 손잡이(수레)가 조립의 기준 칸이다
   const found: number[] = [];
   const seen = new Set<number>();
   const keyOf = (x: number, y: number, z: number) => ((x + 4096) * 8192 + (y + 4096)) * 8192 + (z + 4096);
