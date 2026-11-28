@@ -14,6 +14,8 @@ import type { Sim } from '../sim';
 
 /** 제작에 바닥 아이템을 쓸 수 있는 거리 (m) */
 export const CRAFT_REACH = 4;
+/** 죽어서 떨어진 짐이 일반 더미보다 더 오래 남는 시간 (초) */
+const DEATH_DROP_EXTRA_LIFE = 3600;
 
 export class DropSystem {
   list: Drop[] = [];
@@ -53,6 +55,31 @@ export class DropSystem {
       this.list.splice(oi, 1);
     }
     return d;
+  }
+
+  /**
+   * 죽었을 때: 가진 것을 전부 그 자리에 떨어뜨린다 (주머니, 모든 가방과 그 안의 것, 가방 자체, 장비, 금화까지).
+   * 사망 벌칙이다. 일반 더미보다 훨씬 오래 남는다(나이를 음수로 시작해 수명을 늘려 둔다). 돌아와서 주우면 된다.
+   */
+  dropAllOnDeath(p: PlayerState): number {
+    const inv = this.sim.inventoryOf(p);
+    const all: [number, number][] = [];
+    const scan = (c: Record<number, number>) => {
+      for (const k in c) if (c[k] > 0) all.push([Number(k), c[k]]);
+    };
+    scan(inv.pockets);
+    for (const b of inv.bags) {
+      scan(b.contents);
+      all.push([b.item, 1]); // 가방 자체도 떨어진다
+    }
+    all.forEach(([item, n], i) => {
+      const a = hash2(p.id * 131 + i, 7, this.sim.seed) * Math.PI * 2;
+      const r = 0.4 + hash2(p.id * 131 + i, 8, this.sim.seed) * 0.9;
+      const d = this.spawnDrop(item, n, p.x + Math.cos(a) * 0.3, p.y + 1.1, p.z + Math.sin(a) * 0.3, Math.cos(a) * r, 2 + hash2(i, 9, this.sim.seed), Math.sin(a) * r);
+      d.age = -DEATH_DROP_EXTRA_LIFE;
+    });
+    inv.restore({ pockets: {}, bags: [], held: 0 });
+    return all.length;
   }
 
   /** 가방에서 꺼낸 것을 플레이어 앞(dx,dz 방향)에 던진다 */

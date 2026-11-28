@@ -11,7 +11,8 @@ export class Cannonball extends Projectile {
   protected gravity = 14;
   protected life = 9;
 
-  constructor(id: number, team: string, shooterEntity: number, shooterPlayer: number, x: number, y: number, z: number, vx: number, vy: number, vz: number, ignoreShip = 0) {
+  /** 해적선 대포는 종류별로 힘이 다르다 (ships/shipGun.ts) */
+  constructor(id: number, team: string, shooterEntity: number, shooterPlayer: number, x: number, y: number, z: number, vx: number, vy: number, vz: number, ignoreShip = 0, private readonly damage = CANNON_DAMAGE, private readonly radius = CANNON_RADIUS) {
     super(id, team, shooterEntity, shooterPlayer, ignoreShip, x, y, z, vx, vy, vz, '포탄');
   }
 
@@ -21,6 +22,6 @@ export class Cannonball extends Projectile {
       sim.effects.push('splash', hit.x, hit.y, hit.z, 2.2);
       return;
     }
-    sim.combat.explode(hit.x, hit.y, hit.z, CANNON_RADIUS, CANNON_DAMAGE, this.team, this.shooterPlayer);
+    sim.combat.explode(hit.x, hit.y, hit.z, this.radius, this.damage, this.team, this.shooterPlayer);
   }
 }

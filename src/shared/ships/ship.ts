@@ -12,6 +12,7 @@
  *   방향타 — 속도에 비례해 선체를 돌린다
  *   접촉   — 겉면 블록을 반지름 0.5 구로 보고 월드 고체 복셀과의 겹침에 비례해 밀어낸다 (스프링-댐퍼)
  */
+import type { ShipGun } from './shipGun';
 import { BLOCK_BASE, BLOCK_ENTITY, BLOCK_MASS, BLOCK_SOLID, Block, isLogBlock } from '../world/blocks';
 import { FACING_VEC, facingOf, isHelm, type FacingId } from '../world/blockmodels';
 import { CONFIG } from '../core/config';
@@ -134,6 +135,8 @@ export class Ship {
   /** 노 칸 목록과, 지금 젓는 명령(−1~1, 노마다. 노를 잡은 플레이어가 틱마다 정한다) */
   oars = new Int32Array(0);
   /** 수레 바퀴 칸과 손잡이 칸 (로컬 좌표) */
+  /** 해적선 대포의 힘과 탄약 (NPC 해적선만, 저장하지 않는다) */
+  gun: ShipGun | null = null;
   wheels = new Int32Array(0);
   /** 바퀴마다 축 방향 (0 로컬 x, 1 로컬 z) */
   wheelAxis = new Uint8Array(0);

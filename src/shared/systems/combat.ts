@@ -291,12 +291,12 @@ export class CombatSystem {
   }
 
   /** 대포알을 쏜다 (플레이어·선원 공용). 배에서 쏘면 배의 속도가 더해진다 */
-  fireCannon(x: number, y: number, z: number, dx: number, dy: number, dz: number, team: string, shooterEntity: number, shooterPlayer: number, ship?: Ship): void {
+  fireCannon(x: number, y: number, z: number, dx: number, dy: number, dz: number, team: string, shooterEntity: number, shooterPlayer: number, ship?: Ship, shot?: { damage: number; radius: number }): void {
     const speed = 46;
     const grace = ship?.id ?? 0;
     const mx = x + dx * 1.3, my = y + dy * 1.3 + 0.2, mz = z + dz * 1.3;
     const vx = dx * speed + (ship?.vx ?? 0), vy = dy * speed + (ship?.vy ?? 0), vz = dz * speed + (ship?.vz ?? 0);
-    this.sim.entities.spawn(new Cannonball(this.sim.entities.newId(), team, shooterEntity, shooterPlayer, mx, my, mz, vx, vy, vz, grace));
+    this.sim.entities.spawn(new Cannonball(this.sim.entities.newId(), team, shooterEntity, shooterPlayer, mx, my, mz, vx, vy, vz, grace, shot?.damage, shot?.radius));
     this.sim.effects.push('muzzle', mx, my, mz, 2.2);
   }
 
@@ -317,10 +317,20 @@ export class CombatSystem {
   crewFireCannon(shipId: number, x: number, y: number, z: number, ship: Ship, dx: number, dy: number, dz: number, team: string, shooterEntity: number, owner = 0): boolean {
     const c = this.cannons.get(`${shipId}:${x},${y},${z}`);
     if (!c || !c.loaded || this.sim.time < c.readyAt) return false;
+    // 해적선 대포: 탄이 한정돼 있고, 몇 발 쏘면 쉬고, 종류에 따라 힘과 장전이 다르다
+    const gun = ship.gun;
+    if (gun && (gun.ammo <= 0 || this.sim.time < gun.restUntil)) return false;
     const pos = ship.localToWorld(x + 0.5, y + 0.5, z + 0.5, { x: 0, y: 0, z: 0 });
-    this.fireCannon(pos.x, pos.y, pos.z, dx, dy, dz, team, shooterEntity, owner, ship);
+    this.fireCannon(pos.x, pos.y, pos.z, dx, dy, dz, team, shooterEntity, owner, ship, gun?.spec);
     c.loaded = false;
-    c.readyAt = this.sim.time + CANNON_COOLDOWN + 1.5;
+    c.readyAt = this.sim.time + CANNON_COOLDOWN + 1.5 + (gun?.spec.reload ?? 0);
+    if (gun) {
+      gun.ammo--;
+      if (++gun.shots >= gun.spec.volley) {
+        gun.shots = 0;
+        gun.restUntil = this.sim.time + gun.spec.rest;
+      }
+    }
     return true;
   }
 

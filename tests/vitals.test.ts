@@ -123,18 +123,28 @@ describe('체력과 피해', () => {
     expect(sim.events.drain().some((n) => n.text.includes('쓰러졌다'))).toBe(true);
   });
 
-  it('부활하면 항구(없으면 시작 지점)에서 체력 일부로 일어나고 금화를 잃는다', () => {
+  it('죽으면 가진 것을 전부 그 자리에 떨어뜨리고, 부활하면 항구에서 체력 일부로 일어난다', () => {
     const { sim, p } = land();
     const inv = sim.inventoryOf(p);
     inv.add(Item.Backpack, 1);
     inv.add(Item.Coin, 100);
+    inv.add(Item.Stone, 2);
     const npc = sim.spawnNpc('merchant', 30.5, 40, 20.5, 0);
+    const dx = p.x, dz = p.z;
     sim.damagePlayer(p, 999, '추락');
+    // 사망: 주머니와 가방이 비고, 전부 그 자리 바닥에 떨어져 있다
+    expect(inv.count(Item.Coin)).toBe(0);
+    expect(inv.count(Item.Stone)).toBe(0);
+    expect(inv.bags).toHaveLength(0);
+    const onGround = (item: number) => sim.dropSystem.list.filter((d) => d.item === item && Math.hypot(d.x - dx, d.z - dz) < 3).reduce((m, d) => m + d.n, 0);
+    expect(onGround(Item.Coin)).toBe(100);
+    expect(onGround(Item.Stone)).toBe(2);
+    expect(onGround(Item.Backpack)).toBe(1);
     sim.respawn(p);
     expect(p.dead).toBe(false);
     expect(p.health).toBeCloseTo(V.maxHealth * 0.6);
     expect(Math.hypot(p.x - npc.x, p.z - npc.z)).toBeLessThan(5);
-    expect(inv.count(Item.Coin)).toBe(80);
+    expect(inv.count(Item.Coin)).toBe(0);
   });
 
   it('저장·불러오기로 체력이 이어진다', () => {

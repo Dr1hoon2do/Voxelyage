@@ -12,6 +12,7 @@ import { hash2 } from '../core/noise';
 import { CrewMember } from '../entity/crewMember';
 import { Item } from '../gameplay/content/itemIds';
 import { DeckNav } from '../ships/deckNav';
+import { gunTierFor, newShipGun } from '../ships/shipGun';
 import { Ship } from '../ships/ship';
 import { buildSloop } from '../ships/shipBuilder';
 import { stationsOf } from '../ships/shipStations';
@@ -103,8 +104,8 @@ export class SeaTraffic {
       let kind: TrafficKind = hash2(n, 4, sim.seed + 91) < pirateP ? 'pirate' : 'merchant';
       const spot = this.findSpot(p.x, p.z, n);
       if (!spot) continue;
-      // 해적선은 밤이나 깊은 바다에서만 나타난다 (낮에 얕은 바다에서 생존 중인데 갑자기 나타나 쏘는 일을 막는다)
-      if (kind === 'pirate' && !(sim.clock.daylight < PIRATE_NIGHT || this.isDeep(spot.x, spot.z))) kind = 'merchant';
+      // 해적선은 밤이면서 깊은 바다일 때만 나타난다 (둘 다 만족해야 한다)
+      if (kind === 'pirate' && !(sim.clock.daylight < PIRATE_NIGHT && this.isDeep(spot.x, spot.z))) kind = 'merchant';
       this.spawn(kind, spot.x, spot.z, kind === 'pirate' ? Math.atan2(-(p.x - spot.x), -(p.z - spot.z)) : hash2(n, 5, sim.seed) * Math.PI * 2);
     }
   }
@@ -135,7 +136,10 @@ export class SeaTraffic {
     const sim = this.sim;
     const ship = new Ship(sim.nextShipId++);
     buildSloop(ship);
-    if (kind === 'pirate') this.addCannons(ship);
+    if (kind === 'pirate') {
+      this.addCannons(ship);
+      ship.gun = newShipGun(gunTierFor(hash2(ship.id, 12, sim.seed + 33))); // 해적선마다 대포 힘이 다르다
+    }
     ship.placeAt(x, SEA_LEVEL - 2.1, z);
     ship.setHeading(heading);
     sim.ships.push(ship);
@@ -261,7 +265,7 @@ export class SeaTraffic {
     }
     if (!r.alerted) {
       r.alerted = true;
-      sim.events.push(tp.id, '해적선이 다가온다!', 'bad');
+      sim.events.push(tp.id, ship.gun ? `${ship.gun.spec.label}을(를) 쓰는 해적선이 다가온다!` : '해적선이 다가온다!', 'bad');
     }
     o.sails = 'full';
     if (tp.dist > 14) {

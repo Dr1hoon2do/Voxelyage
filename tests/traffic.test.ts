@@ -134,3 +134,32 @@ describe('대포 재사격', () => {
     void pirate;
   });
 });
+
+describe('해적선 대포', () => {
+  it('해적선마다 힘이 다르고, 탄이 한정돼 있고, 몇 발 쏘면 쉰다', async () => {
+    const { gunTierFor, GUN_SPECS, newShipGun } = await import('../src/shared/ships/shipGun');
+    expect(gunTierFor(0.1)).toBe('rock');
+    expect(gunTierFor(0.7)).toBe('iron');
+    expect(gunTierFor(0.95)).toBe('powder');
+    expect(GUN_SPECS.rock.damage).toBeLessThan(GUN_SPECS.iron.damage);
+    expect(GUN_SPECS.iron.damage).toBeLessThan(GUN_SPECS.powder.damage);
+    expect(GUN_SPECS.rock.reload).toBeGreaterThan(GUN_SPECS.powder.reload);
+    const sim = new Sim(1, { autoGenerate: true });
+    const pirate = sim.traffic.spawn('pirate', 200, 0, 0);
+    expect(pirate.gun).not.toBeNull();
+    const tiers = new Set([...Array(40).keys()].map((i) => gunTierFor(i / 40)));
+    expect(tiers.size).toBe(3);
+    // 쏘는 규칙: 연속 사격 뒤 쉬고, 탄이 떨어지면 더 못 쏜다
+    const g = newShipGun('rock');
+    pirate.gun = g;
+    const [cx, cy, cz] = [pirate.cannonCells[0], pirate.cannonCells[1], pirate.cannonCells[2]];
+    let fired = 0;
+    for (let i = 0; i < 400; i++) {
+      sim.time += 1;
+      sim.combat.loadCannon(pirate.id, cx, cy, cz);
+      if (sim.combat.crewFireCannon(pirate.id, cx, cy, cz, pirate, 1, 0.2, 0, 'pirate', 0)) fired++;
+    }
+    expect(fired).toBe(GUN_SPECS.rock.ammo);
+    expect(g.ammo).toBe(0);
+  });
+});

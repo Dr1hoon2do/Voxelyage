@@ -58,9 +58,11 @@ export class VitalsSystem {
     p.dead = true;
     p.health = 0;
     // 손에 쥔 것을 모두 놓는다
-    p.mounted = p.rope = p.oar = 0;
+    p.mounted = p.rope = p.oar = p.cart = 0;
     p.fly = false;
-    this.sim.events.push(p.id, `${cause}(으)로 쓰러졌다`, 'bad');
+    // 사망 벌칙: 가진 것을 전부 그 자리에 떨어뜨린다
+    const n = this.sim.dropSystem.dropAllOnDeath(p);
+    this.sim.events.push(p.id, `${cause}(으)로 쓰러졌다` + (n > 0 ? ' — 가진 것을 모두 그 자리에 떨어뜨렸다' : ''), 'bad');
   }
 
   /** 부활: 가까운 항구(없으면 시작 지점)에서 다시 일어난다. 금화 일부를 잃는다 */
@@ -81,11 +83,7 @@ export class VitalsSystem {
     p.thirst = Math.max(p.thirst, 0.5);
     p.saltStage = 0;
     p.saltT = 0;
-    const inv = this.sim.inventoryOf(p);
-    const coins = inv.count(this.sim.coinItem);
-    const lose = Math.floor(coins * V.respawnCoinLoss);
-    if (lose > 0) inv.remove(this.sim.coinItem, lose);
-    this.sim.events.push(p.id, lose > 0 ? `다시 깨어났다 (금화 ${lose}냥을 잃었다)` : '다시 깨어났다');
+    this.sim.events.push(p.id, '다시 깨어났다 (쓰러진 자리에 짐이 남아 있다)');
   }
 
   /** 물리 한 틱 뒤에: 기력·숨·체력 변화와 낙하·굶주림·익사 피해 */

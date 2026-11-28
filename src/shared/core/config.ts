@@ -26,7 +26,6 @@ export const CONFIG = {
     starveDamage: 0.7, // 굶었을 때 초당
     breathSeconds: 22, // 숨 참는 시간
     drownDamage: 9, // 숨이 다했을 때 초당
-    respawnCoinLoss: 0.2, // 죽으면 금화 일부를 잃는다
   },
 
   /* ---------- 생존 ---------- */
