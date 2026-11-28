@@ -7,7 +7,7 @@ import { CONFIG } from '../../shared/core/config';
 import { headingOf } from '../../shared/core/math3d';
 import { ITEMS, type Inventory } from '../../shared/gameplay/items';
 import { shortLabel } from '../../shared/gameplay/freshness';
-import { MATERIAL, SWING_TIME, damagePerSwing, type ToolNeed } from '../../shared/world/materials';
+import { MATERIAL, SWING_TIME, damagePerSwing, type BlockTag } from '../../shared/world/materials';
 import { sailForce } from '../../shared/ships/sail';
 import { restTrim } from '../../shared/ships/sailRig';
 import type { PlayerState } from '../../shared/player';
@@ -17,13 +17,13 @@ import { WEATHER_NAME } from '../../shared/systems/weather';
 import type { Hud } from './hud';
 
 const KNOTS = 1.944;
-const NEED_NAME: Record<ToolNeed, string> = { shovel: '삽', axe: '도끼', pick: '곡괭이', any: '맨손 가능' };
+const TAG_NAME: Record<BlockTag, string> = { wood: '목재', stone: '돌', soil: '흙', plant: '식물', cloth: '천', misc: '기타' };
 const SAIL_TMP = new Float64Array(2);
 
 /** 손에 들 수 있는 것: [맨손(0), ...도구와 재료] */
 export const holdList = (inv: Inventory): number[] => [0, ...inv.holdable()];
 
-/** 조준한 블록 설명: 이름, 누적 피해, 필요 도구와 지금 도구로 남은 시간 */
+/** 조준한 블록 설명: 이름, 누적 피해, 분류와 지금 도구로 남은 타격 횟수 (경도 이하라 상처도 못 내면 못 부순다고 알린다) */
 export function describeTarget(sim: Sim, p: PlayerState, t: Target, inv: Inventory, dmg: number, touch: boolean): string {
   const hint = sim.useHint(p, t);
   if (hint) return hint.replace('{사용}', touch ? '놓기' : '우클릭');
@@ -32,11 +32,12 @@ export function describeTarget(sim: Sim, p: PlayerState, t: Target, inv: Invento
   const name = BLOCK_INFO[t.id].name;
   if (!m) return name;
   const tool = inv.tool();
-  const per = damagePerSwing(t.id, tool.cls, tool.quality);
+  const per = damagePerSwing(t.id, tool.cls, tool.quality, t.kind === 'ship');
+  const hurt = dmg > 0.005 ? ` · 피해 ${Math.round(dmg * 100)}%` : '';
+  if (per <= 0) return `${name}${hurt}\n${TAG_NAME[m.tag]} · 이 도구로는 상처도 못 낸다`;
   const swings = Math.ceil((1 - Math.min(1, dmg)) / per - 1e-6);
   const left = swings * SWING_TIME[tool.cls];
-  const hurt = dmg > 0.005 ? ` · 피해 ${Math.round(dmg * 100)}%` : '';
-  return `${name}${hurt}\n${NEED_NAME[m.tool]} · ${Number.isFinite(left) && left < 36000 ? `남은 타격 ${swings}회 (약 ${fmtTime(left)})` : '사실상 불가능'}`;
+  return `${name}${hurt}\n${TAG_NAME[m.tag]} · ${left < 36000 ? `남은 타격 ${swings}회 (약 ${fmtTime(left)})` : '사실상 불가능'}`;
 }
 
 export class HudPresenter {

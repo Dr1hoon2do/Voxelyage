@@ -16,7 +16,7 @@ import type { PlayerState } from '../player';
 import type { Ship } from '../ships/ship';
 import type { Sim, Target } from '../sim';
 import { BLOCK_SOLID, Block } from '../world/blocks';
-import { MATERIAL } from '../world/materials';
+import { MATERIAL, blockDamageFraction } from '../world/materials';
 import { raycastVoxels } from '../world/raycast';
 
 export type RayTestHit =
@@ -56,6 +56,8 @@ const PLAYER_R = 0.35;
 const PLAYER_H = 1.8;
 const CANNON_COOLDOWN = 1.6;
 const MAX_BREAK = 26;
+/** 폭발의 블록 피해 = 폭발 피해 × 이 배율 × 거리 감쇠 (한가운데에서 85 × 2 = 170) */
+const BLOCK_BLAST = 2;
 
 /** 시선 yaw/pitch 의 방향 벡터 (전방 = (−sin yaw, −cos yaw)) */
 export function lookDir(yaw: number, pitch: number): { x: number; y: number; z: number } {
@@ -311,17 +313,21 @@ export class CombatSystem {
     // 블록
     let broken = 0;
     const R = Math.ceil(radius);
+    // 블록은 거리에 따라 줄어드는 피해를 받는다. 다른 피해와 같이 강도 → 경도 → 체력 순서로 계산하고 (구조물은 강도가 낮다),
+    // 경도 이하로 약해진 가장자리는 상처도 안 난다
     const tryBreak = (kind: 'world' | 'ship', ship: Ship | undefined, bx: number, by: number, bz: number, d: number) => {
       if (broken >= MAX_BREAK) return;
       const body = ship ? ship.body : sim.world;
       const id = body.getBlock(bx, by, bz);
-      const m = MATERIAL[id];
-      if (id <= 0 || id === Block.Water || !m || m.work > 250) return;
-      if (hash2(bx * 31 + by, bz + Math.floor(sim.time * 10), sim.seed + 5) > 1 - (d / radius) ** 2 * 0.8) return;
+      if (id <= 0 || id === Block.Water || !MATERIAL[id]) return;
+      const raw = damage * BLOCK_BLAST * (1 - d / (radius + 0.6));
+      const fraction = blockDamageFraction(id, raw, kind === 'ship');
+      if (fraction <= 0) return;
       const t: Target = { kind, ship, x: bx, y: by, z: bz, nx: 0, ny: 1, nz: 0, dist: 0, id };
-      sim.mining.breakTarget(t);
-      sim.effects.push('break', bx + 0.5, by + 0.5, bz + 0.5, 1);
-      broken++;
+      if (sim.mining.hurt(t, fraction).broken) {
+        sim.effects.push('break', bx + 0.5, by + 0.5, bz + 0.5, 1);
+        broken++;
+      }
     };
     for (let dy = -R; dy <= R; dy++)
       for (let dz = -R; dz <= R; dz++)

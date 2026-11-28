@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Block } from '../src/shared/world/blocks';
-import { CONFIG } from '../src/shared/core/config';
 import { Inventory, ITEMS, Item, starterKit } from '../src/shared/gameplay/items';
-import { MATERIAL, damagePerSecond, secondsToBreak } from '../src/shared/world/materials';
+import { MATERIAL, SWING_TIME, damagePerSecond, damagePerSwing, secondsToBreak, swingsToBreak } from '../src/shared/world/materials';
 import { Ship } from '../src/shared/ships/ship';
 import { Sim, type Target } from '../src/shared/sim';
 import { World } from '../src/shared/world/world';
@@ -23,29 +22,43 @@ const target = (x: number, y: number, z: number, id: number, kind: 'world' | 'sh
   kind, ship, id, x, y, z, nx: 0, ny: 1, nz: 0, dist: 1,
 });
 
-describe('작업 시간 (현실 ÷ 40)', () => {
-  it('삽으로 흙 한 칸은 약 1분, 맨손은 약 4분', () => {
-    expect(secondsToBreak(Block.Dirt, 'shovel')).toBeCloseTo(59.7, 0);
-    expect(secondsToBreak(Block.Dirt, 'hand')).toBeGreaterThan(secondsToBreak(Block.Dirt, 'shovel') * 3);
-    expect(secondsToBreak(Block.Dirt, 'hand') / 60).toBeGreaterThan(3.5);
+describe('작업 시간 (타격 횟수 × 휘두르는 시간)', () => {
+  it('삽으로 흙 한 칸은 10번, 맨손은 150번', () => {
+    expect(swingsToBreak(Block.Dirt, 'shovel')).toBe(10);
+    expect(secondsToBreak(Block.Dirt, 'shovel')).toBeCloseTo(10 * SWING_TIME.shovel, 5);
+    expect(swingsToBreak(Block.Dirt, 'hand')).toBe(150);
   });
-  it('곡괭이로 돌 한 칸은 약 3분 20초, 맨손은 사실상 불가능', () => {
-    expect(secondsToBreak(Block.Stone, 'pick') / 60).toBeCloseTo(3.3, 0);
-    expect(secondsToBreak(Block.Stone, 'hand') / 3600).toBeGreaterThan(2);
+  it('임시 곡괭이로 돌 한 칸은 60번, 맨손은 경도 때문에 상처도 못 낸다', () => {
+    expect(swingsToBreak(Block.Stone, 'pick')).toBe(60);
+    expect(damagePerSwing(Block.Stone, 'hand')).toBe(0);
+    expect(secondsToBreak(Block.Stone, 'hand')).toBe(Infinity);
   });
-  it('도끼로 통나무는 약 10초(20번), 잎은 맨손으로도 몇 초', () => {
-    expect(secondsToBreak(Block.Log, 'axe')).toBeCloseTo(10, 0);
-    expect(secondsToBreak(Block.Leaves, 'hand')).toBeLessThan(15);
+  it('도끼로 통나무는 17번(8.5초), 맨손으로는 못 벤다. 잎은 맨손으로 4번', () => {
+    expect(swingsToBreak(Block.Log, 'axe')).toBe(17);
+    expect(secondsToBreak(Block.Log, 'axe')).toBeCloseTo(8.5, 5);
+    expect(damagePerSwing(Block.Log, 'hand')).toBe(0);
+    expect(swingsToBreak(Block.Leaves, 'hand')).toBe(4);
   });
-  it('시간 배율을 바꾸면 비례한다', () => {
-    const base = secondsToBreak(Block.Dirt, 'shovel');
-    CONFIG.work.timeScale = 80;
-    expect(secondsToBreak(Block.Dirt, 'shovel')).toBeCloseTo(base / 2, 5);
-    CONFIG.work.timeScale = 40;
+  it('맞는 분류의 도구가 아니면 배율을 못 받는다 (삽으로 나무, 도끼로 흙)', () => {
+    expect(damagePerSwing(Block.Log, 'shovel')).toBe(0); // 8 - 10 → 0
+    expect(damagePerSwing(Block.Dirt, 'axe')).toBeCloseTo(8 / 150, 10);
+    expect(damagePerSwing(Block.Dirt, 'shovel')).toBeCloseTo(16 / 150, 10);
+  });
+  it('구조물(선박·잔해)의 블록은 같은 재료라도 강도가 -5 라서 피해를 2배로 받는다', () => {
+    // 도끼 16 → 강도 -5: 16 × 10/5 = 32 → 경도 10 → 22
+    expect(damagePerSwing(Block.Planks, 'axe', 1, true)).toBeCloseTo(22 / 100, 10);
+    expect(swingsToBreak(Block.Planks, 'axe', 1, true)).toBe(5);
+    expect(swingsToBreak(Block.Planks, 'axe', 1, false)).toBe(17);
+    // 맨손은 구조물이어도 경도에 막힌다 (1 × 2 = 2 < 10)
+    expect(damagePerSwing(Block.Planks, 'hand', 1, true)).toBe(0);
   });
   it('모든 재료가 부서지면 재료를 낸다', () => {
     for (const id of [Block.Grass, Block.Dirt, Block.Sand, Block.Stone, Block.Planks, Block.Log, Block.Leaves, Block.Sail, Block.Helm, Block.Lamp]) {
       expect(MATERIAL[id]?.yield).toBeDefined();
+    }
+  });
+  it('부드러운 재료(흙, 모래, 잎, 천, 등불)는 맨손으로도 부서진다', () => {
+    for (const id of [Block.Grass, Block.Dirt, Block.Sand, Block.Leaves, Block.Sail, Block.Lamp]) {
       expect(damagePerSecond(id, 'hand')).toBeGreaterThan(0);
     }
   });
@@ -59,17 +72,18 @@ describe('피해 누적', () => {
     sim.inventoryOf(p).held = Item.Shovel;
     const t = target(5, 39, 5, Block.Dirt);
     sim.world.ensureChunk(0, 2, 0);
-    for (let i = 0; i < 300; i++) sim.workTarget(p, t, 0.1); // 30초
+    const dps = damagePerSecond(Block.Dirt, 'shovel');
+    for (let i = 0; i < 30; i++) sim.workTarget(p, t, 0.1); // 3초
     const d1 = sim.world.getDamage(5, 39, 5);
-    expect(d1).toBeCloseTo(30 / 59.7, 2);
+    expect(d1).toBeCloseTo(3 * dps, 3);
     // 다른 곳을 잠깐 파다가 돌아와도 처음 블록의 피해는 그대로
-    for (let i = 0; i < 100; i++) sim.workTarget(p, target(8, 39, 8, Block.Dirt), 0.1);
+    for (let i = 0; i < 20; i++) sim.workTarget(p, target(8, 39, 8, Block.Dirt), 0.1);
     expect(sim.world.getDamage(5, 39, 5)).toBeCloseTo(d1, 6);
-    for (let i = 0; i < 100; i++) sim.workTarget(p, t, 0.1);
-    expect(sim.world.getDamage(5, 39, 5)).toBeCloseTo(40 / 59.7, 2);
+    for (let i = 0; i < 20; i++) sim.workTarget(p, t, 0.1);
+    expect(sim.world.getDamage(5, 39, 5)).toBeCloseTo(5 * dps, 3);
   });
 
-  it('삽으로 약 1분 만에 부서지고 흙 2개가 가방에 들어온다', () => {
+  it('삽으로 약 6초(10번) 만에 부서지고 흙 2개가 가방에 들어온다', () => {
     const sim = flat();
     const p = sim.addPlayer(5.5, 40, 5.5);
     sim.inventories.set(p.id, starterKit());
@@ -79,13 +93,13 @@ describe('피해 누적', () => {
     sim.world.ensureChunk(0, 2, 0);
     let secs = 0;
     let broken = false;
-    while (!broken && secs < 400) {
+    while (!broken && secs < 60) {
       broken = sim.workTarget(p, t, 0.1).broken;
       secs += 0.1;
     }
     expect(broken).toBe(true);
-    expect(secs).toBeGreaterThan(58);
-    expect(secs).toBeLessThan(62);
+    expect(secs).toBeGreaterThan(5.5);
+    expect(secs).toBeLessThan(6.7);
     expect(sim.world.getBlock(5, 39, 5)).toBe(Block.Air);
     expect(inv.count(Item.Dirt)).toBe(0); // 바닥에 더미로 떨어진다
     expect(sim.drops).toHaveLength(1);
@@ -99,8 +113,24 @@ describe('피해 누적', () => {
     sim.inventoryOf(p).held = 0;
     const t = target(5, 39, 5, Block.Dirt);
     sim.world.ensureChunk(0, 2, 0);
-    for (let i = 0; i < 300; i++) sim.workTarget(p, t, 0.1);
-    expect(sim.world.getDamage(5, 39, 5)).toBeLessThan(0.15); // 30초에 15% 미만 (삽이면 50%)
+    for (let i = 0; i < 300; i++) sim.workTarget(p, t, 0.1); // 30초
+    const hand = sim.world.getDamage(5, 39, 5);
+    expect(hand).toBeCloseTo(30 * damagePerSecond(Block.Dirt, 'hand'), 3);
+    expect(hand).toBeLessThan(0.35); // 삽이면 30초에 5번도 넘게 부순다
+  });
+
+  it('경도 이하라 상처도 못 내면 blocked 로 알리고 피해가 쌓이지 않는다', () => {
+    const sim = flat();
+    const p = sim.addPlayer(5.5, 40, 5.5);
+    sim.inventories.set(p.id, starterKit());
+    sim.inventoryOf(p).held = 0; // 맨손
+    sim.world.setBlock(5, 40, 5, Block.Log);
+    p.swingCd = 0;
+    const r = sim.swingHit(p, target(5, 40, 5, Block.Log));
+    expect(r.ok).toBe(true);
+    expect(r.blocked).toBe(true);
+    expect(r.broken).toBe(false);
+    expect(sim.world.getDamage(5, 40, 5)).toBe(0);
   });
 
   it('블록이 바뀌면 피해는 사라진다', () => {
@@ -140,9 +170,9 @@ describe('피해 누적', () => {
     ship.body.setBlock(1, 0, 0, Block.Helm);
     ship.placeAt(0, 45, 0);
     const t = target(0, 0, 0, Block.Planks, 'ship', ship);
-    for (let i = 0; i < 50; i++) sim.workTarget(p, t, 0.1); // 5초 / 6.7초
+    for (let i = 0; i < 15; i++) sim.workTarget(p, t, 0.1); // 1.5초
     const d = ship.body.getDamage(0, 0, 0);
-    expect(d).toBeCloseTo(5 / 6.67, 2);
+    expect(d).toBeCloseTo(1.5 * damagePerSecond(Block.Planks, 'axe', 1, true), 3); // 구조물이라 같은 판자의 월드 블록보다 빨리 상한다
     const copy = Ship.deserialize(ship.serialize());
     expect(copy.body.getDamage(0, 0, 0)).toBeCloseTo(d, 6);
     // 월드에서 조립될 때 피해도 따라간다

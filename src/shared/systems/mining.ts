@@ -2,7 +2,7 @@
  * 블록 캐기: 도구와 재질에 따른 일(피해)을 가하고, 부서지면 재료를 떨어뜨리고 구조 붕괴를 일으킨다.
  */
 import { BLOCK_BASE, Block } from '../world/blocks';
-import { MATERIAL, SWING_TIME, damagePerSecond } from '../world/materials';
+import { MATERIAL, SWING_TIME, damagePerSwing } from '../world/materials';
 import type { PlayerState } from '../player';
 import type { Sim, Target } from '../sim';
 
@@ -10,9 +10,9 @@ export class MiningSystem {
   constructor(private readonly sim: Sim) {}
 
   /**
-   * 조준한 블록을 한 번 내려친다 (공격 모션의 타격 순간에 호출). 피해 = 초당 피해 × 휘두르는 시간.
+   * 조준한 블록을 한 번 내려친다 (공격 모션의 타격 순간에 호출). 피해는 도구 머리 피해 → 강도 → 경도 → 체력 순서로 계산한다 (damage.ts).
    * 쿨다운 중이면 아무 일도 일어나지 않는다. 피해는 블록에 저장되어 중간에 멈춰도 사라지지 않는다.
-   * 1 이 되면 부서져 재료가 인벤토리에 들어가고, 재료를 더 들 수 없으면 99.5%에서 멈춘다.
+   * 1 이 되면 부서져 재료가 바닥에 떨어진다. 경도 이하의 피해라 상처도 못 내면 blocked 로 알린다.
    */
   swingHit(p: PlayerState, t: Target, strength = 1): { ok: boolean; damage: number; perSwing: number; broken: boolean; blocked: boolean } {
     const inv = this.sim.inventoryOf(p);
@@ -21,29 +21,48 @@ export class MiningSystem {
     if (p.swingCd > 0.05) return { ok: false, damage: 0, perSwing: 0, broken: false, blocked: false };
     p.swingCd = dur;
     if (t.kind === 'entity') return { ok: false, damage: 0, perSwing: 0, broken: false, blocked: false }; // 엔티티를 치는 것은 전투 시스템이 맡는다
-    const r = this.applyWork(p, t, dur * strength);
-    return { ok: true, damage: r.damage, perSwing: r.rate * dur, broken: r.broken, blocked: r.blocked };
+    const r = this.applyWork(p, t, strength);
+    return { ok: true, damage: r.damage, perSwing: r.perSwing, broken: r.broken, blocked: r.blocked };
   }
 
-  /** 연속으로 dt 초 동안 일을 하는 방식 (스윙이 없는 곳에서 쓴다: 테스트, 자동화) */
+  /** 연속으로 dt 초 동안 일을 하는 방식 (스윙이 없는 곳에서 쓴다: 테스트, 자동화). 타격 한 번을 휘두르는 시간으로 나눠 비례시킨다 */
   workTarget(p: PlayerState, t: Target, dt: number): { damage: number; rate: number; broken: boolean; blocked: boolean } {
-    return this.applyWork(p, t, Math.min(dt, 0.1));
+    const tool = this.sim.inventoryOf(p).tool();
+    const r = this.applyWork(p, t, Math.min(dt, 0.1) / SWING_TIME[tool.cls]);
+    return { damage: r.damage, rate: r.perSwing / SWING_TIME[tool.cls], broken: r.broken, blocked: r.blocked };
   }
 
-  /** 도구와 재질에 따른 일을 seconds 초 분량 가한다 */
-  private applyWork(p: PlayerState, t: Target, seconds: number): { damage: number; rate: number; broken: boolean; blocked: boolean } {
+  /** 도구가 주는 피해를 hits 번 분량(보통 1) 가한다 */
+  private applyWork(p: PlayerState, t: Target, hits: number): { damage: number; perSwing: number; broken: boolean; blocked: boolean } {
     const inv = this.sim.inventoryOf(p);
     const body = t.kind === 'ship' ? t.ship!.body : this.sim.world;
     const id = body.getBlock(t.x, t.y, t.z);
-    const m = MATERIAL[id];
-    if (!m) return { damage: 0, rate: 0, broken: false, blocked: false };
+    if (!MATERIAL[id]) return { damage: 0, perSwing: 0, broken: false, blocked: false };
     const tool = inv.tool();
-    const rate = damagePerSecond(id, tool.cls, tool.quality);
-    const add = rate * seconds;
-    const dmg = body.addDamage(t.x, t.y, t.z, add);
-    if (dmg < 1) return { damage: dmg, rate, broken: false, blocked: false };
-    this.breakTarget(t, p); // 재료는 부서진 자리에 더미로 떨어진다
-    return { damage: 0, rate, broken: true, blocked: false };
+    const per = damagePerSwing(id, tool.cls, tool.quality, t.kind === 'ship'); // 구조물(선박·잔해)은 강도가 낮다
+    if (per <= 0) return { damage: body.getDamage(t.x, t.y, t.z), perSwing: 0, broken: false, blocked: true };
+    const r = this.hurt(t, per * hits, p);
+    return { damage: r.damage, perSwing: per, broken: r.broken, blocked: false };
+  }
+
+  /**
+   * 블록에 피해 비율(0~1)을 더한다. 누적 피해 단계마다 나오는 아이템(stepDrops)을 떨어뜨리고, 1 이 되면 부순다.
+   * 채굴, 폭발처럼 피해를 주는 곳이 모두 이 함수를 지난다.
+   */
+  hurt(t: Target, fraction: number, by?: PlayerState): { damage: number; broken: boolean } {
+    const body = t.kind === 'ship' ? t.ship!.body : this.sim.world;
+    const id = body.getBlock(t.x, t.y, t.z);
+    const m = MATERIAL[id];
+    if (!m || fraction <= 0) return { damage: body.getDamage(t.x, t.y, t.z), broken: false };
+    const before = body.getDamage(t.x, t.y, t.z);
+    const after = body.addDamage(t.x, t.y, t.z, fraction);
+    for (const s of m.stepDrops ?? []) {
+      const n = Math.floor(Math.min(after, 1) / s.step + 1e-6) - Math.floor(before / s.step + 1e-6);
+      if (n > 0) this.sim.dropSystem.spawnItemAt(s.item, s.n * n, t.kind === 'ship' ? t.ship : undefined, t.x, t.y, t.z);
+    }
+    if (after < 1) return { damage: after, broken: false };
+    this.breakTarget(t, by); // 재료는 부서진 자리에 더미로 떨어진다
+    return { damage: 0, broken: true };
   }
 
   /**

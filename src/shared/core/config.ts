@@ -143,10 +143,8 @@ export const CONFIG = {
     sensRange: [0.4, 2.5] as [number, number], // 시점 감도 배율 범위
   },
 
-  /* ---------- 작업(채굴) / 소지 ---------- */
+  /* ---------- 충돌 피해 / 소지 (블록 피해 규칙은 world/damage.ts, 재료 능력치는 world/materials.ts) ---------- */
   work: {
-    humanPower: 75, // 사람이 오래 낼 수 있는 일률 (W)
-    timeScale: 40, // 현실 시간 ÷ 이 값 = 게임 시간. 흙 한 칸: 현실 약 1.5시간 → 게임 약 2분15초
     impactEfficiency: 0.3, // 충격 에너지 중 칸을 부수는 데 쓰이는 비율
     impactMinSpeed: 1.8, // 이보다 느린 접촉은 피해를 주지 않는다 (m/s)
   },

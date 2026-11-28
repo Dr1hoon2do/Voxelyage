@@ -23,11 +23,17 @@ export class DropSystem {
   spawnYield(id: number, ship: Ship | undefined, x: number, y: number, z: number): void {
     const m = MATERIAL[id];
     if (!m?.yield) return;
+    this.spawnItemAt(m.yield[0], m.yield[1], ship, x, y, z);
+    const h = (k: number) => hash2(this.nextId * 31 + k, Math.floor(this.sim.time * 60), this.sim.seed) - 0.5;
+    if (m.bonus && h(4) + 0.5 < m.bonus[2]) this.spawnItemAt(m.bonus[0], m.bonus[1], ship, x, y, z);
+  }
+
+  /** 칸(월드 칸 또는 선박 로컬 칸) 위로 아이템 더미를 튀어 오르게 떨어뜨린다 */
+  spawnItemAt(item: number, n: number, ship: Ship | undefined, x: number, y: number, z: number): void {
     const c = { x: x + 0.5, y: y + 0.5, z: z + 0.5 };
     if (ship) ship.localToWorld(c.x, c.y, c.z, c);
     const h = (k: number) => hash2(this.nextId * 31 + k, Math.floor(this.sim.time * 60), this.sim.seed) - 0.5;
-    this.spawnDrop(m.yield[0], m.yield[1], c.x, c.y, c.z, h(1) * 1.6, 1.5 + h(2), h(3) * 1.6);
-    if (m.bonus && h(4) + 0.5 < m.bonus[2]) this.spawnDrop(m.bonus[0], m.bonus[1], c.x, c.y, c.z, h(5) * 1.6, 1.5 + h(6), h(7) * 1.6);
+    this.spawnDrop(item, n, c.x, c.y, c.z, h(1) * 1.6, 1.5 + h(2), h(3) * 1.6);
   }
 
   spawnDrop(item: number, n: number, x: number, y: number, z: number, vx = 0, vy = 0, vz = 0): Drop {

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Block } from '../src/shared/world/blocks';
 import { TICK_DT } from '../src/shared/core/constants';
 import { Inventory, Item, starterKit } from '../src/shared/gameplay/items';
-import { SWING_TIME, damagePerSwing, secondsToBreak } from '../src/shared/world/materials';
+import { SWING_TIME, damagePerSwing, swingsToBreak } from '../src/shared/world/materials';
 import { emptyInput } from '../src/shared/player';
 import { Ship } from '../src/shared/ships/ship';
 import { Sim, type Target } from '../src/shared/sim';
@@ -41,49 +41,47 @@ function swingUntilBroken(sim: Sim, p: ReturnType<Sim['addPlayer']>, t: Target, 
 }
 
 describe('공격 모션 (스윙)', () => {
-  it('휘두르는 시간이 도구마다 다르고, 한 번의 피해는 초당 피해 × 휘두르는 시간이다', () => {
+  it('휘두르는 시간이 도구마다 다르고, 한 번의 피해는 휘두르는 시간과 상관없다', () => {
     expect(SWING_TIME.axe).toBeLessThan(SWING_TIME.pick);
     for (const [id, cls] of [[Block.Dirt, 'shovel'], [Block.Planks, 'axe'], [Block.Stone, 'pick']] as const) {
-      expect(damagePerSwing(id, cls)).toBeCloseTo(SWING_TIME[cls] / secondsToBreak(id, cls), 10);
+      const n = swingsToBreak(id, cls);
+      expect(n).toBeGreaterThan(1 / damagePerSwing(id, cls) - 1);
+      expect(n).toBeLessThanOrEqual(Math.ceil(1 / damagePerSwing(id, cls)));
     }
   });
 
-  it('삽으로 흙 한 칸: 약 92번 휘둘러 약 1분', () => {
+  it('삽으로 흙 한 칸: 10번 휘둘러 약 6.5초', () => {
     const { sim, p, inv } = flat();
     inv.held = Item.Shovel;
     const { swings, broken } = swingUntilBroken(sim, p, T(5, 39, 5, Block.Dirt));
     expect(broken).toBe(true);
-    expect(swings * SWING_TIME.shovel).toBeGreaterThan(58);
-    expect(swings * SWING_TIME.shovel).toBeLessThan(62);
-    expect(swings).toBeGreaterThan(88);
-    expect(swings).toBeLessThan(96);
+    expect(swings).toBe(10);
+    expect(swings * SWING_TIME.shovel).toBeCloseTo(6.5, 5);
     expect(sim.world.getBlock(5, 39, 5)).toBe(Block.Air);
     expect(inv.count(Item.Dirt)).toBe(0);
     sim.collectDrops(p);
     expect(inv.count(Item.Dirt)).toBe(2);
   });
 
-  it('도끼로 통나무는 20번 (나무 체력 기준)', () => {
+  it('도끼로 통나무는 17번 (피해 8 × 목재 2배 = 16 → 경도 10 → 6, 체력 100)', () => {
     const a = flat();
     a.inv.held = Item.Axe;
     a.sim.world.setBlock(5, 40, 5, Block.Log);
     const n = swingUntilBroken(a.sim, a.p, T(5, 40, 5, Block.Log)).swings;
-    expect(n).toBeGreaterThanOrEqual(20);
-    expect(n).toBeLessThanOrEqual(21);
+    expect(n).toBe(17);
   });
 
-  it('도끼로 판자는 14번, 맨손은 훨씬 많이', () => {
+  it('도끼로 땅 위의 판자는 17번, 맨손으로는 못 부순다', () => {
     const a = flat();
     a.inv.held = Item.Axe;
     a.sim.world.setBlock(5, 40, 5, Block.Planks);
-    const axe = swingUntilBroken(a.sim, a.p, T(5, 40, 5, Block.Planks)).swings;
-    expect(axe).toBeGreaterThanOrEqual(13); // 피해는 Float32 로 저장되어 13 또는 14
-    expect(axe).toBeLessThanOrEqual(14);
+    expect(swingUntilBroken(a.sim, a.p, T(5, 40, 5, Block.Planks)).swings).toBe(17);
     const b = flat();
     b.inv.held = 0;
     b.sim.world.setBlock(5, 40, 5, Block.Planks);
-    const hand = swingUntilBroken(b.sim, b.p, T(5, 40, 5, Block.Planks)).swings;
-    expect(hand).toBeGreaterThan(axe * 6);
+    const hand = swingUntilBroken(b.sim, b.p, T(5, 40, 5, Block.Planks), 300);
+    expect(hand.broken).toBe(false);
+    expect(b.sim.world.getDamage(5, 40, 5)).toBe(0);
   });
 
   it('쿨다운 중의 타격은 무시되고, 시간이 지나면 다시 칠 수 있다', () => {
@@ -104,18 +102,18 @@ describe('공격 모션 (스윙)', () => {
   it('피해는 타격마다 쌓이고, 다른 블록을 치다 와도 처음 블록의 피해가 남는다', () => {
     const { sim, p, inv } = flat();
     inv.held = Item.Shovel;
-    for (let i = 0; i < 60; i++) {
+    for (let i = 0; i < 6; i++) {
       p.swingCd = 0; p.stamina = 100;
       sim.swingHit(p, T(5, 39, 5, Block.Dirt));
     }
     const d = sim.world.getDamage(5, 39, 5);
-    expect(d).toBeCloseTo(60 * damagePerSwing(Block.Dirt, 'shovel'), 5);
-    for (let i = 0; i < 40; i++) {
+    expect(d).toBeCloseTo(6 * damagePerSwing(Block.Dirt, 'shovel'), 5);
+    for (let i = 0; i < 4; i++) {
       p.swingCd = 0; p.stamina = 100;
       sim.swingHit(p, T(8, 39, 8, Block.Dirt));
     }
     expect(sim.world.getDamage(5, 39, 5)).toBeCloseTo(d, 10);
-    expect(sim.world.getDamage(8, 39, 8)).toBeCloseTo(40 * damagePerSwing(Block.Dirt, 'shovel'), 5);
+    expect(sim.world.getDamage(8, 39, 8)).toBeCloseTo(4 * damagePerSwing(Block.Dirt, 'shovel'), 5);
   });
 
   it('선박 블록도 같은 방식으로 때린다', () => {
@@ -127,11 +125,12 @@ describe('공격 모션 (스윙)', () => {
     ship.placeAt(5, 45, 5);
     sim.ships.push(ship);
     const t = T(0, 0, 0, Block.Planks, 'ship', ship);
-    for (let i = 0; i < 8; i++) {
+    for (let i = 0; i < 3; i++) {
       p.swingCd = 0; p.stamina = 100;
       sim.swingHit(p, t);
     }
-    expect(ship.body.getDamage(0, 0, 0)).toBeCloseTo(8 / 13.33, 3);
+    // 구조물이라 강도 -5: 16 × 10 / 5 = 32 → 경도 10 → 22. 월드의 같은 판자는 한 번에 6
+    expect(ship.body.getDamage(0, 0, 0)).toBeCloseTo(3 * 0.22, 3);
   });
 
   it('짐이 꽉 차 있어도 마지막 타격에서 부서지고, 재료는 바닥에 더미로 남는다', () => {
@@ -144,7 +143,7 @@ describe('공격 모션 (스윙)', () => {
     sim.inventories.set(p.id, inv);
     const t = T(5, 39, 5, Block.Dirt);
     let broken = false;
-    for (let i = 0; i < 400 && !broken; i++) {
+    for (let i = 0; i < 40 && !broken; i++) {
       p.swingCd = 0; p.stamina = 100;
       const r = sim.swingHit(p, t);
       expect(r.blocked).toBe(false);

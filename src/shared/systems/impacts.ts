@@ -34,12 +34,13 @@ export class ImpactSystem {
       const ba = MATERIAL[ida]?.brittle ?? 1;
       const bb = MATERIAL[idb]?.brittle ?? 1;
       const share = ba / (ba + bb); // 약한 쪽이 에너지를 더 받는다
-      if (a.body.addDamage(im.ax, im.ay, im.az, impactDamage(ida, im.energy * share)) >= 1 && a.body.setBlock(im.ax, im.ay, im.az, Block.Air)) {
+      // 선박·잔해(구조물)의 칸은 강도가 낮아 더 많이 다친다 (damage.ts)
+      if (a.body.addDamage(im.ax, im.ay, im.az, impactDamage(ida, im.energy * share, true)) >= 1 && a.body.setBlock(im.ax, im.ay, im.az, Block.Air)) {
         hurt.add(a);
         this.sim.dropSystem.spawnYield(ida, a, im.ax, im.ay, im.az);
       }
       if (b) {
-        if (b.body.addDamage(im.bx, im.by, im.bz, impactDamage(idb, im.energy * (1 - share))) >= 1 && b.body.setBlock(im.bx, im.by, im.bz, Block.Air)) {
+        if (b.body.addDamage(im.bx, im.by, im.bz, impactDamage(idb, im.energy * (1 - share), true)) >= 1 && b.body.setBlock(im.bx, im.by, im.bz, Block.Air)) {
           hurt.add(b);
           this.sim.dropSystem.spawnYield(idb, b, im.bx, im.by, im.bz);
         }
