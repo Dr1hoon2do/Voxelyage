@@ -37,6 +37,8 @@ export interface MaterialInfo {
   yield?: [number, number];
   /** 가끔 덤으로 나오는 [아이템, 개수, 확률 0~1] (잎에서 열매 등) */
   bonus?: [number, number, number];
+  /** 두 번째 덤 드롭 [아이템, 개수, 확률] */
+  bonus2?: [number, number, number];
   /** 누적 피해 단계마다 나오는 아이템 (블록은 부서질 때까지 남는다) */
   stepDrops?: StepDrop[];
 }
@@ -51,7 +53,7 @@ const M: Record<number, MaterialInfo> = {
   [Block.Stone]: { tag: 'stone', hp: 400, hardness: 20, strength: 2, brittle: 0.8, toughness: legacy(596), yield: [Item.Stone, 2] },
   [Block.Planks]: { tag: 'wood', hp: 100, hardness: 10, strength: 0, brittle: 3, toughness: legacy(20), yield: [Item.Plank, 1] },
   [Block.Log]: { tag: 'wood', hp: 100, hardness: 10, strength: 0, brittle: 1.5, toughness: legacy(30), yield: [Item.Log, 1] },
-  [Block.Leaves]: { tag: 'plant', hp: 4, hardness: 0, strength: 0, brittle: 10, toughness: legacy(4), yield: [Item.Leaves, 1], bonus: [Item.Fruit, 1, 0.04] },
+  [Block.Leaves]: { tag: 'plant', hp: 4, hardness: 0, strength: 0, brittle: 10, toughness: legacy(4), yield: [Item.Leaves, 1], bonus: [Item.Fruit, 1, 0.04], bonus2: [Item.Branch, 1, 0.1] },
   [Block.Sail]: { tag: 'cloth', hp: 6, hardness: 0, strength: 0, brittle: 6, toughness: legacy(4), yield: [Item.Cloth, 1] },
   [Block.Helm]: { tag: 'wood', hp: 100, hardness: 10, strength: 0, brittle: 3, toughness: legacy(22), yield: [Item.Helm, 1] },
   [Block.Rudder]: { tag: 'wood', hp: 100, hardness: 10, strength: 0, brittle: 3, toughness: legacy(20), yield: [Item.Rudder, 1] },
@@ -76,8 +78,8 @@ const M: Record<number, MaterialInfo> = {
   [Block.OakPlanks]: { tag: 'wood', hp: 200, hardness: 20, strength: 2, brittle: 3, toughness: legacy(20), yield: [Item.OakPlank, 1] },
   [Block.Bamboo]: { tag: 'wood', hp: 100, hardness: 10, strength: 0, brittle: 1.5, toughness: legacy(30), yield: [Item.Bamboo, 1] },
   [Block.BambooPlanks]: { tag: 'wood', hp: 100, hardness: 10, strength: 0, brittle: 3, toughness: legacy(20), yield: [Item.BambooPlank, 1] },
-  [Block.PineLeaves]: { tag: 'plant', hp: 4, hardness: 0, strength: 0, brittle: 10, toughness: legacy(4), yield: [Item.Leaves, 1], bonus: [Item.Fruit, 1, 0.04] },
-  [Block.OakLeaves]: { tag: 'plant', hp: 4, hardness: 0, strength: 0, brittle: 10, toughness: legacy(4), yield: [Item.Leaves, 1], bonus: [Item.Fruit, 1, 0.04] },
+  [Block.PineLeaves]: { tag: 'plant', hp: 4, hardness: 0, strength: 0, brittle: 10, toughness: legacy(4), yield: [Item.Leaves, 1], bonus: [Item.Fruit, 1, 0.04], bonus2: [Item.Branch, 1, 0.1] },
+  [Block.OakLeaves]: { tag: 'plant', hp: 4, hardness: 0, strength: 0, brittle: 10, toughness: legacy(4), yield: [Item.Leaves, 1], bonus: [Item.Fruit, 1, 0.04], bonus2: [Item.Branch, 1, 0.1] },
 };
 
 export const MATERIAL: (MaterialInfo | undefined)[] = [];

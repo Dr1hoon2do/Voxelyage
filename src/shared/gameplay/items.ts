@@ -402,6 +402,13 @@ export class Inventory {
 }
 
 /** 새 게임 시작 키트: 도구 셋과 빈 배낭 (재료는 직접 캐서 모은다) */
+/** 맨손 시작 (월드 생성 v2): 아무것도 들지 않는다 */
+export function emptyKit(clock: WorldClock | null = null): Inventory {
+  const inv = new Inventory();
+  inv.clock = clock;
+  return inv;
+}
+
 export function starterKit(clock: WorldClock | null = null): Inventory {
   const inv = new Inventory();
   inv.clock = clock;

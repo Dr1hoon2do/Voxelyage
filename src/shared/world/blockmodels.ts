@@ -154,10 +154,23 @@ function bladesModel(hexes: number[], tall: number, flowers = false): ModelBox[]
   return boxes;
 }
 
+/** 대나무: 굵기 3/16 칸(약 20cm 안쪽)의 가는 초록 줄기에 마디 띠. 칸 한가운데 서 있다 */
+function bambooModel(): ModelBox[] {
+  const boxes: ModelBox[] = [box(6.5, 0, 6.5, 9.5, 16, 9.5, 0x7fae3c)];
+  for (const y of [3, 7.5, 12]) boxes.push(box(6.1, y, 6.1, 9.9, y + 0.8, 9.9, 0x5a8a2a)); // 마디
+  boxes.push(box(8.3, 12.8, 9.5, 8.9, 15.4, 11.5, 0x8fbd4a)); // 곁가지 잎 한 쪽
+  return boxes;
+}
+
+/** 모양이 작은 블록의 충돌 상자 (1/16 칸 단위). 여기 없는 모델 블록은 칸 전체로 충돌한다 */
+export const BLOCK_COLLIDER: ([number, number, number, number, number, number][] | undefined)[] = new Array(256).fill(undefined);
+BLOCK_COLLIDER[Block.Bamboo] = [[6.1, 0, 6.1, 9.9, 16, 9.9]];
+
 /** 블록 id → 모델 (없으면 일반 정육면체) */
 export const BLOCK_MODEL: (ModelBox[] | undefined)[] = new Array(256).fill(undefined);
 BLOCK_MODEL[Block.Cannon] = cannonModel();
 BLOCK_MODEL[Block.FlintStone] = flintModel();
+BLOCK_MODEL[Block.Bamboo] = bambooModel();
 BLOCK_MODEL[Block.TallGrass] = bladesModel([0x6dbb3a, 0x5aa52e, 0x7bc84a], 9);
 BLOCK_MODEL[Block.Nettle] = bladesModel([0x3f7a3a, 0x2f6a30, 0x4f8a42], 11, true);
 const HELM_N = helmModel();

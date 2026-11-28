@@ -892,7 +892,7 @@ export class Game implements InputHost {
     if (!sim || !p || !r) return;
     const res = sim.craft(p, r);
     if (res.ok) this.hud.toast(`${r.name}: ${ITEMS[r.output[0]].name} ${r.output[1]}개`, 'good');
-    else this.hud.toast(res.reason === 'full' ? '가방에 자리가 없다' : res.reason === 'station' ? '제작대 가까이에서만 만들 수 있다' : '재료가 모자라다', 'warn');
+    else this.hud.toast(res.reason === 'full' ? '가방에 자리가 없다' : res.reason === 'station' ? '제작대 가까이에서만 만들 수 있다' : res.reason === 'tool' ? '도구가 필요하다' : '재료가 모자라다', 'warn');
     this.presenter.invalidateHotbar();
   }
 

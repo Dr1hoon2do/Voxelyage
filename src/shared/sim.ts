@@ -18,7 +18,7 @@ import { hintFor, useTarget, type UseResult } from './gameplay/interactions';
 import { craft, type CraftCheck, type Recipe } from './gameplay/recipes';
 import { SAVE_VERSION, migrateSnapshot } from './saveFormat';
 import { raycastVoxels, type RayHit } from './world/raycast';
-import { ITEMS, Inventory, provisions, starterKit } from './gameplay/items';
+import { ITEMS, Inventory, emptyKit, provisions, starterKit } from './gameplay/items';
 import type { BlockStateSnapshot } from './world/blockStates';
 import { BlockStateSystem } from './systems/blockStates';
 import { ItemStore, isInstanceKey, type ItemInstanceSnapshot } from './gameplay/itemInstances';
@@ -378,9 +378,7 @@ export class Sim implements PlayerContext {
     player.pz = player.z;
     player.yaw = Math.PI; // 남쪽(대륙 안쪽)을 본다
     player.pitch = -0.05;
-    const kit = starterKit(this.clock);
-    provisions(kit);
-    this.inventories.set(player.id, kit);
+    this.inventories.set(player.id, emptyKit(this.clock)); // 맨손으로 시작한다
     return player;
   }
 

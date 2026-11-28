@@ -27,6 +27,7 @@ export class DropSystem {
     this.spawnItemAt(m.yield[0], m.yield[1], ship, x, y, z);
     const h = (k: number) => hash2(this.nextId * 31 + k, Math.floor(this.sim.time * 60), this.sim.seed) - 0.5;
     if (m.bonus && h(4) + 0.5 < m.bonus[2]) this.spawnItemAt(m.bonus[0], m.bonus[1], ship, x, y, z);
+    if (m.bonus2 && h(5) + 0.5 < m.bonus2[2]) this.spawnItemAt(m.bonus2[0], m.bonus2[1], ship, x, y, z);
   }
 
   /** 칸(월드 칸 또는 선박 로컬 칸) 위로 아이템 더미를 튀어 오르게 떨어뜨린다 */

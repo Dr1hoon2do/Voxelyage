@@ -5,7 +5,6 @@ import { createWorldGen, LATEST_GEN_VERSION } from '../src/shared/world/generato
 import { WorldGen2 } from '../src/shared/world/worldgen2';
 import { WorldGen } from '../src/shared/world/worldgen';
 import { Sim } from '../src/shared/sim';
-import { Item } from '../src/shared/gameplay/items';
 
 const SEED = 1337;
 const gen = new WorldGen2(SEED);
@@ -136,7 +135,7 @@ describe('새 게임과 저장에서의 월드 생성 규칙 버전', () => {
     expect(Math.floor(p.x)).toBe(s.x);
     expect(Math.floor(p.z)).toBe(s.z);
     expect(sim.ships).toHaveLength(0);
-    expect(sim.inventoryOf(p).count(Item.Axe)).toBe(1); // 시작 키트는 5단계에서 바뀐다
+    expect(sim.inventoryOf(p).holdable()).toHaveLength(0); // 맨손으로 시작한다
     const w = sim.world;
     const bx = Math.floor(p.x), by = Math.floor(p.y), bz = Math.floor(p.z);
     expect(w.getBlock(bx, by - 1, bz)).toBeGreaterThan(0);

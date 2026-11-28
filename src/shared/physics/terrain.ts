@@ -6,6 +6,7 @@
  */
 import RAPIER from '@dimforge/rapier3d-compat';
 import { BLOCK_SOLID } from '../world/blocks';
+import { BLOCK_COLLIDER } from '../world/blockmodels';
 import { CONFIG } from '../core/config';
 import { chunkKey, type Chunk, type World } from '../world/world';
 import { mergeBoxes } from './boxes';
@@ -112,10 +113,16 @@ export class TerrainColliders {
     if (old) this.remove(c.k, old);
     const ids = new Uint16Array(4096);
     let any = false;
+    const small: number[] = []; // 칸보다 작은 충돌 모양을 가진 블록의 칸 번호
     const d = c.data;
     for (let i = 0; i < 4096; i++) {
       const id = d[i];
       if (id && BLOCK_SOLID[id] === 1) {
+        if (BLOCK_COLLIDER[id]) {
+          small.push(i);
+          any = true;
+          continue;
+        }
         ids[i] = 1; // 재질을 구분하지 않고 합친다
         any = true;
       }
@@ -134,6 +141,21 @@ export class TerrainColliders {
           body,
         );
         this.registry.set(col.handle, { kind: 'terrain', key: c.k });
+      }
+    }
+    if (small.length) {
+      for (const i of small) {
+        const bx = i & 15, bz = (i >> 4) & 15, by = i >> 8;
+        for (const [x0, y0, z0, x1, y1, z1] of BLOCK_COLLIDER[d[i]]!) {
+          const col = this.world.createCollider(
+            RAPIER.ColliderDesc.cuboid((x1 - x0) / 32, (y1 - y0) / 32, (z1 - z0) / 32)
+              .setTranslation(bx + (x0 + x1) / 32, by + (y0 + y1) / 32, bz + (z0 + z1) / 32)
+              .setFriction(CONFIG.ship.friction)
+              .setRestitution(0),
+            body,
+          );
+          this.registry.set(col.handle, { kind: 'terrain', key: c.k });
+        }
       }
     }
     this.recs.set(c.k, { body, used: this.tick });

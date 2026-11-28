@@ -58,5 +58,6 @@ export const Item = {
   Flint: 60,
   Branch: 61,
   GrassRope: 62,
+  NettleRope: 80,
 } as const;
 

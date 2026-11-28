@@ -11,6 +11,7 @@ definePart(Item.Flint, { slot: 'head', damage: 8, hardness: 4 });
 definePart(Item.Branch, { slot: 'handle', durability: 1000 });
 /** 로프: 강도 (풀 줄기로 꼰 로프 = 1티어 재료) */
 definePart(Item.GrassRope, { slot: 'lashing', strength: 5 });
+definePart(Item.NettleRope, { slot: 'lashing', strength: 7 });
 
 const DEFAULTS = { head: Item.Flint, handle: Item.Branch, lashing: Item.GrassRope };
 

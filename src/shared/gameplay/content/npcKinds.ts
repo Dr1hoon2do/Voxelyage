@@ -36,11 +36,6 @@ defineNpcKind({
       { item: Item.Cannonball, max: 12, restock: 3 },
       { item: Item.Cannon, max: 2, restock: 1 },
       { item: Item.Barrel, max: 3, restock: 1 },
-      // 도구 부품 (임시: 월드에서 주울 수 있게 되면 상점에서 뺀다)
-      { item: Item.Knife, max: 3, restock: 1 },
-      { item: Item.Flint, max: 30, restock: 8 },
-      { item: Item.Branch, max: 30, restock: 8 },
-      { item: Item.GrassRope, max: 30, restock: 8 },
     ],
   },
 });

@@ -5,7 +5,14 @@
 import { defineRecipe } from '../recipes';
 import { Item } from './itemIds';
 
-defineRecipe({ id: 'plank', name: '판자 켜기', station: 'hand', inputs: [[Item.Log, 1]], output: [Item.Plank, 2] });
+/* ---------- 첫 도구 루프: 맨손으로 줍고 엮어서 도구를 만든다 ---------- */
+defineRecipe({ id: 'grass_rope', name: '풀 로프 꼬기', station: 'hand', inputs: [[Item.GrassStalk, 4]], output: [Item.GrassRope, 1] });
+defineRecipe({ id: 'nettle_rope', name: '쐐기풀 로프 꼬기', station: 'hand', inputs: [[Item.Nettle, 3]], output: [Item.NettleRope, 1] });
+defineRecipe({ id: 'backpack', name: '풀 배낭 엮기', station: 'hand', inputs: [[Item.GrassRope, 6]], output: [Item.Backpack, 1] });
+defineRecipe({ id: 'plank', name: '판자 켜기 (야자수)', station: 'hand', needTool: 'axe', inputs: [[Item.Log, 1]], output: [Item.Plank, 2] });
+defineRecipe({ id: 'plank_pine', name: '판자 켜기 (소나무)', station: 'hand', needTool: 'axe', inputs: [[Item.PineLog, 1]], output: [Item.PinePlank, 2] });
+defineRecipe({ id: 'plank_oak', name: '판자 켜기 (참나무)', station: 'hand', needTool: 'axe', inputs: [[Item.OakLog, 1]], output: [Item.OakPlank, 2] });
+defineRecipe({ id: 'plank_bamboo', name: '판자 켜기 (대나무)', station: 'hand', needTool: 'axe', inputs: [[Item.Bamboo, 1]], output: [Item.BambooPlank, 2] });
 defineRecipe({ id: 'cloth', name: '돛천 짜기', station: 'hand', inputs: [[Item.Leaves, 10]], output: [Item.Cloth, 1] });
 defineRecipe({ id: 'rudder', name: '방향타 깎기', station: 'hand', inputs: [[Item.Plank, 2]], output: [Item.Rudder, 1] });
 defineRecipe({ id: 'vane', name: '풍향계 만들기', station: 'hand', inputs: [[Item.Plank, 1], [Item.Cloth, 1]], output: [Item.Vane, 1] });

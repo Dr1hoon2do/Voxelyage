@@ -6,6 +6,8 @@
  */
 import { ITEMS } from './itemRegistry';
 import type { Inventory } from './items';
+import { baseOf } from './batch';
+import type { ToolClass } from '../world/materials';
 
 export type Station = 'hand' | 'stove' | 'workbench' | 'forge' | 'loom';
 
@@ -16,6 +18,8 @@ export interface Recipe {
   /** [아이템, 개수] */
   inputs: [number, number][];
   output: [number, number];
+  /** 가방에 이 분류의 도구가 있어야 한다 (도끼로 판자를 켜는 식) */
+  needTool?: ToolClass;
 }
 
 export const RECIPES: Recipe[] = [];
@@ -29,10 +33,11 @@ export function defineRecipe(r: Recipe): Recipe {
 
 export const recipesFor = (station: Station): Recipe[] => RECIPES.filter((r) => r.station === station);
 
-export type CraftCheck = { ok: true } | { ok: false; reason: 'missing' | 'full' | 'station'; missing?: [number, number][] };
+export type CraftCheck = { ok: true } | { ok: false; reason: 'missing' | 'full' | 'station' | 'tool'; missing?: [number, number][] };
 
 /** 만들 수 있나 (가방은 바꾸지 않는다) */
 export function canCraft(inv: Inventory, r: Recipe): CraftCheck {
+  if (r.needTool && !inv.holdable().some((k) => ITEMS[baseOf(k)]?.tool === r.needTool)) return { ok: false, reason: 'tool' };
   const missing = r.inputs.filter(([item, n]) => inv.count(item) < n);
   if (missing.length) return { ok: false, reason: 'missing', missing };
   // 재료를 꺼낸 뒤에 결과물이 들어가는지 시험한다 (재료가 빠지면 자리가 나는 경우가 있다)

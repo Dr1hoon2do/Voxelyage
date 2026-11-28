@@ -159,7 +159,7 @@ export class InventoryUi {
       const ins = r.inputs.map(([i, n]) => `${ITEMS[i].name} ${n}`).join(' + ');
       const [oi, on] = r.output;
       const c = canCraft(inv, r);
-      const why = c.ok ? '' : c.reason === 'full' ? '(가방이 가득)' : '(재료 부족)';
+      const why = c.ok ? '' : c.reason === 'full' ? '(가방이 가득)' : c.reason === 'tool' ? '(도구 필요)' : '(재료 부족)';
       return `<div class="irow"><span>${r.name} <small>${ins} → ${ITEMS[oi].name} ${on}</small></span><span><button data-act="craft" data-recipe="${r.id}" class="mini" ${c.ok ? '' : 'disabled'}>만들기 ${why}</button></span></div>`;
     });
     return `<div class="isec"><h3>${title} <small>${tag}</small></h3>${rows.join('') || '<p>만들 수 있는 것이 없다</p>'}</div>`;

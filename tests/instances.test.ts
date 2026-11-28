@@ -322,13 +322,11 @@ describe('거래', () => {
     return { sim, p, inv, npc };
   }
 
-  it('상인에게서 산 도구는 새 개별 도구이고, 부품도 살 수 있다', () => {
+  it('상인에게서 산 도구는 새 개별 도구다 (도구 부품은 이제 월드에서 줍는다)', () => {
     const { sim, p, inv, npc } = shop();
-    expect(sim.buyFrom(p, npc.id, Item.Knife, 1).ok).toBe(true);
-    expect(inv.count(Item.Knife)).toBe(1);
-    expect(isInstanceKey(inv.keysOf(Item.Knife)[0])).toBe(true);
-    expect(sim.buyFrom(p, npc.id, Item.Flint, 3).ok).toBe(true);
-    expect(inv.count(Item.Flint)).toBe(3);
+    expect(sim.buyFrom(p, npc.id, Item.Axe, 1).ok).toBe(true);
+    expect(isInstanceKey(inv.keysOf(Item.Axe)[0])).toBe(true);
+    expect(sim.buyFrom(p, npc.id, Item.Flint, 3).ok).toBe(false);
   });
 
   it('닳은 도구는 내구도 비율만큼 값이 깎이고, 판 도구는 저장소에서 사라진다', () => {
