@@ -22,6 +22,23 @@ export const Block = {
   Oar: 19,
   Stove: 20,
   Cannon: 21,
+  /** 자갈: 깨뜨리면 부싯돌이 단계별로 나온다 */
+  Gravel: 22,
+  /** 바닥에 놓인 부싯돌 (작은 모델 블록, 걸어서 지나갈 수 있다) */
+  FlintStone: 23,
+  Pyrite: 24,
+  /** 키 큰 풀과 쐐기풀: 충돌 없는 식물 */
+  TallGrass: 25,
+  Nettle: 26,
+  /** 목재 종류. 기존 Log / Planks / Leaves 는 야자수다 */
+  PineLog: 27,
+  PineLeaves: 28,
+  OakLog: 29,
+  OakLeaves: 30,
+  Bamboo: 31,
+  PinePlanks: 32,
+  OakPlanks: 33,
+  BambooPlanks: 34,
 } as const;
 
 export interface BlockInfo {
@@ -62,7 +79,41 @@ export const BLOCK_INFO: BlockInfo[] = [
   { name: '노', hex: 0xb8854a, solid: true, craft: true, mass: 0.15, hardness: 0.2 },
   { name: '화덕', hex: 0x5b4a44, solid: true, craft: true, mass: 1.1, hardness: 0.4 },
   { name: '대포', hex: 0x2a2d33, solid: true, craft: true, mass: 3.2, hardness: 0.6 },
+  { name: '자갈', hex: 0x8c8c8e, solid: true, craft: false, mass: 1.5, hardness: 0.25 },
+  { name: '부싯돌', hex: 0x1e1e22, solid: false, craft: false, mass: 0.1, hardness: 0 },
+  { name: '황철석', hex: 0xc8a94a, solid: true, craft: false, mass: 2.6, hardness: 0.55 },
+  { name: '풀', hex: 0x6dbb3a, solid: false, craft: false, mass: 0, hardness: 0 },
+  { name: '쐐기풀', hex: 0x3f7a3a, solid: false, craft: false, mass: 0, hardness: 0 },
+  { name: '소나무 통나무', hex: 0x5a4026, solid: true, craft: true, mass: 0.3, hardness: 0.35 },
+  { name: '솔잎', hex: 0x2f6b3a, solid: true, craft: false, mass: 0.2, hardness: 0.1 },
+  { name: '참나무 통나무', hex: 0x4f3b22, solid: true, craft: true, mass: 0.78, hardness: 0.35 },
+  { name: '참나무 잎', hex: 0x6a8f2a, solid: true, craft: false, mass: 0.2, hardness: 0.1 },
+  { name: '대나무', hex: 0x9bbd55, solid: true, craft: true, mass: 0.42, hardness: 0.3 },
+  { name: '소나무 판자', hex: 0xd2a86a, solid: true, craft: true, mass: 0.275, hardness: 0.3 },
+  { name: '참나무 판자', hex: 0x9a6b3a, solid: true, craft: true, mass: 0.715, hardness: 0.3 },
+  { name: '대나무 판자', hex: 0xd8c47a, solid: true, craft: true, mass: 0.385, hardness: 0.3 },
 ];
+
+/** 충돌은 없지만 조준해서 때리거나 주울 수 있는 블록 (식물, 바닥의 부싯돌) */
+export const BLOCK_PICKABLE = new Uint8Array(256);
+BLOCK_PICKABLE[Block.FlintStone] = BLOCK_PICKABLE[Block.TallGrass] = BLOCK_PICKABLE[Block.Nettle] = 1;
+/** 그 칸에 블록을 놓으면 대신 놓이는(덮어쓰는) 블록: 식물 */
+export const BLOCK_REPLACEABLE = new Uint8Array(256);
+BLOCK_REPLACEABLE[Block.TallGrass] = BLOCK_REPLACEABLE[Block.Nettle] = 1;
+
+/** 목재 종류별 통나무, 판자 (기존 Log, Planks 는 야자수) */
+export const WOOD_LOGS: number[] = [Block.Log, Block.PineLog, Block.OakLog, Block.Bamboo];
+export const WOOD_PLANKS: number[] = [Block.Planks, Block.PinePlanks, Block.OakPlanks, Block.BambooPlanks];
+export const WOOD_LEAVES: number[] = [Block.Leaves, Block.PineLeaves, Block.OakLeaves];
+
+const LOG_FLAG = new Uint8Array(256);
+for (const id of WOOD_LOGS) LOG_FLAG[id] = 1;
+const LEAF_FLAG = new Uint8Array(256);
+for (const id of WOOD_LEAVES) LEAF_FLAG[id] = 1;
+/** 어느 종류든 통나무인가 (대나무 포함) */
+export const isLogBlock = (id: number): boolean => LOG_FLAG[id] === 1;
+/** 어느 종류든 나뭇잎인가 */
+export const isLeafBlock = (id: number): boolean => LEAF_FLAG[id] === 1;
 
 /** 배 위에서는 칸이 아니라 따로(엔티티로) 그리는 블록: 돛(천), 풍향계(깃발), 노. 충돌도 없다 */
 export const BLOCK_ENTITY = new Uint8Array(256);

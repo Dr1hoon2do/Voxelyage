@@ -1,7 +1,7 @@
 /**
  * 블록 놓기와 조타륜 조립: 놓을 수 있는 곳인지(지탱·겹침) 보고, 방향 있는 블록은 보는 쪽으로 놓는다.
  */
-import { BLOCK_SOLID, Block } from '../world/blocks';
+import { BLOCK_REPLACEABLE, BLOCK_SOLID, Block } from '../world/blocks';
 import { FACING_VEC, facingFromDir, hasFacing, withFacing, type FacingId } from '../world/blockmodels';
 import { ITEMS } from '../gameplay/items';
 import { playerOverlapsBox, type PlayerState } from '../player';
@@ -42,12 +42,14 @@ export class BuildingSystem {
   placeAt(t: Target, baseId: number, player: PlayerState): boolean {
     this.placeReason = '';
     if (!t.nx && !t.ny && !t.nz) return false;
-    const x = t.x + t.nx, y = t.y + t.ny, z = t.z + t.nz;
+    // 식물(풀)을 조준했으면 그 칸에 대신 놓는다
+    const replace = t.kind === 'world' && BLOCK_REPLACEABLE[this.sim.world.getBlock(t.x, t.y, t.z)] === 1;
+    const x = replace ? t.x : t.x + t.nx, y = replace ? t.y : t.y + t.ny, z = replace ? t.z : t.z + t.nz;
     // 방향이 있는 블록은 놓는 사람이 보는 방향을 향한다 (선박 위에서는 선박 기준 방향)
     const id = hasFacing(baseId) ? withFacing(baseId, this.facingFor(player, t.kind === 'ship' ? t.ship : undefined)) : baseId;
     if (t.kind === 'world') {
       const b = this.sim.world.getBlock(x, y, z);
-      if (b !== Block.Air && b !== Block.Water) return false;
+      if (b !== Block.Air && b !== Block.Water && BLOCK_REPLACEABLE[b] !== 1) return false;
       if (BLOCK_SOLID[id] && playerOverlapsBox(player, x, y, z, x + 1, y + 1, z + 1)) return false;
       const ok = this.sim.world.setBlock(x, y, z, id);
       // 구조 블록은 땅이나 다른 지탱된 구조에 이어져 있어야 놓을 수 있다 (배 위에서는 해당 없음)

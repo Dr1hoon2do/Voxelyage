@@ -9,7 +9,7 @@
  *   hang 위에서 매달릴 때
  * 그래서 판자는 땅에서 옆으로 3칸까지, 통나무는 8칸까지 내밀 수 있고, 잎은 통나무에서 4칸 안에서만 붙어 있다.
  */
-import { BLOCK_BASE, Block } from './blocks';
+import { BLOCK_BASE, Block, isLeafBlock, isLogBlock } from './blocks';
 import type { World } from './world';
 
 interface Cost {
@@ -32,6 +32,15 @@ const COST: Record<number, Cost> = {
   [Block.Lamp]: { v: 0.3, h: 0.3, hang: 0.15 },
   [Block.Stove]: { v: 0.03, h: 0.3, hang: 0.2 },
   [Block.Cannon]: { v: 0.04, h: 0.25, hang: 0.2 },
+  // 목재 종류별 통나무, 판자, 잎은 야자수와 같은 규칙을 따른다 (무게와 내구는 다르다)
+  [Block.PineLog]: { v: 0.02, h: 0.12, hang: 0.1 },
+  [Block.OakLog]: { v: 0.02, h: 0.12, hang: 0.1 },
+  [Block.Bamboo]: { v: 0.02, h: 0.12, hang: 0.1 },
+  [Block.PinePlanks]: { v: 0.03, h: 0.25, hang: 0.15 },
+  [Block.OakPlanks]: { v: 0.03, h: 0.25, hang: 0.15 },
+  [Block.BambooPlanks]: { v: 0.03, h: 0.25, hang: 0.15 },
+  [Block.PineLeaves]: { v: 0.2, h: 0.2, hang: 0.2 },
+  [Block.OakLeaves]: { v: 0.2, h: 0.2, hang: 0.2 },
 };
 
 /** 지탱이 필요한 구조 블록인가 */
@@ -39,7 +48,7 @@ export const isStruct = (id: number): boolean => COST[BLOCK_BASE[id]] !== undefi
 /** 앵커(땅)인가 */
 export const isAnchor = (id: number): boolean => id === Block.Grass || id === Block.Dirt || id === Block.Stone || id === Block.Sand;
 /** 잎만으로 이루어진 덩어리는 잔해가 되지 않고 시든다 */
-export const isLeaf = (id: number): boolean => id === Block.Leaves;
+export const isLeaf = (id: number): boolean => isLeafBlock(id);
 
 const D6: ReadonlyArray<readonly [number, number, number]> = [
   [1, 0, 0],
@@ -128,7 +137,7 @@ export function findUnsupported(world: World, seeds: ReadonlyArray<readonly [num
       // 잎은 땅에 직접 붙어 있지 못한다: 통나무를 거쳐서만 지탱된다 (언덕에 닿은 잎이 쓰러진 나무의 잎을 허공에 붙잡아 두지 않게).
       // 아직 로드되지 않은 칸(-1)은 경계 보호용 앵커라서 그대로 둔다
       if (nb !== -1 && isLeaf(world.getBlock(x, y, z))) continue;
-      if (dy !== -1 && BLOCK_BASE[world.getBlock(x, y, z)] === Block.Log) continue; // 통나무는 땅에 박혀 서야 한다: 비탈 옆면에 닿아도 받쳐지지 않는다
+      if (dy !== -1 && isLogBlock(world.getBlock(x, y, z))) continue; // 통나무는 땅에 박혀 서야 한다: 비탈 옆면에 닿아도 받쳐지지 않는다
       const cost = dy === -1 ? c.v : dy === 1 ? c.hang : c.h;
       best = Math.max(best, 1 - cost);
     }

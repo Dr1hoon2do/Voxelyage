@@ -10,7 +10,7 @@
 import * as THREE from 'three';
 import { BLOCK_LINEAR, Block } from '../../shared/world/blocks';
 import { SEA_LEVEL } from '../../shared/core/constants';
-import type { WorldGen } from '../../shared/world/worldgen';
+import type { WorldGenerator } from '../../shared/world/worldgen';
 
 const TS = 128; // 타일 한 변 (블록)
 const SINK = 0.6; // 정밀 청크 경계에서 겹쳐도 가려지도록 살짝 가라앉힌다
@@ -45,7 +45,7 @@ export class LodTerrain {
 
   constructor(
     private readonly scene: THREE.Scene,
-    private readonly gen: WorldGen,
+    private readonly gen: WorldGenerator,
     private readonly material: THREE.Material,
   ) {}
 

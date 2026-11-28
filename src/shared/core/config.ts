@@ -54,6 +54,15 @@ export const CONFIG = {
       treeSpacing: 6,
       treeChance: 0.5,
     },
+    // 월드 생성 v2: 대륙 (최소 500 x 500 블록). 서로 멀리 떨어져 있어서 대륙 사이는 항해해야 한다
+    continent: {
+      spacing: 2400, // 대륙 후보 지역 한 변
+      margin: 700, // 지역 가장자리 여백 (이웃 대륙과의 중심 간격은 2 x 이 값 이상이라 해안이 겹치지 않는다)
+      chance: 0.85,
+      radius: [300, 450] as [number, number],
+      height: [26, 46] as [number, number],
+      origin: { radius: 320, height: 34 }, // 시작 대륙 (월드 중심 고정)
+    },
     waterFillPerTick: 64, // 물이 번지는 속도 (틱당 칸 수)
   },
 

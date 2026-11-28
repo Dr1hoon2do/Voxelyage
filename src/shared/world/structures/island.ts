@@ -23,7 +23,7 @@ export interface HarborSite {
   fz: number;
 }
 
-interface IslandData {
+export interface IslandData {
   harbor?: HarborSite | null;
   /** 항구를 낼 방향(rad, +x → +z)을 고정한다. 없으면 섬마다 무작위 */
   harborAngle?: number;
@@ -33,6 +33,42 @@ interface IslandData {
   a1: number;
   a2: number;
   reach2: number;
+}
+
+/** 섬(대륙)의 항구 자리. 해안선까지 걸어 나가 바다 앞 4칸에 둔다. 없으면 null (결과는 인스턴스에 기억한다) */
+export function harborSiteOf(seed: number, inst: StructureInstance, heightAt: (x: number, z: number) => number): HarborSite | null {
+  const d = inst.data as IslandData;
+  if (d.harbor !== undefined) return d.harbor;
+  const ang = d.harborAngle ?? hash2(d.salt, 17, seed) * Math.PI * 2;
+  const fx = Math.cos(ang), fz = Math.sin(ang);
+  let site: HarborSite | null = null;
+  for (let r = d.R * 0.2; r < d.R * 1.45; r += 1) {
+    if (heightAt(Math.round(inst.x + fx * r), Math.round(inst.z + fz * r)) >= SEA_LEVEL + 2) continue;
+    const rr = Math.max(0, r - 5);
+    const x = Math.round(inst.x + fx * rr), z = Math.round(inst.z + fz * rr);
+    const h = heightAt(x, z);
+    if (h >= SEA_LEVEL + 1) site = { key: `harbor:${inst.x},${inst.z}`, x: x + 0.5, y: h + 1, z: z + 0.5, yaw: Math.atan2(-fx, -fz), fx, fz };
+    break;
+  }
+  d.harbor = site;
+  return site;
+}
+
+/** 항구 가판: 네 귀퉁이 통나무 기둥과 판자 지붕, 바다 쪽 계산대, 천장의 등불 */
+export function buildStall(s: HarborSite, w: BlockWriter, heightAt: (x: number, z: number) => number): void {
+  const bx = Math.floor(s.x), bz = Math.floor(s.z), y = s.y;
+  // 가판 안(3×3)과 머리 위 공간을 먼저 비운다 (나무 잎 등)
+  for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) for (let yy = y; yy <= y + 3; yy++) w.set(bx + dx, yy, bz + dz, Block.Air);
+  for (const [dx, dz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]] as const) {
+    const gx = bx + dx, gz = bz + dz;
+    for (let yy = Math.min(y, heightAt(gx, gz) + 1); yy <= y + 2; yy++) w.set(gx, yy, gz, Block.Log);
+  }
+  for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) w.set(bx + dx, y + 3, bz + dz, Block.Planks);
+  // 계산대: 바다 쪽 가운데 한 칸 (한 축으로 고른다). 등불은 그 반대쪽(뭍 쪽) 처마 밑에 달아 상인의 얼굴을 가리지 않게 한다
+  const alongX = Math.abs(s.fx) > Math.abs(s.fz);
+  const sx = alongX ? Math.sign(s.fx) : 0, sz = alongX ? 0 : Math.sign(s.fz);
+  w.set(bx + sx, y, bz + sz, Block.Planks);
+  w.set(bx - sx, y + 2, bz - sz, Block.Lamp);
 }
 
 export class IslandType extends StructureType {
@@ -98,38 +134,7 @@ export class IslandType extends StructureType {
 
   /** 이 섬의 항구 자리. 해안선까지 걸어 나가 바다 앞 4칸에 둔다. 없으면 null */
   harborSite(inst: StructureInstance, heightAt: (x: number, z: number) => number): HarborSite | null {
-    const d = inst.data as IslandData;
-    if (d.harbor !== undefined) return d.harbor;
-    const ang = d.harborAngle ?? hash2(d.salt, 17, this.seed) * Math.PI * 2;
-    const fx = Math.cos(ang), fz = Math.sin(ang);
-    let site: HarborSite | null = null;
-    for (let r = d.R * 0.2; r < d.R * 1.45; r += 1) {
-      if (heightAt(Math.round(inst.x + fx * r), Math.round(inst.z + fz * r)) >= SEA_LEVEL + 2) continue;
-      const rr = Math.max(0, r - 5);
-      const x = Math.round(inst.x + fx * rr), z = Math.round(inst.z + fz * rr);
-      const h = heightAt(x, z);
-      if (h >= SEA_LEVEL + 1) site = { key: `harbor:${inst.x},${inst.z}`, x: x + 0.5, y: h + 1, z: z + 0.5, yaw: Math.atan2(-fx, -fz), fx, fz };
-      break;
-    }
-    d.harbor = site;
-    return site;
-  }
-
-  /** 항구 가판: 네 귀퉁이 통나무 기둥과 판자 지붕, 바다 쪽 계산대, 천장의 등불 */
-  private buildStall(s: HarborSite, w: BlockWriter, heightAt: (x: number, z: number) => number): void {
-    const bx = Math.floor(s.x), bz = Math.floor(s.z), y = s.y;
-    // 가판 안(3×3)과 머리 위 공간을 먼저 비운다 (나무 잎 등)
-    for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) for (let yy = y; yy <= y + 3; yy++) w.set(bx + dx, yy, bz + dz, Block.Air);
-    for (const [dx, dz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]] as const) {
-      const gx = bx + dx, gz = bz + dz;
-      for (let yy = Math.min(y, heightAt(gx, gz) + 1); yy <= y + 2; yy++) w.set(gx, yy, gz, Block.Log);
-    }
-    for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) w.set(bx + dx, y + 3, bz + dz, Block.Planks);
-    // 계산대: 바다 쪽 가운데 한 칸 (한 축으로 고른다). 등불은 그 반대쪽(뭍 쪽) 처마 밑에 달아 상인의 얼굴을 가리지 않게 한다
-    const alongX = Math.abs(s.fx) > Math.abs(s.fz);
-    const sx = alongX ? Math.sign(s.fx) : 0, sz = alongX ? 0 : Math.sign(s.fz);
-    w.set(bx + sx, y, bz + sz, Block.Planks);
-    w.set(bx - sx, y + 2, bz - sz, Block.Lamp);
+    return harborSiteOf(this.seed, inst, heightAt);
   }
 
   build(inst: StructureInstance, w: BlockWriter, heightAt: (x: number, z: number) => number): void {
@@ -161,6 +166,6 @@ export class IslandType extends StructureType {
             }
       }
     }
-    if (harbor) this.buildStall(harbor, w, heightAt); // 나무보다 나중에 놓아 가판이 우선한다
+    if (harbor) buildStall(harbor, w, heightAt); // 나무보다 나중에 놓아 가판이 우선한다
   }
 }

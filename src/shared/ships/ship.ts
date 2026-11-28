@@ -12,7 +12,7 @@
  *   방향타 — 속도에 비례해 선체를 돌린다
  *   접촉   — 겉면 블록을 반지름 0.5 구로 보고 월드 고체 복셀과의 겹침에 비례해 밀어낸다 (스프링-댐퍼)
  */
-import { BLOCK_ENTITY, BLOCK_MASS, BLOCK_SOLID, Block } from '../world/blocks';
+import { BLOCK_ENTITY, BLOCK_MASS, BLOCK_SOLID, Block, isLogBlock } from '../world/blocks';
 import { FACING_VEC, facingOf, isHelm, type FacingId } from '../world/blockmodels';
 import { CONFIG } from '../core/config';
 import { SEA_LEVEL } from '../core/constants';
@@ -355,7 +355,7 @@ export class Ship {
         if (seen.has(key)) continue;
         seen.add(key);
         let log = false;
-        for (let y = g.y0; y < g.y1 && !log; y++) log = this.body.getBlock(x, y, z) === Block.Log;
+        for (let y = g.y0; y < g.y1 && !log; y++) log = isLogBlock(this.body.getBlock(x, y, z));
         if (!log) continue;
         const score = g.axis === 0 ? Math.abs(x + 0.5 - g.cx) + Math.abs(z + 0.5 - g.cz) * 0.01 : z + Math.abs(x + 0.5 - g.cx) * 0.01;
         if (score < bestScore) { bestScore = score; best = [x + 0.5, z + 0.5]; }

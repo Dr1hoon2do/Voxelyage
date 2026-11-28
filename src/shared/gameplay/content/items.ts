@@ -43,6 +43,18 @@ defineItem({ id: Item.Coin, name: '금화', mass: 0.01, kind: 'material', hex: 0
 /* ---------- 무기와 탄약 ---------- */
 defineItem({ id: Item.Cutlass, name: '커틀러스', mass: 1.4, kind: 'tool', hex: 0xb9c2cc, tool: 'blade', quality: 1, value: 40, weapon: { kind: 'melee', damage: 22, reach: 2.4, cooldown: 0.55 } });
 defineItem({ id: Item.Pistol, name: '부싯돌 권총', mass: 1.1, kind: 'tool', hex: 0x4a4038, tool: 'gun', quality: 1, value: 70, weapon: { kind: 'ranged', damage: 30, reach: 60, cooldown: 1.4, ammo: Item.Bullet, speed: 85, spread: 0.02 } });
+/* ---------- 목재 종류와 자원 (질량은 야자수 통나무 40kg, 판자 18kg 기준으로 종류별 무게를 곱했다) ---------- */
+defineItem({ id: Item.PineLog, name: '소나무 통나무', mass: 20, kind: 'material', hex: 0x5a4026, block: Block.PineLog, perBlock: 1, value: 9 });
+defineItem({ id: Item.OakLog, name: '참나무 통나무', mass: 52, kind: 'material', hex: 0x4f3b22, block: Block.OakLog, perBlock: 1, value: 12 });
+defineItem({ id: Item.Bamboo, name: '대나무', mass: 28, kind: 'material', hex: 0x9bbd55, block: Block.Bamboo, perBlock: 1, value: 5 });
+defineItem({ id: Item.PinePlank, name: '소나무 판자', mass: 9, kind: 'material', hex: 0xd2a86a, block: Block.PinePlanks, perBlock: 1, value: 5 });
+defineItem({ id: Item.OakPlank, name: '참나무 판자', mass: 23.4, kind: 'material', hex: 0x9a6b3a, block: Block.OakPlanks, perBlock: 1, value: 7 });
+defineItem({ id: Item.BambooPlank, name: '대나무 판자', mass: 12.6, kind: 'material', hex: 0xd8c47a, block: Block.BambooPlanks, perBlock: 1, value: 3 });
+defineItem({ id: Item.Gravel, name: '자갈', mass: 1.2, kind: 'material', hex: 0x8c8c8e, block: Block.Gravel, perBlock: 1, value: 2 });
+defineItem({ id: Item.Pyrite, name: '황철석', mass: 0.5, kind: 'material', hex: 0xc8a94a, value: 4 });
+defineItem({ id: Item.GrassStalk, name: '풀 줄기', mass: 0.02, kind: 'material', hex: 0x6dbb3a, value: 0 });
+defineItem({ id: Item.Nettle, name: '쐐기풀', mass: 0.03, kind: 'material', hex: 0x3f7a3a, value: 0 });
+
 /* ---------- 도구 부품 (머리, 손잡이, 로프) ---------- */
 defineItem({ id: Item.Knife, name: '칼', mass: 0.4, kind: 'tool', hex: 0x8c949c, tool: 'blade', quality: 1, value: 18, instance: true });
 defineItem({ id: Item.Flint, name: '부싯돌', mass: 0.3, kind: 'material', hex: 0x2b2b30, value: 2 });

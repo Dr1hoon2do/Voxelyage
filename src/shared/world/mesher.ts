@@ -92,13 +92,20 @@ function faceColor(id: number, wx: number, wy: number, wz: number, f: number, o:
       break;
     }
     case Block.Log:
+    case Block.PineLog:
+    case Block.OakLog:
       if (f === 2 || f === 3) [r, g, b] = C_LOG_END;
       k = 0.85 + 0.25 * rnd;
       break;
     case Block.Planks:
+    case Block.PinePlanks:
+    case Block.OakPlanks:
+    case Block.BambooPlanks:
       k = 0.85 + 0.12 * ((wx + wz) & 1) + 0.1 * rnd;
       break;
     case Block.Leaves:
+    case Block.PineLeaves:
+    case Block.OakLeaves:
       k = 0.7 + 0.5 * rnd;
       break;
     case Block.Sail:

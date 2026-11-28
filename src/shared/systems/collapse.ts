@@ -2,7 +2,7 @@
  * 구조 붕괴: 지탱을 잃은 블록 덩어리를 잔해(구조물)로 떼어 내고, 몸체가 갈라지면 나누고,
  * 가만히 놓인 잔해는 월드 블록으로 다시 굳힌다.
  */
-import { BLOCK_BASE, Block } from '../world/blocks';
+import { Block, isLogBlock } from '../world/blocks';
 import { rotateBlockBy } from '../world/blockmodels';
 import { Ship } from '../ships/ship';
 import { extractBody } from '../ships/shipBuilder';
@@ -23,7 +23,7 @@ export class CollapseSystem {
     const dirs: [number, number, number][] = [[1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1]];
     for (const [dx, , dz] of dirs) {
       const sx = x + dx, sz = z + dz;
-      if (BLOCK_BASE[this.sim.world.getBlock(sx, y, sz)] !== Block.Log) continue;
+      if (!isLogBlock(this.sim.world.getBlock(sx, y, sz))) continue;
       // 같은 층에서 이어진 구조 블록 모으기 (위·아래로 이어지면 서 있는 구조물이므로 대상이 아니다)
       const seen = new Set<number>();
       const cells: number[] = [];

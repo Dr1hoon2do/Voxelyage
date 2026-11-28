@@ -15,6 +15,7 @@ import { initPhysics } from '../shared/physics';
 import { emptyInput, inWater, type PlayerInput, type PlayerState } from '../shared/player';
 import { DiagnosticRecorder } from '../shared/diagnostics';
 import { Sim, type Target } from '../shared/sim';
+import { LATEST_GEN_VERSION } from '../shared/world/generators';
 import { BlockStateSystem } from '../shared/systems/blockStates';
 import { targetToRef } from '../shared/protocol';
 import { AnchorViews } from './render/anchorView';
@@ -86,6 +87,8 @@ export class Game implements InputHost {
   private readonly tradeUi: TradeUi;
   private readonly contUi: ContainerUi;
   private contTarget: Target | null = null;
+  /** 시작 안내문의 원래(배 위에서 시작) 문구 */
+  private shipIntro: string | null = null;
   private readonly journalUi: JournalUi;
   private tradeNpc = 0;
   private anomalySeen = 0;
@@ -488,8 +491,8 @@ export class Game implements InputHost {
   private async newGame(seed: number): Promise<void> {
     await this.store.clear();
     this.hasSave = false;
-    const sim = new Sim(seed);
-    const { player } = sim.setupNewGame();
+    const sim = new Sim(seed, { genVersion: LATEST_GEN_VERSION });
+    const player = sim.startNewGame();
     this.begin(sim, player);
   }
 
@@ -505,7 +508,7 @@ export class Game implements InputHost {
     }
     sim.world.loadSaved(saved.chunks);
     sim.world.loadSavedDamage(saved.damage);
-    const player = sim.players[0] ?? sim.setupNewGame().player;
+    const player = sim.players[0] ?? sim.startNewGame();
     this.begin(sim, player);
   }
 
@@ -760,6 +763,12 @@ export class Game implements InputHost {
     if (ratio >= 0.9) {
       this.state = 'ready';
       $('loadBox').hidden = true;
+      // 대륙 해안에서 시작하면 배 이야기 대신 시작 안내를 보여 준다
+      const intro = $('startIntro');
+      if (this.shipIntro === null) this.shipIntro = intro.innerHTML;
+      intro.innerHTML = this.sim?.gen.startSite()
+        ? '당신은 대륙 북쪽 해안에 맨몸으로 닿았습니다. 둘러보면 <b>부싯돌</b>(작고 검은 돌), 나무, 풀이 가까이 있고 안쪽에는 연못이 있습니다. 모아서 도구를 만들고, 나무를 베어 배를 지어 바다로 나가세요.'
+        : this.shipIntro;
       $('startBox').hidden = false;
     }
   }

@@ -2,7 +2,7 @@
  * Sim — 게임 시뮬레이션 한 판 (월드 + 선박 + 플레이어 + 바람).
  * DOM/Three.js 에 의존하지 않는다. 클라이언트와 (이후) 서버가 같은 클래스를 쓴다.
  */
-import { BLOCK_SOLID, Block } from './world/blocks';
+import { BLOCK_PICKABLE, BLOCK_SOLID, Block } from './world/blocks';
 import type { FacingId } from './world/blockmodels';
 import { CONFIG } from './core/config';
 import { SEA_LEVEL } from './core/constants';
@@ -70,7 +70,8 @@ import { TradeSystem } from './systems/trade';
 import type { Station } from './gameplay/recipes';
 import { WaterFill } from './world/water';
 import { World } from './world/world';
-import { WorldGen } from './world/worldgen';
+import { createWorldGen } from './world/generators';
+import type { WorldGenerator } from './world/worldgen';
 
 const NPC_NAMES = ['마르코', '이사벨', '요한', '카를로스', '엘레나', '톰', '리나', '하산', '프리다', '오스카'];
 
@@ -95,6 +96,8 @@ export interface SimSnapshot {
   v?: number;
   inventories?: [number, ReturnType<Inventory['snapshot']>][];
   /** 개별 아이템(도구, 물통): 인벤토리와 바닥에 있는 것의 부품·내구도·담긴 양 */
+  /** 월드 생성 규칙 버전 (없으면 1) */
+  genVersion?: number;
   items?: ItemInstanceSnapshot[];
   /** 월드의 내용물 있는 블록 상태 (배 위의 것은 배 저장에 들어 있다) */
   blockStates?: BlockStateSnapshot[];
@@ -115,7 +118,8 @@ export interface SimSnapshot {
 }
 
 export class Sim implements PlayerContext {
-  readonly gen: WorldGen;
+  /** 월드 생성기 (규칙 버전은 gen.version, 저장에 기록된다) */
+  readonly gen: WorldGenerator;
   readonly world: World;
   readonly physics: Physics;
   /** 진단 기록 (켜 두면 틱마다 상태를 링 버퍼에 남긴다) */
@@ -177,9 +181,9 @@ export class Sim implements PlayerContext {
 
   constructor(
     readonly seed: number,
-    opts: { autoGenerate?: boolean; generate?: (cx: number, cy: number, cz: number) => Uint8Array } = {},
+    opts: { autoGenerate?: boolean; generate?: (cx: number, cy: number, cz: number) => Uint8Array; genVersion?: number } = {},
   ) {
-    this.gen = new WorldGen(seed);
+    this.gen = createWorldGen(seed, opts.genVersion ?? 1);
     this.world = new World({
       generate: opts.generate ?? ((cx, cy, cz) => this.gen.generate(cx, cy, cz)),
       autoGenerate: opts.autoGenerate,
@@ -356,6 +360,30 @@ export class Sim implements PlayerContext {
     return { player, ship };
   }
 
+  /** 새 게임을 시작한다: 월드 생성 v2는 대륙 해안에 서서 (배 없이), v1은 시작 섬 북쪽 바다의 배 위에서 시작한다 */
+  startNewGame(): PlayerState {
+    const site = this.gen.startSite();
+    if (!site) return this.setupNewGame().player;
+    this.clock.setHour(CONFIG.time.startHour);
+    return this.setupCoastStart(site);
+  }
+
+  /** 월드 생성 v2: 대륙 해안의 시작 자리에 서서 시작한다 (배 없이) */
+  private setupCoastStart(site: { x: number; z: number }): PlayerState {
+    const h = this.gen.surfaceAt(site.x, site.z);
+    this.world.ensureChunk(Math.floor(site.x / 16), Math.floor((h + 1) / 16), Math.floor(site.z / 16));
+    const player = this.addPlayer(site.x + 0.5, h + 1, site.z + 0.5);
+    player.px = player.x;
+    player.py = player.y;
+    player.pz = player.z;
+    player.yaw = Math.PI; // 남쪽(대륙 안쪽)을 본다
+    player.pitch = -0.05;
+    const kit = starterKit(this.clock);
+    provisions(kit);
+    this.inventories.set(player.id, kit);
+    return player;
+  }
+
   /** 시작 섬에서 북쪽(-z)으로 나가 첫 해안을 지나 충분히 깊은 바다를 찾는다. 반환값은 선박 로컬 원점의 월드 좌표 */
   findStart(): { x: number; z: number } {
     let coast = -60;
@@ -381,7 +409,7 @@ export class Sim implements PlayerContext {
     const wh = raycastVoxels(
       (x, y, z) => {
         const b = this.world.getBlock(x, y, z);
-        return b > 0 && BLOCK_SOLID[b] === 1;
+        return b > 0 && (BLOCK_SOLID[b] === 1 || BLOCK_PICKABLE[b] === 1);
       },
       ox, oy, oz, dx, dy, dz, reach,
     );
@@ -607,6 +635,7 @@ export class Sim implements PlayerContext {
       ships: this.ships.map((s) => s.serialize()),
       players: this.players.map((p) => ({ ...p })),
       inventories: [...this.inventories].map(([id, inv]) => [id, inv.snapshot()]),
+      genVersion: this.gen.version,
       items: this.items.snapshot(this.referencedItemKeys()),
       blockStates: this.blockStates.snapshotWorld(),
       anchors: this.anchorSystem.snapshot(),
@@ -620,9 +649,9 @@ export class Sim implements PlayerContext {
     };
   }
 
-  static restore(raw: SimSnapshot, opts: { autoGenerate?: boolean } = {}): Sim {
+  static restore(raw: SimSnapshot, opts: { autoGenerate?: boolean; generate?: (cx: number, cy: number, cz: number) => Uint8Array } = {}): Sim {
     const s = migrateSnapshot<SimSnapshot>(raw); // 오래된 저장은 최신 형식으로 올린다 (더 새 저장이면 오류)
-    const sim = new Sim(s.seed, opts);
+    const sim = new Sim(s.seed, { ...opts, genVersion: s.genVersion ?? 1 });
     sim.time = s.time;
     sim.nextShipId = s.nextShipId;
     sim.ships = s.ships.map((x) => Ship.deserialize(x));

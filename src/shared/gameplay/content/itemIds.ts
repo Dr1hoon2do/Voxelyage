@@ -43,6 +43,17 @@ export const Item = {
   TreasureMap: 53,
   /** 금화 */
   Coin: 48,
+  /** 목재 종류별 통나무와 판자, 대나무, 자갈, 황철석, 풀 줄기, 쐐기풀 (기존 Log, Plank 는 야자수) */
+  PineLog: 70,
+  OakLog: 71,
+  Bamboo: 72,
+  PinePlank: 73,
+  OakPlank: 74,
+  BambooPlank: 75,
+  Gravel: 76,
+  Pyrite: 77,
+  GrassStalk: 78,
+  Nettle: 79,
   /** 도구 부품: 머리, 손잡이, 로프 */
   Flint: 60,
   Branch: 61,

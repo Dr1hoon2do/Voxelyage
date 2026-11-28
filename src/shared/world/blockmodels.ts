@@ -137,9 +137,29 @@ function cannonModel(): ModelBox[] {
   ];
 }
 
+/** 바닥에 놓인 부싯돌: 작고 검은 세로로 긴 돌(4 x 6 x 2)과 잔 조각 */
+function flintModel(): ModelBox[] {
+  return [
+    box(6, 0, 7, 10, 6, 9, 0x1e1e22),
+    box(7, 0, 6.2, 9, 3, 7, 0x2c2c32),
+    box(10, 0, 7.4, 11.2, 1.6, 8.6, 0x26262b),
+  ];
+}
+
+/** 풀(키 큰 풀)과 쐐기풀: 가는 줄기 여러 개. 높이와 위치가 조금씩 다르다 */
+function bladesModel(hexes: number[], tall: number, flowers = false): ModelBox[] {
+  const spots: [number, number, number][] = [[3, 4, 1], [6, 11, 0.8], [9, 3, 1], [11, 9, 0.9], [5, 7, 0.7], [12, 12, 0.85], [8, 8, 1]];
+  const boxes = spots.map(([x, z, k], i) => box(x, 0, z, x + 1.2, tall * k, z + 1.2, hexes[i % hexes.length]));
+  if (flowers) boxes.push(box(8, tall * 0.8, 8, 9.4, tall * 0.8 + 1.4, 9.4, 0x9a4fc4));
+  return boxes;
+}
+
 /** 블록 id → 모델 (없으면 일반 정육면체) */
 export const BLOCK_MODEL: (ModelBox[] | undefined)[] = new Array(256).fill(undefined);
 BLOCK_MODEL[Block.Cannon] = cannonModel();
+BLOCK_MODEL[Block.FlintStone] = flintModel();
+BLOCK_MODEL[Block.TallGrass] = bladesModel([0x6dbb3a, 0x5aa52e, 0x7bc84a], 9);
+BLOCK_MODEL[Block.Nettle] = bladesModel([0x3f7a3a, 0x2f6a30, 0x4f8a42], 11, true);
 const HELM_N = helmModel();
 VARIANTS[Block.Helm].forEach((id, f) => (BLOCK_MODEL[id] = rotateModel(HELM_N, f)));
 

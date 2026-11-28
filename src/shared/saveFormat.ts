@@ -10,7 +10,7 @@
  * 청크(지형 수정)·피해는 IndexedDB 의 별도 저장소라서 client/save.ts 의 DB 버전이 따로 관리한다.
  */
 
-export const SAVE_VERSION = 11;
+export const SAVE_VERSION = 12;
 
 export class SaveTooNewError extends Error {
   constructor(readonly found: number) {
@@ -39,6 +39,8 @@ const MIGRATIONS: Record<number, (s: Raw) => Raw> = {
     const players = (s.players as Record<string, unknown>[] | undefined) ?? [];
     return { ...s, players: players.map((p) => ({ ...p, hunger: p.hunger ?? 1 })), npcs: s.npcs ?? [] };
   },
+  // 11 → 12: 월드 생성 규칙 버전. 이전 저장은 1(작은 섬)로 계속 열린다
+  11: (s) => ({ ...s, genVersion: s.genVersion ?? 1 }),
   // 10 → 11: 월드의 내용물 있는 블록 상태 목록 (배 위의 것은 배 저장에 들어 있다)
   10: (s) => ({ ...s, blockStates: s.blockStates ?? [] }),
   // 9 → 10: 개별 아이템(도구·물통) 목록. 예전 저장의 도구는 기본 id 로 들어 있어서 불러올 때 Inventory 가 기본 부품의 개별 도구로 바꾼다

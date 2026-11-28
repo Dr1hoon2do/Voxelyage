@@ -1,7 +1,7 @@
 /**
  * 블록 캐기: 도구와 재질에 따른 일(피해)을 가하고, 부서지면 재료를 떨어뜨리고 구조 붕괴를 일으킨다.
  */
-import { BLOCK_BASE, Block } from '../world/blocks';
+import { Block, isLogBlock } from '../world/blocks';
 import { CONFIG } from '../core/config';
 import { reduceDamage } from '../world/damage';
 import { MATERIAL, SWING_TIME, damagePerSwing, toolDamage } from '../world/materials';
@@ -99,7 +99,7 @@ export class MiningSystem {
       // 도끼로 낸 쪽(맞은 면이 향한 쪽)으로 쓰러진다. 위·아래 면이면 플레이어 반대쪽
       const side = t.nx !== 0 || t.nz !== 0 ? { x: t.nx !== 0 ? Math.sign(t.nx) : 0, z: t.nx !== 0 ? 0 : Math.sign(t.nz) } : null;
       this.sim.collapse.afterWorldRemoval(t.x, t.y, t.z, side ?? (by ? this.sim.collapse.cardinal(t.x + 0.5 - by.x, t.z + 0.5 - by.z) : this.sim.collapse.cardinal(1, 0)));
-      if (BLOCK_BASE[id] === Block.Log) this.sim.collapse.reactivateLying(t.x, t.y, t.z);
+      if (isLogBlock(id)) this.sim.collapse.reactivateLying(t.x, t.y, t.z);
     }
     return id;
   }
