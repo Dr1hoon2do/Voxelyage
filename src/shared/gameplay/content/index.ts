@@ -3,5 +3,6 @@ import './items';
 import './parts';
 import './recipes';
 import './blockStates';
+import './workstations';
 import './interactions';
 import './npcKinds';

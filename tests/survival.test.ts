@@ -286,37 +286,6 @@ describe('낚시', () => {
 });
 
 describe('화덕과 요리', () => {
-  it('화덕 근처에서만 구울 수 있다', () => {
-    const sim = new Sim(1, { autoGenerate: true, generate: flatGen() });
-    sim.world.ensureChunk(0, 2, 0);
-    const p = sim.addPlayer(0.5, 41, 0.5);
-    const inv = sim.inventoryOf(p);
-    inv.add(Item.Backpack, 1);
-    inv.add(Item.RawFish, 3);
-    inv.add(Item.Plank, 1);
-    const cook = RECIPES.find((r) => r.id === 'cook_fish')!;
-    expect(sim.craft(p, cook)).toEqual({ ok: false, reason: 'station' });
-    sim.world.setBlock(2, 40, 0, Block.Stove);
-    expect(sim.stationsNear(p)).toContain('stove');
-    expect(sim.craft(p, cook).ok).toBe(true);
-    expect(inv.count(Item.CookedFish)).toBe(3);
-    expect(inv.count(Item.RawFish)).toBe(0);
-  });
-
-  it('구운 생선의 만든 시각은 굽는 순간의 시계다 (생선의 나이는 이어지지 않는다)', () => {
-    const sim = new Sim(1, { autoGenerate: true, generate: flatGen() });
-    sim.world.ensureChunk(0, 2, 0);
-    const p = sim.addPlayer(0.5, 41, 0.5);
-    const inv = sim.inventoryOf(p);
-    inv.add(Item.Backpack, 1);
-    inv.add(Item.RawFish, 3);
-    inv.add(Item.Plank, 1);
-    sim.world.setBlock(2, 40, 0, Block.Stove);
-    sim.time = 10 * sim.clock.hourLength;
-    sim.craft(p, RECIPES.find((r) => r.id === 'cook_fish')!);
-    expect(stampOf(inv.keysOf(Item.CookedFish)[0])).toBe(10);
-  });
-
   it('잎을 캐면 가끔 열매가 나온다', async () => {
     const { MATERIAL } = await import('../src/shared/world/materials');
     expect(MATERIAL[Block.Leaves]!.bonus?.[0]).toBe(Item.Coconut);

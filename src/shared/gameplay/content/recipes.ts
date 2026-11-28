@@ -23,11 +23,13 @@ defineRecipe({ id: 'oar', name: '노 깎기', station: 'hand', inputs: [[Item.Pl
 defineRecipe({ id: 'lamp', name: '등불 만들기', station: 'hand', inputs: [[Item.Plank, 1], [Item.Cloth, 1]], output: [Item.Lamp, 1] });
 defineRecipe({ id: 'helm', name: '조타륜 깎기', station: 'hand', inputs: [[Item.Plank, 2]], output: [Item.Helm, 1] });
 
+/* ---------- 불과 조리 (7단계): 굽기는 화덕 조리칸에서 시간이 걸려 이루어진다 (content/cooking.ts) ---------- */
+defineRecipe({ id: 'raw_pot', name: '토기 빚기', station: 'hand', inputs: [[Item.Dirt, 4]], output: [Item.RawPot, 1] });
+defineRecipe({ id: 'charcoal_powder', name: '숯 빻기', station: 'hand', inputs: [[Item.Charcoal, 100]], output: [Item.CharcoalPowder, 100] });
+
 /* ---------- 식량과 보존 (화덕 근처에서) ---------- */
 defineRecipe({ id: 'stove', name: '화덕 쌓기', station: 'hand', inputs: [[Item.Stone, 6], [Item.Plank, 1]], output: [Item.Stove, 1] });
 defineRecipe({ id: 'rod', name: '낚싯대 만들기', station: 'hand', inputs: [[Item.Plank, 1], [Item.Cloth, 1]], output: [Item.FishingRod, 1] });
-defineRecipe({ id: 'cook_fish', name: '생선 굽기', station: 'stove', inputs: [[Item.RawFish, 3], [Item.Plank, 1]], output: [Item.CookedFish, 3] });
-defineRecipe({ id: 'smoke_fish', name: '생선 훈제', station: 'stove', inputs: [[Item.RawFish, 3], [Item.Log, 1]], output: [Item.SmokedFish, 3] });
 defineRecipe({ id: 'salt_fish', name: '생선 소금 절임', station: 'stove', inputs: [[Item.RawFish, 2], [Item.Salt, 1]], output: [Item.SaltedFish, 2] });
 defineRecipe({ id: 'dry_fruit', name: '열매 말리기', station: 'stove', inputs: [[Item.Fruit, 4], [Item.Plank, 1]], output: [Item.DriedFruit, 4] });
 // 소금은 바닷물을 졸여 얻는 것이 맞지만 물 퍼 담기가 아직 없어서, 모래를 졸이는 자리표시 레시피를 둔다

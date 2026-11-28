@@ -41,6 +41,7 @@ export type ClientCommand =
   | { type: 'rod'; dir: [number, number, number] }
   | { type: 'craft'; recipe: string }
   | { type: 'transfer'; target: TargetRef; slot: string; item: number; n: number; dir: 'in' | 'out' }
+  | { type: 'stationAction'; target: TargetRef; action: string }
   | { type: 'craftTool'; tool: number; head: number; handle: number; lashing: number; glue?: number }
   | { type: 'collect' }
   | { type: 'drop'; item: number; n: number; dir: [number, number] }
@@ -123,6 +124,12 @@ export function applyCommand(sim: Sim, p: PlayerState, c: ClientCommand): Comman
       const t = refToTarget(sim, c.target);
       if (!t) return { ok: false };
       const r = sim.blockStates.transfer(p, BlockStateSystem.place(t), c.slot, c.item, c.n, c.dir);
+      return { ok: r.ok, text: r.text };
+    }
+    case 'stationAction': {
+      const t = refToTarget(sim, c.target);
+      if (!t) return { ok: false };
+      const r = sim.blockStates.act(p, BlockStateSystem.place(t), c.action);
       return { ok: r.ok, text: r.text };
     }
     case 'collect':

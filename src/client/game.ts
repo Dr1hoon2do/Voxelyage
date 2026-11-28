@@ -117,6 +117,7 @@ export class Game implements InputHost {
     );
     this.contUi = new ContainerUi({
       move: (slot, key, n, dir) => this.moveContainer(slot, key, n, dir),
+      act: (action) => this.actContainer(action),
       close: () => this.closeContainer(),
     });
     this.tradeUi = new TradeUi({
@@ -420,6 +421,22 @@ export class Game implements InputHost {
     this.contUi.render(sim.blockStates.view(p, BlockStateSystem.place(t)), r.text ?? '');
     if (!r.ok && r.text) this.hud.toast(r.text, 'warn');
     this.presenter.invalidateHotbar();
+  }
+
+  private actContainer(action: string): void {
+    const sim = this.sim, p = this.player, t = this.contTarget;
+    if (!sim || !p || !t) return;
+    const r = sim.apply(p, { type: 'stationAction', target: targetToRef(t), action });
+    this.contUi.render(sim.blockStates.view(p, BlockStateSystem.place(t)), r.text ?? '');
+    if (r.text) this.hud.toast(r.text, r.ok ? 'good' : 'warn');
+  }
+  private contRefreshT = 0;
+  /** 창이 열려 있는 동안 불·굽기 진행이 보이도록 가끔 다시 그린다 */
+  private refreshContainer(now: number): void {
+    if (this.state !== 'container' || !this.sim || !this.player || !this.contTarget || now - this.contRefreshT < 600) return;
+    this.contRefreshT = now;
+    const v = this.sim.blockStates.view(this.player, BlockStateSystem.place(this.contTarget));
+    if (v) $('contStatusLive')?.replaceChildren(document.createTextNode(v.status));
   }
 
   /* ---------------- 거래 ---------------- */
@@ -730,6 +747,7 @@ export class Game implements InputHost {
       this.swing.update(dt, sim, p, this.target, this.eye, this.dir);
     } else this.swing.cancel();
     if (playing) this.tickDrinking(dt);
+    this.refreshContainer(now);
     this.updateViewModel(now, p, playing);
     this.fx.update(dt);
     this.dropsView.update(sim.drops, now / 1000);

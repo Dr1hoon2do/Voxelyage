@@ -11,6 +11,7 @@ import type { Ship } from '../ships/ship';
 import type { Sim, Target } from '../sim';
 import { blockStateDef, newBlockState, type BlockState, type BlockStateDef, type BlockStateSnapshot, type SlotContents } from '../world/blockStates';
 import type { World } from '../world/world';
+import { workstationOf, type WorkCtx } from '../world/workstations';
 
 /** 창을 열고 물건을 옮길 수 있는 거리 (m) */
 export const CONTAINER_REACH = 5.5;
@@ -27,6 +28,9 @@ export interface SlotView {
 
 export interface ContainerView {
   title: string;
+  /** 작업대 상태 글 (불, 물 모은 양 …) */
+  status: string;
+  actions: { id: string; label: string; why: string | null }[];
   slots: SlotView[];
 }
 
@@ -93,8 +97,12 @@ export class BlockStateSystem {
     const state = this.stateAt(t)!;
     const inv = this.sim.inventoryOf(p);
     const hour = this.sim.clock.hourStamp;
+    const ws = workstationOf(this.bodyOf(t).getBlock(t.x, t.y, t.z));
+    const ctx = this.ctx(t, state, 0, 0);
     return {
       title: def.title,
+      status: ws?.status?.(ctx) ?? '',
+      actions: (ws?.actions ?? []).map((a) => ({ id: a.id, label: a.label, why: a.can?.(ctx, p) ?? null })),
       slots: def.slots.map((sd) => {
         const c = state.slots[sd.name] ?? {};
         const items = Object.keys(c)
@@ -152,6 +160,38 @@ export class BlockStateSystem {
     for (const slot of Object.values(s.slots)) {
       for (const k in slot) if (slot[k] > 0) this.sim.dropSystem.spawnItemAt(Number(k), slot[k], ship, x, y, z);
     }
+  }
+
+  private ctx(t: Place, state: BlockState, gs: number, dt: number): WorkCtx {
+    return { sim: this.sim, body: this.bodyOf(t), ship: t.ship, x: t.x, y: t.y, z: t.z, state, gs, dt };
+  }
+
+  /** 작업대의 동작(불 붙이기 …)을 한다 */
+  act(p: PlayerState, t: Place, actionId: string): TransferResult {
+    const ws = workstationOf(this.bodyOf(t).getBlock(t.x, t.y, t.z));
+    const a = ws?.actions?.find((x) => x.id === actionId);
+    if (!a) return { ok: false, text: '할 수 없다', moved: 0 };
+    if (!this.inReach(p, t)) return { ok: false, text: '너무 멀다', moved: 0 };
+    const state = this.stateAt(t)!;
+    const c = this.ctx(t, state, 0, 0);
+    const why = a.can?.(c, p) ?? null;
+    if (why) return { ok: false, text: why, moved: 0 };
+    return { ok: true, text: a.run(c, p), moved: 0 };
+  }
+
+  /** 틱마다: 월드와 배 위의 모든 작업대를 한 틱 움직인다 (불 타기, 굽기, 물 모으기 …) */
+  update(dt: number): void {
+    const gs = (dt * 86400) / this.sim.clock.dayLength;
+    const run = (body: World, ship?: Ship) => {
+      for (const [k, state] of body.states) {
+        const ws = workstationOf(body.getBlock(...(k.split(',').map(Number) as [number, number, number])));
+        if (!ws?.update) continue;
+        const [x, y, z] = k.split(',').map(Number);
+        ws.update(this.ctx({ kind: ship ? 'ship' : 'world', ship, x, y, z }, state, gs, dt));
+      }
+    };
+    run(this.sim.world);
+    for (const s of this.sim.ships) run(s.body, s);
   }
 
   /* ---------------- 저장 ---------------- */

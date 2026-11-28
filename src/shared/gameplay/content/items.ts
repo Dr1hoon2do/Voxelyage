@@ -72,3 +72,18 @@ defineItem({ id: Item.Barrel, name: '통', mass: 6, kind: 'container', hex: 0x7a
 /* ---------- 물과 그릇 (6단계) ---------- */
 defineItem({ id: Item.Coconut, name: '코코넛', mass: 1, kind: 'material', hex: 0x7a5a3a, food: { nutrition: 0.08, water: 300 }, shelfLife: 12, value: 4 });
 defineItem({ id: Item.BambooCanteen, name: '대나무 물통', mass: 0.3, kind: 'material', hex: 0x8fbd4a, instance: true, fluidCap: 250, value: 6 });
+
+/* ---------- 불과 조리 (7단계) ---------- */
+defineItem({ id: Item.RawPot, name: '날 토기', mass: 0.8, kind: 'material', hex: 0xb8805a, value: 1 });
+defineItem({ id: Item.Pot, name: '토기', mass: 0.7, kind: 'material', hex: 0xa0522d, value: 12 });
+defineItem({ id: Item.Charcoal, name: '숯', mass: 0.001, kind: 'material', hex: 0x2a2a2a, unit: 'g', value: 0 });
+defineItem({ id: Item.CharcoalPowder, name: '숯가루', mass: 0.001, kind: 'material', hex: 0x1a1a1a, unit: 'g', value: 0 });
+
+/* ---------- 사냥 (8단계) ---------- */
+defineItem({ id: Item.RawMeat, name: '날고기', mass: 0.5, kind: 'material', hex: 0xb8434a, food: { nutrition: 0.06 }, shelfLife: 1, value: 6 });
+defineItem({ id: Item.CookedMeat, name: '구운 고기', mass: 0.4, kind: 'material', hex: 0x8a4a2a, food: { nutrition: 0.3 }, shelfLife: 3, value: 14 });
+defineItem({ id: Item.Hide, name: '가죽', mass: 1, kind: 'material', hex: 0x9a7448, value: 8 });
+defineItem({ id: Item.Bone, name: '뼈', mass: 0.3, kind: 'material', hex: 0xe8e2cf, value: 3 });
+
+/* ---------- 접착류 (9단계) ---------- */
+defineItem({ id: Item.Resin, name: '송진', mass: 0.001, kind: 'material', hex: 0xe0a53a, unit: 'g', value: 0 });

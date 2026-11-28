@@ -324,6 +324,7 @@ export class Sim implements PlayerContext {
     this.vitals.update(dt, entries);
     this.hunger.update(dt);
     this.thirst.update(dt);
+    this.blockStates.update(dt);
     this.spoilage.update(dt);
     this.traffic.update(dt);
     this.fauna.update(dt);

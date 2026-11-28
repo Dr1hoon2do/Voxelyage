@@ -16,12 +16,19 @@ const ALL = 1_000_000;
 export interface ContainerHandlers {
   /** 칸과 가방 사이로 옮긴다. in: 가방 → 칸, out: 칸 → 가방 */
   move(slot: string, key: number, n: number, dir: 'in' | 'out'): void;
+  /** 작업대 동작 (불 붙이기 …) */
+  act(action: string): void;
   close(): void;
 }
 
 export class ContainerUi {
   constructor(private readonly h: ContainerHandlers) {
     $('contBody').addEventListener('click', (e) => {
+      const a = (e.target as HTMLElement).closest('button[data-do]') as HTMLButtonElement | null;
+      if (a && !a.disabled) {
+        this.h.act(a.dataset.do!);
+        return;
+      }
       const b = (e.target as HTMLElement).closest('button[data-act]') as HTMLButtonElement | null;
       if (!b || b.disabled) return;
       const key = Number(b.dataset.item);
@@ -40,7 +47,11 @@ export class ContainerUi {
     }
     $('contTitle').textContent = view.title;
     $('contNote').textContent = note;
-    $('contBody').innerHTML = view.slots.map((s) => this.slot(s)).join('');
+    const top = (view.status ? `<p class="cstatus" id="contStatusLive">${view.status}</p>` : '') +
+      (view.actions.length
+        ? `<div class="cacts">${view.actions.map((a) => `<button class="mini" data-do="${a.id}" ${a.why ? 'disabled' : ''}>${a.label}</button>${a.why ? `<small>${a.why}</small>` : ''}`).join('')}</div>`
+        : '');
+    $('contBody').innerHTML = top + view.slots.map((s) => this.slot(s)).join('');
   }
 
   private row(item: { key: number; label: string; n: number }, slot: string, act: 'put' | 'take'): string {

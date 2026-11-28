@@ -4,18 +4,14 @@
  */
 import { Block } from '../../world/blocks';
 import { defineBlockState } from '../../world/blockStates';
-import { ITEMS } from '../itemRegistry';
-import { Item } from './itemIds';
+import { COOK, FUEL_SECONDS_PER_KG } from './cooking';
 
-/** 연료로 쓰는 재료 (나무) */
-const FUEL = new Set<number>([Item.Log, Item.Plank, Item.Branch]);
-
-/** 화덕: 조리칸(음식, 굽기 재료 2kg)과 연료칸(나무 4kg). 굽기와 연소는 7단계에서 동작한다 */
+/** 화덕: 조리칸(음식, 굽기 재료 2kg)과 연료칸(나무와 숯, 불쏘시개 4kg). 불 붙이기와 굽기는 content/workstations.ts */
 defineBlockState({
   block: Block.Stove,
   title: '화덕',
   slots: [
-    { name: 'cook', label: '조리칸', capacity: 2, accepts: (item) => ITEMS[item]?.food !== undefined && item !== Item.Rotten },
-    { name: 'fuel', label: '연료칸', capacity: 4, accepts: (item) => FUEL.has(item) },
+    { name: 'cook', label: '조리칸', capacity: 2, accepts: (item) => COOK[item] !== undefined },
+    { name: 'fuel', label: '연료칸', capacity: 4, accepts: (item) => FUEL_SECONDS_PER_KG[item] !== undefined },
   ],
 });

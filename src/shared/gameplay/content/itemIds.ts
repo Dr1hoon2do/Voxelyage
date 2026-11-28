@@ -62,5 +62,15 @@ export const Item = {
   /** 코코넛과 물을 담는 그릇 */
   Coconut: 81,
   BambooCanteen: 82,
+  /** 토기와 숯 (7단계), 고기와 가죽과 뼈 (8단계), 송진 (9단계) */
+  RawPot: 83,
+  Pot: 84,
+  Charcoal: 85,
+  CharcoalPowder: 86,
+  RawMeat: 87,
+  CookedMeat: 88,
+  Hide: 89,
+  Bone: 90,
+  Resin: 91,
 } as const;
 
