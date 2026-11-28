@@ -12,6 +12,10 @@ export class Hud {
     stWrap: $('stWrap'),
     br: $('brBar'),
     brWrap: $('brWrap'),
+    hgF: $('hgFront'),
+    hgB: $('hgBack'),
+    thF: $('thFront'),
+    thB: $('thBack'),
     hurt: $('hurt'),
     crewBar: $('crewBar'),
     crewInfo: $('crewInfo'),
@@ -75,6 +79,22 @@ export class Hud {
     this.el.stWrap.classList.toggle('tired', tired);
     this.el.brWrap.hidden = !(underwater || breath < 0.999);
     this.el.br.style.transform = `scaleX(${Math.max(0, Math.min(1, breath))})`;
+  }
+
+  /** 허기·수분 2단 막대 (0~1). 앞 막대 60%, 뒤 막대 40%. 칸이 줄어드는 만큼 채움 */
+  setNeeds(hunger: number, thirst: number): void {
+    const bar = (f: HTMLElement, b: HTMLElement, v: number) => {
+      const front = Math.max(0, Math.min(1, (v - 0.4) / 0.6));
+      const back = Math.max(0, Math.min(1, v / 0.4));
+      f.style.background = ''; b.style.background = '';
+      f.classList.add('on'); b.classList.add('on');
+      f.style.opacity = String(0.25 + 0.75 * front);
+      b.style.opacity = String(0.25 + 0.75 * back);
+      f.style.clipPath = `inset(0 ${(1 - front) * 100}% 0 0)`;
+      b.style.clipPath = `inset(0 ${(1 - back) * 100}% 0 0)`;
+    };
+    bar(this.el.hgF, this.el.hgB, hunger);
+    bar(this.el.thF, this.el.thB, thirst);
   }
 
   /** 선원 지시 막대: 선원이 있는 배 위에 있을 때만 보인다. 상태에 맞게 단추 이름이 바뀐다 */

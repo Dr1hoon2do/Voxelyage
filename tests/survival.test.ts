@@ -162,9 +162,9 @@ describe('허기와 먹기', () => {
     sim.time += 0; // 시작
     for (let i = 0; i < 20; i++) sim.hunger.update(sim.clock.dayLength * 0.1); // 게임 이틀 (0.1일 × 20)
     expect(p.hunger).toBeCloseTo(1 - 2 / CONFIG.survival.hungerDays, 5);
-    expect(sim.hunger.speedMul(p)).toBeLessThan(1 + 1e-9);
+    expect(sim.thirst.debuffMul(p)).toBeLessThan(1 + 1e-9);
     p.hunger = 0;
-    expect(sim.hunger.speedMul(p)).toBe(CONFIG.survival.starvingSpeed);
+    expect(sim.thirst.debuffMul(p)).toBeCloseTo(1 - CONFIG.survival.debuffZero, 9);
   });
 
   it('손에 든 음식을 먹으면 허기가 차고 한 개 줄어든다', () => {
@@ -319,7 +319,7 @@ describe('화덕과 요리', () => {
 
   it('잎을 캐면 가끔 열매가 나온다', async () => {
     const { MATERIAL } = await import('../src/shared/world/materials');
-    expect(MATERIAL[Block.Leaves]!.bonus?.[0]).toBe(Item.Fruit);
+    expect(MATERIAL[Block.Leaves]!.bonus?.[0]).toBe(Item.Coconut);
   });
 });
 

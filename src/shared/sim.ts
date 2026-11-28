@@ -41,6 +41,7 @@ import { WorldClock } from './systems/worldClock';
 import { SimEvents } from './systems/events';
 import { SpoilageSystem } from './systems/spoilage';
 import { HungerSystem, type EatResult } from './systems/hunger';
+import { ThirstSystem, type DrinkResult } from './systems/thirst';
 import { FishingSystem } from './systems/fishing';
 import { StationSystem } from './systems/stations';
 import { VitalsSystem } from './systems/vitals';
@@ -151,6 +152,7 @@ export class Sim implements PlayerContext {
   readonly anchorSystem = new AnchorSystem(this);
   readonly spoilage = new SpoilageSystem(this);
   readonly hunger = new HungerSystem(this);
+  readonly thirst = new ThirstSystem(this);
   readonly fishing = new FishingSystem(this);
   readonly stations = new StationSystem(this);
   readonly vitals = new VitalsSystem(this);
@@ -311,7 +313,7 @@ export class Sim implements PlayerContext {
       const p = this.players[i];
       const inv = this.inventories.get(p.id);
       p.swingCd = Math.max(0, p.swingCd - dt);
-      p.speedMul = (inv ? inv.speedMul() : 1) * this.hunger.speedMul(p); // 짐이 무겁거나 굶주리면 느려진다
+      p.speedMul = (inv ? inv.speedMul() : 1) * this.thirst.debuffMul(p); // 짐이 무겁거나 굶주리고 목마르면 느려진다
       p.jumpMul = inv ? inv.jumpMul() : 1;
       p.mass = CONFIG.player.bodyMass + (inv ? inv.totalMass() : 0);
       entries.push({ p, input: this.vitals.filterInput(p, inputs[i] ?? emptyInput()) });
@@ -321,6 +323,7 @@ export class Sim implements PlayerContext {
     this.dropSystem.age(dt);
     this.vitals.update(dt, entries);
     this.hunger.update(dt);
+    this.thirst.update(dt);
     this.spoilage.update(dt);
     this.traffic.update(dt);
     this.fauna.update(dt);
@@ -619,6 +622,14 @@ export class Sim implements PlayerContext {
   }
 
   /** 낚싯대를 쓴다 (던지기·건지기·거두기). 낚싯대를 들고 있지 않으면 false */
+  drink(player: PlayerState, dir: [number, number, number], seconds: number): DrinkResult {
+    return this.thirst.drink(player, dir, seconds);
+  }
+
+  fillHeld(player: PlayerState, dir: [number, number, number]): DrinkResult {
+    return this.thirst.fill(player, dir);
+  }
+
   useRod(player: PlayerState, dx: number, dy: number, dz: number): boolean {
     return this.fishing.use(player, dx, dy, dz);
   }

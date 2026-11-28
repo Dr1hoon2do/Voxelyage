@@ -37,7 +37,9 @@ export interface ItemDef {
   capacity?: number;
   reduction?: number;
   /** 음식: 먹으면 채우는 허기(0~1). 음수면 탈이 난다 */
-  food?: { nutrition: number };
+  food?: { nutrition: number; /** 먹으면 함께 채우는 수분(ml) */ water?: number };
+  /** 액체를 담는 그릇의 용량(ml). 개별 아이템(instance)이어야 한다 */
+  fluidCap?: number;
   /** 유통기한 (게임 일수). 없으면 상하지 않는다. 월드 시계 기준 (freshness.ts) */
   shelfLife?: number;
   /** 상한 뒤에 바뀌는 아이템 id (기본: 썩은 음식) */

@@ -68,3 +68,7 @@ defineItem({ id: Item.Cannonball, name: '포탄', mass: 4, kind: 'material', hex
 defineItem({ id: Item.Cannon, name: '대포', mass: 40, kind: 'material', hex: 0x2a2d33, block: Block.Cannon, perBlock: 1, value: 90 });
 defineItem({ id: Item.TreasureMap, name: '보물 지도', mass: 0.1, kind: 'material', hex: 0xd9c08a, value: 40 });
 defineItem({ id: Item.Barrel, name: '통', mass: 6, kind: 'container', hex: 0x7a5530, capacity: 70, preserve: 2.5, value: 30 });
+
+/* ---------- 물과 그릇 (6단계) ---------- */
+defineItem({ id: Item.Coconut, name: '코코넛', mass: 1, kind: 'material', hex: 0x7a5a3a, food: { nutrition: 0.08, water: 300 }, shelfLife: 12, value: 4 });
+defineItem({ id: Item.BambooCanteen, name: '대나무 물통', mass: 0.3, kind: 'material', hex: 0x8fbd4a, instance: true, fluidCap: 250, value: 6 });

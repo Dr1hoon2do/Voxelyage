@@ -38,6 +38,12 @@
       .vbar i { position: absolute; inset: 0; background: linear-gradient(90deg, #b8353a, #e0606a); transform-origin: left; }
       .vbar.st { background: #2a2512; } .vbar.st i { background: linear-gradient(90deg, #c9a02d, #f2d46a); }
       .vbar.st.tired i { background: #8a7a4a; }
+      .vbar.hg, .vbar.th { height: 6px; display: flex; gap: 2px; background: none; overflow: visible; }
+      .vbar.hg i, .vbar.th i { position: relative; inset: auto; height: 100%; transform: none; }
+      .vbar.hg i:first-child, .vbar.th i:first-child { flex: 6; } .vbar.hg i:last-child, .vbar.th i:last-child { flex: 4; }
+      .vbar.hg i { background: #2a2512; } .vbar.th i { background: #12303f; }
+      .vbar.hg i.on:first-child { background: #e6c441; } .vbar.hg i.on:last-child { background: #e0872e; }
+      .vbar.th i.on:first-child { background: #7fd4f0; } .vbar.th i.on:last-child { background: #2f6fd0; }
       .vbar.br { background: #12303f; } .vbar.br i { background: linear-gradient(90deg, #4f9ac0, #9fdcff); }
       #crewBar { position: absolute; right: 12px; top: 120px; display: none; flex-direction: column; gap: 6px; pointer-events: auto; touch-action: none; }
       #crewBar.show { display: flex; }
@@ -188,6 +194,8 @@
           <div class="big"><span id="spd">0.0</span> <small>노트</small></div>
           <div class="vbar" title="체력"><i id="hpBar"></i></div>
           <div class="vbar st" id="stWrap" title="기력"><i id="stBar"></i></div>
+          <div class="vbar hg" title="허기"><i id="hgFront"></i><i id="hgBack"></i></div>
+          <div class="vbar th" title="수분"><i id="thFront"></i><i id="thBack"></i></div>
           <div class="vbar br" id="brWrap" title="숨" hidden><i id="brBar"></i></div>
           <small id="clk"></small>
           <small id="hdg">북 0°</small>

@@ -59,5 +59,8 @@ export const Item = {
   Branch: 61,
   GrassRope: 62,
   NettleRope: 80,
+  /** 코코넛과 물을 담는 그릇 */
+  Coconut: 81,
+  BambooCanteen: 82,
 } as const;
 

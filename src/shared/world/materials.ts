@@ -53,7 +53,7 @@ const M: Record<number, MaterialInfo> = {
   [Block.Stone]: { tag: 'stone', hp: 400, hardness: 20, strength: 2, brittle: 0.8, toughness: legacy(596), yield: [Item.Stone, 2] },
   [Block.Planks]: { tag: 'wood', hp: 100, hardness: 10, strength: 0, brittle: 3, toughness: legacy(20), yield: [Item.Plank, 1] },
   [Block.Log]: { tag: 'wood', hp: 100, hardness: 10, strength: 0, brittle: 1.5, toughness: legacy(30), yield: [Item.Log, 1] },
-  [Block.Leaves]: { tag: 'plant', hp: 4, hardness: 0, strength: 0, brittle: 10, toughness: legacy(4), yield: [Item.Leaves, 1], bonus: [Item.Fruit, 1, 0.04], bonus2: [Item.Branch, 1, 0.1] },
+  [Block.Leaves]: { tag: 'plant', hp: 4, hardness: 0, strength: 0, brittle: 10, toughness: legacy(4), yield: [Item.Leaves, 1], bonus: [Item.Coconut, 1, 0.04], bonus2: [Item.Branch, 1, 0.1] },
   [Block.Sail]: { tag: 'cloth', hp: 6, hardness: 0, strength: 0, brittle: 6, toughness: legacy(4), yield: [Item.Cloth, 1] },
   [Block.Helm]: { tag: 'wood', hp: 100, hardness: 10, strength: 0, brittle: 3, toughness: legacy(22), yield: [Item.Helm, 1] },
   [Block.Rudder]: { tag: 'wood', hp: 100, hardness: 10, strength: 0, brittle: 3, toughness: legacy(20), yield: [Item.Rudder, 1] },

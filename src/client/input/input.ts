@@ -71,6 +71,7 @@ export interface InputHost {
   turn(dYaw: number, dPitch: number): void;
   place(): void;
   eat(): void;
+  stopDrinking(): void;
   crewCommand(kind: 'sails' | 'anchor' | 'row' | 'goto' | 'halt' | 'fire'): void;
   pause(): void;
   dismount(): void;
@@ -108,6 +109,7 @@ export class KeyboardMouseInput {
       }
     });
     window.addEventListener('keyup', (e) => {
+      if (e.code === 'KeyR') game.stopDrinking();
       c.keys[e.code] = false;
     });
     window.addEventListener('blur', () => c.clearKeys());

@@ -77,6 +77,9 @@ export class VitalsSystem {
     p.exhausted = false;
     p.breath = 1;
     p.hunger = Math.max(p.hunger, 0.5);
+    p.thirst = Math.max(p.thirst, 0.5);
+    p.saltStage = 0;
+    p.saltT = 0;
     const inv = this.sim.inventoryOf(p);
     const coins = inv.count(this.sim.coinItem);
     const lose = Math.floor(coins * V.respawnCoinLoss);
@@ -94,7 +97,7 @@ export class VitalsSystem {
       let st = p.stamina;
       if (p.inWater && !p.fly) st -= V.swimDrain * dt * (moving ? 1 : 0.4);
       else if (input.sprint && moving && p.onGround) st -= V.sprintDrain * dt;
-      else st += (moving ? V.staminaRegen.walk : V.staminaRegen.rest) * dt * (p.inWater ? 0 : 1) * (0.4 + 0.6 * p.hunger);
+      else st += (moving ? V.staminaRegen.walk : V.staminaRegen.rest) * dt * (p.inWater ? 0 : 1) * this.sim.thirst.debuffMul(p);
       if (input.jump && prev?.ground && !p.onGround && !p.inWater) st -= V.jumpCost;
       p.stamina = Math.max(0, Math.min(V.maxStamina, st));
       if (p.stamina < V.exhaustedBelow) p.exhausted = true;
@@ -109,8 +112,12 @@ export class VitalsSystem {
       if (prev && !prev.ground && p.onGround && !p.inWater && prev.vy < -V.fallSafeSpeed) this.damage(p, (-prev.vy - V.fallSafeSpeed) * V.fallDamagePerSpeed, '추락');
 
       // 굶주림과 회복
-      if (p.hunger <= 0) this.damage(p, V.starveDamage * dt, '굶주림');
-      else if (p.hunger > 0.3 && p.stamina > 10 && p.health < V.maxHealth) p.health = Math.min(V.maxHealth, p.health + V.healthRegen * dt * (p.hunger > 0.8 ? 1.5 : 1));
+      const starve = (CONFIG.survival.starveDayDamage / this.sim.clock.dayLength) * dt; // 0%에서 게임 하루에 100
+      if (p.hunger <= 0) this.damage(p, starve, '굶주림');
+      if (p.thirst <= 0) this.damage(p, starve, '갈증');
+      if (p.hunger <= 0 || p.thirst <= 0) {
+        /* 회복 없음 */
+      } else if (p.hunger > 0.3 && p.thirst > 0.3 && p.stamina > 10 && p.health < V.maxHealth) p.health = Math.min(V.maxHealth, p.health + V.healthRegen * dt * (p.hunger > 0.8 ? 1.5 : 1));
 
       this.last.set(p.id, { vy: p.vy, ground: p.onGround });
     }

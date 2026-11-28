@@ -46,6 +46,12 @@ export interface PlayerState {
   mass: number;
   /** 허기 0(굶음)~1(배부름). 월드 시계에 따라 줄고 먹으면 찬다 */
   hunger: number;
+  /** 수분 0(바짝 마름)~1(가득). 2500ml 기준 */
+  thirst: number;
+  /** 바닷물 상태이상: 단계(0~5), 남은 시간(초), 아직 단계가 되지 않은 마신 양(ml) */
+  saltStage: number;
+  saltT: number;
+  saltMl: number;
   /** 체력 0(죽음)~maxHealth, 기력 0~maxStamina, 숨 0~1 (머리가 물속일 때 줄어든다) */
   health: number;
   stamina: number;
@@ -87,7 +93,7 @@ export interface PlayerContext {
 export function createPlayer(id = 1, x = 0, y = 0, z = 0): PlayerState {
   return {
     id, x, y, z, vx: 0, vy: 0, vz: 0, yaw: 0, pitch: 0,
-    onGround: false, fly: false, inWater: false, headUnder: false, groundShip: 0, mounted: 0, rope: 0, ropeGroup: 0, ropeKind: 'halyard', oar: 0, oarCell: [0, 0, 0], wetT: 0, speedMul: 1, jumpMul: 1, mass: CONFIG.player.bodyMass, hunger: 1, health: CONFIG.vitals.maxHealth, stamina: CONFIG.vitals.maxStamina, breath: 1, exhausted: false, dead: false, hurtAt: -99, hurtCause: '', swingCd: 0,
+    onGround: false, fly: false, inWater: false, headUnder: false, groundShip: 0, mounted: 0, rope: 0, ropeGroup: 0, ropeKind: 'halyard', oar: 0, oarCell: [0, 0, 0], wetT: 0, speedMul: 1, jumpMul: 1, mass: CONFIG.player.bodyMass, hunger: 1, thirst: 1, saltStage: 0, saltT: 0, saltMl: 0, health: CONFIG.vitals.maxHealth, stamina: CONFIG.vitals.maxStamina, breath: 1, exhausted: false, dead: false, hurtAt: -99, hurtCause: '', swingCd: 0,
     px: x, py: y, pz: z,
   };
 }

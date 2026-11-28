@@ -31,10 +31,18 @@ export const CONFIG = {
 
   /* ---------- 생존 ---------- */
   survival: {
-    hungerDays: 2.5, // 배부른 상태에서 굶주림까지 걸리는 게임 일수
-    hungryBelow: 0.2, // 이 아래면 힘이 빠진다
-    weakSpeed: 0.8, // 힘이 빠졌을 때 이동 배율
-    starvingSpeed: 0.6, // 완전히 굶었을 때 이동 배율
+    hungerDays: 4, // 배부른 상태에서 굶주림까지 걸리는 게임 일수 (앞 60%, 뒤 40% 막대)
+    lowBelow: 0.4, // 뒤 막대 구간: 이 아래면 허기·갈증 디버프
+    debuffLow: 0.1, // 뒤 막대 구간의 이동 속도·기력 회복 감소 (허기와 갈증은 합산)
+    debuffZero: 0.2, // 0%일 때의 감소
+    starveDayDamage: 100, // 0%일 때 게임 하루 동안 줄어드는 체력 (허기와 갈증 각각)
+    thirstMaxMl: 2500, // 수분 최대 (하늘색 1500 + 파란색 1000)
+    thirstDayMl: 1000, // 하루 줄어드는 수분
+    drinkMlPerSec: 100, // 마시는 속도
+    saltStepMl: 250, // 바닷물 이만큼 마실 때마다 상태이상 1단계
+    saltMaxStage: 5,
+    saltStageSec: 60, // 단계 x 이 값(초)이 지속시간
+    saltDrainPerStage: 0.2, // 단계마다 수분 감소 증가 비율
   },
 
   world: {

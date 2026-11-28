@@ -10,6 +10,7 @@ import type { CrewCommand } from '../shared/systems/crew';
 import type { SimFx } from '../shared/systems/effects';
 import type { ToolParts } from '../shared/gameplay/toolParts';
 import { ITEMS, Item } from '../shared/gameplay/items';
+import { baseOf } from '../shared/gameplay/batch';
 import { RECIPES } from '../shared/gameplay/recipes';
 import { initPhysics } from '../shared/physics';
 import { emptyInput, inWater, type PlayerInput, type PlayerState } from '../shared/player';
@@ -303,6 +304,11 @@ export class Game implements InputHost {
     const inv = sim.inventoryOf(p);
     if (inv.held && ITEMS[inv.held].food) {
       this.eat();
+      return;
+    }
+    if (inv.held && ITEMS[inv.held]?.fluidCap || (inv.heldKey() && ITEMS[baseOf(inv.heldKey())]?.fluidCap)) {
+      this.eat();
+      if (this.drinking) setTimeout(() => this.stopDrinking(), 1500); // 터치: 한 번 누르면 잠깐 마신다
       return;
     }
     if (inv.held === Item.TreasureMap) {
@@ -723,6 +729,7 @@ export class Game implements InputHost {
       this.aim(dt, sim, p);
       this.swing.update(dt, sim, p, this.target, this.eye, this.dir);
     } else this.swing.cancel();
+    if (playing) this.tickDrinking(dt);
     this.updateViewModel(now, p, playing);
     this.fx.update(dt);
     this.dropsView.update(sim.drops, now / 1000);
@@ -876,12 +883,48 @@ export class Game implements InputHost {
     return h > 1e-3 ? { x: e.x + (d.x / h) * 400, z: e.z + (d.z / h) * 400 } : null;
   }
 
-  /** 손에 든 음식을 먹는다 */
+  /** 마시는 중 (R 을 누르고 있는 동안, 또는 터치 길게 누르기) */
+  private drinking = false;
+
+  /** 손에 든 음식을 먹고, 그릇이면 물을 채우거나 마신다. 아무것도 아니어도 보는 곳이 물이면 마신다 */
   eat(): void {
     const sim = this.sim, p = this.player;
     if (!sim || !p || this.state !== 'playing') return;
-    const r = sim.eat(p);
-    this.hud.toast(r.text, r.ok ? 'good' : 'warn');
+    const inv = sim.inventoryOf(p);
+    const held = inv.held;
+    if (held && ITEMS[held]?.food) {
+      const r = sim.eat(p);
+      this.hud.toast(r.text, r.ok ? 'good' : 'warn');
+      this.presenter.invalidateHotbar();
+      return;
+    }
+    const d: [number, number, number] = [this.dir.x, this.dir.y, this.dir.z];
+    const key = inv.heldKey();
+    if (key && ITEMS[baseOf(key)]?.fluidCap && !sim.items.get(key)?.fluid && sim.thirst.waterAhead(p, ...d)) {
+      const r = sim.fillHeld(p, d);
+      if (r.text) this.hud.toast(r.text, r.ok ? 'good' : 'warn');
+      this.presenter.invalidateHotbar();
+      return;
+    }
+    this.drinking = true;
+  }
+
+  /** 마시기 멈춤 (R 키를 뗐다) */
+  stopDrinking(): void {
+    this.drinking = false;
+  }
+
+  private tickDrinking(dt: number): void {
+    const sim = this.sim, p = this.player;
+    if (!this.drinking || !sim || !p) return;
+    const r = sim.drink(p, [this.dir.x, this.dir.y, this.dir.z], dt);
+    if (!r.ok) {
+      this.drinking = false;
+      if (r.text) this.hud.toast(r.text, 'warn');
+    } else if (r.text) {
+      this.hud.toast(r.text, 'warn');
+      this.drinking = false;
+    }
     this.presenter.invalidateHotbar();
   }
 
