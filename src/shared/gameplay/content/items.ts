@@ -90,3 +90,9 @@ defineItem({ id: Item.Resin, name: '송진', mass: 0.001, kind: 'material', hex:
 defineItem({ id: Item.Spear, name: '작살', mass: 1.2, kind: 'tool', hex: 0x9a7a4a, tool: 'blade', quality: 1, value: 20, instance: true });
 defineItem({ id: Item.LeatherFlask, name: '가죽 물통', mass: 0.4, kind: 'material', hex: 0x9a7448, instance: true, fluidCap: 500, value: 14 });
 defineItem({ id: Item.BoneRod, name: '뼈 막대', mass: 0.4, kind: 'material', hex: 0xe8e2cf, value: 6 });
+
+/* ---------- 물 장치 (9단계) ---------- */
+defineItem({ id: Item.WaterBarrel, name: '나무 물통', mass: 12, kind: 'material', hex: 0x8a6035, block: Block.WaterBarrel, perBlock: 1, value: 30 });
+defineItem({ id: Item.RainCatcher, name: '빗물받이', mass: 6, kind: 'material', hex: 0x9a7448, block: Block.RainCatcher, perBlock: 1, value: 20 });
+defineItem({ id: Item.Distiller, name: '증류기', mass: 18, kind: 'material', hex: 0x7a5a44, block: Block.Distiller, perBlock: 1, value: 60 });
+defineItem({ id: Item.CompositeResin, name: '복합수지', mass: 0.001, kind: 'material', hex: 0x6a4a2a, unit: 'g', value: 0 });

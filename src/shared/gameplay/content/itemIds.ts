@@ -75,5 +75,9 @@ export const Item = {
   Resin: 91,
   LeatherFlask: 92,
   BoneRod: 93,
+  WaterBarrel: 94,
+  RainCatcher: 95,
+  Distiller: 96,
+  CompositeResin: 97,
 } as const;
 

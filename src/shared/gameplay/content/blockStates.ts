@@ -15,3 +15,12 @@ defineBlockState({
     { name: 'fuel', label: '연료칸', capacity: 4, accepts: (item) => FUEL_SECONDS_PER_KG[item] !== undefined },
   ],
 });
+
+/** 물 장치: 물은 아이템이 아니라 상태의 수치(timers.ml, timers.salt)로 들어 있다 (content/workstations.ts). 칸은 증류기의 연료칸뿐이다 */
+defineBlockState({ block: Block.WaterBarrel, title: '나무 물통', slots: [] });
+defineBlockState({ block: Block.RainCatcher, title: '빗물받이', slots: [] });
+defineBlockState({
+  block: Block.Distiller,
+  title: '증류기',
+  slots: [{ name: 'fuel', label: '연료칸', capacity: 4, accepts: (item) => FUEL_SECONDS_PER_KG[item] !== undefined }],
+});

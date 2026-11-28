@@ -39,6 +39,10 @@ export const Block = {
   PinePlanks: 32,
   OakPlanks: 33,
   BambooPlanks: 34,
+  /** 물 장치: 나무 물통, 빗물받이, 증류기 */
+  WaterBarrel: 35,
+  RainCatcher: 36,
+  Distiller: 37,
 } as const;
 
 export interface BlockInfo {
@@ -92,6 +96,9 @@ export const BLOCK_INFO: BlockInfo[] = [
   { name: '소나무 판자', hex: 0xd2a86a, solid: true, craft: true, mass: 0.275, hardness: 0.3 },
   { name: '참나무 판자', hex: 0x9a6b3a, solid: true, craft: true, mass: 0.715, hardness: 0.3 },
   { name: '대나무 판자', hex: 0xd8c47a, solid: true, craft: true, mass: 0.385, hardness: 0.3 },
+  { name: '나무 물통', hex: 0x8a6035, solid: true, craft: true, mass: 0.7, hardness: 0.3 },
+  { name: '빗물받이', hex: 0x9a7448, solid: true, craft: true, mass: 0.4, hardness: 0.25 },
+  { name: '증류기', hex: 0x7a5a44, solid: true, craft: true, mass: 1.2, hardness: 0.4 },
 ];
 
 /** 충돌은 없지만 조준해서 때리거나 주울 수 있는 블록 (식물, 바닥의 부싯돌) */

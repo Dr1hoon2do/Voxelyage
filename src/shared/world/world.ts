@@ -61,6 +61,8 @@ export class World {
   readonly touched = new Set<Chunk>(); // 다시 메싱할 청크
   /** 내용물이 있는 블록의 상태 (칸 좌표 'x,y,z' → 상태). 블록 피해처럼 블록과 함께 옮겨 다닌다 */
   readonly states = new Map<string, BlockState>();
+  /** 플레이어가 놓은 자연물 블록('x,y,z'): 송진처럼 자연 생성에서만 나오는 드랍을 막는 표시. 블록이 바뀌면 지워진다 */
+  readonly placed = new Set<string>();
   onBlockChange: ((x: number, y: number, z: number, oldId: number, newId: number) => void) | null = null;
 
   private readonly gen: ((cx: number, cy: number, cz: number) => Uint8Array) | undefined;
@@ -136,6 +138,7 @@ export class World {
     if (old === id) return false;
     c.data[i] = id;
     c.modified = true;
+    if (this.placed.size) this.placed.delete(`${x},${y},${z}`);
     if (c.damage && c.damage[i] !== 0) {
       c.damage[i] = 0; // 블록이 바뀌면 피해는 사라진다
       this.damageDirty.add(c.k);

@@ -102,6 +102,8 @@ export interface SimSnapshot {
   items?: ItemInstanceSnapshot[];
   /** 월드의 내용물 있는 블록 상태 (배 위의 것은 배 저장에 들어 있다) */
   blockStates?: BlockStateSnapshot[];
+  /** 플레이어가 놓은 자연물 블록 위치 (송진 같은 드랍 판정) */
+  placed?: string[];
   seed: number;
   time: number;
   nextShipId: number;
@@ -277,11 +279,13 @@ export class Sim implements PlayerContext {
     if (bad) return { ok: false, text: bad };
     const inv = this.inventoryOf(p);
     const used = [parts.head, parts.handle, parts.lashing, parts.glue].filter((x): x is number => x !== undefined);
+    const amount = (item: number) => (item === parts.glue && ITEMS[item]?.unit === 'g' ? 20 : 1); // 접착제(g)는 20g 쓴다
     for (const item of new Set(used)) {
-      if (inv.count(item) < used.filter((x) => x === item).length) return { ok: false, text: `${ITEMS[item].name}이(가) 모자란다` };
+      const need = used.filter((x) => x === item).reduce((a, x) => a + amount(x), 0);
+      if (inv.count(item) < need) return { ok: false, text: `${ITEMS[item].name}이(가) 모자란다` };
     }
     const snap = inv.snapshot();
-    for (const item of used) inv.remove(item, 1);
+    for (const item of used) inv.remove(item, amount(item));
     const inst = this.items.createTool(tool, parts as ToolParts);
     if (inv.add(inst.key, 1) < 1) {
       inv.restore(snap);
@@ -648,6 +652,7 @@ export class Sim implements PlayerContext {
       genVersion: this.gen.version,
       items: this.items.snapshot(this.referencedItemKeys()),
       blockStates: this.blockStates.snapshotWorld(),
+      placed: [...this.world.placed],
       anchors: this.anchorSystem.snapshot(),
       entities: this.entities.snapshot().entities,
       nextEntityId: this.entities.nextId,
@@ -668,6 +673,7 @@ export class Sim implements PlayerContext {
     sim.players = s.players.map((p) => ({ ...p }));
     sim.items.restore(s.items ?? []);
     sim.blockStates.restoreWorld(s.blockStates);
+    for (const k of s.placed ?? []) sim.world.placed.add(k);
     for (const [id, snap] of s.inventories ?? []) {
       const inv = Inventory.from(snap, sim.items);
       inv.clock = sim.clock;

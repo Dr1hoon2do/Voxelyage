@@ -14,6 +14,10 @@ definePart(Item.BoneRod, { slot: 'handle', durability: 3000 });
 definePart(Item.GrassRope, { slot: 'lashing', strength: 5 });
 definePart(Item.NettleRope, { slot: 'lashing', strength: 7 });
 
+/** 접착제: 경도 보너스. 송진 단독 +50%, 복합수지 +100%. 도구 하나에 20g 쓴다 */
+definePart(Item.Resin, { slot: 'glue', hardnessBonus: 0.5 });
+definePart(Item.CompositeResin, { slot: 'glue', hardnessBonus: 1 });
+
 const DEFAULTS = { head: Item.Flint, handle: Item.Branch, lashing: Item.GrassRope };
 
 defineToolKind(Item.Axe, { cls: 'axe', damageFactor: 1, required: ['head', 'handle', 'lashing'], defaults: DEFAULTS });

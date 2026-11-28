@@ -38,3 +38,9 @@ defineRecipe({ id: 'salt', name: '소금 졸이기 (임시)', station: 'stove', 
 /* ---------- 사냥 (8단계) ---------- */
 defineRecipe({ id: 'leather_flask', name: '가죽 물통 꿰매기', station: 'hand', needTool: 'blade', inputs: [[Item.Hide, 1], [Item.GrassRope, 1]], output: [Item.LeatherFlask, 1] });
 defineRecipe({ id: 'bone_rod', name: '뼈 막대 깎기', station: 'hand', needTool: 'blade', inputs: [[Item.Bone, 2]], output: [Item.BoneRod, 1] });
+
+/* ---------- 물 장치와 접착류 (9단계) ---------- */
+defineRecipe({ id: 'composite_resin', name: '복합수지 끓이기', station: 'hand', inputs: [[Item.Resin, 20], [Item.CharcoalPowder, 20]], output: [Item.CompositeResin, 40] });
+defineRecipe({ id: 'water_barrel', name: '나무 물통 짜기', station: 'hand', needTool: 'axe', inputs: [[Item.PinePlank, 4], [Item.GrassRope, 2]], output: [Item.WaterBarrel, 1] });
+defineRecipe({ id: 'rain_catcher', name: '빗물받이 만들기', station: 'hand', needTool: 'axe', inputs: [[Item.PinePlank, 2], [Item.GrassRope, 1]], output: [Item.RainCatcher, 1] });
+defineRecipe({ id: 'distiller', name: '증류기 만들기', station: 'hand', inputs: [[Item.Pot, 1], [Item.Stone, 4], [Item.GrassRope, 2]], output: [Item.Distiller, 1] });

@@ -1,6 +1,7 @@
 /**
  * 블록 놓기와 조타륜 조립: 놓을 수 있는 곳인지(지탱·겹침) 보고, 방향 있는 블록은 보는 쪽으로 놓는다.
  */
+import { MATERIAL } from '../world/materials';
 import { BLOCK_REPLACEABLE, BLOCK_SOLID, Block } from '../world/blocks';
 import { FACING_VEC, facingFromDir, hasFacing, withFacing, type FacingId } from '../world/blockmodels';
 import { ITEMS } from '../gameplay/items';
@@ -52,6 +53,7 @@ export class BuildingSystem {
       if (b !== Block.Air && b !== Block.Water && BLOCK_REPLACEABLE[b] !== 1) return false;
       if (BLOCK_SOLID[id] && playerOverlapsBox(player, x, y, z, x + 1, y + 1, z + 1)) return false;
       const ok = this.sim.world.setBlock(x, y, z, id);
+      if (ok && MATERIAL[id]?.stepDrops?.some((d) => d.natural)) this.sim.world.placed.add(`${x},${y},${z}`);
       // 구조 블록은 땅이나 다른 지탱된 구조에 이어져 있어야 놓을 수 있다 (배 위에서는 해당 없음)
       if (ok && isStruct(id) && findUnsupported(this.sim.world, [[x, y, z]]).length) {
         this.sim.world.setBlock(x, y, z, b);

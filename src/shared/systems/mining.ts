@@ -74,6 +74,7 @@ export class MiningSystem {
     const before = body.getDamage(t.x, t.y, t.z);
     const after = body.addDamage(t.x, t.y, t.z, fraction);
     for (const s of m.stepDrops ?? []) {
+      if (s.natural && (t.kind === 'ship' || this.sim.world.placed.has(`${t.x},${t.y},${t.z}`))) continue; // 놓은 블록에서는 안 나온다
       const n = Math.floor(Math.min(after, 1) / s.step + 1e-6) - Math.floor(before / s.step + 1e-6);
       if (n > 0) this.sim.dropSystem.spawnItemAt(s.item, s.n * n, t.kind === 'ship' ? t.ship : undefined, t.x, t.y, t.z);
     }

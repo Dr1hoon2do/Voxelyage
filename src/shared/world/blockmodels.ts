@@ -57,7 +57,7 @@ export function rotateBlockBy(id: number, S: ReadonlyArray<number>): number {
 
 /* ---------------- 사용 ---------------- */
 export type UseKind = 'helm' | 'anchor' | 'oar' | 'cannon' | 'container';
-const USE: Record<number, UseKind> = { [Block.Helm]: 'helm', [Block.Anchor]: 'anchor', [Block.Oar]: 'oar', [Block.Cannon]: 'cannon', [Block.Stove]: 'container' };
+const USE: Record<number, UseKind> = { [Block.Helm]: 'helm', [Block.Anchor]: 'anchor', [Block.Oar]: 'oar', [Block.Cannon]: 'cannon', [Block.Stove]: 'container', [Block.WaterBarrel]: 'container', [Block.RainCatcher]: 'container', [Block.Distiller]: 'container' };
 /** 이 블록을 '사용'(우클릭/놓기 버튼)하면 일어나는 일. 없으면 null */
 export const useKind = (id: number): UseKind | null => USE[BLOCK_BASE[id]] ?? null;
 export const isHelm = (id: number): boolean => useKind(id) === 'helm';
@@ -162,15 +162,52 @@ function bambooModel(): ModelBox[] {
   return boxes;
 }
 
+/** 나무 물통: 둥글게 깎은 통(12 x 14 x 12)에 쇠테 두 줄과 열린 윗면의 물 */
+function barrelModel(): ModelBox[] {
+  return [
+    box(3, 0, 3, 13, 14, 13, 0x8a6035),
+    box(2.4, 0, 4, 13.6, 14, 12, 0x8a6035),
+    box(4, 0, 2.4, 12, 14, 13.6, 0x8a6035),
+    box(2.2, 3, 3.5, 13.8, 4, 12.5, 0x4a4a50), box(3.5, 3, 2.2, 12.5, 4, 13.8, 0x4a4a50),
+    box(2.2, 10, 3.5, 13.8, 11, 12.5, 0x4a4a50), box(3.5, 10, 2.2, 12.5, 11, 13.8, 0x4a4a50),
+  ];
+}
+
+/** 빗물받이: 넓고 얕은 나무 쟁반(14 x 6 x 14) — 위로 열려 비를 받는다 */
+function catcherModel(): ModelBox[] {
+  return [
+    box(1, 0, 1, 15, 1.5, 15, 0x7a5a38),
+    box(1, 1.5, 1, 15, 6, 2.5, 0x9a7448), box(1, 1.5, 13.5, 15, 6, 15, 0x9a7448),
+    box(1, 1.5, 2.5, 2.5, 6, 13.5, 0x9a7448), box(13.5, 1.5, 2.5, 15, 6, 13.5, 0x9a7448),
+  ];
+}
+
+/** 증류기: 토기 솥(12 x 9 x 12)과 위로 솟은 굴뚝, 옆으로 나온 물 받는 주둥이 */
+function distillerModel(): ModelBox[] {
+  return [
+    box(2, 0, 2, 14, 2, 14, 0x5b4a44), // 아궁이 받침
+    box(3, 2, 3, 13, 10, 13, 0xa0522d), // 솥
+    box(5, 10, 5, 11, 12, 11, 0x8a4524), // 뚜껑
+    box(7, 12, 7, 9, 15, 9, 0x6a4a3a), // 굴뚝
+    box(13, 5, 7, 15.5, 6.5, 9, 0x8a4524), // 주둥이
+  ];
+}
+
 /** 모양이 작은 블록의 충돌 상자 (1/16 칸 단위). 여기 없는 모델 블록은 칸 전체로 충돌한다 */
 export const BLOCK_COLLIDER: ([number, number, number, number, number, number][] | undefined)[] = new Array(256).fill(undefined);
 BLOCK_COLLIDER[Block.Bamboo] = [[6.1, 0, 6.1, 9.9, 16, 9.9]];
+BLOCK_COLLIDER[Block.WaterBarrel] = [[2.2, 0, 2.2, 13.8, 14, 13.8]];
+BLOCK_COLLIDER[Block.RainCatcher] = [[1, 0, 1, 15, 6, 15]];
+BLOCK_COLLIDER[Block.Distiller] = [[2, 0, 2, 15.5, 15, 14]];
 
 /** 블록 id → 모델 (없으면 일반 정육면체) */
 export const BLOCK_MODEL: (ModelBox[] | undefined)[] = new Array(256).fill(undefined);
 BLOCK_MODEL[Block.Cannon] = cannonModel();
 BLOCK_MODEL[Block.FlintStone] = flintModel();
 BLOCK_MODEL[Block.Bamboo] = bambooModel();
+BLOCK_MODEL[Block.WaterBarrel] = barrelModel();
+BLOCK_MODEL[Block.RainCatcher] = catcherModel();
+BLOCK_MODEL[Block.Distiller] = distillerModel();
 BLOCK_MODEL[Block.TallGrass] = bladesModel([0x6dbb3a, 0x5aa52e, 0x7bc84a], 9);
 BLOCK_MODEL[Block.Nettle] = bladesModel([0x3f7a3a, 0x2f6a30, 0x4f8a42], 11, true);
 const HELM_N = helmModel();
