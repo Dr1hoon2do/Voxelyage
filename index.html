@@ -152,7 +152,7 @@
       #btnInv { position: absolute; right: max(8px, env(safe-area-inset-right, 0px)); bottom: max(8px, env(safe-area-inset-bottom, 0px)); width: 58px; height: 46px; border-radius: 10px; font-size: 13px; display: grid; pointer-events: auto; }
       #topBtns .tbtn { width: 56px; height: 38px; border-radius: 10px; font-size: 13px; }
       /* 오른쪽 세로 3칸: 왼손, 오른손, 등 */
-      #slotsR { position: absolute; right: max(8px, env(safe-area-inset-right, 0px)); top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; gap: 8px; pointer-events: auto; }
+      #slotsR { position: absolute; right: max(8px, env(safe-area-inset-right, 0px)); top: max(8px, env(safe-area-inset-top, 0px)); display: flex; flex-direction: column; gap: 8px; pointer-events: auto; }
       #slotsR .slot { width: 68px; height: 62px; border: 2px solid var(--line); background: var(--panel); padding: 4px; display: flex; flex-direction: column; justify-content: space-between; cursor: pointer; touch-action: none; position: relative; overflow: hidden; }
       #slotsR .slot.on { border-color: var(--accent); }
       #slotsR .slot.two { opacity: .55; }

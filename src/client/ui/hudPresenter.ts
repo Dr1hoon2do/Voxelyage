@@ -60,7 +60,8 @@ export class HudPresenter {
       const ml = inv.store.get(key)?.fluid?.ml;
       return { name: shortLabel(key, hour), hex: d.hex, amount: ml && ml >= 1 ? `${Math.round(ml)}ml` : inv.count(key) > 1 || isWeightUnit(key) ? formatAmount(key, inv.count(key)) : '', bar: inv.store.durabilityRatio(key) };
     };
-    const slots: { slot: 'left' | 'right' | 'back'; label: string }[] = [{ slot: 'left', label: '왼손' }, { slot: 'right', label: '오른손' }, { slot: 'back', label: '등' }];
+    // 화면에는 등에 건 도구 칸만 둔다 (손에 든 것은 가방 화면에서 바꾼다)
+    const slots: { slot: 'left' | 'right' | 'back'; label: string }[] = [{ slot: 'back', label: '등' }];
     const entries = slots.map(({ slot, label }) => {
       const raw = S[slot];
       const key = raw === -1 ? S[slot === 'left' ? 'right' : 'left'] : raw;
