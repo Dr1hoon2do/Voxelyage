@@ -2,13 +2,12 @@
  * 입력
  *  Controls           — 키보드·마우스·터치 입력을 한곳에 모은 상태. 게임 로직은 이것만 읽는다.
  *  KeyboardMouseInput — PC 조작 (포인터 잠금 마우스 시점)
- *  TouchInput         — 모바일 조작: 왼쪽 이동 조이스틱(nipplejs) + 오른쪽 화면 드래그 시점 + 버튼
+ *  TouchInput         — 모바일 조작: 왼쪽 이동 조이스틱(TouchStick) + 오른쪽 화면 드래그 시점 + 버튼
  *
  * 터치 시점은 조이스틱이 아니라 드래그다. 손가락이 움직인 만큼 곧바로 돌아서(속도가 아니라 변위) 정밀하게 조준할 수 있고,
  * 캐기·놓기·점프 버튼을 누른 손가락을 끌어도 시점이 돈다. 버튼을 누른 채 다른 손가락으로 오른쪽 화면을 끌어도 된다.
  */
-import nipplejs from 'nipplejs';
-import type { JoystickManager, JoystickOutputData } from 'nipplejs/types/index';
+import { TouchStick } from './touchStick';
 import { CONFIG } from '../../shared/core/config';
 
 const clamp = (v: number, a: number, b: number) => (v < a ? a : v > b ? b : v);
@@ -19,7 +18,8 @@ export class Controls {
   mouseMine = false;
   moveX = 0;
   moveY = 0; // 이동 스틱 (-1~1, 위가 +)
-  stickSprint = false;
+  /** 달리기 토글 (터치 버튼): 켜 두면 계속 달린다 */
+  sprintToggle = false;
   jumpButton = false;
   mineButton = false;
   flyToggle = false; // 일회성
@@ -31,7 +31,7 @@ export class Controls {
 
   resetTouch(): void {
     this.moveX = this.moveY = 0;
-    this.stickSprint = this.jumpButton = this.mineButton = false;
+    this.jumpButton = this.mineButton = false;
   }
   clearKeys(): void {
     this.keys = {};
@@ -46,7 +46,7 @@ export class Controls {
     return clamp((k.KeyD ? 1 : 0) - (k.KeyA ? 1 : 0) + this.moveX, -1, 1);
   }
   get sprint(): boolean {
-    return !!(this.keys.ShiftLeft || this.keys.ShiftRight || this.stickSprint);
+    return !!(this.keys.ShiftLeft || this.keys.ShiftRight || this.sprintToggle);
   }
   get jump(): boolean {
     return !!(this.keys.Space || this.jumpButton);
@@ -163,21 +163,13 @@ interface Finger {
   moved: number;
 }
 
-interface Stick {
-  zoneId: string;
-  mgr: JoystickManager | null;
-  active: boolean;
-  fingers: Set<number>;
-  rebuilt: number;
-}
-
 export class TouchInput {
   static isTouchDevice(): boolean {
     return matchMedia('(pointer: coarse)').matches;
   }
 
   enabled = false;
-  private stick: Stick | null = null;
+  private stick: TouchStick | null = null;
   /** 시점 드래그를 받는 손가락들(오른쪽 영역과 버튼들). releaseAll 에서 한꺼번에 놓는다 */
   private readonly fingers: { f: Finger; end: () => void }[] = [];
 
@@ -190,8 +182,9 @@ export class TouchInput {
     const game = this.game;
     const c = game.controls;
     game.setTouchMode(true);
-    this.stick = this.makeStick('zoneL');
-    this.watchFingers();
+    this.stick = new TouchStick($('zoneL'), CONFIG.touch.joystickSize, CONFIG.touch.joystickColor);
+    window.addEventListener('blur', () => this.releaseAll());
+    window.addEventListener('orientationchange', () => this.releaseAll());
 
     const press = (id: string, on: boolean) => $(id).classList.toggle('on', on);
 
@@ -228,6 +221,12 @@ export class TouchInput {
         press('bJump', false);
         c.jumpButton = false;
       },
+    });
+    // 달리기 토글: 한 번 누르면 켜지고 다시 누르면 꺼진다
+    $('bSprint').addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      c.sprintToggle = !c.sprintToggle;
+      $('bSprint').classList.toggle('on', c.sprintToggle);
     });
     // 놓기: 가볍게 탭하면 동작하고, 끌면 시점만 돈다 (끌려다가 블록이 놓이는 일이 없게 뗄 때 판정)
     this.finger($('bPlace'), {
@@ -302,110 +301,20 @@ export class TouchInput {
     this.fingers.push({ f, end });
   }
 
-  /* ---- 이동 조이스틱 ----
-     nipplejs 는 손가락을 뗐다는 신호(end)를 받아야 조이스틱을 지운다. 그 신호를 놓치면
-     (화면 가장자리로 손가락이 빠짐, 시스템 제스처가 터치를 취소함 등) 조이스틱이 화면에 남아 새 조이스틱도 안 생긴다.
-     그래서 손가락을 직접 추적해, 손가락이 없는데 조이스틱이 남아 있으면 강제로 놓고 새로 만든다. */
-  private makeStick(zoneId: string): Stick {
-    const st: Stick = { zoneId, mgr: null, active: false, fingers: new Set(), rebuilt: 0 };
-    this.createManager(st);
-    return st;
-  }
-
-  private createManager(st: Stick): void {
-    const t = CONFIG.touch;
+  /** 이동 조이스틱의 값을 Controls 로 옮긴다 (프레임마다) */
+  poll(): void {
+    const st = this.stick;
+    if (!st) return;
     const c = this.game.controls;
-    const half = t.joystickSize / 2;
-    const mgr = nipplejs.create({
-      zone: $(st.zoneId),
-      mode: 'dynamic',
-      color: t.joystickColor,
-      size: t.joystickSize,
-      fadeTime: 120,
-      multitouch: true,
-      maxNumberOfNipples: 1,
-      dynamicPage: true,
-    });
-    const vec = (d: JoystickOutputData | undefined) => {
-      const r = d?.angle ? d.angle.radian : 0;
-      const k = clamp((d?.distance || 0) / half, 0, 1);
-      return { x: Math.cos(r) * k, y: Math.sin(r) * k, k };
-    };
-    mgr.on('start', () => {
-      st.active = true;
-    });
-    mgr.on('move', (_e, d) => {
-      st.active = true;
-      const v = vec(d);
-      c.moveX = v.x;
-      c.moveY = v.y;
-      c.stickSprint = v.k > t.sprintAt;
-    });
-    mgr.on('end', () => {
-      st.active = false;
-      this.zero();
-    });
-    st.mgr = mgr;
-  }
-
-  private zero(): void {
-    const c = this.game.controls;
-    c.moveX = c.moveY = 0;
-    c.stickSprint = false;
-  }
-
-  /** 조이스틱을 강제로 놓는다: 입력 0, 화면에 남은 조이스틱 제거, 관리자를 새로 만든다 */
-  private releaseStick(st: Stick): void {
-    this.zero();
-    st.active = false;
-    st.fingers.clear();
-    st.rebuilt++;
-    try {
-      st.mgr?.destroy();
-    } catch {
-      /* 무시 */
-    }
-    this.createManager(st);
+    c.moveX = st.x;
+    c.moveY = st.y;
   }
 
   /** 화면 전환·창 전환 때: 잡고 있던 조이스틱과 모든 손가락을 놓는다 */
   releaseAll(): void {
-    const st = this.stick;
-    if (st && (st.active || st.fingers.size)) this.releaseStick(st);
+    this.stick?.release();
+    this.game.controls.moveX = this.game.controls.moveY = 0;
     for (const h of this.fingers) h.end();
-  }
-
-  private watchFingers(): void {
-    const st = this.stick!;
-    const zone = $(st.zoneId);
-    const inZone = (el: EventTarget | null) => el === zone || (el instanceof Node && zone.contains(el));
-    window.addEventListener(
-      'pointerdown',
-      (e) => {
-        if (e.pointerType === 'mouse') return;
-        if (inZone(e.target)) st.fingers.add(e.pointerId);
-      },
-      true,
-    );
-    const lift = (e: PointerEvent) => {
-      if (!st.fingers.delete(e.pointerId) || st.fingers.size) return;
-      setTimeout(() => {
-        if (st.active && !st.fingers.size) this.releaseStick(st);
-      }, 80);
-    };
-    window.addEventListener('pointerup', lift, true);
-    window.addEventListener('pointercancel', lift, true);
-    const allUp = (e: TouchEvent) => {
-      if (e.touches && e.touches.length === 0)
-        setTimeout(() => {
-          if (st.active) this.releaseStick(st);
-          else st.fingers.clear();
-        }, 80);
-    };
-    window.addEventListener('touchend', allUp, true);
-    window.addEventListener('touchcancel', allUp, true);
-    window.addEventListener('blur', () => this.releaseAll());
-    window.addEventListener('orientationchange', () => this.releaseAll());
   }
 
   /** 전체 화면 + 가로 고정 시도 (지원하는 브라우저에서만) */

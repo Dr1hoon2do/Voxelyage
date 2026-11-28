@@ -1,0 +1,110 @@
+/**
+ * 이동 조이스틱 (터치). 영역 안 아무 데나 누르면 그 자리에 스틱이 생기고, 끌면 방향과 세기(0~1)가 정해진다.
+ * 손가락 하나만 번호(pointerId)로 추적하고, 놓음·취소·포인터 잃음·화면 이탈 어느 것으로든 반드시 풀린다.
+ * 놓자마자 다시 눌러도 바로 새 스틱이 생긴다 (이전 손가락의 놓음 신호를 기다리지 않는다).
+ */
+export class TouchStick {
+  /** -1~1, 오른쪽 +, 위 + */
+  x = 0;
+  y = 0;
+  /** 0~1 */
+  strength = 0;
+
+  private id: number | null = null;
+  private ox = 0;
+  private oy = 0;
+  private readonly base = document.createElement('div');
+  private readonly knob = document.createElement('div');
+
+  constructor(
+    private readonly zone: HTMLElement,
+    private readonly size = 120,
+    color = '#f0bd62',
+    /** 세기를 이 비율 이상 밀면 최대로 본다 (끝까지 안 밀어도 최대 속도) */
+    private readonly fullAt = 0.85,
+  ) {
+    const half = size / 2;
+    Object.assign(this.base.style, { position: 'fixed', width: `${size}px`, height: `${size}px`, marginLeft: `${-half}px`, marginTop: `${-half}px`, borderRadius: '50%', border: `2px solid ${color}`, background: 'rgba(8,24,36,.35)', opacity: '0', pointerEvents: 'none', zIndex: '5', transition: 'opacity .12s' });
+    Object.assign(this.knob.style, { position: 'absolute', left: '50%', top: '50%', width: `${size * 0.42}px`, height: `${size * 0.42}px`, marginLeft: `${-size * 0.21}px`, marginTop: `${-size * 0.21}px`, borderRadius: '50%', background: color, opacity: '.8' });
+    this.base.appendChild(this.knob);
+    document.body.appendChild(this.base);
+    zone.style.touchAction = 'none';
+    zone.addEventListener('pointerdown', (e) => this.down(e));
+    zone.addEventListener('pointermove', (e) => this.move(e));
+    zone.addEventListener('pointerup', (e) => this.up(e));
+    zone.addEventListener('pointercancel', (e) => this.up(e));
+    zone.addEventListener('lostpointercapture', (e) => this.up(e));
+    window.addEventListener('blur', () => this.release());
+    document.addEventListener('visibilitychange', () => this.release());
+    window.addEventListener('touchcancel', () => this.release(), true);
+  }
+
+  get active(): boolean {
+    return this.id !== null;
+  }
+
+  private down(e: PointerEvent): void {
+    if (e.pointerType === 'mouse') return;
+    e.preventDefault();
+    if (this.id !== null) this.release(); // 이전 손가락의 놓음을 놓쳤어도 새 손가락이 우선
+    this.id = e.pointerId;
+    this.ox = e.clientX;
+    this.oy = e.clientY;
+    try {
+      this.zone.setPointerCapture(e.pointerId);
+    } catch {
+      /* 무시 */
+    }
+    this.base.style.left = `${this.ox}px`;
+    this.base.style.top = `${this.oy}px`;
+    this.base.style.opacity = '1';
+    this.set(0, 0);
+  }
+
+  private move(e: PointerEvent): void {
+    if (e.pointerId !== this.id) return;
+    const half = this.size / 2;
+    let dx = e.clientX - this.ox, dy = e.clientY - this.oy;
+    const d = Math.hypot(dx, dy);
+    if (d > half) {
+      // 손가락이 멀리 가면 스틱 중심이 따라온다 (끝까지 밀려 있는 상태를 유지)
+      const k = (d - half) / d;
+      this.ox += dx * k;
+      this.oy += dy * k;
+      this.base.style.left = `${this.ox}px`;
+      this.base.style.top = `${this.oy}px`;
+      dx = e.clientX - this.ox;
+      dy = e.clientY - this.oy;
+    }
+    this.set(dx / half, -dy / half);
+  }
+
+  private up(e: PointerEvent): void {
+    if (e.pointerId === this.id) this.release();
+  }
+
+  /** 스틱을 놓는다: 입력 0, 화면에서 숨김 */
+  release(): void {
+    if (this.id !== null) {
+      try {
+        this.zone.releasePointerCapture(this.id);
+      } catch {
+        /* 무시 */
+      }
+    }
+    this.id = null;
+    this.x = this.y = this.strength = 0;
+    this.base.style.opacity = '0';
+    this.knob.style.transform = 'translate(0,0)';
+  }
+
+  private set(x: number, y: number): void {
+    const k = Math.min(1, Math.hypot(x, y));
+    this.strength = Math.min(1, k / this.fullAt);
+    const a = Math.atan2(y, x);
+    this.x = k ? Math.cos(a) * this.strength : 0;
+    this.y = k ? Math.sin(a) * this.strength : 0;
+    const half = this.size / 2;
+    this.knob.style.transform = `translate(${x * half * 0.9}px,${-y * half * 0.9}px)`;
+  }
+}

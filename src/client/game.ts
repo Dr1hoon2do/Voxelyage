@@ -478,6 +478,8 @@ export class Game implements InputHost {
   private releaseControls(): void {
     this.controls.clearKeys();
     this.controls.resetTouch();
+    this.controls.sprintToggle = false;
+    $('bSprint').classList.remove('on');
     this.touch.releaseAll();
     if (document.pointerLockElement) document.exitPointerLock();
   }
@@ -688,6 +690,7 @@ export class Game implements InputHost {
   private sampleInput(): PlayerInput {
     const c = this.controls;
     const i = emptyInput();
+    if (this.state !== 'playing') return i; // 가방·상자·거래 창이 열려 있으면 제자리 (게임은 계속 흐른다)
     i.moveZ = c.forward;
     i.moveX = c.strafe;
     i.jump = c.jump;
@@ -714,7 +717,15 @@ export class Game implements InputHost {
     const playing = this.state === 'playing';
     if (playing && p.dead) this.enterDead(sim, p);
 
-    if (playing || this.state === 'dead') this.stepSim(sim, dt);
+    // 가방·상자·거래 창을 열어도 게임은 멈추지 않는다 (멈추는 것은 일시정지 메뉴뿐)
+    if (playing || this.state === 'dead' || this.state === 'inv' || this.state === 'container' || this.state === 'trade') this.stepSim(sim, dt);
+    if (playing && this.touchMode) {
+      this.touch.poll();
+      if (p.exhausted && this.controls.sprintToggle) {
+        this.controls.sprintToggle = false; // 기력이 바닥나면 달리기가 꺼진다
+        $('bSprint').classList.remove('on');
+      }
+    }
     const alpha = playing ? this.acc / TICK_DT : 1;
     this.physView?.update(sim);
     this.balanceView?.update(sim);
