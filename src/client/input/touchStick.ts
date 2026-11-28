@@ -15,6 +15,8 @@ export class TouchStick {
   /** fixed: 화면의 정해진 자리에 늘 보이고, follow: 누른 자리에 생기고 손가락을 따라온다 */
   private mode: StickMode = 'fixed';
   private id: number | null = null;
+  /** 지금 화면에 닿아 있는 손가락들 (놓음 신호를 놓친 손가락을 알아내려고) */
+  private readonly alive = new Set<number>();
   private ox = 0;
   private oy = 0;
   private readonly base = document.createElement('div');
@@ -34,10 +36,11 @@ export class TouchStick {
     document.body.appendChild(this.base);
     zone.style.touchAction = 'none';
     zone.addEventListener('pointerdown', (e) => this.down(e));
-    zone.addEventListener('pointermove', (e) => this.move(e));
-    zone.addEventListener('pointerup', (e) => this.up(e));
-    zone.addEventListener('pointercancel', (e) => this.up(e));
-    zone.addEventListener('lostpointercapture', (e) => this.up(e));
+    // 움직임과 놓음은 창 전체에서 손가락 번호로 받는다: 포인터 캡처가 풀리거나 다른 손가락이 닿아도 이 손가락을 놓치지 않는다
+    window.addEventListener('pointermove', (e) => this.move(e), true);
+    window.addEventListener('pointerdown', (e) => this.alive.add(e.pointerId), true);
+    window.addEventListener('pointerup', (e) => this.up(e), true);
+    window.addEventListener('pointercancel', (e) => this.up(e), true);
     window.addEventListener('resize', () => this.layoutFixed());
     window.addEventListener('blur', () => this.release());
     document.addEventListener('visibilitychange', () => this.release());
@@ -74,7 +77,11 @@ export class TouchStick {
   private down(e: PointerEvent): void {
     if (e.pointerType === 'mouse') return;
     e.preventDefault();
-    if (this.id !== null) this.release(); // 이전 손가락의 놓음을 놓쳤어도 새 손가락이 우선
+    // 이미 스틱을 쥔 손가락이 아직 닿아 있으면 새 손가락(다른 손가락·손바닥)은 무시한다. 놓음을 놓친 낡은 손가락이면 새 손가락이 이어받는다
+    if (this.id !== null) {
+      if (this.alive.has(this.id)) return;
+      this.release();
+    }
     this.id = e.pointerId;
     if (this.mode === 'follow') {
       this.ox = e.clientX;
@@ -111,6 +118,7 @@ export class TouchStick {
   }
 
   private up(e: PointerEvent): void {
+    this.alive.delete(e.pointerId);
     if (e.pointerId === this.id) this.release();
   }
 
