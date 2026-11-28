@@ -153,6 +153,8 @@ describe('도구 만들기(부품 조합)', () => {
     inv.add(Item.GrassRope, 1);
     const r = sim.apply(p, { type: 'craftTool', tool: Item.Knife, head: Item.Flint, handle: Item.Branch, lashing: Item.GrassRope });
     expect(r.ok).toBe(true);
+    expect(inv.count(Item.Knife)).toBe(0); // 제작은 시간이 걸린다
+    for (let i = 0; i < 140; i++) sim.tick(0.05, [{ moveX: 0, moveZ: 0, jump: false, down: false, sprint: false, toggleFly: false, dismount: false }]);
     expect(inv.count(Item.Knife)).toBe(1);
   });
 });
@@ -281,6 +283,7 @@ describe('저장과 줍기', () => {
     invSnap.pockets[Item.Axe] = 1;
     invSnap.pockets[Item.Shovel] = 1;
     invSnap.held = Item.Axe;
+    delete invSnap.slots; // 장비 칸이 생기기 전 저장
     const copy = Sim.restore(snap, { autoGenerate: true } as never);
     const inv = copy.inventoryOf(copy.players[0]);
     expect(inv.count(Item.Axe)).toBe(1);
@@ -377,7 +380,7 @@ describe('개별 아이템의 무게(물통)와 무게 단위(g)', () => {
     inv.add(Item.Backpack, 1);
     expect(inv.add(TEST_RESIN, 750)).toBe(750);
     expect(inv.count(TEST_RESIN)).toBe(750);
-    expect(inv.effectiveWeight()).toBeCloseTo(1.5 + 0.75 * (1 - 0.45), 6);
+    expect(inv.effectiveWeight()).toBeCloseTo(0.75 + 0.75 * (1 - 0.45), 6);
     expect(inv.remove(TEST_RESIN, 250)).toBe(true);
     expect(inv.count(TEST_RESIN)).toBe(500);
   });

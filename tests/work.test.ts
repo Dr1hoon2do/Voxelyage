@@ -203,7 +203,7 @@ describe('무게 소지', () => {
     inv.add(Item.Backpack, 1);
     inv.add(Item.Stone, 3); // 45kg
     const worn = inv.effectiveWeight();
-    expect(worn).toBeCloseTo(1.5 + 45 * (1 - 0.45), 5);
+    expect(worn).toBeCloseTo(1.5 * 0.5 + 45 * (1 - 0.45), 5); // 멘 배낭은 무게가 절반
     inv.unwear();
     expect(inv.effectiveWeight()).toBeCloseTo(1.5 + 45, 5); // 벗으면 전부 무겁다
   });
@@ -222,13 +222,15 @@ describe('무게 소지', () => {
   it('용량을 넘기면 담기지 않고, 일부만 담기기도 한다', () => {
     const inv = new Inventory();
     inv.add(Item.Backpack, 1);
-    expect(inv.add(Item.Log, 1)).toBe(1); // 40kg: 배낭(50)
-    expect(inv.add(Item.Log, 1)).toBe(0 + (inv.room(Item.Log) > 0 ? 1 : 0)); // 남은 용량에 맞게
+    expect(inv.add(Item.Log, 1)).toBe(1);
+    expect(inv.hardLimit()).toBe(100); // 배낭을 메면 (12 + 8) x 5
     const full = new Inventory();
     full.add(Item.Backpack, 1);
-    expect(full.add(Item.Stone, 100)).toBeLessThan(100);
+    const got = full.add(Item.Stone, 100);
+    expect(got).toBeLessThan(100);
+    expect(full.effectiveWeight()).toBeLessThanOrEqual(100);
     expect(full.addAll([[Item.Stone, 100]])).toBe(false);
-    expect(full.count(Item.Stone)).toBeLessThan(5); // 실패하면 아무것도 바뀌지 않는다
+    expect(full.count(Item.Stone)).toBe(got); // 실패하면 아무것도 바뀌지 않는다
   });
 
   it('무거울수록 느려지고 점프가 낮아진다', () => {
@@ -252,11 +254,10 @@ describe('무게 소지', () => {
     const p = sim.addPlayer(5.5, 40, 5.5);
     const inv = new Inventory();
     inv.add(Item.Backpack, 1);
-    inv.add(Item.Log, 1); // 40kg
     inv.add(Item.Shovel, 1);
     inv.held = Item.Shovel;
+    inv.add(Item.Stone, 100); // 최대 무게(100)까지 채운다: 흙(몸이 느끼는 9.9kg) 1개도 안 들어간다
     sim.inventories.set(p.id, inv);
-    // 용량: 배낭 50 (로그 40 → 10 남음), 주머니 12 (삽 3 → 9 남음): 흙(18kg) 1개도 안 들어간다
     sim.breakTarget(target(5, 39, 5, Block.Dirt), p);
     expect(sim.world.getBlock(5, 39, 5)).toBe(Block.Air);
     expect(sim.drops).toHaveLength(1);
@@ -264,7 +265,7 @@ describe('무게 소지', () => {
     const r = sim.collectDrops(p);
     expect(r.picked).toHaveLength(0);
     expect(r.left).toBe(2);
-    inv.remove(Item.Log, 1); // 비운다
+    inv.remove(Item.Stone, inv.count(Item.Stone)); // 비운다
     const r2 = sim.collectDrops(p);
     expect(r2.picked).toEqual([[Item.Dirt, 2]]);
     expect(sim.drops).toHaveLength(0);

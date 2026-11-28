@@ -15,7 +15,7 @@ import {
   type PlayerState,
 } from './player';
 import { hintFor, useTarget, type UseResult } from './gameplay/interactions';
-import { craft, type CraftCheck, type Recipe } from './gameplay/recipes';
+import { canCraft, craft, type CraftCheck, type Recipe } from './gameplay/recipes';
 import { SAVE_VERSION, migrateSnapshot } from './saveFormat';
 import { raycastVoxels, type RayHit } from './world/raycast';
 import { ITEMS, Inventory, emptyKit, provisions, starterKit } from './gameplay/items';
@@ -41,6 +41,7 @@ import { WorldClock } from './systems/worldClock';
 import { SimEvents } from './systems/events';
 import { SpoilageSystem } from './systems/spoilage';
 import { HungerSystem, type EatResult } from './systems/hunger';
+import { CraftingSystem } from './systems/crafting';
 import { ThirstSystem, type DrinkResult } from './systems/thirst';
 import { FishingSystem } from './systems/fishing';
 import { StationSystem } from './systems/stations';
@@ -148,6 +149,7 @@ export class Sim implements PlayerContext {
   /** 시스템들: 구현은 systems/ 아래에 있고, 여기서는 연결만 한다 */
   readonly mining = new MiningSystem(this);
   readonly blockStates = new BlockStateSystem(this);
+  readonly crafting = new CraftingSystem(this);
   readonly building = new BuildingSystem(this);
   readonly collapse = new CollapseSystem(this);
   readonly dropSystem = new DropSystem(this);
@@ -329,6 +331,7 @@ export class Sim implements PlayerContext {
     this.hunger.update(dt);
     this.thirst.update(dt);
     this.blockStates.update(dt);
+    this.crafting.update(dt);
     this.spoilage.update(dt);
     this.traffic.update(dt);
     this.fauna.update(dt);
@@ -568,6 +571,14 @@ export class Sim implements PlayerContext {
   craft(player: PlayerState, recipe: Recipe): CraftCheck {
     if (!this.stations.near(player, recipe.station)) return { ok: false, reason: 'station' };
     return craft(this.inventoryOf(player), recipe);
+  }
+
+  /** 지금 만들 수 있나 (제작을 시작하기 전 확인). 못 하면 이유 글 */
+  canCraftNow(player: PlayerState, recipe: Recipe): { ok: boolean; text: string } {
+    if (!this.stations.near(player, recipe.station)) return { ok: false, text: '제작대 가까이에서만 만들 수 있다' };
+    const c = canCraft(this.inventoryOf(player), recipe);
+    if (c.ok) return { ok: true, text: '' };
+    return { ok: false, text: c.reason === 'full' ? '더는 들 수 없다 (최대 무게)' : c.reason === 'tool' ? '도구가 필요하다' : '재료가 모자라다' };
   }
 
   /** 지금 쓸 수 있는 제작대 (손 제외) */

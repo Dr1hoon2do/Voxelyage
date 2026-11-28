@@ -90,6 +90,28 @@ export class DropSystem {
     return best;
   }
 
+  /** 플레이어 가까이(reach m)의 더미 목록, 가까운 순서 */
+  nearby(p: PlayerState, reach = CONFIG.player.pickupReach): { drop: Drop; dist: number }[] {
+    const out: { drop: Drop; dist: number }[] = [];
+    for (const d of this.list) {
+      const dist = Math.hypot(d.x - p.x, d.y - (p.y + 0.9), d.z - p.z);
+      if (dist <= reach) out.push({ drop: d, dist });
+    }
+    return out.sort((a, b) => a.dist - b.dist);
+  }
+
+  /** 더미 하나에서 n 개(기본 전부)를 줍는다. 무게 한도까지만 들어간다. 주운 개수 */
+  pickup(p: PlayerState, dropId: number, n = Infinity): { got: number; text: string } {
+    const d = this.list.find((x) => x.id === dropId);
+    if (!d || d.n <= 0) return { got: 0, text: '이미 사라졌다' };
+    if (Math.hypot(d.x - p.x, d.y - (p.y + 0.9), d.z - p.z) > CONFIG.player.pickupReach + 0.5) return { got: 0, text: '너무 멀다' };
+    const got = this.sim.inventoryOf(p).add(d.item, Math.min(d.n, Math.floor(n)));
+    if (got <= 0) return { got: 0, text: '더는 들 수 없다 (최대 무게)' };
+    d.n -= got;
+    if (d.n <= 0) this.list = this.list.filter((x) => x !== d);
+    return { got, text: '' };
+  }
+
   /**
    * 주변 더미를 줍는다. 담을 자리가 모자라면 들어가는 만큼만 줍고 나머지는 바닥에 남는다.
    * 주운 것과 못 담은 것을 돌려준다.

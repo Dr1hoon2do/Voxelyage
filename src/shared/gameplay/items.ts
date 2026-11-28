@@ -38,8 +38,41 @@ export class Inventory {
   clock: WorldClock | null = null;
   pockets: Contents = {};
   bags: Bag[] = [];
-  /** 손에 든 아이템 (0 = 맨손). 개별 아이템이면 그 고유 키 */
-  held = 0;
+  /**
+   * 장비 칸: 왼손, 오른손, 등. 값은 아이템 키 (0 = 비어 있음, -1 = 다른 손의 양손 도구가 두 손을 쓰는 중).
+   * 장비한 아이템도 가방 안에 그대로 있고, 칸은 그 키를 가리킬 뿐이다.
+   */
+  slots: { left: number; right: number; back: number } = { left: 0, right: 0, back: 0 };
+  /** 지금 쓰는 손 (held 가 가리키는 손) */
+  active: 'left' | 'right' = 'right';
+
+  /** 손에 든 아이템 (0 = 맨손). 개별 아이템이면 그 고유 키. 쓰는 손의 칸이다 */
+  get held(): number {
+    const v = this.slots[this.active];
+    if (v > 0) return v;
+    if (v === -1) return this.slots[this.active === 'left' ? 'right' : 'left'];
+    return 0;
+  }
+  set held(v: number) {
+    const a = this.active, o = a === 'left' ? 'right' : 'left';
+    const two = this.twoHandSlot();
+    if (two) {
+      this.slots.left = this.slots.right = 0;
+      this.active = two;
+      this.slots[two] = v > 0 && v !== -1 ? v : 0;
+      if (v > 0 && (ITEMS[baseOf(v)]?.hands ?? 1) === 2) this.slots[two === 'left' ? 'right' : 'left'] = -1;
+      return;
+    }
+    this.slots[a] = v > 0 ? v : 0;
+    if (v > 0 && (ITEMS[baseOf(v)]?.hands ?? 1) === 2) this.slots[o] = -1;
+  }
+
+  /** 양손 도구를 든 손 (없으면 null) */
+  twoHandSlot(): 'left' | 'right' | null {
+    if (this.slots.right === -1 && this.slots.left > 0) return 'left';
+    if (this.slots.left === -1 && this.slots.right > 0) return 'right';
+    return null;
+  }
   /** 개별 아이템(도구, 물통)의 부품·내구도·담긴 양. Sim 에 붙이면 Sim 의 것을 쓴다 (attach) */
   store = new ItemStore();
 
@@ -70,23 +103,50 @@ export class Inventory {
     return w;
   }
 
-  /** 몸이 느끼는 총 무게(kg): 가방 무게 감소율 반영 */
+  /** 장비 칸(왼손, 오른손, 등)에 든 도구의 키들 */
+  equippedTools(): number[] {
+    const out: number[] = [];
+    for (const k of [this.slots.left, this.slots.right, this.slots.back]) if (k > 0 && ITEMS[baseOf(k)]?.kind === 'tool' && this.count(k) > 0) out.push(k);
+    return out;
+  }
+
+  /** 몸이 느끼는 총 무게(kg): 메고 있는 가방 안은 감소율만큼, 장비한 도구와 배낭은 절반만 느낀다 */
   effectiveWeight(): number {
+    const F = CONFIG.inventory.equipFactor;
     let w = this.pocketsMass();
     for (const b of this.bags) {
       const d = ITEMS[b.item];
       const inner = this.bagContentsMass(b);
-      w += d.mass + (b.worn ? inner * (1 - (d.reduction ?? 0)) : inner);
+      w += b.worn ? d.mass * F + inner * (1 - (d.reduction ?? 0)) : d.mass + inner;
     }
+    for (const k of this.equippedTools()) w -= this.keyMass(k) * (1 - F);
     return w;
   }
 
-  /** 짐 때문에 줄어드는 속도 배율 (편한 한도까지 1, 최대 한도에서 0.35) */
-  speedMul(): number {
+  /** 편하게 들 수 있는 무게 (kg): 맨몸 기준에 메고 있는 배낭만큼 더한다 */
+  carryLimit(): number {
+    const w = this.worn();
+    return CONFIG.inventory.base + (w ? ITEMS[w.item].carryBonus ?? 0 : 0);
+  }
+
+  /** 더는 못 드는 무게 (kg) */
+  hardLimit(): number {
+    return this.carryLimit() * CONFIG.inventory.hardCap;
+  }
+
+  /** 짐 단계: 0 편함, 1 무거움(-20%), 2 아주 무거움(-50%, 달리기·점프 불가), 3 짓눌림(-75%, 체력이 깎임) */
+  overloadTier(): 0 | 1 | 2 | 3 {
     const C = CONFIG.inventory;
-    const w = this.effectiveWeight();
-    if (w <= C.comfort) return 1;
-    return Math.max(0.35, 1 - (0.65 * (w - C.comfort)) / (C.maxWeight - C.comfort));
+    const w = this.effectiveWeight(), lim = this.carryLimit();
+    if (w > lim * C.tier3) return 3;
+    if (w > lim * C.tier2) return 2;
+    if (w > lim * C.tier1) return 1;
+    return 0;
+  }
+
+  /** 짐 때문에 줄어드는 속도 배율 */
+  speedMul(): number {
+    return CONFIG.inventory.speed[this.overloadTier()];
   }
   jumpMul(): number {
     return Math.max(0.5, 0.5 + 0.5 * this.speedMul());
@@ -95,9 +155,9 @@ export class Inventory {
   /* ---------------- 담기 ---------------- */
   private containers(prefer: 'pockets' | 'bag'): { cap: number; contents: Contents }[] {
     const list: { cap: number; contents: Contents }[] = [];
-    const pockets = { cap: CONFIG.inventory.pockets, contents: this.pockets };
+    const pockets = { cap: Infinity, contents: this.pockets };
     const w = this.worn();
-    const bagC = w ? { cap: ITEMS[w.item].capacity ?? 0, contents: w.contents } : null;
+    const bagC = w ? { cap: Infinity, contents: w.contents } : null;
     if (prefer === 'bag') {
       if (bagC) list.push(bagC);
       list.push(pockets);
@@ -120,10 +180,14 @@ export class Inventory {
 
   /** 이 아이템을 몇 개까지 더 담을 수 있나 */
   room(item: number): number {
-    const m = this.keyMass(item);
-    let n = 0;
-    for (const c of this.containers('bag')) n += Math.max(0, Math.floor((c.cap - this.massOf(c.contents) + 1e-9) / m));
-    return n;
+    return this.hardRoom(this.keyMass(item), this.worn() ? 1 - (ITEMS[this.worn()!.item].reduction ?? 0) : 1);
+  }
+
+  /** 더는 못 드는 무게까지 질량 m(몸이 느끼는 배율 f)인 것을 몇 개 더 들 수 있나 */
+  private hardRoom(m: number, f: number): number {
+    const per = m * f;
+    if (per <= 0) return 1e9;
+    return Math.max(0, Math.floor((this.hardLimit() - this.effectiveWeight() + 1e-9) / per));
   }
 
   /** 가능한 만큼 담고 담은 개수를 돌려준다. 도구는 주머니, 재료는 착용한 가방을 먼저 쓴다 */
@@ -152,7 +216,9 @@ export class Inventory {
     const unitMass = this.keyMass(item);
     for (const c of this.containersFor(d)) {
       if (left <= 0) break;
-      const fit = Math.min(left, Math.max(0, Math.floor((c.cap - this.massOf(c.contents) + 1e-9) / unitMass)));
+      const wornBag = this.worn();
+      const f = wornBag && c.contents === wornBag.contents ? 1 - (ITEMS[wornBag.item].reduction ?? 0) : 1;
+      const fit = Math.min(left, Math.max(0, Math.floor((c.cap - this.massOf(c.contents) + 1e-9) / unitMass)), this.hardRoom(unitMass, f));
       if (fit > 0) {
         c.contents[key] = (c.contents[key] ?? 0) + fit;
         left -= fit;
@@ -221,7 +287,7 @@ export class Inventory {
       delete c[from];
       c[to] = (c[to] ?? 0) + v;
       n += v;
-      if (this.held === from) this.held = to;
+      for (const sl of ['left', 'right', 'back'] as const) if (this.slots[sl] === from) this.slots[sl] = to;
     };
     one(this.pockets);
     for (const b of this.bags) one(b.contents);
@@ -252,8 +318,100 @@ export class Inventory {
       for (const b of this.bags) takeFrom(b.contents, key);
       takeFrom(this.pockets, key);
     }
-    if (this.held && this.count(this.held) === 0) this.held = 0;
+    this.cleanSlots();
     return true;
+  }
+
+  /* ---------------- 장비 ---------------- */
+  /** 가진 것이 없어진 장비 칸을 비운다 */
+  cleanSlots(): void {
+    const S = this.slots;
+    for (const sl of ['left', 'right', 'back'] as const) if (S[sl] > 0 && this.count(S[sl]) === 0) S[sl] = 0;
+    if (S.left === -1 && !(S.right > 0)) S.left = 0;
+    if (S.right === -1 && !(S.left > 0)) S.right = 0;
+  }
+
+  /** 이 키가 놓인 장비 칸 (없으면 null) */
+  slotOf(key: number): 'left' | 'right' | 'back' | null {
+    for (const sl of ['left', 'right', 'back'] as const) if (this.slots[sl] === key) return sl;
+    return null;
+  }
+
+  /**
+   * 아이템을 장비 칸에 올린다. 양손 도구는 두 손을 다 쓴다.
+   * 이미 들고 있던 도구는 가방 쪽으로 돌아가고, 등에 있던 도구를 꺼내 든 경우에는 그 자리(등)로 간다.
+   */
+  equip(slot: 'left' | 'right' | 'back', key: number): boolean {
+    if (key <= 0 || this.count(key) < 1) return false;
+    const d = ITEMS[baseOf(key)];
+    if (!d || d.kind === 'container') return false;
+    const S = this.slots;
+    const from = this.slotOf(key);
+    if (slot === 'back') {
+      if (d.kind !== 'tool') return false;
+      const old = S.back;
+      if (from === 'left' || from === 'right') {
+        this.unequip(from);
+        S.back = key;
+        if (old > 0 && this.count(old) > 0) this.equip(from, old); // 맞바꾼다
+      } else S.back = key;
+      return true;
+    }
+    const fromBack = from === 'back';
+    const prev = [S.left, S.right].filter((k) => k > 0 && k !== key);
+    if (from === 'left' || from === 'right') this.unequip(from);
+    if (fromBack) S.back = 0;
+    this.active = slot;
+    const other = slot === 'left' ? 'right' : 'left';
+    const hands = d.hands ?? 1;
+    // 자리 비우기
+    if (this.twoHandSlot()) S.left = S.right = 0;
+    if (hands === 2) {
+      S.left = S.right = 0;
+      S[slot] = key;
+      S[other] = -1;
+    } else {
+      if (S[slot] > 0) prev.push(S[slot]);
+      S[slot] = key;
+    }
+    if (fromBack) {
+      // 등에서 꺼내 들었으면, 들고 있던 도구는 등으로
+      const tool = prev.find((k) => ITEMS[baseOf(k)]?.kind === 'tool' && k !== key && this.count(k) > 0);
+      if (tool) S.back = tool;
+    }
+    return true;
+  }
+
+  /** 칸을 비운다 (물건은 가방에 그대로). 양손 도구면 두 손이 다 빈다 */
+  unequip(slot: 'left' | 'right' | 'back'): void {
+    const S = this.slots;
+    if (slot === 'back') {
+      S.back = 0;
+      return;
+    }
+    const other = slot === 'left' ? 'right' : 'left';
+    if (S[slot] === -1) S[other] = 0;
+    if (S[other] === -1) S[other] = 0;
+    S[slot] = 0;
+  }
+
+  /** 화면의 칸 단추를 눌렀다: 손이면 그 손을 쓰고, 등이면 쓰는 손과 맞바꾼다 */
+  quickSlot(slot: 'left' | 'right' | 'back'): void {
+    if (slot !== 'back') {
+      const two = this.twoHandSlot();
+      this.active = two ?? slot;
+      return;
+    }
+    const key = this.slots.back;
+    if (key > 0) this.equip(this.twoHandSlot() ?? this.active, key);
+    else {
+      const h = this.held; // 등이 비어 있으면 쓰는 손의 도구를 등에 건다
+      if (h > 0 && ITEMS[baseOf(h)]?.kind === 'tool') {
+        const t = this.twoHandSlot() ?? this.active;
+        this.unequip(t);
+        this.slots.back = h;
+      }
+    }
   }
 
   /* ---------------- 가방 착용 ---------------- */
@@ -270,7 +428,7 @@ export class Inventory {
     const dstBag = to === 'pockets' ? null : this.bags[to];
     const dst = to === 'pockets' ? this.pockets : dstBag?.contents;
     if (!src || !dst || (src[item] ?? 0) < units) return false;
-    const cap = to === 'pockets' ? CONFIG.inventory.pockets : ITEMS[dstBag!.item].capacity ?? 0;
+    const cap = to === 'pockets' || dstBag!.worn ? Infinity : ITEMS[dstBag!.item].capacity ?? 0;
     if (this.massOf(dst) + this.keyMass(item) * units > cap + 1e-9) return false;
     src[item] -= units;
     if (src[item] === 0) delete src[item];
@@ -325,7 +483,7 @@ export class Inventory {
     if (!isInstanceKey(key)) return;
     this.remove(key, 1);
     this.store.delete(key);
-    if (this.held === key) this.held = 0;
+    this.cleanSlots();
   }
 
   /** 모든 칸의 키 (중복 없이) */
@@ -382,19 +540,23 @@ export class Inventory {
   }
 
   /* ---------------- 저장 ---------------- */
-  snapshot(): { pockets: Contents; bags: Bag[]; held: number } {
+  snapshot(): { pockets: Contents; bags: Bag[]; held: number; slots?: { left: number; right: number; back: number }; active?: 'left' | 'right' } {
     return {
       pockets: clone(this.pockets),
       bags: this.bags.map((b) => ({ item: b.item, contents: clone(b.contents), worn: b.worn, at: b.at, slow: b.slow })),
       held: this.held,
+      slots: { ...this.slots },
+      active: this.active,
     };
   }
-  restore(s: { pockets: Contents; bags: Bag[]; held: number }): void {
+  restore(s: { pockets: Contents; bags: Bag[]; held: number; slots?: { left: number; right: number; back: number }; active?: 'left' | 'right' }): void {
     this.pockets = clone(s.pockets);
     this.bags = s.bags.map((b) => ({ item: b.item, contents: clone(b.contents), worn: b.worn, at: b.at, slow: b.slow }));
-    this.held = s.held;
+    this.slots = s.slots ? { ...s.slots } : { left: 0, right: 0, back: 0 };
+    this.active = s.active ?? 'right';
+    if (!s.slots) this.held = s.held;
   }
-  static from(s: { pockets: Contents; bags: Bag[]; held: number }, store?: ItemStore): Inventory {
+  static from(s: { pockets: Contents; bags: Bag[]; held: number; slots?: { left: number; right: number; back: number }; active?: 'left' | 'right' }, store?: ItemStore): Inventory {
     const inv = new Inventory();
     if (store) inv.store = store;
     inv.restore(s);

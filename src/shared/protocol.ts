@@ -41,6 +41,11 @@ export type ClientCommand =
   | { type: 'throw'; dir: [number, number, number] }
   | { type: 'rod'; dir: [number, number, number] }
   | { type: 'craft'; recipe: string }
+  | { type: 'craftCancel' }
+  | { type: 'equip'; slot: 'left' | 'right' | 'back'; item: number }
+  | { type: 'unequip'; slot: 'left' | 'right' | 'back' }
+  | { type: 'quick'; slot: 'left' | 'right' | 'back' }
+  | { type: 'pickup'; drop: number; n?: number }
   | { type: 'transfer'; target: TargetRef; slot: string; item: number; n: number; dir: 'in' | 'out' }
   | { type: 'stationAction'; target: TargetRef; action: string }
   | { type: 'craftTool'; tool: number; head: number; handle: number; lashing: number; glue?: number }
@@ -120,10 +125,28 @@ export function applyCommand(sim: Sim, p: PlayerState, c: ClientCommand): Comman
     }
     case 'craft': {
       const r: Recipe | undefined = RECIPES.find((x) => x.id === c.recipe);
-      return r ? { ok: sim.craft(p, r).ok } : { ok: false, text: '없는 레시피' };
+      if (!r) return { ok: false, text: '없는 레시피' };
+      const st = sim.crafting.startRecipe(p, c.recipe);
+      return { ok: st.ok, text: st.text };
+    }
+    case 'craftCancel':
+      sim.crafting.cancel(p);
+      return { ok: true };
+    case 'equip':
+      return { ok: sim.inventoryOf(p).equip(c.slot, c.item) };
+    case 'unequip':
+      sim.inventoryOf(p).unequip(c.slot);
+      return { ok: true };
+    case 'quick':
+      sim.inventoryOf(p).quickSlot(c.slot);
+      return { ok: true };
+    case 'pickup': {
+      const r = sim.dropSystem.pickup(p, c.drop, c.n);
+      return { ok: r.got > 0, text: r.text };
     }
     case 'craftTool': {
-      const r = sim.craftTool(p, c.tool, { head: c.head, handle: c.handle, lashing: c.lashing, glue: c.glue });
+      const parts = { head: c.head, handle: c.handle, lashing: c.lashing, glue: c.glue };
+      const r = sim.crafting.startTool(p, c.tool, parts);
       return { ok: r.ok, text: r.text };
     }
     case 'transfer': {

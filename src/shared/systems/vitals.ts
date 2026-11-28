@@ -20,7 +20,8 @@ export class VitalsSystem {
   /** 기력이 바닥났으면 달리기·점프를 막은 입력을 돌려준다. 죽은 플레이어는 아무 입력도 못 한다 */
   filterInput(p: PlayerState, input: PlayerInput): PlayerInput {
     if (p.dead) return { ...input, moveX: 0, moveZ: 0, jump: false, down: false, sprint: false, toggleFly: false, dismount: false };
-    if (!p.exhausted) return input;
+    const heavy = this.sim.inventoryOf(p).overloadTier() >= 2; // 짐이 너무 무거우면 달리기·점프 불가
+    if (!p.exhausted && !heavy) return input;
     return { ...input, sprint: false, jump: false };
   }
 
@@ -110,6 +111,9 @@ export class VitalsSystem {
 
       // 낙하: 허공에서 떨어지다 땅에 닿은 틱의 속도
       if (prev && !prev.ground && p.onGround && !p.inWater && prev.vy < -V.fallSafeSpeed) this.damage(p, (-prev.vy - V.fallSafeSpeed) * V.fallDamagePerSpeed, '추락');
+
+      // 짓눌리는 짐: 체력이 초당 2% 깎인다
+      if (this.sim.inventoryOf(p).overloadTier() >= 3) this.damage(p, V.maxHealth * CONFIG.inventory.drainPerSec * dt, '무거운 짐');
 
       // 굶주림과 회복
       const starve = (CONFIG.survival.starveDayDamage / this.sim.clock.dayLength) * dt; // 0%에서 게임 하루에 100

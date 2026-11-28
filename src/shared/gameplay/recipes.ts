@@ -20,6 +20,10 @@ export interface Recipe {
   output: [number, number];
   /** 가방에 이 분류의 도구가 있어야 한다 (도끼로 판자를 켜는 식) */
   needTool?: ToolClass;
+  /** 만드는 데 걸리는 시간 (초). 없으면 기본 3초 */
+  seconds?: number;
+  /** 제작 창의 하위 분류 */
+  cat?: string;
 }
 
 export const RECIPES: Recipe[] = [];
