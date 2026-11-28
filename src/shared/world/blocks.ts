@@ -1,4 +1,4 @@
-import { BLOCKS_PER_WOOD, CART_PARTS, CART_PART_NAME, WOODS, cartBlockId, shade } from './woods';
+import { BLOCKS_PER_WOOD, partOfIndex, CART_PARTS, CART_PART_NAME, WOODS, cartBlockId, shade } from './woods';
 export const Block = {
   Air: 0,
   Grass: 1,
@@ -112,7 +112,7 @@ const CART_HARDNESS = [0.3, 0.25, 0.2];
 const CART_COLOR_SHADE = [1, 0.7, 0.85];
 WOODS.forEach((wd, w) => {
   for (let i = 0; i < BLOCKS_PER_WOOD; i++) {
-    const p = i < 3 ? i : 1; // 3~5 는 방향이 다른 바퀴
+    const p = partOfIndex(i); // 3~5 는 방향이 다른 바퀴, 6~8 은 방향이 다른 손잡이
     BLOCK_INFO[cartBlockId(w, i)] = { name: `${wd.name} ${CART_PART_NAME[CART_PARTS[p]]}`, hex: shade(wd.color, CART_COLOR_SHADE[p]), solid: true, craft: true, mass: CART_BASE_MASS[p] * wd.weight, hardness: CART_HARDNESS[p] };
   }
 });
@@ -141,7 +141,12 @@ export const isLeafBlock = (id: number): boolean => LEAF_FLAG[id] === 1;
 /** 배 위에서는 칸이 아니라 따로(엔티티로) 그리는 블록: 돛(천), 풍향계(깃발), 노. 충돌도 없다 */
 export const BLOCK_ENTITY = new Uint8Array(256);
 BLOCK_ENTITY[Block.Sail] = BLOCK_ENTITY[Block.Vane] = BLOCK_ENTITY[Block.Oar] = 1;
-WOODS.forEach((_, w) => (BLOCK_ENTITY[cartBlockId(w, 2)] = 1)); // 수레 손잡이는 걸리지 않고 지나갈 수 있다
+/** 따로 그리는 엔티티 블록(돛, 풍향계, 노): 선박 메시에서 뺀다. 수레 손잡이는 걸리지 않고 지나갈 뿐 일반 블록처럼 그린다 */
+export const BLOCK_HIDDEN = new Uint8Array(256);
+BLOCK_HIDDEN[Block.Sail] = BLOCK_HIDDEN[Block.Vane] = BLOCK_HIDDEN[Block.Oar] = 1;
+WOODS.forEach((_, w) => {
+  for (let i = 0; i < BLOCKS_PER_WOOD; i++) if (partOfIndex(i) === 2) BLOCK_ENTITY[cartBlockId(w, i)] = 1; // 수레 손잡이는 걸리지 않고 지나갈 수 있다
+});
 
 /** 방향 변형 블록의 기준(북) 블록. 변형이 아니면 자기 자신 */
 export const BLOCK_BASE = new Uint8Array(256);
@@ -150,7 +155,7 @@ WOODS.forEach((_, w) => {
   BLOCK_BASE[cartBlockId(w, 0)] = Block.CartBox;
   BLOCK_BASE[cartBlockId(w, 1)] = Block.CartWheel;
   BLOCK_BASE[cartBlockId(w, 2)] = Block.CartHandle;
-  for (let i = 3; i < BLOCKS_PER_WOOD; i++) BLOCK_BASE[cartBlockId(w, i)] = Block.CartWheel;
+  for (let i = 3; i < BLOCKS_PER_WOOD; i++) BLOCK_BASE[cartBlockId(w, i)] = partOfIndex(i) === 1 ? Block.CartWheel : Block.CartHandle;
 });
 BLOCK_BASE[Block.HelmE] = BLOCK_BASE[Block.HelmS] = BLOCK_BASE[Block.HelmW] = Block.Helm;
 

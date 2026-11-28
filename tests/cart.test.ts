@@ -75,8 +75,8 @@ describe('수레 끌기', () => {
     sim.use(p, handle);
     const s = sim.ships[0];
     const z0 = s.z;
-    walk(sim, 3);
-    expect(s.z).toBeLessThan(z0 - 3); // 앞(-z)으로 나아갔다
+    walk(sim, 3, -1); // 손잡이에서 멀어지는 쪽(+z)으로 걷는다: 수레가 줄에 끌려 따라온다
+    expect(s.z).toBeGreaterThan(z0 + 3);
     expect(Math.hypot(p.x - s.x, p.z - s.z)).toBeLessThan(5); // 멀리 떨어지지 않는다
     expect(p.cart).toBe(s.id);
   });
@@ -86,8 +86,8 @@ describe('수레 끌기', () => {
     sim.use(p, handle);
     const s = sim.ships[0];
     const z0 = s.z;
-    walk(sim, 3);
-    expect(z0 - s.z).toBeLessThan(2.5);
+    walk(sim, 3, -1);
+    expect(s.z - z0).toBeLessThan(2.5);
     expect(Math.hypot(p.x - s.x, p.z - s.z)).toBeLessThan(5);
   });
 
@@ -102,8 +102,8 @@ describe('수레 끌기', () => {
     expect(sim.cart.cargoKg(s)).toBeGreaterThan(300);
     expect(sim.cart.pullScale(sim.cart.cargoKg(s))).toBe(0);
     const z0 = s.z;
-    walk(sim, 3);
-    expect(z0 - s.z).toBeLessThan(1.5);
+    walk(sim, 3, -1);
+    expect(s.z - z0).toBeLessThan(1.5);
   });
 
   it('짐 무게 단계: 150kg까지 편함, 300kg까지 힘이 35% 줄고, 넘으면 못 끈다', () => {
@@ -114,12 +114,12 @@ describe('수레 끌기', () => {
     expect(sim.cart.pullScale(301)).toBe(0);
   });
 
-  it('손잡이를 잡으면 달리기와 점프를 못 하고, 상자 칸은 50kg까지 담긴다', () => {
+  it('손잡이를 잡으면 달리기를 못 하고(점프는 된다), 상자 칸은 50kg까지 담긴다', () => {
     const { sim, p, handle } = buildCart();
     sim.use(p, handle);
     const f = sim.vitals.filterInput(p, { ...emptyInput(), sprint: true, jump: true });
     expect(f.sprint).toBe(false);
-    expect(f.jump).toBe(false);
+    expect(f.jump).toBe(true); // 점프는 된다 (턱 오르기)
     const s = sim.ships[0];
     const place = boxPlace(s);
     const inv = sim.inventoryOf(p);
@@ -207,5 +207,56 @@ describe('수레 바퀴는 누른 면에 붙는다', () => {
     expect(sim.building.placeAt(click(0, Z, -1, 0), Block.CartWheel, p)).toBe(true);
     expect(sim.world.getBlock(-1, 40, Z)).toBe(wheelBlockId(0, 3));
     expect(sim.building.placeAt(click(0, Z + 1, 0, 1), Block.CartWheel, p)).toBe(false); // 그 자리는 손잡이가 있다
+  });
+});
+
+const stepGen = () => (_cx: number, cy: number, cz: number): Uint8Array => {
+  const d = new Uint8Array(4096);
+  const top = cz >= 2 ? 40 : 39; // z 32 부터 한 칸 높은 턱
+  for (let ly = 0; ly < 16; ly++) for (let lz = 0; lz < 16; lz++) for (let lx = 0; lx < 16; lx++) {
+    const y = cy * 16 + ly;
+    d[lx + (lz << 4) + (ly << 8)] = y < top ? Block.Stone : y === top ? Block.Grass : 0;
+  }
+  return d;
+};
+
+describe('수레로 턱 오르기와 점프', () => {
+  it('손잡이를 잡고 한 칸 높은 턱(점프)을 올라가면 수레도 따라 올라온다', () => {
+    const sim = new Sim(1, { autoGenerate: true, generate: stepGen() });
+    for (let cx = -1; cx <= 0; cx++) for (let cz = 0; cz <= 4; cz++) for (let cy = 1; cy <= 3; cy++) sim.world.ensureChunk(cx, cy, cz);
+    const Z = 22;
+    sim.world.setBlock(0, 40, Z, Block.CartBox);
+    sim.world.setBlock(0, 40, Z + 1, Block.CartBox);
+    for (const z of [0, 1]) for (const x of [-1, 1]) sim.world.setBlock(x, 40, Z + z, wheelBlockId(0, x < 0 ? 3 : 1));
+    sim.world.setBlock(0, 40, Z + 2, Block.CartHandle);
+    const p = sim.addPlayer(0.5, 40, Z + 3.7);
+    p.yaw = 0;
+    sim.use(p, { kind: 'world', id: Block.CartHandle, x: 0, y: 40, z: Z + 2, nx: 0, ny: 1, nz: 0, dist: 1 });
+    const s = sim.ships[0];
+    // 뒤(+z)로 걸어 턱(z 32)을 넘는다. 턱 앞에서는 점프한다
+    let maxY = 0;
+    for (let i = 0; i < Math.round(14 / TICK_DT); i++) {
+      sim.tick(TICK_DT, [{ ...emptyInput(), moveZ: -1, jump: p.z > 29 && p.z < 33 }]);
+      maxY = Math.max(maxY, s.y);
+    }
+    expect(p.z).toBeGreaterThan(34); // 플레이어가 턱을 넘었다
+    expect(s.z).toBeGreaterThan(32); // 수레도 턱을 넘었다
+    expect(s.y).toBeGreaterThan(40.9); // 높아진 땅 위에 올라와 있다
+  });
+});
+
+describe('수레 손잡이도 누른 면에 붙는다', () => {
+  it('상자 옆면에 놓으면 그쪽을 향하고, 조립된 수레의 선박 메시에서 숨겨지지 않는다', async () => {
+    const { handleBlockId } = await import('../src/shared/world/woods');
+    const { BLOCK_HIDDEN, BLOCK_ENTITY } = await import('../src/shared/world/blocks');
+    const { sim, p } = buildCart(false);
+    const Z = 20;
+    const click = (x: number, z: number, nx: number, nz: number): Target => ({ kind: 'world', id: Block.CartBox, x, y: 40, z, nx, ny: 0, nz, dist: 1 });
+    expect(sim.building.placeAt(click(0, Z, 1, 0), Block.CartHandle, p)).toBe(true);
+    expect(sim.world.getBlock(1, 40, Z)).toBe(handleBlockId(0, 1));
+    for (let f = 0; f < 4; f++) {
+      expect(BLOCK_ENTITY[handleBlockId(0, f)]).toBe(1); // 걸리지 않고 지나간다
+      expect(BLOCK_HIDDEN[handleBlockId(0, f)]).toBe(0); // 하지만 보인다
+    }
   });
 });

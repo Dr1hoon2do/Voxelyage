@@ -5,7 +5,7 @@
  * 선체 안쪽(건조 영역)에는 깊이만 쓰는 마스크를 두어 그 부분의 바닷물이 그려지지 않게 한다.
  */
 import * as THREE from 'three';
-import { BLOCK_ENTITY } from '../../shared/world/blocks';
+import { BLOCK_HIDDEN } from '../../shared/world/blocks';
 import { meshChunk } from '../../shared/world/mesher';
 import type { RopeKind } from '../../shared/ships/sailRig';
 import { OarViews } from './oarView';
@@ -131,7 +131,7 @@ export class ShipViews {
         old.geometry.dispose();
         v.meshes.delete(c.k);
       }
-      const m = meshChunk(body, c, BLOCK_ENTITY); // 돛·풍향계는 엔티티로 따로 그린다
+      const m = meshChunk(body, c, BLOCK_HIDDEN); // 돛·풍향계는 엔티티로 따로 그린다
       if (!m.solid) continue;
       const mesh = new THREE.Mesh(toGeometry(m.solid), this.mats.solid);
       mesh.position.set(c.cx * 16, c.cy * 16, c.cz * 16);

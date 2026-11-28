@@ -7,8 +7,8 @@
  * 그러면 수레 상자, 바퀴, 손잡이의 블록, 아이템, 모델, 레시피, 내구도가 모두 생긴다.
  *
  * 번호 규칙 (저장에 들어가므로 순서를 바꾸지 않는다, 새 나무는 끝에만 붙인다):
- *   블록 id = 38 + 나무 번호 * 6 + 종류 (0 상자, 1 바퀴, 2 손잡이, 3~5 바퀴 동·남·서향),  아이템 id = 98 + 나무 번호 * 3 + 종류
- *   0번(야자수)이 처음 만든 38~43, 98~100 이다. 블록 id 는 255 가 한계라 나무는 30종쯤까지 늘릴 수 있다.
+ *   블록 id = 38 + 나무 번호 * 9 + 종류 (0 상자, 1 바퀴, 2 손잡이, 3~5 바퀴 동·남·서향, 6~8 손잡이 동·남·서향),  아이템 id = 98 + 나무 번호 * 3 + 종류
+ *   0번(야자수)이 처음 만든 38~46, 98~100 이다. 블록 id 는 255 가 한계라 나무는 20종쯤까지 늘릴 수 있다.
  */
 import { Item } from '../gameplay/content/itemIds';
 
@@ -41,11 +41,15 @@ export const CART_PART_NAME: Record<CartPart, string> = { box: '수레 상자', 
 
 const BLOCK_BASE_ID = 38;
 const ITEM_BASE_ID = 98;
-/** 나무마다 블록 id 6개: 0 상자, 1 바퀴(북향), 2 손잡이, 3~5 바퀴의 동·남·서향. 바퀴는 붙인 면의 반대쪽(바깥)을 향하는 방향이 있다 */
-export const BLOCKS_PER_WOOD = 6;
+/** 나무마다 블록 id 9개: 0 상자, 1 바퀴(북향), 2 손잡이(북향), 3~5 바퀴의 동·남·서향, 6~8 손잡이의 동·남·서향. 바퀴와 손잡이는 붙인 면의 바깥을 향하는 방향이 있다 */
+export const BLOCKS_PER_WOOD = 9;
 export const cartBlockId = (wood: number, part: number): number => BLOCK_BASE_ID + wood * BLOCKS_PER_WOOD + part;
 /** f 방향(0 북, 1 동, 2 남, 3 서)을 향한 바퀴의 id */
 export const wheelBlockId = (wood: number, f: number): number => (f === 0 ? cartBlockId(wood, 1) : cartBlockId(wood, 2 + f));
+/** f 방향을 향한 손잡이의 id */
+export const handleBlockId = (wood: number, f: number): number => (f === 0 ? cartBlockId(wood, 2) : cartBlockId(wood, 5 + f));
+/** 블록 번호 i(0~8)가 어느 부품(0 상자, 1 바퀴, 2 손잡이)인가 */
+export const partOfIndex = (i: number): number => (i < 3 ? i : i < 6 ? 1 : 2);
 export const cartItemId = (wood: number, part: number): number => ITEM_BASE_ID + wood * 3 + part;
 
 /** 색을 배율만큼 밝게/어둡게 (sRGB 단순 곱) */
@@ -60,7 +64,7 @@ export const CART_PART_OF = new Int8Array(256).fill(-1);
 export const CART_WOOD_OF = new Int8Array(256).fill(-1);
 WOODS.forEach((_, w) => {
   for (let p = 0; p < BLOCKS_PER_WOOD; p++) {
-    CART_PART_OF[cartBlockId(w, p)] = p < 3 ? p : 1;
+    CART_PART_OF[cartBlockId(w, p)] = partOfIndex(p);
     CART_WOOD_OF[cartBlockId(w, p)] = w;
   }
 });

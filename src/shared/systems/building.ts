@@ -68,7 +68,11 @@ export class BuildingSystem {
     // 방향이 있는 블록은 놓는 사람이 보는 방향을 향한다 (선박 위에서는 선박 기준 방향)
     let facing = this.facingFor(player, t.kind === 'ship' ? t.ship : undefined);
     // 수레 바퀴는 누른 면에 붙는다: 옆면을 눌렀으면 그 면의 바깥쪽을 향하고, 위·아래면이면 보는 방향의 옆(굴러갈 방향)을 향한다
-    if (BLOCK_BASE[baseId] === Block.CartWheel) facing = !replace && (t.nx || t.nz) ? facingFromDir(t.nx, t.nz) : rotateFacing(facing, 1);
+    // 손잡이도 같다 (위·아래 면에 놓으면 보는 쪽의 반대, 곧 플레이어 쪽으로 뻗는다)
+    if (BLOCK_BASE[baseId] === Block.CartWheel || BLOCK_BASE[baseId] === Block.CartHandle) {
+      const side = !replace && (t.nx || t.nz);
+      facing = side ? facingFromDir(t.nx, t.nz) : rotateFacing(facing, BLOCK_BASE[baseId] === Block.CartWheel ? 1 : 2);
+    }
     const id = hasFacing(baseId) ? withFacing(baseId, facing) : baseId;
     if (t.kind === 'world') {
       const b = this.sim.world.getBlock(x, y, z);

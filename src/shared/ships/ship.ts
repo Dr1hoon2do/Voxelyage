@@ -143,6 +143,9 @@ export class Ship {
   cartHandles = new Int32Array(0);
   /** 손잡이가 끄는 힘 (월드, 수평)과 그 힘이 걸리는 점 (CartSystem 이 틱마다 정한다). 끌지 않으면 0 */
   pullFx = 0;
+  pullFy = 0;
+  /** 수레가 마지막으로 턱을 넘으려 튄 시각 (CartSystem) */
+  hopAt = -99;
   pullFz = 0;
   pullX = 0;
   pullY = 0;
@@ -877,13 +880,14 @@ export class Ship {
       }
     }
     // 수레: 손잡이가 끄는 힘과, 바퀴가 땅에 닿아 있을 때 옆으로 미끄러지지 않게 하는 힘
-    if (this.pullFx || this.pullFz) {
+    if (this.pullFx || this.pullFy || this.pullFz) {
       const rx = this.pullX - this.x, ry = this.pullY - this.y, rz = this.pullZ - this.z;
       Fx += this.pullFx;
+      Fy += this.pullFy;
       Fz += this.pullFz;
-      Tx += ry * this.pullFz - rz * 0;
+      Tx += ry * this.pullFz - rz * this.pullFy;
       Ty += rz * this.pullFx - rx * this.pullFz;
-      Tz += rx * 0 - ry * this.pullFx;
+      Tz += rx * this.pullFy - ry * this.pullFx;
     }
     if (this.wheels.length) {
       let grounded = false;

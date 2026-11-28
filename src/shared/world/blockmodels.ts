@@ -8,7 +8,7 @@
  * 모델이 있는 블록은 이웃의 면을 가리지 않는다(BLOCK_FULL 이 아니다). 그래서 작은 받침 주변에서도 바닥이 보인다.
  */
 import { BLOCK_BASE, BLOCK_SOLID, Block, hexToLinear } from './blocks';
-import { WOODS, cartBlockId, shade, wheelBlockId } from './woods';
+import { WOODS, cartBlockId, handleBlockId, shade, wheelBlockId } from './woods';
 
 /** 방향. 선박 로컬에서는 N = 선수(-z), E = 우현(+x), S = 선미(+z), W = 좌현(-x) */
 export const Facing = { N: 0, E: 1, S: 2, W: 3 } as const;
@@ -37,7 +37,10 @@ export const rotateFacing = (f: FacingId, turns: number): FacingId => (((f + tur
 const VARIANTS: ([number, number, number, number] | undefined)[] = new Array(256).fill(undefined);
 const addVariants = (quad: [number, number, number, number]): void => quad.forEach((id) => (VARIANTS[id] = quad));
 addVariants([Block.Helm, Block.HelmE, Block.HelmS, Block.HelmW]);
-WOODS.forEach((_, w) => addVariants([0, 1, 2, 3].map((f) => wheelBlockId(w, f)) as [number, number, number, number]));
+WOODS.forEach((_, w) => {
+  addVariants([0, 1, 2, 3].map((f) => wheelBlockId(w, f)) as [number, number, number, number]);
+  addVariants([0, 1, 2, 3].map((f) => handleBlockId(w, f)) as [number, number, number, number]);
+});
 
 export const hasFacing = (id: number): boolean => VARIANTS[id] !== undefined;
 /** 기준 블록(또는 변형)을 f 방향의 id 로. 방향이 없는 블록은 그대로 */
@@ -226,10 +229,13 @@ function cartWheelModel(color: number): ModelBox[] {
   return out;
 }
 
-/** 수레 손잡이: 가로로 쥐는 막대와 받침 */
+/** 수레 손잡이(북향): 칸의 남쪽 끝(수레 벽)에 붙은 두 팔이 북쪽으로 뻗고, 끝에 가로로 쥐는 막대가 있다 */
 function cartHandleModel(color: number): ModelBox[] {
-  const W = shade(color, 0.85);
-  return [box(1, 7, 6.5, 15, 9, 9.5, W), box(1, 0, 6.8, 3.5, 7, 9.2, W), box(12.5, 0, 6.8, 15, 7, 9.2, W)];
+  const W = shade(color, 0.85), D = shade(color, 0.7);
+  return [
+    box(2, 8.5, 5, 4, 10.5, 16, W), box(12, 8.5, 5, 14, 10.5, 16, W), // 벽에서 나온 두 팔
+    box(2, 8, 3.5, 14, 11, 5.5, D), // 쥐는 막대
+  ];
 }
 
 /** 모양이 작은 블록의 충돌 상자 (1/16 칸 단위). 여기 없는 모델 블록은 칸 전체로 충돌한다 */
@@ -255,7 +261,8 @@ WOODS.forEach((wd, w) => {
   BLOCK_MODEL[cartBlockId(w, 0)] = cartBoxModel(wd.color);
   const wheelN = cartWheelModel(wd.color);
   for (let f = 0; f < 4; f++) BLOCK_MODEL[wheelBlockId(w, f)] = rotateModel(wheelN, f);
-  BLOCK_MODEL[cartBlockId(w, 2)] = cartHandleModel(wd.color);
+  const handleN = cartHandleModel(wd.color);
+  for (let f = 0; f < 4; f++) BLOCK_MODEL[handleBlockId(w, f)] = rotateModel(handleN, f);
 });
 BLOCK_MODEL[Block.TallGrass] = bladesModel([0x6dbb3a, 0x5aa52e, 0x7bc84a], 9);
 BLOCK_MODEL[Block.Nettle] = bladesModel([0x3f7a3a, 0x2f6a30, 0x4f8a42], 11, true);
