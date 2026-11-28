@@ -8,6 +8,7 @@ import { CONFIG } from '../shared/core/config';
 import { SEA_LEVEL, TICK_DT } from '../shared/core/constants';
 import type { CrewCommand } from '../shared/systems/crew';
 import type { SimFx } from '../shared/systems/effects';
+import type { ToolParts } from '../shared/gameplay/toolParts';
 import { ITEMS, Item } from '../shared/gameplay/items';
 import { RECIPES } from '../shared/gameplay/recipes';
 import { initPhysics } from '../shared/physics';
@@ -103,6 +104,7 @@ export class Game implements InputHost {
       (item, n) => this.throwItem(item, n),
       (id) => this.craftRecipe(id),
       () => (this.sim && this.player ? this.sim.stationsNear(this.player) : []),
+      (tool, parts) => this.craftToolUi(tool, parts),
     );
     this.tradeUi = new TradeUi({
       buy: (item, n) => this.tradeAct(() => this.sim!.buyFrom(this.player!, this.tradeNpc, item, n)),
@@ -843,6 +845,18 @@ export class Game implements InputHost {
     const res = sim.craft(p, r);
     if (res.ok) this.hud.toast(`${r.name}: ${ITEMS[r.output[0]].name} ${r.output[1]}개`, 'good');
     else this.hud.toast(res.reason === 'full' ? '가방에 자리가 없다' : res.reason === 'station' ? '제작대 가까이에서만 만들 수 있다' : '재료가 모자라다', 'warn');
+    this.presenter.invalidateHotbar();
+  }
+
+  /** 가방 화면에서 도구 만들기를 눌렀다 */
+  private craftToolUi(tool: number, parts: Partial<ToolParts>): void {
+    const sim = this.sim, p = this.player;
+    if (!sim || !p || parts.head === undefined || parts.handle === undefined || parts.lashing === undefined) {
+      this.hud.toast('재료가 모자라다', 'warn');
+      return;
+    }
+    const res = sim.apply(p, { type: 'craftTool', tool, head: parts.head, handle: parts.handle, lashing: parts.lashing, glue: parts.glue });
+    this.hud.toast(res.text ?? (res.ok ? '만들었다' : '만들 수 없다'), res.ok ? 'good' : 'warn');
     this.presenter.invalidateHotbar();
   }
 

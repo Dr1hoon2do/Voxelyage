@@ -7,6 +7,7 @@ import { CONFIG } from '../../shared/core/config';
 import { headingOf } from '../../shared/core/math3d';
 import { ITEMS, type Inventory } from '../../shared/gameplay/items';
 import { shortLabel } from '../../shared/gameplay/freshness';
+import { formatAmount, isWeightUnit } from '../../shared/gameplay/units';
 import { MATERIAL, SWING_TIME, damagePerSwing, type BlockTag } from '../../shared/world/materials';
 import { sailForce } from '../../shared/ships/sail';
 import { restTrim } from '../../shared/ships/sailRig';
@@ -54,10 +55,15 @@ export class HudPresenter {
   syncHotbar(inv: Inventory): void {
     const list = holdList(inv);
     const hour = inv.clock?.hourStamp ?? null;
-    const sig = `${list.join(',')}|${inv.held}|${list.map((id) => (id ? inv.count(id) : 0)).join(',')}|${hour}`;
+    const dur = (id: number) => (id ? inv.store.durabilityRatio(id) : null);
+    const sig = `${list.join(',')}|${inv.held}|${list.map((id) => (id ? inv.count(id) : 0)).join(',')}|${list.map((id) => Math.round((dur(id) ?? 0) * 100)).join(',')}|${hour}`;
     if (sig === this.hotSig) return;
     this.hotSig = sig;
-    const entries = list.map((id) => (id === 0 ? { name: '맨손', hex: 0xd9b38c, count: 0 } : { name: shortLabel(id, hour), hex: ITEMS[id].hex, count: inv.count(id) }));
+    const entries = list.map((id) => {
+      if (id === 0) return { name: '맨손', hex: 0xd9b38c, amount: '', bar: null };
+      const n = inv.count(id);
+      return { name: shortLabel(id, hour), hex: ITEMS[id].hex, amount: n > 1 || isWeightUnit(id) ? formatAmount(id, n) : '', bar: dur(id) };
+    });
     this.hud.setHotbar(entries, Math.max(0, list.indexOf(inv.held)));
   }
 

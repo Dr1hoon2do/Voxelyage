@@ -23,6 +23,7 @@ export const Item = {
   /** 무기 */
   Cutlass: 24,
   Pistol: 25,
+  Knife: 26,
   Backpack: 30,
   Barrel: 31,
   /** 음식과 소금 */
@@ -42,5 +43,9 @@ export const Item = {
   TreasureMap: 53,
   /** 금화 */
   Coin: 48,
+  /** 도구 부품: 머리, 손잡이, 로프 */
+  Flint: 60,
+  Branch: 61,
+  GrassRope: 62,
 } as const;
 

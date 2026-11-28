@@ -17,14 +17,14 @@ defineItem({ id: Item.Keel, name: '용골재', mass: 45, kind: 'material', hex: 
 defineItem({ id: Item.Anchor, name: '닻', mass: 80, kind: 'material', hex: 0x4a5560, block: Block.Anchor, perBlock: 1, value: 70 });
 defineItem({ id: Item.Oar, name: '노', mass: 6, kind: 'material', hex: 0xb8854a, block: Block.Oar, perBlock: 1, value: 12 });
 defineItem({ id: Item.Lamp, name: '등불', mass: 3, kind: 'material', hex: 0xffd36a, block: Block.Lamp, perBlock: 1, value: 12 });
-defineItem({ id: Item.Shovel, name: '삽', mass: 3, kind: 'tool', hex: 0x9aa7b0, tool: 'shovel', quality: 1, value: 20 });
-defineItem({ id: Item.Axe, name: '도끼', mass: 2.5, kind: 'tool', hex: 0xb86b3a, tool: 'axe', quality: 1, value: 22 });
-defineItem({ id: Item.Pickaxe, name: '곡괭이', mass: 4, kind: 'tool', hex: 0x6f7c86, tool: 'pick', quality: 1, value: 26 });
+defineItem({ id: Item.Shovel, name: '삽', mass: 3, kind: 'tool', hex: 0x9aa7b0, tool: 'shovel', quality: 1, value: 20, instance: true });
+defineItem({ id: Item.Axe, name: '도끼', mass: 2.5, kind: 'tool', hex: 0xb86b3a, tool: 'axe', quality: 1, value: 22, instance: true });
+defineItem({ id: Item.Pickaxe, name: '곡괭이', mass: 4, kind: 'tool', hex: 0x6f7c86, tool: 'pick', quality: 1, value: 26, instance: true });
 defineItem({ id: Item.Backpack, name: '배낭', mass: 1.5, kind: 'container', hex: 0x4d6b4a, capacity: 50, reduction: 0.45, value: 40 });
 
 
 defineItem({ id: Item.Stove, name: '화덕', mass: 20, kind: 'material', hex: 0x5b4a44, block: Block.Stove, perBlock: 1, value: 35 });
-defineItem({ id: Item.FishingRod, name: '낚싯대', mass: 1, kind: 'tool', hex: 0x8a6a3a, tool: 'rod', quality: 1, value: 25 });
+defineItem({ id: Item.FishingRod, name: '낚싯대', mass: 1, kind: 'tool', hex: 0x8a6a3a, tool: 'rod', quality: 1, value: 25, instance: true });
 
 /**
  * 음식. shelfLife 는 게임 일수(하루 = 현실 20분), 월드 시계 기준으로 상한다. 상하면 '썩은 음식'이 된다.
@@ -43,6 +43,12 @@ defineItem({ id: Item.Coin, name: '금화', mass: 0.01, kind: 'material', hex: 0
 /* ---------- 무기와 탄약 ---------- */
 defineItem({ id: Item.Cutlass, name: '커틀러스', mass: 1.4, kind: 'tool', hex: 0xb9c2cc, tool: 'blade', quality: 1, value: 40, weapon: { kind: 'melee', damage: 22, reach: 2.4, cooldown: 0.55 } });
 defineItem({ id: Item.Pistol, name: '부싯돌 권총', mass: 1.1, kind: 'tool', hex: 0x4a4038, tool: 'gun', quality: 1, value: 70, weapon: { kind: 'ranged', damage: 30, reach: 60, cooldown: 1.4, ammo: Item.Bullet, speed: 85, spread: 0.02 } });
+/* ---------- 도구 부품 (머리, 손잡이, 로프) ---------- */
+defineItem({ id: Item.Knife, name: '칼', mass: 0.4, kind: 'tool', hex: 0x8c949c, tool: 'blade', quality: 1, value: 18, instance: true });
+defineItem({ id: Item.Flint, name: '부싯돌', mass: 0.3, kind: 'material', hex: 0x2b2b30, value: 2 });
+defineItem({ id: Item.Branch, name: '나뭇가지', mass: 0.5, kind: 'material', hex: 0x8a6a3a, value: 1 });
+defineItem({ id: Item.GrassRope, name: '풀 로프', mass: 0.1, kind: 'material', hex: 0x9bb05a, value: 2 });
+
 defineItem({ id: Item.Bullet, name: '탄환', mass: 0.03, kind: 'material', hex: 0x8a8d92, value: 1 });
 defineItem({ id: Item.Gunpowder, name: '화약', mass: 0.3, kind: 'material', hex: 0x2d2d2f, value: 6 });
 defineItem({ id: Item.Cannonball, name: '포탄', mass: 4, kind: 'material', hex: 0x1f2125, value: 12 });

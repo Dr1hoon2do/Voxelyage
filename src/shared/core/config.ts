@@ -148,6 +148,8 @@ export const CONFIG = {
     impactEfficiency: 0.3, // 충격 에너지 중 칸을 부수는 데 쓰이는 비율
     impactMinSpeed: 1.8, // 이보다 느린 접촉은 피해를 주지 않는다 (m/s)
   },
+  /** 도구가 닳는 정도: 때릴 때 도구에 들어가는 피해(강도·경도로 줄인 뒤)에 곱한다. 0 이면 안 닳는다 */
+  tools: { wearScale: 1 },
   inventory: {
     pockets: 12, // 주머니·손에 담을 수 있는 질량 (kg)
     comfort: 25, // 이 무게(몸이 느끼는)까지는 보통 속도

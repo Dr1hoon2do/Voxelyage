@@ -10,7 +10,7 @@
  * 청크(지형 수정)·피해는 IndexedDB 의 별도 저장소라서 client/save.ts 의 DB 버전이 따로 관리한다.
  */
 
-export const SAVE_VERSION = 9;
+export const SAVE_VERSION = 10;
 
 export class SaveTooNewError extends Error {
   constructor(readonly found: number) {
@@ -39,6 +39,8 @@ const MIGRATIONS: Record<number, (s: Raw) => Raw> = {
     const players = (s.players as Record<string, unknown>[] | undefined) ?? [];
     return { ...s, players: players.map((p) => ({ ...p, hunger: p.hunger ?? 1 })), npcs: s.npcs ?? [] };
   },
+  // 9 → 10: 개별 아이템(도구·물통) 목록. 예전 저장의 도구는 기본 id 로 들어 있어서 불러올 때 Inventory 가 기본 부품의 개별 도구로 바꾼다
+  9: (s) => ({ ...s, items: s.items ?? [] }),
   // 8 → 9: 진행 기록(평판·의뢰·탐험·일지·보물)
   8: (s) => ({ ...s, progress: s.progress ?? [] }),
   // 7 → 8: 바다 NPC 배(상선·해적선) 목록

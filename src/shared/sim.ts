@@ -18,7 +18,9 @@ import { hintFor, useTarget, type UseResult } from './gameplay/interactions';
 import { craft, type CraftCheck, type Recipe } from './gameplay/recipes';
 import { SAVE_VERSION, migrateSnapshot } from './saveFormat';
 import { raycastVoxels, type RayHit } from './world/raycast';
-import { Inventory, provisions, starterKit } from './gameplay/items';
+import { ITEMS, Inventory, provisions, starterKit } from './gameplay/items';
+import { ItemStore, isInstanceKey, type ItemInstanceSnapshot } from './gameplay/itemInstances';
+import { TOOL_KINDS, checkToolParts, type ToolParts } from './gameplay/toolParts';
 import { Physics } from './physics';
 import './gameplay/content'; // 아이템·레시피·상호작용 정의를 레지스트리에 올린다
 import { DiagnosticRecorder } from './diagnostics';
@@ -90,6 +92,8 @@ export interface SimSnapshot {
   /** 저장 형식 버전 (saveFormat.ts). 없으면 1 */
   v?: number;
   inventories?: [number, ReturnType<Inventory['snapshot']>][];
+  /** 개별 아이템(도구, 물통): 인벤토리와 바닥에 있는 것의 부품·내구도·담긴 양 */
+  items?: ItemInstanceSnapshot[];
   seed: number;
   time: number;
   nextShipId: number;
@@ -116,6 +120,8 @@ export class Sim implements PlayerContext {
   ships: Ship[] = [];
   players: PlayerState[] = [];
   readonly inventories = new Map<number, Inventory>();
+  /** 개별 아이템(도구, 물통)의 데이터. 인벤토리는 이 저장소를 함께 쓴다 */
+  readonly items = new ItemStore();
   /** 월드 시계 (유통기한·허기·재입고의 기준). time 은 그 초 단위 값이다 */
   readonly clock = new WorldClock();
   get time(): number {
@@ -236,7 +242,48 @@ export class Sim implements PlayerContext {
       inv.clock = this.clock;
       this.inventories.set(p.id, inv);
     }
+    if (inv.store !== this.items) inv.attach(this.items); // 밖에서 만들어 넣은 인벤토리도 같은 저장소를 쓰게 한다
     return inv;
+  }
+
+  /** 인벤토리와 바닥 어디에도 없는 개별 아이템 데이터는 저장하지 않는다 */
+  private referencedItemKeys(): Set<number> {
+    const keep = new Set<number>();
+    for (const inv of this.inventories.values()) for (const k of inv.allKeys()) if (isInstanceKey(k)) keep.add(k);
+    for (const d of this.drops) if (isInstanceKey(d.item)) keep.add(d.item);
+    return keep;
+  }
+
+  /**
+   * 부품으로 도구를 만든다. 부품 재료를 하나씩 쓰고 새 도구를 가방에 넣는다. 부품이 모자라거나 자리가 없으면 아무것도 바꾸지 않는다.
+   * 접착제는 선택이다.
+   */
+  craftTool(p: PlayerState, tool: number, parts: Partial<ToolParts>): { ok: boolean; text: string; key?: number } {
+    const kind = TOOL_KINDS[tool];
+    if (!kind) return { ok: false, text: '만들 수 없는 도구다' };
+    const bad = checkToolParts(kind, parts);
+    if (bad) return { ok: false, text: bad };
+    const inv = this.inventoryOf(p);
+    const used = [parts.head, parts.handle, parts.lashing, parts.glue].filter((x): x is number => x !== undefined);
+    for (const item of new Set(used)) {
+      if (inv.count(item) < used.filter((x) => x === item).length) return { ok: false, text: `${ITEMS[item].name}이(가) 모자란다` };
+    }
+    const snap = inv.snapshot();
+    for (const item of used) inv.remove(item, 1);
+    const inst = this.items.createTool(tool, parts as ToolParts);
+    if (inv.add(inst.key, 1) < 1) {
+      inv.restore(snap);
+      this.items.delete(inst.key);
+      return { ok: false, text: '가방에 자리가 없다' };
+    }
+    return { ok: true, text: `${ITEMS[tool].name}을(를) 만들었다`, key: inst.key };
+  }
+
+  /** 개별 도구의 내구도를 amount 만큼 고친다. 고친 양 (0 이면 고칠 수 없거나 이미 멀쩡하다) */
+  repairTool(p: PlayerState, key: number, amount: number): number {
+    const inv = this.inventoryOf(p);
+    if (!isInstanceKey(key) || inv.count(key) < 1) return 0;
+    return this.items.repair(key, amount);
   }
 
   tick(dt: number, inputs: PlayerInput[]): void {
@@ -554,6 +601,7 @@ export class Sim implements PlayerContext {
       ships: this.ships.map((s) => s.serialize()),
       players: this.players.map((p) => ({ ...p })),
       inventories: [...this.inventories].map(([id, inv]) => [id, inv.snapshot()]),
+      items: this.items.snapshot(this.referencedItemKeys()),
       anchors: this.anchorSystem.snapshot(),
       entities: this.entities.snapshot().entities,
       nextEntityId: this.entities.nextId,
@@ -572,8 +620,9 @@ export class Sim implements PlayerContext {
     sim.nextShipId = s.nextShipId;
     sim.ships = s.ships.map((x) => Ship.deserialize(x));
     sim.players = s.players.map((p) => ({ ...p }));
+    sim.items.restore(s.items ?? []);
     for (const [id, snap] of s.inventories ?? []) {
-      const inv = Inventory.from(snap);
+      const inv = Inventory.from(snap, sim.items);
       inv.clock = sim.clock;
       sim.inventories.set(id, inv);
     }

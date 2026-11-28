@@ -83,9 +83,9 @@ const TOOL: Record<ToolClass, { damage: number; tags: BlockTag[]; mult: number }
 };
 
 /** 한 번 맞힐 때 도구가 주는 원래 피해 (강도·경도를 적용하기 전) */
-export function toolDamage(cls: ToolClass, tag: BlockTag, quality = 1): number {
+export function toolDamage(cls: ToolClass, tag: BlockTag, quality = 1, headDamage?: number): number {
   const t = TOOL[cls];
-  return t.damage * quality * (t.tags.includes(tag) ? t.mult : 1);
+  return (headDamage ?? t.damage) * quality * (t.tags.includes(tag) ? t.mult : 1);
 }
 
 /**
@@ -102,15 +102,15 @@ export function blockDamageFraction(blockId: number, raw: number, structure = fa
 }
 
 /** 한 번 타격이 주는 피해 비율 (1 = 한 칸 완전 파괴). 0 이면 이 도구로는 상처도 못 낸다 */
-export function damagePerSwing(blockId: number, using: ToolClass, quality = 1, structure = false): number {
+export function damagePerSwing(blockId: number, using: ToolClass, quality = 1, structure = false, headDamage?: number): number {
   const m = MATERIAL[blockId];
   if (!m) return 0;
-  return blockDamageFraction(blockId, toolDamage(using, m.tag, quality), structure);
+  return blockDamageFraction(blockId, toolDamage(using, m.tag, quality, headDamage), structure);
 }
 
 /** 부수는 데 필요한 타격 횟수 (못 부수면 Infinity) */
-export function swingsToBreak(blockId: number, using: ToolClass, quality = 1, structure = false): number {
-  const per = damagePerSwing(blockId, using, quality, structure);
+export function swingsToBreak(blockId: number, using: ToolClass, quality = 1, structure = false, headDamage?: number): number {
+  const per = damagePerSwing(blockId, using, quality, structure, headDamage);
   return per > 0 ? Math.ceil(1 / per - 1e-9) : Infinity;
 }
 

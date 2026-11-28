@@ -3,8 +3,8 @@
  * 화폐는 금화(Item.Coin) 아이템이다. 가격 보정(평판 등)은 priceMul 한 곳에서 더한다.
  */
 import { Item } from '../gameplay/content/itemIds';
-import { itemLabel } from '../gameplay/freshness';
 import { ITEMS } from '../gameplay/items';
+import { isInstanceKey } from '../gameplay/itemInstances';
 import { Npc } from '../npc/npc';
 import { CREW_COST, MAX_CREW } from './crew';
 import { repTitle } from './reputation';
@@ -54,6 +54,12 @@ export class TradeSystem {
     return this.priceMul(p, npc) * this.sim.reputation.sellMul(p);
   }
 
+  /** 닳은 도구는 값이 깎인다: 내구도 비율 (개별 아이템이 아니거나 내구도가 없으면 1) */
+  private wearMul(key: number): number {
+    const r = isInstanceKey(key) ? this.sim.items.durabilityRatio(key) : null;
+    return r === null ? 1 : Math.max(0, r);
+  }
+
   private partner(p: PlayerState, npcId: number): { npc: Npc; err?: TradeResult } {
     const e = this.sim.entities.get(npcId);
     const npc = e instanceof Npc ? e : undefined;
@@ -81,7 +87,7 @@ export class TradeSystem {
         const key = Number(k);
         if (c[k] <= 0 || seen.has(key) || key === Item.Coin || ITEMS[key].kind === 'container') continue;
         seen.add(key);
-        sellable.push({ key, label: itemLabel(key, hour), n: inv.count(key), price: Math.floor(m.sellPrice(key, hour) * smul) });
+        sellable.push({ key, label: inv.labelOf(key, hour), n: inv.count(key), price: Math.floor(m.sellPrice(key, hour) * smul * this.wearMul(key)) });
       }
     };
     scan(inv.pockets);
@@ -136,9 +142,10 @@ export class TradeSystem {
     if (n < 1 || inv.count(key) < n) return { ok: false, text: '그만큼 갖고 있지 않다' };
     if (key === Item.Coin) return { ok: false, text: '금화는 팔 수 없다' };
     if (this.sim.reputation.refuses(p)) return { ok: false, text: '상인 길드의 평판이 나빠 거래를 거절한다' };
-    const unit = Math.floor(m.sellPrice(key, this.sim.clock.hourStamp) * this.sellMul(p, npc));
+    const unit = Math.floor(m.sellPrice(key, this.sim.clock.hourStamp) * this.sellMul(p, npc) * this.wearMul(key));
     if (unit <= 0) return { ok: false, text: '이건 값을 쳐 주지 않는다' };
     inv.remove(key, n);
+    if (isInstanceKey(key)) this.sim.items.delete(key); // 팔린 개별 아이템은 상인 재고(기본 id 개수)로만 남는다
     inv.add(Item.Coin, unit * n);
     m.take(key, n);
     return { ok: true, text: `${ITEMS[key].name} ×${n} 판매 (+${unit * n}냥)` };

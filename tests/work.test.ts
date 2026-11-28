@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Block } from '../src/shared/world/blocks';
 import { Inventory, ITEMS, Item, starterKit } from '../src/shared/gameplay/items';
+import { baseOf } from '../src/shared/gameplay/batch';
 import { MATERIAL, SWING_TIME, damagePerSecond, damagePerSwing, secondsToBreak, swingsToBreak } from '../src/shared/world/materials';
 import { Ship } from '../src/shared/ships/ship';
 import { Sim, type Target } from '../src/shared/sim';
@@ -191,7 +192,8 @@ describe('무게 소지', () => {
   it('시작 키트: 도구는 주머니, 재료는 착용한 배낭에 담긴다', () => {
     const inv = starterKit();
     expect(inv.worn()?.item).toBe(Item.Backpack);
-    expect(inv.pockets[Item.Shovel]).toBe(1);
+    expect(inv.count(Item.Shovel)).toBe(1); // 도구는 하나하나 고유 키를 가진 개별 아이템이다
+    expect(Object.keys(inv.pockets).some((k) => Number(k) >= 1_000_000_000)).toBe(true);
     expect(Object.keys(inv.worn()!.contents)).toHaveLength(0); // 빈 배낭
     expect(inv.speedMul()).toBe(1);
   });
@@ -299,6 +301,7 @@ describe('무게 소지', () => {
     const copy = Sim.restore(JSON.parse(JSON.stringify(sim.snapshot())), { autoGenerate: true });
     const inv = copy.inventories.get(p.id)!;
     expect(inv.worn()!.contents[Item.Plank]).toBe(2);
-    expect(inv.held).toBe(Item.Axe);
+    expect(baseOf(inv.held)).toBe(Item.Axe); // 손에는 도끼 고유 키
+    expect(inv.tool().cls).toBe('axe');
   });
 });

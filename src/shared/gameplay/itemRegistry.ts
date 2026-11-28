@@ -48,6 +48,10 @@ export interface ItemDef {
   preserve?: number;
   /** 기본 가격 (금화). 없으면 거래할 수 없다 */
   value?: number;
+  /** 개별 아이템: 하나하나 부품·내구도·담긴 양이 다르다 (itemInstances.ts). 쌓이지 않는다 */
+  instance?: boolean;
+  /** 개수 대신 무게 단위로 센다: 1개가 1g 이고 mass 는 1g 의 질량(kg)이다. 인벤토리에는 수백 개씩 들어 있다 */
+  unit?: 'g';
 }
 
 const DEFS: Record<number, ItemDef> = {};

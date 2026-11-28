@@ -2,7 +2,10 @@
  * 블록 캐기: 도구와 재질에 따른 일(피해)을 가하고, 부서지면 재료를 떨어뜨리고 구조 붕괴를 일으킨다.
  */
 import { BLOCK_BASE, Block } from '../world/blocks';
-import { MATERIAL, SWING_TIME, damagePerSwing } from '../world/materials';
+import { CONFIG } from '../core/config';
+import { reduceDamage } from '../world/damage';
+import { MATERIAL, SWING_TIME, damagePerSwing, toolDamage } from '../world/materials';
+import { ITEMS } from '../gameplay/items';
 import type { PlayerState } from '../player';
 import type { Sim, Target } from '../sim';
 
@@ -39,10 +42,24 @@ export class MiningSystem {
     const id = body.getBlock(t.x, t.y, t.z);
     if (!MATERIAL[id]) return { damage: 0, perSwing: 0, broken: false, blocked: false };
     const tool = inv.tool();
-    const per = damagePerSwing(id, tool.cls, tool.quality, t.kind === 'ship'); // 구조물(선박·잔해)은 강도가 낮다
+    const per = damagePerSwing(id, tool.cls, tool.quality, t.kind === 'ship', tool.damage); // 구조물(선박·잔해)은 강도가 낮다
+    // 도구도 같은 피해를 받는다: 계산 전 피해가 도구의 강도와 경도로 줄어든 만큼 닳는다 (상처도 못 낸 타격도 마찬가지)
+    if (tool.instance) this.wearTool(p, tool.instance, toolDamage(tool.cls, MATERIAL[id]!.tag, tool.quality, tool.damage) * hits);
     if (per <= 0) return { damage: body.getDamage(t.x, t.y, t.z), perSwing: 0, broken: false, blocked: true };
     const r = this.hurt(t, per * hits, p);
     return { damage: r.damage, perSwing: per, broken: r.broken, blocked: false };
+  }
+
+  /** 도구가 닳는다. 내구도가 다하면 부서져 사라진다 */
+  private wearTool(p: PlayerState, inst: { key: number; durability: number; strength: number; hardness: number }, raw: number): void {
+    const wear = reduceDamage(raw, inst.strength, inst.hardness) * CONFIG.tools.wearScale;
+    if (wear <= 0) return;
+    inst.durability -= wear;
+    if (inst.durability > 0) return;
+    const inv = this.sim.inventoryOf(p);
+    const name = ITEMS[inst.key]?.name ?? '도구';
+    inv.destroy(inst.key);
+    this.sim.events.push(p.id, `${name}이(가) 부서졌다`, 'bad');
   }
 
   /**

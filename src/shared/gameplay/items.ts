@@ -13,6 +13,8 @@ import { ITEMS, ITEM_FOR_BLOCK, defineItem, type ItemDef } from './itemRegistry'
 import type { ToolClass } from '../world/materials';
 import type { WorldClock } from '../systems/worldClock';
 import { baseOf, batchKey, isBatchKey, stampOf } from './batch';
+import { itemLabel } from './freshness';
+import { ItemStore, instanceMark, isInstanceKey, type ItemInstance } from './itemInstances';
 
 export { ITEMS, ITEM_FOR_BLOCK, Item, defineItem };
 export type { ItemDef };
@@ -28,12 +30,6 @@ export interface Bag {
   slow?: number;
 }
 
-const massOf = (c: Contents): number => {
-  let m = 0;
-  for (const k in c) m += ITEMS[k].mass * c[k];
-  return m;
-};
-
 /** 같은 곳에 들어갈 수 있는지 시험할 때 쓰는 복사 */
 const clone = (c: Contents): Contents => ({ ...c });
 
@@ -42,15 +38,26 @@ export class Inventory {
   clock: WorldClock | null = null;
   pockets: Contents = {};
   bags: Bag[] = [];
-  /** 손에 든 아이템 (0 = 맨손) */
+  /** 손에 든 아이템 (0 = 맨손). 개별 아이템이면 그 고유 키 */
   held = 0;
+  /** 개별 아이템(도구, 물통)의 부품·내구도·담긴 양. Sim 에 붙이면 Sim 의 것을 쓴다 (attach) */
+  store = new ItemStore();
 
   /* ---------------- 무게 ---------------- */
+  /** 키 하나(1개)의 질량 (개별 아이템은 담긴 액체까지) */
+  keyMass(key: number): number {
+    return isInstanceKey(key) ? this.store.massOf(key) : ITEMS[key].mass;
+  }
+  private massOf(c: Contents): number {
+    let m = 0;
+    for (const k in c) m += this.keyMass(Number(k)) * c[k];
+    return m;
+  }
   pocketsMass(): number {
-    return massOf(this.pockets);
+    return this.massOf(this.pockets);
   }
   bagContentsMass(b: Bag): number {
-    return massOf(b.contents);
+    return this.massOf(b.contents);
   }
   worn(): Bag | undefined {
     return this.bags.find((b) => b.worn);
@@ -113,9 +120,9 @@ export class Inventory {
 
   /** 이 아이템을 몇 개까지 더 담을 수 있나 */
   room(item: number): number {
-    const m = ITEMS[item].mass;
+    const m = this.keyMass(item);
     let n = 0;
-    for (const c of this.containers('bag')) n += Math.max(0, Math.floor((c.cap - massOf(c.contents) + 1e-9) / m));
+    for (const c of this.containers('bag')) n += Math.max(0, Math.floor((c.cap - this.massOf(c.contents) + 1e-9) / m));
     return n;
   }
 
@@ -126,12 +133,26 @@ export class Inventory {
       this.bags.push({ item, contents: {}, worn: d.reduction !== undefined && !this.worn() }); // 통 같은 가방은 몸에 매지 않는다
       return 1;
     }
+    // 개별 아이템은 하나씩 새로 만들어(기본 부품) 고유 키로 담는다. 못 담으면 만든 것을 버린다
+    if (d.instance && !isInstanceKey(item)) {
+      let made = 0;
+      for (let i = 0; i < units; i++) {
+        const inst = this.store.createDefault(item);
+        if (this.add(inst.key, 1) < 1) {
+          this.store.delete(inst.key);
+          break;
+        }
+        made++;
+      }
+      return made;
+    }
     // 유통기한이 있는 새 아이템은 만든 시각을 키에 적는다 (이미 배치 키면 그대로: 줍기·거래로 옮겨도 나이가 이어진다)
     const key = !isBatchKey(item) && d.shelfLife && this.clock ? batchKey(item, this.clock.hourStamp) : item;
     let left = units;
+    const unitMass = this.keyMass(item);
     for (const c of this.containersFor(d)) {
       if (left <= 0) break;
-      const fit = Math.min(left, Math.max(0, Math.floor((c.cap - massOf(c.contents) + 1e-9) / d.mass)));
+      const fit = Math.min(left, Math.max(0, Math.floor((c.cap - this.massOf(c.contents) + 1e-9) / unitMass)));
       if (fit > 0) {
         c.contents[key] = (c.contents[key] ?? 0) + fit;
         left -= fit;
@@ -143,9 +164,11 @@ export class Inventory {
   /** 여러 아이템이 모두 들어가면 담고 true, 하나라도 안 들어가면 아무것도 바꾸지 않고 false */
   addAll(list: [number, number][]): boolean {
     const snap = this.snapshot();
+    const mark = instanceMark();
     for (const [item, units] of list) {
       if (this.add(item, units) < units) {
         this.restore(snap);
+        this.store.deleteSince(mark); // 담기를 시험하다 만든 개별 아이템은 버린다
         return false;
       }
     }
@@ -154,8 +177,10 @@ export class Inventory {
 
   fitsAll(list: [number, number][]): boolean {
     const snap = this.snapshot();
+    const mark = instanceMark();
     const ok = list.every(([item, units]) => this.add(item, units) >= units);
     this.restore(snap);
+    this.store.deleteSince(mark);
     return ok;
   }
 
@@ -246,7 +271,7 @@ export class Inventory {
     const dst = to === 'pockets' ? this.pockets : dstBag?.contents;
     if (!src || !dst || (src[item] ?? 0) < units) return false;
     const cap = to === 'pockets' ? CONFIG.inventory.pockets : ITEMS[dstBag!.item].capacity ?? 0;
-    if (massOf(dst) + ITEMS[item].mass * units > cap + 1e-9) return false;
+    if (this.massOf(dst) + this.keyMass(item) * units > cap + 1e-9) return false;
     src[item] -= units;
     if (src[item] === 0) delete src[item];
     dst[item] = (dst[item] ?? 0) + units;
@@ -262,14 +287,96 @@ export class Inventory {
     };
     scan(this.pockets);
     for (const b of this.bags) scan(b.contents);
-    return [...set].sort((a, b) => a - b);
+    // 종류(기본 id) 순서로, 같은 종류 안에서는 키 순서로
+    return [...set].sort((a, b) => baseOf(a) - baseOf(b) || a - b);
   }
 
-  /** 손에 든 도구 (없으면 맨손) */
-  tool(): { cls: ToolClass; quality: number } {
-    const d = this.held ? ITEMS[this.held] : undefined;
-    if (d && d.kind === 'tool' && this.has(d.id)) return { cls: d.tool!, quality: d.quality ?? 1 };
+  /** 손에 든 것의 실제 키: held 가 개별 아이템의 기본 id 이면 가진 것 중 하나를 고른다. 없으면 0 */
+  heldKey(): number {
+    const h = this.held;
+    if (!h) return 0;
+    if (!isInstanceKey(h) && ITEMS[h]?.instance) return this.keysOf(h)[0] ?? 0;
+    return this.count(h) > 0 ? h : 0;
+  }
+
+  /** 손에 든 도구 (없으면 맨손). 개별 도구면 그 부품에서 계산한 피해와 내구 정보를 함께 돌려준다 */
+  tool(): { cls: ToolClass; quality: number; damage?: number; instance?: ItemInstance } {
+    const key = this.heldKey();
+    const d = key ? ITEMS[key] : undefined;
+    if (d && d.kind === 'tool' && this.has(d.id)) {
+      const inst = isInstanceKey(key) ? this.store.get(key) : undefined;
+      if (inst) return { cls: d.tool!, quality: 1, damage: inst.damage, instance: inst };
+      return { cls: d.tool!, quality: d.quality ?? 1 };
+    }
     return { cls: 'hand', quality: 1 };
+  }
+
+  /** 표시 이름: 신선도, 개별 도구면 내구도 */
+  labelOf(key: number, nowHour: number | null): string {
+    const base = itemLabel(key, nowHour);
+    const r = isInstanceKey(key) ? this.store.durabilityRatio(key) : null;
+    return r === null ? base : `${base} (내구 ${Math.round(r * 100)}%)`;
+  }
+
+  /** 개별 도구를 없앤다 (부서졌을 때): 인벤토리에서 빼고 저장소에서도 지운다 */
+  destroy(key: number): void {
+    if (!isInstanceKey(key)) return;
+    this.remove(key, 1);
+    this.store.delete(key);
+    if (this.held === key) this.held = 0;
+  }
+
+  /** 모든 칸의 키 (중복 없이) */
+  allKeys(): number[] {
+    const set = new Set<number>();
+    const scan = (c: Contents) => {
+      for (const k in c) if (c[k] > 0) set.add(Number(k));
+    };
+    scan(this.pockets);
+    for (const b of this.bags) scan(b.contents);
+    return [...set];
+  }
+
+  /**
+   * 개별 아이템 저장소를 바꾼다 (Sim 에 붙일 때). 지금 들고 있는 개별 아이템 데이터를 새 저장소로 옮기고,
+   * 개별 아이템이어야 하는데 기본 id 로 들어 있는 것(이전 저장)은 새 개별 아이템으로 바꾼다.
+   */
+  attach(store: ItemStore): void {
+    if (store !== this.store) {
+      for (const k of this.allKeys()) {
+        if (!isInstanceKey(k)) continue;
+        const inst = this.store.get(k);
+        if (inst) store.adopt(inst);
+      }
+      this.store = store;
+    }
+    this.normalize();
+  }
+
+  /** 기본 id 로 들어 있는 개별 아이템(이전 저장의 도구)을 새 개별 아이템으로 바꾼다 */
+  normalize(): void {
+    const fix = (c: Contents) => {
+      for (const k of Object.keys(c)) {
+        const key = Number(k);
+        if (isBatchKey(key) || !ITEMS[key]?.instance || !(c[key] > 0)) continue;
+        const n = c[key];
+        delete c[key];
+        let first = 0;
+        for (let i = 0; i < n; i++) {
+          const inst = this.store.createDefault(key);
+          c[inst.key] = 1;
+          if (!first) first = inst.key;
+        }
+        if (this.held === key) this.held = first;
+      }
+    };
+    fix(this.pockets);
+    for (const b of this.bags) fix(b.contents);
+    // 손에 든 것이 개별 아이템의 기본 id 이면 가진 것의 고유 키로 바꾼다 (이전 저장, 테스트)
+    if (this.held && !isInstanceKey(this.held) && ITEMS[this.held]?.instance) {
+      const k = this.keysOf(this.held)[0];
+      if (k) this.held = k;
+    }
   }
 
   /* ---------------- 저장 ---------------- */
@@ -285,9 +392,11 @@ export class Inventory {
     this.bags = s.bags.map((b) => ({ item: b.item, contents: clone(b.contents), worn: b.worn, at: b.at, slow: b.slow }));
     this.held = s.held;
   }
-  static from(s: { pockets: Contents; bags: Bag[]; held: number }): Inventory {
+  static from(s: { pockets: Contents; bags: Bag[]; held: number }, store?: ItemStore): Inventory {
     const inv = new Inventory();
+    if (store) inv.store = store;
     inv.restore(s);
+    inv.normalize();
     return inv;
   }
 }
@@ -300,7 +409,7 @@ export function starterKit(clock: WorldClock | null = null): Inventory {
   inv.add(Item.Shovel, 1);
   inv.add(Item.Axe, 1);
   inv.add(Item.Pickaxe, 1);
-  inv.held = Item.Axe;
+  inv.held = inv.keysOf(Item.Axe)[0]; // 손에는 고유 키로 든다
   return inv;
 }
 

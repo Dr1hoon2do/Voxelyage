@@ -37,6 +37,7 @@ export type ClientCommand =
   | { type: 'eat' }
   | { type: 'rod'; dir: [number, number, number] }
   | { type: 'craft'; recipe: string }
+  | { type: 'craftTool'; tool: number; head: number; handle: number; lashing: number; glue?: number }
   | { type: 'collect' }
   | { type: 'drop'; item: number; n: number; dir: [number, number] }
   | { type: 'hold'; item: number }
@@ -101,6 +102,10 @@ export function applyCommand(sim: Sim, p: PlayerState, c: ClientCommand): Comman
     case 'craft': {
       const r: Recipe | undefined = RECIPES.find((x) => x.id === c.recipe);
       return r ? { ok: sim.craft(p, r).ok } : { ok: false, text: '없는 레시피' };
+    }
+    case 'craftTool': {
+      const r = sim.craftTool(p, c.tool, { head: c.head, handle: c.handle, lashing: c.lashing, glue: c.glue });
+      return { ok: r.ok, text: r.text };
     }
     case 'collect':
       return { ok: sim.collectDrops(p).picked.length > 0 };
