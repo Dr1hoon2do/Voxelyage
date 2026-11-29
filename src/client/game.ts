@@ -32,6 +32,7 @@ import { ExplosionEffects } from './render/explosionFx';
 import { Hud } from './ui/hud';
 import { HudPresenter, describeTarget } from './ui/hudPresenter';
 import { InventoryScreen } from './ui/inventoryScreen';
+import { enableDragScroll } from './ui/dragScroll';
 import type { InvContext } from './ui/invContext';
 import { stationId } from './ui/stationPanel';
 import { Screens } from './ui/screens';
@@ -173,6 +174,8 @@ export class Game implements InputHost {
 
   /* ---------------- 설정 ---------------- */
   private initSettings(): void {
+    enableDragScroll($('setBody'), 'y');
+    enableDragScroll($('screen'), 'y'); // 불러오기, 거래, 설명 같은 긴 카드 화면도 마우스로 끌어 넘긴다
     buildSettingsUi($('setBody'), this.settings, this.touchMode);
     for (const key of ['autoSwing', 'renderScale', 'showCoords', 'joystickMode']) this.applySetting(key, this.settings.get(key));
     this.settings.onChange((k, v) => this.applySetting(k, v));

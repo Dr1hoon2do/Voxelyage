@@ -61,6 +61,7 @@ export class InventoryScreen {
     window.addEventListener('pointerup', () => (this.pressing = false), true);
     window.addEventListener('pointercancel', () => (this.pressing = false), true);
     enableDragScroll($('ctxBar'));
+    for (const id of ['ctxBody', 'invList', 'invSide']) enableDragScroll($(id), 'y'); // 마우스로 끌어 넘기기 (터치는 기본 스크롤)
     $('btnSort').dataset.act = 'sort';
   }
 
