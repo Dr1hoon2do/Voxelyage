@@ -470,3 +470,33 @@ describe('경사 블록', () => {
     expect(WOODS.length).toBeGreaterThan(2);
   });
 });
+
+describe('끄는 수레에 치이지 않는다', () => {
+  it('걷다가 멈춰도 수레가 플레이어를 들이받지 않고, 자기 수레에는 다치지 않는다', () => {
+    const { sim, p, handle } = buildCart();
+    sim.use(p, handle);
+    const s = sim.ships[0];
+    walk(sim, 4, -1); // 손잡이에서 멀어지는 쪽으로 걸어 속도를 낸다
+    const h0 = p.health;
+    let minD = 99;
+    for (let i = 0; i < Math.round(4 / TICK_DT); i++) {
+      sim.tick(TICK_DT, [emptyInput()]); // 갑자기 멈춘다
+      const h = s.localToWorld(s.cartHandles[0] + 0.5, s.cartHandles[1] + 0.5, s.cartHandles[2] + 0.5, { x: 0, y: 0, z: 0 });
+      minD = Math.min(minD, Math.hypot(p.x - h.x, p.z - h.z));
+    }
+    expect(p.health).toBe(h0);
+    expect(minD).toBeGreaterThan(0.7); // 손잡이가 몸에 파고들지 않는다
+    expect(Math.hypot(s.vx, s.vz)).toBeLessThan(0.3); // 같이 섰다
+  });
+
+  it('자기가 끄는 수레가 빠른 속도로 부딪혀도 그 플레이어는 피해를 입지 않는다', () => {
+    const { sim, p, handle } = buildCart();
+    sim.use(p, handle);
+    const s = sim.ships[0];
+    p.x = s.x; p.z = s.z + 0.2; // 상자 안쪽 가까이
+    s.vz = -20; // 플레이어 쪽으로 빠르게
+    const h0 = p.health;
+    sim.tick(TICK_DT, [emptyInput()]);
+    expect(p.health).toBe(h0);
+  });
+});

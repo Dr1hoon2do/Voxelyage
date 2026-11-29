@@ -101,7 +101,7 @@ export class ImpactSystem {
         hitCells.push({ cell: h.cell, id: h.id, energy: h.energy });
       }
       for (const p of sim.players) {
-        if (p.dead || p.groundShip === ship.id || p.mounted === ship.id) continue;
+        if (p.dead || p.groundShip === ship.id || p.mounted === ship.id || p.cart === ship.id) continue; // 자기가 끄는 수레에는 다치지 않는다
         const under = p.groundShip ? sim.getShip(p.groundShip) : undefined;
         const pvx = p.vx + (under?.vx ?? 0), pvy = p.vy + (under?.vy ?? 0), pvz = p.vz + (under?.vz ?? 0);
         const h = test(p.x, p.y, p.z, CONFIG.player.width, CONFIG.player.height, pvx, pvy, pvz, CONFIG.player.bodyMass);

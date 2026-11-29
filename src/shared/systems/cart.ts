@@ -78,21 +78,19 @@ export class CartSystem {
       if (ship.asleep && dist > K.hold) ship.wake(); // 끌려 나갈 때도 잠들어 있으면 깨운다
       const scale = this.pullScale(this.cargoKg(ship));
       const e = dist - K.hold; // 줄이 당겨진 길이
-      let ax = 0, az = 0;
-      if (e > 0 && dist > 1e-6) {
-        // 손잡이 점의 속도 (몸체 속도 + 회전)
-        const rX = h.x - ship.x, rY = h.y - ship.y, rZ = h.z - ship.z;
-        const vhx = ship.vx + (ship.wy * rZ - ship.wz * rY) - p.vx; // 플레이어에 대한 손잡이의 상대 속도
-        const vhz = ship.vz + (ship.wx * rY - ship.wy * rX) - p.vz;
-        ax = K.follow * e * (dx / dist) - K.damping * vhx;
-        az = K.follow * e * (dz / dist) - K.damping * vhz;
-        const amax = (ship.wheels.length ? K.maxAccel : K.dragAccel) * scale; // 바퀴가 있으면 굴러서 힘이 잘 먹고, 없으면 땅에 끌린다
-        const al = Math.hypot(ax, az);
-        if (al > amax) {
-          ax = (ax / al) * amax;
-          az = (az / al) * amax;
-        }
-      }
+      // 손잡이 점의 속도 (몸체 속도 + 회전)에서 플레이어 속도를 뺀 상대 속도
+      const rX = h.x - ship.x, rY = h.y - ship.y, rZ = h.z - ship.z;
+      const vhx = ship.vx + (ship.wy * rZ - ship.wz * rY) - p.vx;
+      const vhz = ship.vz + (ship.wx * rY - ship.wy * rX) - p.vz;
+      const clamp2 = (x: number, z: number, m: number): [number, number] => {
+        const l = Math.hypot(x, z);
+        return l > m && l > 0 ? [(x / l) * m, (z / l) * m] : [x, z];
+      };
+      // 꽉 잡은 느낌: 줄이 당겨졌을 때 끄는 용수철(힘 한도 있음) + 항상 플레이어 속도에 맞추려는 감쇠(손잡이가 플레이어와 같이 움직이고, 멈추면 같이 선다)
+      const amax = (ship.wheels.length ? K.maxAccel : K.dragAccel) * scale; // 바퀴가 있으면 굴러서 힘이 잘 먹고, 없으면 땅에 끌린다
+      const [sx, sz] = e > 0 && dist > 1e-6 ? clamp2(K.follow * e * (dx / dist), K.follow * e * (dz / dist), amax) : [0, 0];
+      const [dxA, dzA] = scale > 0 ? clamp2(-K.damping * vhx, -K.damping * vhz, ship.wheels.length ? K.brakeAccel : K.dragAccel) : [0, 0];
+      const ax = sx + dxA, az = sz + dzA;
       ship.pullFx = ship.mass * ax;
       ship.pullFy = 0;
       ship.pullFz = ship.mass * az;
