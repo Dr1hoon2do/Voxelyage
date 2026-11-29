@@ -32,9 +32,8 @@ export class WheelViews {
     parent.add(this.root);
   }
 
-  update(ship: Ship, dt: number): void {
+  update(ship: Ship): void {
     const seen = new Set<string>();
-    const R = ship.R;
     for (let i = 0; i < ship.wheels.length; i += 3) {
       const x = ship.wheels[i], y = ship.wheels[i + 1], z = ship.wheels[i + 2];
       const id = ship.body.getBlock(x, y, z);
@@ -59,12 +58,8 @@ export class WheelViews {
         this.wheels.set(key, w);
       }
       w.pivot.position.set(x + px, y + spec.a, z + pz);
-      // 구르는 속도: 몸체 속도를 로컬 축으로 옮겨, 바퀴가 구르는 방향 성분 / 반지름
+      w.angle = ship.wheelSpin[i / 3]; // 엔진의 바퀴 몸체가 실제로 돈 각도
       const axisX = f % 2 === 1; // 동 서쪽 바퀴는 축이 x
-      const lvx = ship.vx * R[0] + ship.vy * R[3] + ship.vz * R[6]; // 월드 속도의 로컬 x 성분
-      const lvz = ship.vx * R[2] + ship.vy * R[5] + ship.vz * R[8];
-      if (ship.wheelGround[i / 3]) w.angle += (axisX ? lvz : -lvx) / spec.R * dt; // 땅에 닿은 바퀴만 돈다 (뒤집히거나 떠 있으면 안 돈다)
-      // 부호: x 축 바퀴는 +z 로 가면 +x 회전, z 축 바퀴는 +x 로 가면 -z 회전 (바닥에 닿은 점이 서도록)
       w.pivot.rotation.set(axisX ? w.angle : 0, 0, axisX ? 0 : w.angle);
     }
     for (const [k, w] of this.wheels) {

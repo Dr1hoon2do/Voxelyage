@@ -126,12 +126,16 @@ export class Physics implements PhysicsCore {
       // 주변 청크가 아직 없으면 멈춰서 기다린다 (바다로 떨어지거나 허공에서 떨어지지 않게)
       if (env.world.getBlock(Math.floor(s.x), Math.floor(s.y), Math.floor(s.z)) === -1) {
         if (!rec.body.isSleeping()) rec.body.sleep();
+        this.ships.setWheelsAsleep(rec, true);
         rec.waiting = true;
         continue;
       }
       if (rec.waiting) {
         rec.waiting = false;
-        if (!s.asleep) rec.body.wakeUp();
+        if (!s.asleep) {
+          rec.body.wakeUp();
+          this.ships.setWheelsAsleep(rec, false);
+        }
       }
       this.ships.setFixed(rec, s.pinned); // 고정된 구조물은 엔진의 고정 몸체로 두고 포즈만 따른다
       if (!s.pinned) loaded.push(s);
@@ -146,9 +150,11 @@ export class Physics implements PhysicsCore {
       const rec = this.ships.get(s)!;
       if (s.asleep) {
         if (!rec.body.isSleeping()) rec.body.sleep();
+        this.ships.setWheelsAsleep(rec, true);
         this.terrain.watch(s.x, s.y, s.z, s.radius + 3, rec.watch, true); // 잠든 동안에도 밑의 지형 콜라이더를 지우지 않는다 (지우면 깨어난다)
       } else {
         if (rec.body.isSleeping()) rec.body.wakeUp();
+        this.ships.setWheelsAsleep(rec, false);
         this.terrain.watch(s.x, s.y, s.z, s.radius + 3, rec.watch);
         active.push(s);
       }

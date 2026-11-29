@@ -304,9 +304,10 @@ describe('가만히 두어 잠든 수레도 잡고 끌면 깨어나 움직인다
     sim.use(p, handle);
     const s = sim.ships[0];
     sim.cart.release(p, s);
-    p.x = 0.5; p.z = 20 + 3.7;
+    p.x = 0.5; p.z = 20 + 9; // 멀리 떨어져 있어야 잠든다 (가까이 선 플레이어는 잠든 구조물을 깨운다)
     for (let i = 0; i < Math.round(30 / TICK_DT); i++) sim.tick(TICK_DT, [emptyInput()]); // 30초 가만히
     expect(s.asleep).toBe(true);
+    p.z = 20 + 3.7;
     const [cx, cy, cz] = [s.cartHandles[0], s.cartHandles[1], s.cartHandles[2]];
     sim.cart.grab(p, s, cx, cy, cz);
     const z0 = s.z;

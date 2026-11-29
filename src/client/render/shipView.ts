@@ -105,7 +105,7 @@ export class ShipViews {
       );
       v.group.updateMatrixWorld(true);
       v.oars.update(ship, dt);
-      v.wheels.update(ship, dt);
+      v.wheels.update(ship);
       v.sails.update(ship, wind.x * ws, wind.z * ws, holding && holding.ship === ship.id ? holding : undefined);
     }
     for (const [id, v] of this.views) {

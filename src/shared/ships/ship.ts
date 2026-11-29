@@ -146,6 +146,8 @@ export class Ship {
   /** 지금 땅에 닿은 바퀴 수와 바퀴별 닿음 (computeForces 가 정한다): 뒤집히면 0, 바퀴 돌리기와 끄는 힘과 마찰에 쓴다 */
   wheelsTouching = 0;
   wheelGround = new Uint8Array(0);
+  /** 바퀴별 쌓인 회전각 (rad, 화면 회전용: 엔진의 바퀴 몸체가 구조물에 대해 돈 만큼) */
+  wheelSpin = new Float32Array(0);
   cartHandles = new Int32Array(0);
   /** 손잡이가 끄는 힘 (월드, 수평)과 그 힘이 걸리는 점 (CartSystem 이 틱마다 정한다). 끌지 않으면 0 */
   pullFx = 0;
@@ -507,6 +509,7 @@ export class Ship {
     this.wheelAxis = Uint8Array.from(wheelAxis);
     this.wheelSize = Uint8Array.from(wheelSize);
     this.wheelGround = new Uint8Array(wheelSize.length);
+    if (this.wheelSpin.length !== wheelSize.length) this.wheelSpin = new Float32Array(wheelSize.length);
     this.cartHandles = Int32Array.from(cartHandles);
     this.oarCmd = new Float32Array(oars.length / 3);
     this.vanes = Int32Array.from(vanes);
@@ -898,10 +901,8 @@ export class Ship {
       Tz += rx * this.pullFy - ry * this.pullFx;
     }
     if (this.wheels.length) {
-      // 바퀴마다 땅에 닿아 있으면 그 바퀴 자리에서 옆 미끄러짐을 막고 구르는 저항을 준다 (힘이 바퀴 자리에 걸리므로 수레가 손잡이 쪽으로 방향을 틀며 따라온다)
+      // 바퀴는 엔진에서 진짜로 구른다(shipBodies 의 바퀴 몸체와 회전 관절). 여기서는 바퀴가 땅에 닿았는지만 보고, 구르는 방향이 끄는 방향과 어긋나면 수레를 돌려 맞춘다
       const K = CONFIG.cart;
-      const nW = this.wheels.length / 3;
-      const per = this.mass / nW;
       let touching = 0;
       this.wheelGround.fill(0);
       let rollX = 0, rollZ = 0; // 닿은 바퀴들이 구르는 방향(첫 바퀴 기준)
@@ -922,20 +923,8 @@ export class Ship {
           rollX = fx0;
           rollZ = fz0;
         }
-        // 바퀴 자리의 속도 (몸체 속도 + 회전)
-        const vx = this.vx + (this.wy * rz - this.wz * ry);
-        const vz = this.vz + (this.wx * ry - this.wy * rx);
-        const vLat = vx * ux + vz * uz;
-        const vRoll = vx * fx0 + vz * fz0;
-        const fl = -per * K.lateralDamp * vLat;
-        const fr = -per * K.rollDamp * vRoll;
-        const fx = ux * fl + fx0 * fr, fz = uz * fl + fz0 * fr;
-        Fx += fx;
-        Fz += fz;
-        Ty += rz * fx - rx * fz; // 수평 회전만 (옆으로 기울이지는 않는다)
       }
       this.wheelsTouching = touching;
-      if (touching) Ty += -this.mass * this.radius * this.radius * 0.3 * K.yawDamp * this.wy * (touching / nW);
       // 바퀴가 구르는 방향이 끄는 방향과 어긋나 있으면 수레를 돌려 맞춘다 (바퀴만 서로 나란하면 어느 면에 붙였든 굴러가게)
       const pl = Math.hypot(this.pullFx, this.pullFz);
       if (touching && pl > 1e-6) {

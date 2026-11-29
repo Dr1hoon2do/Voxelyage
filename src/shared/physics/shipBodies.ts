@@ -9,6 +9,7 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import { BLOCK_HULL, BLOCK_MODEL, FACING_VEC, facingOf } from '../world/blockmodels';
 import { PART_OF, WHEEL_SIDE, WHEEL_SPEC } from '../world/woods';
+import { TICK_DT } from '../core/constants';
 import { BLOCK_BASE, Block, BLOCK_ENTITY, BLOCK_MASS } from '../world/blocks';
 import { CONFIG } from '../core/config';
 import { PASSABLE_GROUPS, WORLD_GROUPS } from './groups';
@@ -34,6 +35,15 @@ export interface ShipRec {
   bodyCols: RAPIER.Collider[];
   /** 지금 이 충돌들에 준 마찰 */
   bodyFriction: number;
+  /** 바퀴들 (Ship.wheels 순서): 따로 회전하는 몸체와 차축 관절 */
+  wheelRecs: WheelRec[];
+}
+
+/** 진짜로 굴러가는 바퀴: 차축에 회전 관절로 걸린 원통 몸체 (구조물 몸체의 차축 자리 anchor, 축 axis 는 구조물 몸체 기준) */
+interface WheelRec {
+  body: RAPIER.RigidBody;
+  anchor: [number, number, number];
+  axis: [number, number, number];
 }
 
 export class ShipBodies {
@@ -59,7 +69,7 @@ export class ShipBodies {
       const body = this.world.createRigidBody(
         RAPIER.RigidBodyDesc.dynamic().setTranslation(s.x, s.y, s.z).setRotation({ x: s.q.x, y: s.q.y, z: s.q.z, w: s.q.w }).setCanSleep(false),
       );
-      rec = { body, colliders: [], version: -1, last: new Float64Array(13), pre: new Float64Array(6), waiting: false, fixed: false, watch: newWatchSlot(), bodyCols: [], bodyFriction: -1 };
+      rec = { body, colliders: [], version: -1, last: new Float64Array(13), pre: new Float64Array(6), waiting: false, fixed: false, watch: newWatchSlot(), bodyCols: [], bodyFriction: -1, wheelRecs: [] };
       this.recs.set(s, rec);
       this.push(s, rec); // 만들 때의 포즈·속도를 그대로
     }
@@ -71,6 +81,7 @@ export class ShipBodies {
     const rec = this.recs.get(s);
     if (!rec) return;
     for (const c of rec.colliders) this.registry.delete(c.handle);
+    this.removeWheels(rec);
     this.world.removeRigidBody(rec.body);
     this.recs.delete(s);
   }
@@ -100,6 +111,15 @@ export class ShipBodies {
     s.vx = v.x; s.vy = v.y; s.vz = v.z;
     s.wx = w.x; s.wy = w.y; s.wz = w.z;
     s.updateR();
+    // 바퀴가 구조물에 대해 얼마나 돌았나 (화면 회전용): 차축 둘레의 상대 각속도를 서브스텝 시간만큼 쌓는다
+    const dt = TICK_DT / CONFIG.ship.substeps;
+    for (let k = 0; k < rec.wheelRecs.length; k++) {
+      const wr = rec.wheelRecs[k];
+      const ww = wr.body.angvel();
+      const R = s.R, [ax, ay, az] = wr.axis;
+      const wxw = R[0] * ax + R[1] * ay + R[2] * az, wyw = R[3] * ax + R[4] * ay + R[5] * az, wzw = R[6] * ax + R[7] * ay + R[8] * az; // 월드 축
+      if (k < s.wheelSpin.length) s.wheelSpin[k] += ((ww.x - s.wx) * wxw + (ww.y - s.wy) * wyw + (ww.z - s.wz) * wzw) * dt;
+    }
     this.remember(s, rec);
   }
 
@@ -129,6 +149,7 @@ export class ShipBodies {
     rec.body.setLinvel({ x: 0, y: 0, z: 0 }, false);
     rec.body.setAngvel({ x: 0, y: 0, z: 0 }, false);
     this.remember(s, rec);
+    this.setWheelsAsleep(rec, true); // 관절로 이어진 바퀴를 먼저 재우고 몸체를 재운다 (몸체가 먼저 자면 이어진 바퀴가 깨어 있어 다시 깨운다)
     rec.body.sleep();
   }
 
@@ -173,6 +194,7 @@ export class ShipBodies {
       this.registry.delete(c.handle);
       this.world.removeCollider(c, false);
     }
+    this.removeWheels(rec);
     rec.colliders = [];
     rec.bodyCols = [];
     rec.bodyFriction = -1;
@@ -196,32 +218,8 @@ export class ShipBodies {
             for (let ix = 0; ix < dx; ix++) this.addCartShell(s, rec, ids, W, D, x + ix, y + iy, z + iz, id, bodyFriction, eventThreshold);
         continue;
       }
-      // 바퀴: 칸 하나마다 둥근 원통 충돌 (칸의 붙은 쪽 끝에 얇게, 차축이 칸 바닥에서 a 높이). 마찰이 거의 없고, 둥근 단면이라 요철과 청크 이음매에 걸리지 않는다
-      if (BLOCK_BASE[id] === Block.CartWheel) {
-        const f = facingOf(id);
-        const out = FACING_VEC[f];
-        const spec = WHEEL_SPEC[PART_OF[id]?.size ?? 1];
-        const q = f % 2 === 1 ? { x: 0, y: 0, z: Math.SQRT1_2, w: Math.SQRT1_2 } : { x: Math.SQRT1_2, y: 0, z: 0, w: Math.SQRT1_2 }; // 원통 축(기본 y)을 x 또는 z 로 눕힌다
-        for (let iy = 0; iy < dy; iy++)
-          for (let iz = 0; iz < dz; iz++)
-            for (let ix = 0; ix < dx; ix++) {
-              const desc = RAPIER.ColliderDesc.cylinder(0.1, spec.R)
-                .setRotation(q)
-                .setTranslation(s.minX + x + ix + 0.5 - s.comX - out[0] * WHEEL_SIDE, s.minY + y + iy + spec.a - s.comY, s.minZ + z + iz + 0.5 - s.comZ - out[1] * WHEEL_SIDE)
-                .setMass(BLOCK_MASS[id])
-                .setFriction(CONFIG.cart.wheelFriction)
-                .setFrictionCombineRule(RAPIER.CoefficientCombineRule.Min)
-                .setRestitution(0)
-                .setRestitutionCombineRule(RAPIER.CoefficientCombineRule.Min)
-                .setActiveEvents(RAPIER.ActiveEvents.CONTACT_FORCE_EVENTS)
-                .setContactForceEventThreshold(eventThreshold)
-                .setCollisionGroups(WORLD_GROUPS);
-              const col = this.world.createCollider(desc, rec.body);
-              rec.colliders.push(col);
-              this.registry.set(col.handle, { kind: 'ship', ship: s });
-            }
-        continue;
-      }
+      // 바퀴는 따로 회전하는 몸체라서 아래에서 한꺼번에 만든다 (createWheels)
+      if (BLOCK_BASE[id] === Block.CartWheel) continue;
       // 경사 블록: 칸마다 매끈한 쐐기 (볼록 껍질)
       if (BLOCK_BASE[id] === Block.Ramp && BLOCK_HULL[id]) {
         for (let iy = 0; iy < dy; iy++)
@@ -292,6 +290,86 @@ export class ShipBodies {
     rec.version = s.version;
     // 질량중심이 옮겨졌을 수 있다: Ship.refresh 가 포즈를 보정해 두었으니 다시 맞춘다
     this.push(s, rec);
+    this.createWheels(s, rec);
+  }
+
+  private removeWheels(rec: ShipRec): void {
+    for (const w of rec.wheelRecs) {
+      for (let i = 0; i < w.body.numColliders(); i++) this.registry.delete(w.body.collider(i).handle);
+      this.world.removeRigidBody(w.body); // 관절도 함께 사라진다
+    }
+    rec.wheelRecs = [];
+  }
+
+  /** 구조물 몸체의 현재 포즈에서 차축 자리(월드 위치)와 그 점의 속도를 구한다 */
+  private wheelPose(s: Ship, w: WheelRec): { p: [number, number, number]; v: [number, number, number] } {
+    s.updateR();
+    const R = s.R;
+    const [ax, ay, az] = w.anchor;
+    const rx = R[0] * ax + R[1] * ay + R[2] * az, ry = R[3] * ax + R[4] * ay + R[5] * az, rz = R[6] * ax + R[7] * ay + R[8] * az;
+    return {
+      p: [s.x + rx, s.y + ry, s.z + rz],
+      v: [s.vx + (s.wy * rz - s.wz * ry), s.vy + (s.wz * rx - s.wx * rz), s.vz + (s.wx * ry - s.wy * rx)],
+    };
+  }
+
+  /**
+   * 바퀴마다 회전 관절로 걸린 원통 몸체를 만든다: 구조물 몸체의 차축 자리에 놓이고, 차축 둘레로 자유롭게 구른다.
+   * 마찰이 커서(지형과 Max 규칙) 땅을 붙잡고 굴러가므로 옆으로 미끄러지지 않고, 경사와 턱을 구르면서 오른다.
+   */
+  private createWheels(s: Ship, rec: ShipRec): void {
+    for (let i = 0; i < s.wheels.length; i += 3) {
+      const id = s.body.getBlock(s.wheels[i], s.wheels[i + 1], s.wheels[i + 2]);
+      const f = facingOf(id);
+      const out = FACING_VEC[f];
+      const spec = WHEEL_SPEC[PART_OF[id]?.size ?? 1];
+      const axisX = f % 2 === 1;
+      const anchor: [number, number, number] = [s.wheels[i] + 0.5 - s.comX - out[0] * WHEEL_SIDE, s.wheels[i + 1] + spec.a - s.comY, s.wheels[i + 2] + 0.5 - s.comZ - out[1] * WHEEL_SIDE];
+      const axis: [number, number, number] = axisX ? [1, 0, 0] : [0, 0, 1];
+      const wr: WheelRec = { body: null as unknown as RAPIER.RigidBody, anchor, axis };
+      const pose = this.wheelPose(s, wr);
+      const body = this.world.createRigidBody(
+        RAPIER.RigidBodyDesc.dynamic()
+          .setTranslation(pose.p[0], pose.p[1], pose.p[2])
+          .setRotation({ x: s.q.x, y: s.q.y, z: s.q.z, w: s.q.w })
+          .setLinvel(pose.v[0], pose.v[1], pose.v[2])
+          .setAngvel({ x: s.wx, y: s.wy, z: s.wz })
+          .setCanSleep(false)
+          .setAngularDamping(CONFIG.cart.wheelSpinDamp),
+      );
+      const q = axisX ? { x: 0, y: 0, z: Math.SQRT1_2, w: Math.SQRT1_2 } : { x: Math.SQRT1_2, y: 0, z: 0, w: Math.SQRT1_2 }; // 원통 축(기본 y)을 x 또는 z 로 눕힌다
+      const col = this.world.createCollider(
+        RAPIER.ColliderDesc.cylinder(0.1, spec.R)
+          .setRotation(q)
+          .setMass(BLOCK_MASS[id])
+          .setFriction(CONFIG.cart.wheelGrip)
+          .setFrictionCombineRule(RAPIER.CoefficientCombineRule.Max) // 땅 마찰이 더 커도 바퀴 마찰 이상은 나온다: 땅을 붙잡고 구른다
+          .setRestitution(0)
+          .setCollisionGroups(WORLD_GROUPS),
+        body,
+      );
+      this.registry.set(col.handle, { kind: 'ship', ship: s });
+      const joint = this.world.createImpulseJoint(
+        RAPIER.JointData.revolute({ x: anchor[0], y: anchor[1], z: anchor[2] }, { x: 0, y: 0, z: 0 }, { x: axis[0], y: axis[1], z: axis[2] }),
+        rec.body,
+        body,
+        true,
+      );
+      joint.setContactsEnabled(false); // 같은 구조물의 바퀴는 구조물 몸체와 부딪히지 않는다
+      wr.body = body;
+      rec.wheelRecs.push(wr);
+    }
+  }
+
+  /** 구조물을 재우거나 깨울 때 바퀴 몸체도 같이 */
+  setWheelsAsleep(rec: ShipRec, asleep: boolean): void {
+    for (const w of rec.wheelRecs) {
+      if (asleep) {
+        w.body.setLinvel({ x: 0, y: 0, z: 0 }, false);
+        w.body.setAngvel({ x: 0, y: 0, z: 0 }, false);
+        if (!w.body.isSleeping()) w.body.sleep();
+      } else if (w.body.isSleeping()) w.body.wakeUp();
+    }
   }
 
   /** 수레 상자 한 칸의 충돌: 바닥판과 (이웃 수레 상자가 없는 쪽의) 벽. 모델(blockmodels cartBoxModel)과 같은 모양 */
@@ -334,6 +412,14 @@ export class ShipBodies {
     b.setRotation({ x: s.q.x, y: s.q.y, z: s.q.z, w: s.q.w }, wake);
     b.setLinvel({ x: s.vx, y: s.vy, z: s.vz }, wake);
     b.setAngvel({ x: s.wx, y: s.wy, z: s.wz }, wake);
+    // 바퀴 몸체도 같은 포즈로 (구조물을 옮기거나 속도를 정했을 때): 구르던 회전은 구조물 회전과 맞춘다
+    for (const w of rec.wheelRecs) {
+      const pose = this.wheelPose(s, w);
+      w.body.setTranslation({ x: pose.p[0], y: pose.p[1], z: pose.p[2] }, wake);
+      w.body.setRotation({ x: s.q.x, y: s.q.y, z: s.q.z, w: s.q.w }, wake);
+      w.body.setLinvel({ x: pose.v[0], y: pose.v[1], z: pose.v[2] }, wake);
+      w.body.setAngvel({ x: s.wx, y: s.wy, z: s.wz }, wake);
+    }
     this.remember(s, rec);
   }
 

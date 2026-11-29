@@ -194,6 +194,8 @@ export const CONFIG = {
     rollDamp: 0.4, // 구르는 저항 (1/s)
     yawDamp: 1.2, // 바퀴로 구르는 몸체의 회전 감쇠 (1/s)
     bodyFriction: 0.05, // 바퀴 달린 구조물의 나머지 블록 마찰 (바퀴가 없으면 CONFIG.ship.friction)
+    wheelGrip: 1.0, // 바퀴 마찰 (땅과 Max 규칙: 땅을 붙잡고 구른다)
+    wheelSpinDamp: 3, // 바퀴가 도는 것을 늦추는 감쇠 (구르는 저항: 이 값 x 0.25 /s 로 수레 속도가 줄어든다)
     wheelFriction: 0.03, // 바퀴 칸의 마찰 (다른 블록은 CONFIG.ship.friction)
   },
   /** 제작: timed 가 true 면 시간이 걸린다(움직이면 끊김). 지금은 끈다 (폰에서 기다리는 동안 할 일이 없다) */
