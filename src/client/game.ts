@@ -279,8 +279,9 @@ export class Game implements InputHost {
     // 낚싯대를 들고 있으면 던지기·건지기
     if (sim.useRod(p, this.dir.x, this.dir.y, this.dir.z)) return;
     // 등록된 상호작용(조타륜 등)이 먼저 반응한다. 없으면 (음식을 들었으면 먹기) 블록 놓기
-    // 웅크리고 있으면 상호작용 대신 블록 놓기 (상자·화덕 같은 것 옆에 붙여 짓기). 수레를 잡고 있을 때만 예외로 놓는다
-    const use = t && (!this.controls.sneak || p.cart) ? sim.use(p, t) : null;
+    // 웅크리고 있으면 상호작용 대신 블록 놓기 (상자·화덕 같은 것 옆에 붙여 짓기). 손잡이를 잡고 손잡이를 다시 가리킬 때만 예외로 쓴다(놓기)
+    const onHandle = !!t && useKind(t.id) === 'cart'; // 수레 손잡이를 가리키고 있나
+    const use = t && (!this.controls.sneak || (!!p.cart && onHandle)) ? sim.use(p, t) : null;
     if (use) {
       if (use.type === 'dismount') this.controls.dismount = true;
       else if (use.type === 'trade') this.openTrade(use.data!);
