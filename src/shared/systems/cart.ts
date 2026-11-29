@@ -87,9 +87,10 @@ export class CartSystem {
         return l > m && l > 0 ? [(x / l) * m, (z / l) * m] : [x, z];
       };
       // 꽉 잡은 느낌: 줄이 당겨졌을 때 끄는 용수철(힘 한도 있음) + 항상 플레이어 속도에 맞추려는 감쇠(손잡이가 플레이어와 같이 움직이고, 멈추면 같이 선다)
-      const amax = (ship.wheels.length ? K.maxAccel : K.dragAccel) * scale; // 바퀴가 있으면 굴러서 힘이 잘 먹고, 없으면 땅에 끌린다
+      const rolling = ship.wheelsTouching > 0; // 바퀴가 땅에 닿아 있어야 굴러서 힘이 잘 먹는다 (뒤집히거나 바퀴가 떠 있으면 땅에 끌린다)
+      const amax = (rolling ? K.maxAccel : K.dragAccel) * scale; // 바퀴가 있으면 굴러서 힘이 잘 먹고, 없으면 땅에 끌린다
       const [sx, sz] = e > 0 && dist > 1e-6 ? clamp2(K.follow * e * (dx / dist), K.follow * e * (dz / dist), amax) : [0, 0];
-      const [dxA, dzA] = scale > 0 ? clamp2(-K.damping * vhx, -K.damping * vhz, ship.wheels.length ? K.brakeAccel : K.dragAccel) : [0, 0];
+      const [dxA, dzA] = scale > 0 ? clamp2(-K.damping * vhx, -K.damping * vhz, rolling ? K.brakeAccel : K.dragAccel) : [0, 0];
       const ax = sx + dxA, az = sz + dzA;
       ship.pullFx = ship.mass * ax;
       ship.pullFy = 0;

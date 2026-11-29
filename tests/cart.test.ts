@@ -500,3 +500,26 @@ describe('끄는 수레에 치이지 않는다', () => {
     expect(p.health).toBe(h0);
   });
 });
+
+describe('뒤집힌 수레', () => {
+  it('뒤집혀 바퀴가 땅에 닿지 않으면 굴러가지 않고 끌려가기만 한다', () => {
+    const { sim, p, handle } = buildCart();
+    sim.use(p, handle);
+    const s = sim.ships[0];
+    sim.cart.release(p, s);
+    // 거꾸로 뒤집는다 (z 축으로 180도)
+    s.q.set(0, 0, 1, 0);
+    s.updateR();
+    s.y += 1.5;
+    p.x = s.x + 0.5; p.z = s.z + 3.7;
+    for (let i = 0; i < Math.round(2 / TICK_DT); i++) sim.tick(TICK_DT, [emptyInput()]); // 가라앉아 쉰다
+    expect(s.R[4]).toBeLessThan(-0.5); // 뒤집힌 채
+    expect(s.wheelsTouching).toBe(0);
+    sim.cart.grab(p, s, s.cartHandles[0], s.cartHandles[1], s.cartHandles[2]);
+    const z0 = s.z;
+    walk(sim, 4, -1);
+    expect(Math.abs(s.z - z0)).toBeLessThan(4); // 땅에 끌려서 굴러갈 때(약 12 m)보다 훨씬 덜 움직인다
+    // 바퀴는 땅에 닿은 것만 돈다 (화면)
+    expect([...s.wheelGround].every((g) => g === 0)).toBe(true);
+  });
+});

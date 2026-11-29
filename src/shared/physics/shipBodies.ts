@@ -30,6 +30,10 @@ export interface ShipRec {
   waiting: boolean;
   fixed: boolean;
   watch: WatchSlot;
+  /** 바퀴가 아닌 블록의 충돌들 (바퀴가 땅에 닿았는지에 따라 마찰을 바꾼다) */
+  bodyCols: RAPIER.Collider[];
+  /** 지금 이 충돌들에 준 마찰 */
+  bodyFriction: number;
 }
 
 export class ShipBodies {
@@ -55,7 +59,7 @@ export class ShipBodies {
       const body = this.world.createRigidBody(
         RAPIER.RigidBodyDesc.dynamic().setTranslation(s.x, s.y, s.z).setRotation({ x: s.q.x, y: s.q.y, z: s.q.z, w: s.q.w }).setCanSleep(false),
       );
-      rec = { body, colliders: [], version: -1, last: new Float64Array(13), pre: new Float64Array(6), waiting: false, fixed: false, watch: newWatchSlot() };
+      rec = { body, colliders: [], version: -1, last: new Float64Array(13), pre: new Float64Array(6), waiting: false, fixed: false, watch: newWatchSlot(), bodyCols: [], bodyFriction: -1 };
       this.recs.set(s, rec);
       this.push(s, rec); // 만들 때의 포즈·속도를 그대로
     }
@@ -104,6 +108,18 @@ export class ShipBodies {
     const p = rec.pre;
     p[0] = s.vx; p[1] = s.vy; p[2] = s.vz;
     p[3] = s.wx; p[4] = s.wy; p[5] = s.wz;
+  }
+
+  /**
+   * 바퀴 달린 구조물의 나머지 블록 마찰: 바퀴가 땅에 닿아 있으면 거의 없고(바퀴로 구른다, 경사에 안 걸린다),
+   * 뒤집히거나 바퀴가 떠서 몸통이 땅에 닿으면 보통 마찰이다 (그러면 끌려가지 않는다). 바뀔 때만 충돌에 적용한다.
+   */
+  updateFriction(s: Ship, rec: ShipRec): void {
+    if (s.wheels.length === 0) return;
+    const want = s.wheelsTouching > 0 ? CONFIG.cart.bodyFriction : CONFIG.ship.friction;
+    if (rec.bodyFriction === want) return;
+    rec.bodyFriction = want;
+    for (const c of rec.bodyCols) c.setFriction(want);
   }
 
   /** 속도를 0 으로 하고 엔진 몸체를 재운다 */
@@ -158,6 +174,8 @@ export class ShipBodies {
       this.world.removeCollider(c, false);
     }
     rec.colliders = [];
+    rec.bodyCols = [];
+    rec.bodyFriction = -1;
     const W = s.maxX - s.minX + 1, H = s.maxY - s.minY + 1, D = s.maxZ - s.minZ + 1;
     const ids = new Uint16Array(W * H * D);
     for (let i = 0; i < s.solid.length; i += 3) {
@@ -224,6 +242,7 @@ export class ShipBodies {
                 rec.body,
               );
               rec.colliders.push(col);
+              rec.bodyCols.push(col);
               this.registry.set(col.handle, { kind: 'ship', ship: s });
             }
         continue;
@@ -267,6 +286,7 @@ export class ShipBodies {
       if (BLOCK_ENTITY[id]) desc.setCollisionGroups(PASSABLE_GROUPS);
       const col = this.world.createCollider(desc, rec.body);
       rec.colliders.push(col);
+      if (!BLOCK_ENTITY[id]) rec.bodyCols.push(col);
       this.registry.set(col.handle, { kind: 'ship', ship: s });
     }
     rec.version = s.version;
@@ -296,6 +316,7 @@ export class ShipBodies {
         .setCollisionGroups(WORLD_GROUPS);
       const col = this.world.createCollider(desc, rec.body);
       rec.colliders.push(col);
+      rec.bodyCols.push(col);
       this.registry.set(col.handle, { kind: 'ship', ship: s });
     };
     add(0.5, 0.125, 0.5, 0.5, 0.125, 0.5, m * 0.5); // 바닥판 (칸 맨 아래까지, 두께 4/16)

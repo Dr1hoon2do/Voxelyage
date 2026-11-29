@@ -143,6 +143,9 @@ export class Ship {
   wheelAxis = new Uint8Array(0);
   /** 바퀴마다 크기 (0 작, 1 중, 2 대: woods.ts WHEEL_SPEC) */
   wheelSize = new Uint8Array(0);
+  /** 지금 땅에 닿은 바퀴 수와 바퀴별 닿음 (computeForces 가 정한다): 뒤집히면 0, 바퀴 돌리기와 끄는 힘과 마찰에 쓴다 */
+  wheelsTouching = 0;
+  wheelGround = new Uint8Array(0);
   cartHandles = new Int32Array(0);
   /** 손잡이가 끄는 힘 (월드, 수평)과 그 힘이 걸리는 점 (CartSystem 이 틱마다 정한다). 끌지 않으면 0 */
   pullFx = 0;
@@ -503,6 +506,7 @@ export class Ship {
     this.wheels = Int32Array.from(wheels);
     this.wheelAxis = Uint8Array.from(wheelAxis);
     this.wheelSize = Uint8Array.from(wheelSize);
+    this.wheelGround = new Uint8Array(wheelSize.length);
     this.cartHandles = Int32Array.from(cartHandles);
     this.oarCmd = new Float32Array(oars.length / 3);
     this.vanes = Int32Array.from(vanes);
@@ -899,6 +903,7 @@ export class Ship {
       const nW = this.wheels.length / 3;
       const per = this.mass / nW;
       let touching = 0;
+      this.wheelGround.fill(0);
       let rollX = 0, rollZ = 0; // 닿은 바퀴들이 구르는 방향(첫 바퀴 기준)
       for (let i = 0; i < this.wheels.length; i += 3) {
         const spec = WHEEL_SPEC[this.wheelSize[i / 3]];
@@ -907,6 +912,7 @@ export class Ship {
         const rx = R[0] * lx + R[1] * ly + R[2] * lz, ry = R[3] * lx + R[4] * ly + R[5] * lz, rz = R[6] * lx + R[7] * ly + R[8] * lz;
         if (!world.isSolid(Math.floor(this.x + rx), Math.floor(this.y + ry - spec.R - 0.12), Math.floor(this.z + rz))) continue;
         touching++;
+        this.wheelGround[i / 3] = 1;
         const axisZ = this.wheelAxis[i / 3];
         const ax = axisZ ? R[2] : R[0], az = axisZ ? R[8] : R[6]; // 바퀴 축(로컬 x 또는 z)이 가리키는 수평 방향
         const al = Math.hypot(ax, az) || 1;
@@ -928,6 +934,7 @@ export class Ship {
         Fz += fz;
         Ty += rz * fx - rx * fz; // 수평 회전만 (옆으로 기울이지는 않는다)
       }
+      this.wheelsTouching = touching;
       if (touching) Ty += -this.mass * this.radius * this.radius * 0.3 * K.yawDamp * this.wy * (touching / nW);
       // 바퀴가 구르는 방향이 끄는 방향과 어긋나 있으면 수레를 돌려 맞춘다 (바퀴만 서로 나란하면 어느 면에 붙였든 굴러가게)
       const pl = Math.hypot(this.pullFx, this.pullFz);

@@ -166,6 +166,7 @@ export class Physics implements PhysicsCore {
         const rec = this.ships.get(s)!;
         s.computeForces(env, this.forces);
         this.ships.setForces(rec, this.forces);
+        this.ships.updateFriction(s, rec);
         this.ships.savePre(s, rec);
       }
       for (const e of live) this.players.applyForces(e.rec, k === 0);
