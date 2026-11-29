@@ -6,7 +6,7 @@ import { RECIPES, defineRecipe, type Recipe } from '../recipes';
 import { WOODS, cartItemId, type WoodDef } from '../../world/woods';
 import { Item } from './itemIds';
 
-const CART_SECONDS: Record<string, number> = { box: 8, wheel: 6, handle: 3 };
+const CART_SECONDS: Record<string, number> = { box: 6, wheel: 4, handle: 2 };
 
 /**
  * 나무 종류만 다른 같은 레시피를 한 묶음으로 만든다 (제작 창에서는 한 줄, 나무를 고른다).
@@ -23,7 +23,7 @@ function defineWoodGroup(base: string, name: string, extra: Pick<Recipe, 'statio
 const noBamboo = (wd: WoodDef): boolean => wd.key === 'bamboo';
 
 /* ---------- 첫 도구 루프: 맨손으로 줍고 엮어서 도구를 만든다 ---------- */
-defineRecipe({ id: 'grass_rope', name: '풀 로프 꼬기', station: 'hand', inputs: [[Item.GrassStalk, 4]], output: [Item.GrassRope, 1], group: { id: 'rope', name: '로프 꼬기', label: '풀' } });
+defineRecipe({ id: 'grass_rope', name: '풀 로프 꼬기', station: 'hand', inputs: [[Item.GrassStalk, 3]], output: [Item.GrassRope, 1], group: { id: 'rope', name: '로프 꼬기', label: '풀' } });
 defineRecipe({ id: 'nettle_rope', name: '쐐기풀 로프 꼬기', station: 'hand', inputs: [[Item.Nettle, 3]], output: [Item.NettleRope, 1], group: { id: 'rope', name: '로프 꼬기', label: '쐐기풀' } });
 defineRecipe({ id: 'canteen', name: '대나무 물통 만들기', station: 'hand', needTool: 'blade', inputs: [[Item.Bamboo, 1], [Item.GrassRope, 1]], output: [Item.BambooCanteen, 1] });
 defineRecipe({ id: 'backpack', name: '풀 배낭 엮기', station: 'hand', inputs: [[Item.GrassRope, 6]], output: [Item.Backpack, 1] });
@@ -80,7 +80,7 @@ const CATEGORY: Record<string, (typeof RECIPE_CATEGORIES)[number]> = {
   salt_fish: '조리와 보존', dry_fruit: '조리와 보존', salt: '조리와 보존',
   cloth: '배 부품', rudder: '배 부품', vane: '배 부품', keel: '배 부품', anchor: '배 부품', oar: '배 부품', lamp: '배 부품', helm: '배 부품', rod: '그릇과 가방',
 };
-const SECONDS: Record<string, number> = { plank: 4, stick: 3, ramp: 3, stove: 8, water_barrel: 10, rain_catcher: 6, distiller: 12, raw_pot: 6, backpack: 8, composite_resin: 5, anchor: 8, rudder: 6, helm: 6, keel: 6 };
+const SECONDS: Record<string, number> = { plank: 3, stick: 2, ramp: 2, stove: 6, water_barrel: 8, rain_catcher: 5, distiller: 10, raw_pot: 4, backpack: 6, composite_resin: 4, anchor: 6, rudder: 4, helm: 4, keel: 4 };
 for (const r of RECIPES) {
   const key = r.group?.id ?? r.id; // 묶음은 묶음 id 로 분류와 시간을 정한다
   r.cat = CATEGORY[key] ?? (key.startsWith('cart_') ? '수레' : '배 부품');

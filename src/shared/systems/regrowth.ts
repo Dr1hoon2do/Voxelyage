@@ -1,6 +1,7 @@
 /**
  * RegrowthSystem — 풀이 다시 자란다.
  * 플레이어 둘레(radius m)의 풀밭(잔디 블록, 위가 트인 칸)을 틱마다 몇 군데씩 골라, 확률로 키 큰 풀을 심는다.
+ * 이미 한 칸 자란 풀은 가끔 한 칸 더 자란다 (최대 두 칸).
  * 비 오는 날은 더 잘 자란다. 둘레에 풀이 이미 빽빽하면(crowd) 더 늘지 않아서 월드 생성 때 밀도를 넘지 않는다.
  * 쐐기풀은 풀밭이 아니라 월드 생성 때만 생긴다 (다시 자라지 않는다).
  */
@@ -43,8 +44,13 @@ export class RegrowthSystem {
       if (!w.hasChunkAt(x, y, z)) return false;
       const id = w.getBlock(x, y, z);
       if (id === Block.Air || id === Block.Water) continue;
+      // 이미 풀이 한 칸 자라 있으면 가끔 한 칸 더 자란다 (최대 두 칸)
+      if (id === Block.TallGrass) {
+        if (!w.hasChunkAt(x, y + 2, z) || w.getBlock(x, y - 1, z) !== Block.Grass || w.getBlock(x, y + 1, z) !== Block.Air || w.getBlock(x, y + 2, z) !== Block.Air) return false;
+        return hash2(k, 4, sim.seed + 501) < K.tallChance && w.setBlock(x, y + 1, z, Block.TallGrass);
+      }
       if (id !== Block.Grass) return false; // 풀밭만
-      if (!w.hasChunkAt(x, y + 1, z) || w.getBlock(x, y + 1, z) !== Block.Air || w.getBlock(x, y + 2, z) !== Block.Air) return false;
+      if (!w.hasChunkAt(x, y + 2, z) || w.getBlock(x, y + 1, z) !== Block.Air || w.getBlock(x, y + 2, z) !== Block.Air) return false;
       // 둘레가 이미 빽빽하면 더 심지 않는다
       let crowd = 0;
       for (let dz = -2; dz <= 2; dz++) for (let dx = -2; dx <= 2; dx++) if (w.getBlock(x + dx, y + 1, z + dz) === Block.TallGrass) crowd++;

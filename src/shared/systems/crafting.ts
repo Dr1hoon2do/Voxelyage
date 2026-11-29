@@ -25,8 +25,8 @@ export interface CraftJob {
   startedAt: number;
 }
 
-const DEFAULT_SECONDS = 3;
-const TOOL_SECONDS = 6;
+const DEFAULT_SECONDS = 2;
+const TOOL_SECONDS = 4;
 const MOVE_LIMIT = 0.7; // 이만큼(m) 벗어나면 끊긴다
 
 export class CraftingSystem {

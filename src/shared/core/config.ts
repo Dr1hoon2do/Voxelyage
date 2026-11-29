@@ -165,6 +165,7 @@ export const CONFIG = {
     chance: 0.25, // 살펴본 칸에 풀이 돋을 확률
     rainMul: 2.5, // 비 올 때 배율
     crowd: 7, // 5x5 안에 풀이 이만큼 있으면 더 안 심는다
+    tallChance: 0.3, // 한 칸 자란 풀이 살펴볼 때 한 칸 더 자랄 확률 (최대 두 칸)
     scanUp: 8,
     scanDown: 16,
   },

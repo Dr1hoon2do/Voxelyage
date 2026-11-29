@@ -138,7 +138,7 @@ describe('줍기와 제작 시간', () => {
   it('제작 시간을 켜면 시간이 걸리고, 움직이면 끊겨 재료가 그대로다', () => {
     CONFIG.crafting.timed = true;
     const { sim, p, inv } = setup();
-    inv.add(Item.GrassStalk, 4);
+    inv.add(Item.GrassStalk, 3);
     const r = RECIPES.find((x) => x.id === 'grass_rope')!;
     expect(sim.apply(p, { type: 'craft', recipe: r.id }).ok).toBe(true);
     for (let i = 0; i < 20; i++) sim.tick(0.05, [idle]);
@@ -147,7 +147,7 @@ describe('줍기와 제작 시간', () => {
     p.x += 2; // 자리를 벗어난다
     sim.tick(0.05, [idle]);
     expect(sim.crafting.jobOf(p)).toBeUndefined();
-    expect(inv.count(Item.GrassStalk)).toBe(4);
+    expect(inv.count(Item.GrassStalk)).toBe(3);
     sim.apply(p, { type: 'craft', recipe: r.id });
     for (let i = 0; i < 70; i++) sim.tick(0.05, [idle]);
     expect(inv.count(Item.GrassRope)).toBe(1);
@@ -157,7 +157,7 @@ describe('줍기와 제작 시간', () => {
 
   it('기본은 제작에 시간이 걸리지 않는다', () => {
     const { sim, p, inv } = setup();
-    inv.add(Item.GrassStalk, 4);
+    inv.add(Item.GrassStalk, 3);
     expect(sim.apply(p, { type: 'craft', recipe: 'grass_rope' }).ok).toBe(true);
     expect(inv.count(Item.GrassRope)).toBe(1);
   });
@@ -209,10 +209,10 @@ describe('바닥 재료로 제작', () => {
     const { sim, p, inv } = setup();
     const r = RECIPES.find((x) => x.id === 'grass_rope')!;
     inv.add(Item.GrassStalk, 1);
-    sim.spawnDrop(Item.GrassStalk, 2, p.x + 1, p.y + 1, p.z);
+    sim.spawnDrop(Item.GrassStalk, 1, p.x + 1, p.y + 1, p.z);
     sim.spawnDrop(Item.GrassStalk, 5, p.x + 30, p.y + 1, p.z); // 먼 곳
-    expect(sim.poolCount(p, Item.GrassStalk)).toBe(3);
-    expect(sim.canCraftNow(p, r).ok).toBe(false); // 3 < 4
+    expect(sim.poolCount(p, Item.GrassStalk)).toBe(2);
+    expect(sim.canCraftNow(p, r).ok).toBe(false); // 2 < 3
     sim.spawnDrop(Item.GrassStalk, 1, p.x, p.y + 1, p.z + 1);
     expect(sim.canCraftNow(p, r).ok).toBe(true);
     expect(sim.apply(p, { type: 'craft', recipe: r.id }).ok).toBe(true);
@@ -225,9 +225,9 @@ describe('바닥 재료로 제작', () => {
   it('제작이 실패하면 바닥 재료는 그대로다', () => {
     const { sim, p, inv } = setup();
     inv.add(Item.Backpack, 1);
-    sim.spawnDrop(Item.GrassStalk, 3, p.x + 1, p.y + 1, p.z);
+    sim.spawnDrop(Item.GrassStalk, 2, p.x + 1, p.y + 1, p.z);
     expect(sim.craft(p, RECIPES.find((x) => x.id === 'grass_rope')!).ok).toBe(false);
-    expect(sim.drops.reduce((a, d) => a + (d.item === Item.GrassStalk ? d.n : 0), 0)).toBe(3);
+    expect(sim.drops.reduce((a, d) => a + (d.item === Item.GrassStalk ? d.n : 0), 0)).toBe(2);
     expect(inv.count(Item.GrassStalk)).toBe(0);
   });
 

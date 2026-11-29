@@ -207,6 +207,7 @@ export function meshChunk(world: World, c: Chunk, hide?: Uint8Array, underwaterT
           const jit = (0.94 + 0.12 * hash3(wx, wy, wz)) * crack;
           for (const b of model) {
             if (b.join !== undefined && BLOCK_JOIN[pad[pi + FDELTA[b.join]]]) continue;
+            if (b.stack && pad[pi + FDELTA[2]] !== id) continue; // 위 칸이 같은 블록일 때만
             for (let f = 0; f < 6; f++) {
               const fc = FC[f];
               const k = SH[f] * jit;

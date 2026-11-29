@@ -12,7 +12,7 @@ describe('첫 도구 루프', () => {
     const p = sim.startNewGame();
     const inv = sim.inventoryOf(p);
     expect(inv.holdable()).toHaveLength(0);
-    inv.add(Item.GrassStalk, 4);
+    inv.add(Item.GrassStalk, 3);
     expect(sim.craft(p, rec('grass_rope')).ok).toBe(true);
     expect(inv.count(Item.GrassRope)).toBe(1);
     inv.add(Item.Nettle, 3);

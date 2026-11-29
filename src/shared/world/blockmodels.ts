@@ -82,6 +82,8 @@ export interface ModelBox {
   rgb: [number, number, number];
   /** 이 상자는 벽이다: 이 면(0 +x, 1 -x, 4 +z, 5 -z)의 이웃이 BLOCK_JOIN 블록이면 그리지 않는다 (이어 붙은 칸 사이가 트인다) */
   join?: number;
+  /** 이 상자는 바로 위 칸이 같은 블록(겹쳐 자란 풀)일 때만 그린다: 아래 칸의 줄기가 위 칸으로 이어지게 */
+  stack?: boolean;
 }
 
 const box = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, hex: number): ModelBox => ({
@@ -156,9 +158,11 @@ function flintModel(): ModelBox[] {
 }
 
 /** 풀(키 큰 풀)과 쐐기풀: 가는 줄기 여러 개. 높이와 위치가 조금씩 다르다 */
-function bladesModel(hexes: number[], tall: number, flowers = false): ModelBox[] {
+function bladesModel(hexes: number[], tall: number, flowers = false, stacks = false): ModelBox[] {
   const spots: [number, number, number][] = [[3, 4, 1], [6, 11, 0.8], [9, 3, 1], [11, 9, 0.9], [5, 7, 0.7], [12, 12, 0.85], [8, 8, 1]];
   const boxes = spots.map(([x, z, k], i) => box(x, 0, z, x + 1.2, tall * k, z + 1.2, hexes[i % hexes.length]));
+  // 겹쳐 자라면(위 칸에 같은 풀) 줄기가 칸 꼭대기까지 이어진다
+  if (stacks) spots.forEach(([x, z, k], i) => boxes.push({ ...box(x, tall * k, z, x + 1.2, 16, z + 1.2, hexes[i % hexes.length]), stack: true }));
   if (flowers) boxes.push(box(8, tall * 0.8, 8, 9.4, tall * 0.8 + 1.4, 9.4, 0x9a4fc4));
   return boxes;
 }
@@ -303,7 +307,7 @@ WOODS.forEach((wd, w) => {
   const handleN = cartHandleModel(wd.color);
   for (let f = 0; f < 4; f++) BLOCK_MODEL[handleBlockId(w, f)] = rotateModel(handleN, f);
 });
-BLOCK_MODEL[Block.TallGrass] = bladesModel([0x6dbb3a, 0x5aa52e, 0x7bc84a], 9);
+BLOCK_MODEL[Block.TallGrass] = bladesModel([0x6dbb3a, 0x5aa52e, 0x7bc84a], 9, false, true);
 BLOCK_MODEL[Block.Nettle] = bladesModel([0x3f7a3a, 0x2f6a30, 0x4f8a42], 11, true);
 const HELM_N = helmModel();
 VARIANTS[Block.Helm]!.forEach((id, f) => (BLOCK_MODEL[id] = rotateModel(HELM_N, f)));

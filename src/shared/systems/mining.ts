@@ -94,6 +94,8 @@ export class MiningSystem {
     if (id <= 0) return 0;
     if (!w.setBlock(t.x, t.y, t.z, Block.Air)) return 0;
     this.sim.dropSystem.spawnYield(id, t.kind === 'ship' ? t.ship : undefined, t.x, t.y, t.z);
+    // 겹쳐 자란 풀은 아래 칸을 자르면 위 칸도 함께 부서진다 (사탕수수처럼)
+    if (id === Block.TallGrass && w.getBlock(t.x, t.y + 1, t.z) === Block.TallGrass) this.breakTarget({ ...t, y: t.y + 1 }, by);
     if (t.kind === 'ship') this.sim.collapse.splitShip(t.ship!);
     else {
       if (by) this.sim.treasure.onDig(by, t.x, t.y, t.z);

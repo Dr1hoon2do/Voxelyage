@@ -277,9 +277,13 @@ export class ContinentType extends StructureType {
       } else if (!inner) this.pine(w, x, z, h, rnd);
       else if (pick < 0.7) this.oak(w, x, z, h, rnd);
       else this.pine(w, x, z, h, rnd);
-    } else if (rnd(12) < 0.55) {
-      // 키 큰 풀
-      for (let i = 0; i < 4; i++) set(x + Math.floor(rnd(50 + i) * 5) - 2, Math.round(h) + 1, z + Math.floor(rnd(60 + i) * 5) - 2, Block.TallGrass);
+    } else if (rnd(12) < 0.3) {
+      // 키 큰 풀: 드물게 두 칸까지 자란다
+      for (let i = 0; i < 3; i++) {
+        const gx = x + Math.floor(rnd(50 + i) * 5) - 2, gz = z + Math.floor(rnd(60 + i) * 5) - 2;
+        set(gx, Math.round(h) + 1, gz, Block.TallGrass);
+        if (rnd(80 + i) < 0.25) set(gx, Math.round(h) + 2, gz, Block.TallGrass);
+      }
     }
   }
 
@@ -367,9 +371,12 @@ export class ContinentType extends StructureType {
       if (k % 2) this.palm(w, p.x, p.z, p.h, (j) => hash2(k, j, seed));
       else this.bamboo(w, p.x, p.z, p.h, (j) => hash2(k, j, seed));
     }
-    for (let k = 40; k < 70; k++) {
+    for (let k = 40; k < 58; k++) {
       const p = at(k);
-      if (p.h >= SEA_LEVEL + 2 && w.get(p.x, p.h + 1, p.z) === Block.Air) w.set(p.x, p.h + 1, p.z, Block.TallGrass);
+      if (p.h >= SEA_LEVEL + 2 && w.get(p.x, p.h + 1, p.z) === Block.Air) {
+        w.set(p.x, p.h + 1, p.z, Block.TallGrass);
+        if (hash2(k, 90, seed) < 0.25) w.set(p.x, p.h + 2, p.z, Block.TallGrass);
+      }
     }
     void inst;
   }
