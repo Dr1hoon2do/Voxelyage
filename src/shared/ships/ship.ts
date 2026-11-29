@@ -13,6 +13,7 @@
  *   접촉   — 겉면 블록을 반지름 0.5 구로 보고 월드 고체 복셀과의 겹침에 비례해 밀어낸다 (스프링-댐퍼)
  */
 import type { ShipGun } from './shipGun';
+import { PART_OF, WHEEL_SPEC } from '../world/woods';
 import { BLOCK_BASE, BLOCK_ENTITY, BLOCK_MASS, BLOCK_SOLID, Block, isLogBlock } from '../world/blocks';
 import { FACING_VEC, facingOf, isHelm, type FacingId } from '../world/blockmodels';
 import { CONFIG } from '../core/config';
@@ -140,13 +141,12 @@ export class Ship {
   wheels = new Int32Array(0);
   /** 바퀴마다 축 방향 (0 로컬 x, 1 로컬 z) */
   wheelAxis = new Uint8Array(0);
+  /** 바퀴마다 크기 (0 작, 1 중, 2 대: woods.ts WHEEL_SPEC) */
+  wheelSize = new Uint8Array(0);
   cartHandles = new Int32Array(0);
   /** 손잡이가 끄는 힘 (월드, 수평)과 그 힘이 걸리는 점 (CartSystem 이 틱마다 정한다). 끌지 않으면 0 */
   pullFx = 0;
   pullFy = 0;
-  /** 수레가 턱을 한 칸 올라가는 중 (CartSystem): y0 에서 dy 만큼 total 초 동안, 끝난 시각 */
-  glide: { t: number; total: number; dy: number; y0: number } | null = null;
-  glideEnd = -99;
   pullFz = 0;
   pullX = 0;
   pullY = 0;
@@ -435,6 +435,7 @@ export class Ship {
     const oars: number[] = [];
     const wheels: number[] = [];
     const wheelAxis: number[] = [];
+    const wheelSize: number[] = [];
     const cartHandles: number[] = [];
     const vanes: number[] = [];
     const anchorBlocks: number[] = [];
@@ -470,6 +471,7 @@ export class Ship {
         if (BLOCK_BASE[id] === Block.CartWheel) {
           wheels.push(lx, ly, lz);
           wheelAxis.push(facingOf(id) % 2 === 1 ? 0 : 1); // 동·서향 바퀴는 축이 x, 북·남향은 z
+          wheelSize.push(PART_OF[id]?.size ?? 1);
         }
         if (BLOCK_BASE[id] === Block.CartHandle) cartHandles.push(lx, ly, lz);
         if (id === Block.Vane) vanes.push(lx, ly, lz);
@@ -500,6 +502,7 @@ export class Ship {
     this.oars = Int32Array.from(oars);
     this.wheels = Int32Array.from(wheels);
     this.wheelAxis = Uint8Array.from(wheelAxis);
+    this.wheelSize = Uint8Array.from(wheelSize);
     this.cartHandles = Int32Array.from(cartHandles);
     this.oarCmd = new Float32Array(oars.length / 3);
     this.vanes = Int32Array.from(vanes);
@@ -898,9 +901,11 @@ export class Ship {
       let touching = 0;
       let rollX = 0, rollZ = 0; // 닿은 바퀴들이 구르는 방향(첫 바퀴 기준)
       for (let i = 0; i < this.wheels.length; i += 3) {
-        const lx = this.wheels[i] + 0.5 - comX, ly = this.wheels[i + 1] + 0.5 - comY, lz = this.wheels[i + 2] + 0.5 - comZ;
+        const spec = WHEEL_SPEC[this.wheelSize[i / 3]];
+        // 차축 자리 (칸 바닥에서 a 만큼 위): 그 아래 반지름만큼에 땅이 있으면 닿은 것
+        const lx = this.wheels[i] + 0.5 - comX, ly = this.wheels[i + 1] + spec.a - comY, lz = this.wheels[i + 2] + 0.5 - comZ;
         const rx = R[0] * lx + R[1] * ly + R[2] * lz, ry = R[3] * lx + R[4] * ly + R[5] * lz, rz = R[6] * lx + R[7] * ly + R[8] * lz;
-        if (!world.isSolid(Math.floor(this.x + rx), Math.floor(this.y + ry - 0.65), Math.floor(this.z + rz))) continue;
+        if (!world.isSolid(Math.floor(this.x + rx), Math.floor(this.y + ry - spec.R - 0.12), Math.floor(this.z + rz))) continue;
         touching++;
         const axisZ = this.wheelAxis[i / 3];
         const ax = axisZ ? R[2] : R[0], az = axisZ ? R[8] : R[6]; // 바퀴 축(로컬 x 또는 z)이 가리키는 수평 방향

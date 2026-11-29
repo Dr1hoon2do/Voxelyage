@@ -1,4 +1,4 @@
-import { BLOCKS_PER_WOOD, partOfIndex, CART_PARTS, CART_PART_NAME, WOODS, cartBlockId, shade } from './woods';
+import { BLOCK_PARTS, ITEM_PART_NAME, WHEEL_SPEC, WOODS, cartBlockId, shade } from './woods';
 export const Block = {
   Air: 0,
   Grass: 1,
@@ -48,6 +48,8 @@ export const Block = {
   CartBox: 38,
   CartWheel: 39,
   CartHandle: 40,
+  /** 경사 블록(판자로 만든 쐐기, 높아지는 쪽이 방향): 야자수 북향이 55 */
+  Ramp: 55,
 } as const;
 
 export interface BlockInfo {
@@ -106,15 +108,16 @@ export const BLOCK_INFO: BlockInfo[] = [
   { name: '증류기', hex: 0x7a5a44, solid: true, craft: true, mass: 1.2, hardness: 0.4 },
 ];
 
-/** 수레 블록: 나무 종류마다 상자, 바퀴, 손잡이 (woods.ts 의 표대로 만든다. id 는 38 부터 3개씩) */
-const CART_BASE_MASS = [0.35, 0.2, 0.1];
-const CART_HARDNESS = [0.3, 0.25, 0.2];
-const CART_COLOR_SHADE = [1, 0.7, 0.85];
+/** 나무로 만드는 구조물 블록(상자, 바퀴, 손잡이, 경사 블록): 나무 종류마다 woods.ts 의 BLOCK_PARTS 표대로 만든다 */
+const PART_MASS = { box: 0.35, handle: 0.1, ramp: 0.2 } as const;
+const WHEEL_MASS = [0.1, 0.2, 0.5];
+const PART_SHADE = { box: 1, wheel: 0.7, handle: 0.85, ramp: 0.95 } as const;
 WOODS.forEach((wd, w) => {
-  for (let i = 0; i < BLOCKS_PER_WOOD; i++) {
-    const p = partOfIndex(i); // 3~5 는 방향이 다른 바퀴, 6~8 은 방향이 다른 손잡이
-    BLOCK_INFO[cartBlockId(w, i)] = { name: `${wd.name} ${CART_PART_NAME[CART_PARTS[p]]}`, hex: shade(wd.color, CART_COLOR_SHADE[p]), solid: true, craft: true, mass: CART_BASE_MASS[p] * wd.weight, hardness: CART_HARDNESS[p] };
-  }
+  BLOCK_PARTS.forEach((part, i) => {
+    const mass = (part.kind === 'wheel' ? WHEEL_MASS[part.size] : PART_MASS[part.kind]) * wd.weight;
+    const name = part.kind === 'wheel' ? WHEEL_SPEC[part.size].name : ITEM_PART_NAME[part.item];
+    BLOCK_INFO[cartBlockId(w, i)] = { name: `${wd.name} ${name}`, hex: shade(wd.color, PART_SHADE[part.kind]), solid: true, craft: true, mass, hardness: part.kind === 'box' ? 0.3 : 0.25 };
+  });
 });
 
 /** 충돌은 없지만 조준해서 때리거나 주울 수 있는 블록 (식물, 바닥의 부싯돌) */
@@ -145,17 +148,17 @@ BLOCK_ENTITY[Block.Sail] = BLOCK_ENTITY[Block.Vane] = BLOCK_ENTITY[Block.Oar] = 
 export const BLOCK_HIDDEN = new Uint8Array(256);
 BLOCK_HIDDEN[Block.Sail] = BLOCK_HIDDEN[Block.Vane] = BLOCK_HIDDEN[Block.Oar] = 1;
 WOODS.forEach((_, w) => {
-  for (let i = 0; i < BLOCKS_PER_WOOD; i++) if (partOfIndex(i) === 2) BLOCK_ENTITY[cartBlockId(w, i)] = 1; // 수레 손잡이는 걸리지 않고 지나갈 수 있다
+  BLOCK_PARTS.forEach((part, i) => {
+    if (part.kind === 'handle') BLOCK_ENTITY[cartBlockId(w, i)] = 1; // 수레 손잡이는 걸리지 않고 지나갈 수 있다
+  });
 });
 
 /** 방향 변형 블록의 기준(북) 블록. 변형이 아니면 자기 자신 */
 export const BLOCK_BASE = new Uint8Array(256);
 for (let i = 0; i < 256; i++) BLOCK_BASE[i] = i;
 WOODS.forEach((_, w) => {
-  BLOCK_BASE[cartBlockId(w, 0)] = Block.CartBox;
-  BLOCK_BASE[cartBlockId(w, 1)] = Block.CartWheel;
-  BLOCK_BASE[cartBlockId(w, 2)] = Block.CartHandle;
-  for (let i = 3; i < BLOCKS_PER_WOOD; i++) BLOCK_BASE[cartBlockId(w, i)] = partOfIndex(i) === 1 ? Block.CartWheel : Block.CartHandle;
+  const baseOfKind = { box: Block.CartBox, wheel: Block.CartWheel, handle: Block.CartHandle, ramp: Block.Ramp } as const;
+  BLOCK_PARTS.forEach((part, i) => (BLOCK_BASE[cartBlockId(w, i)] = baseOfKind[part.kind]));
 });
 BLOCK_BASE[Block.HelmE] = BLOCK_BASE[Block.HelmS] = BLOCK_BASE[Block.HelmW] = Block.Helm;
 

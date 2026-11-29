@@ -8,7 +8,7 @@
  * 모델이 있는 블록은 이웃의 면을 가리지 않는다(BLOCK_FULL 이 아니다). 그래서 작은 받침 주변에서도 바닥이 보인다.
  */
 import { BLOCK_BASE, BLOCK_SOLID, Block, hexToLinear } from './blocks';
-import { WOODS, cartBlockId, handleBlockId, shade, wheelBlockId } from './woods';
+import { WHEEL_SPEC, WOODS, cartBlockId, handleBlockId, rampBlockId, shade, wheelBlockId } from './woods';
 
 /** 방향. 선박 로컬에서는 N = 선수(-z), E = 우현(+x), S = 선미(+z), W = 좌현(-x) */
 export const Facing = { N: 0, E: 1, S: 2, W: 3 } as const;
@@ -38,8 +38,9 @@ const VARIANTS: ([number, number, number, number] | undefined)[] = new Array(256
 const addVariants = (quad: [number, number, number, number]): void => quad.forEach((id) => (VARIANTS[id] = quad));
 addVariants([Block.Helm, Block.HelmE, Block.HelmS, Block.HelmW]);
 WOODS.forEach((_, w) => {
-  addVariants([0, 1, 2, 3].map((f) => wheelBlockId(w, f)) as [number, number, number, number]);
+  for (const size of [0, 1, 2]) addVariants([0, 1, 2, 3].map((f) => wheelBlockId(w, f, size)) as [number, number, number, number]);
   addVariants([0, 1, 2, 3].map((f) => handleBlockId(w, f)) as [number, number, number, number]);
+  addVariants([0, 1, 2, 3].map((f) => rampBlockId(w, f)) as [number, number, number, number]);
 });
 
 export const hasFacing = (id: number): boolean => VARIANTS[id] !== undefined;
@@ -201,31 +202,44 @@ function distillerModel(): ModelBox[] {
   ];
 }
 
-/** 수레 상자: 바닥에서 조금 띄운 나무 상자(위가 열림) */
+/** 상자: 나무 상자(위가 열림). 바닥판이 칸 맨 아래까지 닿는다. 바퀴가 달리면 바퀴가 땅에서 띄워 준다 */
 function cartBoxModel(color: number): ModelBox[] {
   const W = color, D = shade(color, 0.76);
-  const wall = (x0: number, z0: number, x1: number, z1: number, join: number): ModelBox => ({ ...box(x0, 6, z0, x1, 16, z1, W), join });
+  const wall = (x0: number, z0: number, x1: number, z1: number, join: number): ModelBox => ({ ...box(x0, 4, z0, x1, 16, z1, W), join });
   return [
-    box(0, 4, 0, 16, 6, 16, D), // 바닥판 (바퀴가 땅에 닿게 바닥에서 4/16 띄운다). 칸 크기는 기본 블록과 같고 위만 뚫려 있다
-    box(0, 6, 0, 2, 16, 2, W), box(14, 6, 0, 16, 16, 2, W), box(0, 6, 14, 2, 16, 16, W), box(14, 6, 14, 16, 16, 16, W), // 네 모서리 기둥
+    box(0, 0, 0, 16, 4, 16, D), // 바닥판 (칸 맨 아래까지). 칸 크기는 기본 블록과 같고 위만 뚫려 있다
+    box(0, 4, 0, 2, 16, 2, W), box(14, 4, 0, 16, 16, 2, W), box(0, 4, 14, 2, 16, 16, W), box(14, 4, 14, 16, 16, 16, W), // 네 모서리 기둥
     wall(14, 2, 16, 14, 0), wall(0, 2, 2, 14, 1), wall(2, 14, 14, 16, 4), wall(2, 0, 14, 2, 5), // 벽: +x, -x, +z, -z
   ];
 }
 
-/** 수레 바퀴(북향): 얇은 둥근 바퀴가 칸의 남쪽 끝에 붙어 있다(축이 z, 바깥이 북쪽). 다른 방향은 돌려서 만든다. 칸 아래까지 내려와 땅에 닿는다 */
-function cartWheelModel(color: number): ModelBox[] {
+/**
+ * 바퀴(북향): 얇은 둥근 바퀴가 칸의 남쪽 끝에 붙어 있다(축이 z, 바깥이 북쪽). 다른 방향은 돌려서 만든다.
+ * 크기(반지름 R, 차축 높이 a)는 woods.ts WHEEL_SPEC. 칸 밖으로 튀어나올 수 있다 (칸 아래로 R - a 만큼, 큰 바퀴는 위로도).
+ */
+function cartWheelModel(color: number, size: number): ModelBox[] {
   const rim = shade(color, 0.56), hub = shade(color, 1.15);
-  const out: ModelBox[] = [];
-  const cy = 6.5, cx = 8;
+  const R = WHEEL_SPEC[size].R * 16, cy = WHEEL_SPEC[size].a * 16, cx = 8;
   const z0 = 13, z1 = 16; // 붙는 쪽(남) 끝
-  for (let i = -3; i <= 3; i++)
-    for (let j = -3; j <= 3; j++) {
-      const d = Math.hypot(i, j);
-      if (d >= 2.3 && d <= 3.4) out.push(box(cx + i * 1.9 - 1, cy + j * 1.9 - 1, z0, cx + i * 1.9 + 1, cy + j * 1.9 + 1, z1, rim)); // 테두리
-    }
-  out.push(box(cx - 1, cy - 1, z0 - 1, cx + 1, cy + 1, z1, hub)); // 축
-  out.push(box(2, cy - 0.6, z0 + 0.5, 14, cy + 0.6, z1 - 0.5, hub)); // 살대
-  out.push(box(cx - 0.6, 1, z0 + 0.5, cx + 0.6, 12, z1 - 0.5, hub));
+  const out: ModelBox[] = [];
+  const t = Math.max(1.1, R * 0.16); // 테두리 두께
+  const n = Math.max(10, Math.round((2 * Math.PI * (R - t)) / (t * 1.8)));
+  for (let k = 0; k < n; k++) {
+    const a = (k / n) * Math.PI * 2;
+    const px = cx + Math.cos(a) * (R - t), py = cy + Math.sin(a) * (R - t);
+    out.push(box(px - t, py - t, z0, px + t, py + t, z1, rim)); // 테두리
+  }
+  out.push(box(cx - 1.2, cy - 1.2, z0 - 1, cx + 1.2, cy + 1.2, z1, hub)); // 축
+  const L = R - t * 1.6;
+  out.push(box(cx - L, cy - 0.6, z0 + 0.5, cx + L, cy + 0.6, z1 - 0.5, hub)); // 살대
+  out.push(box(cx - 0.6, cy - L, z0 + 0.5, cx + 0.6, cy + L, z1 - 0.5, hub));
+  return out;
+}
+
+/** 경사 블록(북향): 북쪽(-z)으로 갈수록 높아지는 쐐기. 계단 8단으로 그린다 (충돌은 매끈한 쐐기 BLOCK_HULL) */
+function rampModel(color: number): ModelBox[] {
+  const out: ModelBox[] = [];
+  for (let i = 0; i < 8; i++) out.push(box(0, 0, 14 - 2 * i, 16, 2 * (i + 1), 16 - 2 * i, i % 2 ? shade(color, 0.93) : color));
   return out;
 }
 
@@ -249,6 +263,24 @@ BLOCK_COLLIDER[Block.Distiller] = [[2, 0, 2, 15.5, 15, 14]];
 export const BLOCK_JOIN = new Uint8Array(256);
 for (let w = 0; w < WOODS.length; w++) BLOCK_JOIN[cartBlockId(w, 0)] = 1;
 
+/**
+ * 블록 id → 충돌용 볼록 모양의 꼭짓점들 (칸 단위 0~1, [x,y,z] 삼중쌍). 있으면 직육면체 대신 이 모양으로 충돌한다 (경사 블록).
+ * 같은 칸의 BLOCK_SOLID 는 1 이라 칸 전체로 보는 곳(조준, 설치 판정)은 그대로다.
+ */
+export const BLOCK_HULL: (number[] | undefined)[] = new Array(256).fill(undefined);
+/** 경사(북향): 남쪽 끝은 높이 0, 북쪽(-z) 끝은 높이 1 */
+const RAMP_HULL_N = [0, 0, 0, 1, 0, 0, 0, 0, 1, 1, 0, 1, 0, 1, 0, 1, 1, 0];
+/** 위에서 보아 시계 방향 90° × turns (모델 회전과 같은 규칙: (x, z) → (1 - z, x)) */
+function rotateHull(pts: number[], turns: number): number[] {
+  let p = pts.slice();
+  for (let t = 0; t < ((turns % 4) + 4) % 4; t++) {
+    const q: number[] = [];
+    for (let i = 0; i < p.length; i += 3) q.push(1 - p[i + 2], p[i + 1], p[i]);
+    p = q;
+  }
+  return p;
+}
+
 /** 블록 id → 모델 (없으면 일반 정육면체) */
 export const BLOCK_MODEL: (ModelBox[] | undefined)[] = new Array(256).fill(undefined);
 BLOCK_MODEL[Block.Cannon] = cannonModel();
@@ -259,8 +291,15 @@ BLOCK_MODEL[Block.RainCatcher] = catcherModel();
 BLOCK_MODEL[Block.Distiller] = distillerModel();
 WOODS.forEach((wd, w) => {
   BLOCK_MODEL[cartBlockId(w, 0)] = cartBoxModel(wd.color);
-  const wheelN = cartWheelModel(wd.color);
-  for (let f = 0; f < 4; f++) BLOCK_MODEL[wheelBlockId(w, f)] = rotateModel(wheelN, f);
+  for (const size of [0, 1, 2]) {
+    const wheelN = cartWheelModel(wd.color, size);
+    for (let f = 0; f < 4; f++) BLOCK_MODEL[wheelBlockId(w, f, size)] = rotateModel(wheelN, f);
+  }
+  const rampN = rampModel(wd.color);
+  for (let f = 0; f < 4; f++) {
+    BLOCK_MODEL[rampBlockId(w, f)] = rotateModel(rampN, f);
+    BLOCK_HULL[rampBlockId(w, f)] = rotateHull(RAMP_HULL_N, f);
+  }
   const handleN = cartHandleModel(wd.color);
   for (let f = 0; f < 4; f++) BLOCK_MODEL[handleBlockId(w, f)] = rotateModel(handleN, f);
 });

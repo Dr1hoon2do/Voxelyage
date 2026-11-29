@@ -1,7 +1,7 @@
 /** 아이템 정의 데이터 (질량 kg, 종류, 색, 놓을 블록, 도구 등급, 가방 용량) */
 import { Block } from '../../world/blocks';
 import { defineItem } from '../itemRegistry';
-import { CART_PARTS, CART_PART_NAME, WOODS, cartBlockId, cartItemId, shade } from '../../world/woods';
+import { ITEM_PART_NAME, WOODS, cartBlockId, cartItemId, shade } from '../../world/woods';
 import { Item } from './itemIds';
 
 defineItem({ id: Item.Dirt, name: '흙', mass: 18, kind: 'material', hex: 0x8b5a2b, block: Block.Dirt, perBlock: 2, value: 1 });
@@ -100,12 +100,16 @@ defineItem({ id: Item.CompositeResin, name: '복합수지', mass: 0.001, kind: '
 
 /* ---------- 수레: 나무 종류마다 상자, 바퀴, 손잡이 (world/woods.ts 의 표대로) ---------- */
 WOODS.forEach((wd, w) => {
+  // 아이템 부품 번호: 0 상자, 1 바퀴(중), 2 손잡이, 3 작은 바퀴, 4 큰 바퀴, 5 경사 블록. 블록은 그 부품의 북향(없으면 기본) 블록
   const part = [
-    { mass: 10, value: 25, shade: 1 },
-    { mass: 5, value: 15, shade: 0.7 },
-    { mass: 3, value: 10, shade: 0.85 },
+    { mass: 10, value: 25, shade: 1, block: 0 },
+    { mass: 5, value: 15, shade: 0.7, block: 1 },
+    { mass: 3, value: 10, shade: 0.85, block: 2 },
+    { mass: 2.5, value: 8, shade: 0.7, block: 9 },
+    { mass: 12, value: 40, shade: 0.7, block: 13 },
+    { mass: 4, value: 6, shade: 0.95, block: 17 },
   ];
   part.forEach((pt, p) => {
-    defineItem({ id: cartItemId(w, p), name: `${wd.name} ${CART_PART_NAME[CART_PARTS[p]]}`, mass: pt.mass * wd.weight, kind: 'material', hex: shade(wd.color, pt.shade), block: cartBlockId(w, p), perBlock: 1, value: Math.round(pt.value * (0.8 + 0.2 * wd.sturdy)) });
+    defineItem({ id: cartItemId(w, p), name: `${wd.name} ${ITEM_PART_NAME[p]}`, mass: pt.mass * wd.weight, kind: 'material', hex: shade(wd.color, pt.shade), block: cartBlockId(w, pt.block), perBlock: 1, value: Math.round(pt.value * (0.8 + 0.2 * wd.sturdy)) });
   });
 });

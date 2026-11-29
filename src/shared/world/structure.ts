@@ -35,6 +35,7 @@ const COST: Record<number, Cost> = {
   [Block.RainCatcher]: { v: 0.04, h: 0.3, hang: 0.2 },
   [Block.Distiller]: { v: 0.04, h: 0.3, hang: 0.2 },
   [Block.CartBox]: { v: 0.04, h: 0.3, hang: 0.2 },
+  [Block.Ramp]: { v: 0.03, h: 0.25, hang: 0.15 },
   [Block.CartWheel]: { v: 0.03, h: 0.3, hang: 0.2 },
   [Block.CartHandle]: { v: 0.03, h: 0.2, hang: 0.2 },
   [Block.Cannon]: { v: 0.04, h: 0.25, hang: 0.2 },

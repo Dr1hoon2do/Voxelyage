@@ -7,7 +7,7 @@ import { Sim, type Target } from '../src/shared/sim';
 import { cartBoxGroupOk } from '../src/shared/systems/building';
 import { BlockStateSystem } from '../src/shared/systems/blockStates';
 import type { Ship } from '../src/shared/ships/ship';
-import { wheelBlockId } from '../src/shared/world/woods';
+import { rampBlockId, wheelBlockId } from '../src/shared/world/woods';
 import { World } from '../src/shared/world/world';
 
 const groundGen = () => (_cx: number, cy: number): Uint8Array => {
@@ -219,28 +219,34 @@ const stepGen = () => (_cx: number, cy: number, cz: number): Uint8Array => {
   return d;
 };
 
-describe('수레로 턱 오르기와 점프', () => {
-  it('손잡이를 잡고 한 칸 높은 턱(점프)을 올라가면 수레도 따라 올라온다', () => {
+describe('경사 블록으로 한 칸 턱 오르기', () => {
+  const build = (ramp: boolean) => {
     const sim = new Sim(1, { autoGenerate: true, generate: stepGen() });
     for (let cx = -1; cx <= 0; cx++) for (let cz = 0; cz <= 4; cz++) for (let cy = 1; cy <= 3; cy++) sim.world.ensureChunk(cx, cy, cz);
+    if (ramp) for (const x of [-1, 0, 1]) sim.world.setBlock(x, 40, 31, rampBlockId(0, 2)); // 남쪽(+z)으로 높아지는 경사: 턱(z 32)과 이어진다
     const Z = 22;
-    sim.world.setBlock(0, 40, Z, Block.CartBox);
-    sim.world.setBlock(0, 40, Z + 1, Block.CartBox);
-    for (const z of [0, 1]) for (const x of [-1, 1]) sim.world.setBlock(x, 40, Z + z, wheelBlockId(0, x < 0 ? 3 : 1));
+    for (const z of [0, 1]) { sim.world.setBlock(0, 40, Z + z, Block.CartBox); for (const x of [-1, 1]) sim.world.setBlock(x, 40, Z + z, wheelBlockId(0, x < 0 ? 3 : 1)); }
     sim.world.setBlock(0, 40, Z + 2, Block.CartHandle);
     const p = sim.addPlayer(0.5, 40, Z + 3.7);
-    p.yaw = 0;
     sim.use(p, { kind: 'world', id: Block.CartHandle, x: 0, y: 40, z: Z + 2, nx: 0, ny: 1, nz: 0, dist: 1 });
-    const s = sim.ships[0];
-    // 뒤(+z)로 걸어 턱(z 32)을 넘는다. 턱 앞에서는 점프한다
-    let maxY = 0;
+    return { sim, p, s: sim.ships[0] };
+  };
+  it('경사 블록을 놓으면 수레가 굴러서 한 칸 턱 위로 올라가고 뒤집히지 않는다', () => {
+    const { sim, p, s } = build(true);
+    let worstUp = 1;
     for (let i = 0; i < Math.round(14 / TICK_DT); i++) {
-      sim.tick(TICK_DT, [{ ...emptyInput(), moveZ: -1, jump: p.z > 29 && p.z < 33 }]);
-      maxY = Math.max(maxY, s.y);
+      sim.tick(TICK_DT, [{ ...emptyInput(), moveZ: -1 }]);
+      worstUp = Math.min(worstUp, s.R[4]);
     }
-    expect(p.z).toBeGreaterThan(34); // 플레이어가 턱을 넘었다
-    expect(s.z).toBeGreaterThan(32); // 수레도 턱을 넘었다
-    expect(s.y).toBeGreaterThan(40.9); // 높아진 땅 위에 올라와 있다
+    expect(p.z).toBeGreaterThan(34);
+    expect(s.z).toBeGreaterThan(33); // 수레도 턱 위에 올라왔다
+    expect(s.y).toBeGreaterThan(40.9);
+    expect(worstUp).toBeGreaterThan(0.6); // 경사를 오르며 기울지만 뒤집히지는 않는다
+  });
+  it('경사 블록이 없으면 한 칸 턱에서 막힌다 (자동으로 오르지 않는다)', () => {
+    const { sim, s } = build(false);
+    for (let i = 0; i < Math.round(14 / TICK_DT); i++) sim.tick(TICK_DT, [{ ...emptyInput(), moveZ: -1 }]);
+    expect(s.z).toBeLessThan(32.5);
   });
 });
 
@@ -345,7 +351,7 @@ describe('지나갈 수 있는 블록도 지형과는 부딪힌다', () => {
     sim.cart.release(p, sim.ships[0]);
     const s = sim.ships[0];
     for (let i = 0; i < Math.round(6 / TICK_DT); i++) sim.tick(TICK_DT, [emptyInput()]);
-    expect(s.y).toBeGreaterThan(40); // 땅(윗면 y 40) 밑으로 꺼지지 않았다
+    expect(s.y).toBeGreaterThan(39.8); // 땅(윗면 y 40) 밑으로 꺼지지 않았다 (손잡이 모양이 칸 아래쪽은 비어 있어 칸 중심이 약간 내려간다)
     expect(s.y).toBeLessThan(41.5); // 떨어져 땅에 얹혔다
   });
 });
@@ -376,7 +382,7 @@ describe('제작은 가까운 보관함의 재료도 쓴다', () => {
   });
 });
 
-describe('수레 속도, 턱 오르기 자세, 타기', () => {
+describe('수레 속도, 타기', () => {
   const speedOf = (cargoKg: number) => {
     const { sim, p, handle } = buildCart();
     sim.use(p, handle);
@@ -397,25 +403,6 @@ describe('수레 속도, 턱 오르기 자세, 타기', () => {
     expect(speedOf(120)).toBeLessThan(base * 0.75);
   });
 
-  it('턱을 오를 때 수레는 수평을 유지하고 뒤집히지 않는다', () => {
-    const sim = new Sim(1, { autoGenerate: true, generate: stepGen() });
-    for (let cx = -1; cx <= 0; cx++) for (let cz = 0; cz <= 4; cz++) for (let cy = 1; cy <= 3; cy++) sim.world.ensureChunk(cx, cy, cz);
-    const Z = 22;
-    for (const z of [0, 1]) { sim.world.setBlock(0, 40, Z + z, Block.CartBox); for (const x of [-1, 1]) sim.world.setBlock(x, 40, Z + z, wheelBlockId(0, x < 0 ? 3 : 1)); }
-    sim.world.setBlock(0, 40, Z + 2, Block.CartHandle);
-    const p = sim.addPlayer(0.5, 40, Z + 3.7);
-    sim.use(p, { kind: 'world', id: Block.CartHandle, x: 0, y: 40, z: Z + 2, nx: 0, ny: 1, nz: 0, dist: 1 });
-    const s = sim.ships[0];
-    let worstUp = 1;
-    for (let i = 0; i < Math.round(14 / TICK_DT); i++) {
-      sim.tick(TICK_DT, [{ ...emptyInput(), moveZ: -1, jump: p.z > 29 && p.z < 33 }]);
-      worstUp = Math.min(worstUp, s.R[4]); // 위쪽 축이 얼마나 위를 향하나 (1 = 수평)
-    }
-    expect(s.z).toBeGreaterThan(33);
-    expect(s.y).toBeGreaterThan(40.9);
-    expect(worstUp).toBeGreaterThan(0.9); // 25도 넘게 기울지 않았다
-  });
-
   it('속이 빈 수레 상자 안에 서 있으면 수레와 함께 움직인다', () => {
     const { sim, p, handle } = buildCart();
     sim.use(p, handle);
@@ -423,7 +410,7 @@ describe('수레 속도, 턱 오르기 자세, 타기', () => {
     sim.cart.release(p, s);
     const rider = sim.addPlayer(s.x, s.y + 1.5, s.z); // 상자 위에서 떨어져 안에 선다
     for (let i = 0; i < Math.round(3 / TICK_DT); i++) sim.tick(TICK_DT, [emptyInput(), emptyInput()]);
-    expect(rider.y).toBeGreaterThan(s.y - 0.2); // 바닥판 위에 서 있다 (땅까지 안 떨어졌다)
+    expect(rider.y).toBeGreaterThan(40.2); // 바닥판 위에 서 있다 (땅 높이 40 보다 위)
     expect(rider.y).toBeLessThan(s.y + 1.2);
   });
 });

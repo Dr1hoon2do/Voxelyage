@@ -7,7 +7,8 @@
  * - 잠들기는 우리가 정하고(SleepManager), 여기서는 엔진 몸체를 재우고 깨운다.
  */
 import RAPIER from '@dimforge/rapier3d-compat';
-import { FACING_VEC, facingOf } from '../world/blockmodels';
+import { BLOCK_HULL, BLOCK_MODEL, FACING_VEC, facingOf } from '../world/blockmodels';
+import { PART_OF, WHEEL_SIDE, WHEEL_SPEC } from '../world/woods';
 import { BLOCK_BASE, Block, BLOCK_ENTITY, BLOCK_MASS } from '../world/blocks';
 import { CONFIG } from '../core/config';
 import { PASSABLE_GROUPS, WORLD_GROUPS } from './groups';
@@ -30,9 +31,6 @@ export interface ShipRec {
   fixed: boolean;
   watch: WatchSlot;
 }
-
-/** 수레 바퀴 충돌 상자 모서리의 둥글림 반지름 (m) */
-const WHEEL_ROUND = 0.07;
 
 export class ShipBodies {
   private readonly recs = new Map<Ship, ShipRec>();
@@ -167,6 +165,8 @@ export class ShipBodies {
       ids[x - s.minX + W * (z - s.minZ + D * (y - s.minY))] = s.body.getBlock(x, y, z);
     }
     const C = CONFIG.ship;
+    // 바퀴 달린 구조물은 바퀴로 구르므로 나머지 블록의 마찰을 거의 없앤다 (상자 모서리가 경사에 걸리지 않게). 바퀴가 없으면 땅에 끌린다
+    const bodyFriction = s.wheels.length > 0 ? CONFIG.cart.bodyFriction : C.friction;
     // 이 힘보다 센 접촉만 충격 이벤트로 받는다 (가만히 놓여 있는 접촉은 몸체 무게만큼의 힘이라 이벤트가 쏟아지지 않게)
     const eventThreshold = s.mass * C.gravity * 1.5;
     for (const [x, y, z, dx, dy, dz] of mergeBoxes(ids, W, H, D)) {
@@ -175,34 +175,84 @@ export class ShipBodies {
       if (BLOCK_BASE[id] === Block.CartBox) {
         for (let iy = 0; iy < dy; iy++)
           for (let iz = 0; iz < dz; iz++)
-            for (let ix = 0; ix < dx; ix++) this.addCartShell(s, rec, ids, W, D, x + ix, y + iy, z + iz, id, C.friction, eventThreshold);
+            for (let ix = 0; ix < dx; ix++) this.addCartShell(s, rec, ids, W, D, x + ix, y + iy, z + iz, id, bodyFriction, eventThreshold);
         continue;
       }
-      // 수레: 바퀴는 얇고 마찰이 거의 없고, 상자는 바닥에서 조금 띄워 바퀴만 땅에 닿게 한다
-      let hx = dx / 2, hy = dy / 2, hz = dz / 2, oy = 0;
-      let friction = C.friction;
-      let ox = 0, oz = 0;
+      // 바퀴: 칸 하나마다 둥근 원통 충돌 (칸의 붙은 쪽 끝에 얇게, 차축이 칸 바닥에서 a 높이). 마찰이 거의 없고, 둥근 단면이라 요철과 청크 이음매에 걸리지 않는다
       if (BLOCK_BASE[id] === Block.CartWheel) {
-        // 바퀴는 칸의 붙은 쪽 끝에 얇게 붙어 있다 (모델과 같게). 북·남향은 z 가 얇고, 동·서향은 x 가 얇다
         const f = facingOf(id);
         const out = FACING_VEC[f];
-        if (f % 2 === 1) {
-          hx = Math.min(hx, 0.1);
-          if (dx === 1) ox = -out[0] * 0.4;
-        } else {
-          hz = Math.min(hz, 0.1);
-          if (dz === 1) oz = -out[1] * 0.4;
-        }
-        friction = CONFIG.cart.wheelFriction;
-      } else if (BLOCK_BASE[id] === Block.CartBox || BLOCK_BASE[id] === Block.CartHandle) {
-        // 상자와 손잡이는 바닥에서 조금 띄워 바퀴만 땅에 닿게 한다 (손잡이는 닿아도 끌리지 않게 마찰도 거의 없다)
-        hy -= 0.125;
-        oy = 0.125;
-        if (BLOCK_BASE[id] === Block.CartHandle) friction = CONFIG.cart.wheelFriction;
+        const spec = WHEEL_SPEC[PART_OF[id]?.size ?? 1];
+        const q = f % 2 === 1 ? { x: 0, y: 0, z: Math.SQRT1_2, w: Math.SQRT1_2 } : { x: Math.SQRT1_2, y: 0, z: 0, w: Math.SQRT1_2 }; // 원통 축(기본 y)을 x 또는 z 로 눕힌다
+        for (let iy = 0; iy < dy; iy++)
+          for (let iz = 0; iz < dz; iz++)
+            for (let ix = 0; ix < dx; ix++) {
+              const desc = RAPIER.ColliderDesc.cylinder(0.1, spec.R)
+                .setRotation(q)
+                .setTranslation(s.minX + x + ix + 0.5 - s.comX - out[0] * WHEEL_SIDE, s.minY + y + iy + spec.a - s.comY, s.minZ + z + iz + 0.5 - s.comZ - out[1] * WHEEL_SIDE)
+                .setMass(BLOCK_MASS[id])
+                .setFriction(CONFIG.cart.wheelFriction)
+                .setFrictionCombineRule(RAPIER.CoefficientCombineRule.Min)
+                .setRestitution(0)
+                .setRestitutionCombineRule(RAPIER.CoefficientCombineRule.Min)
+                .setActiveEvents(RAPIER.ActiveEvents.CONTACT_FORCE_EVENTS)
+                .setContactForceEventThreshold(eventThreshold)
+                .setCollisionGroups(WORLD_GROUPS);
+              const col = this.world.createCollider(desc, rec.body);
+              rec.colliders.push(col);
+              this.registry.set(col.handle, { kind: 'ship', ship: s });
+            }
+        continue;
       }
-      // 바퀴는 모서리를 둥글게 해서 지형 청크 이음매(같은 높이의 직육면체 사이 틈)에 걸리지 않고 미끄러지게 한다
-      const rr = BLOCK_BASE[id] === Block.CartWheel ? WHEEL_ROUND : 0;
-      const shape = rr > 0 ? RAPIER.ColliderDesc.roundCuboid(Math.max(0.01, hx - rr), Math.max(0.01, hy - rr), Math.max(0.01, hz - rr), rr) : RAPIER.ColliderDesc.cuboid(hx, hy, hz);
+      // 경사 블록: 칸마다 매끈한 쐐기 (볼록 껍질)
+      if (BLOCK_BASE[id] === Block.Ramp && BLOCK_HULL[id]) {
+        for (let iy = 0; iy < dy; iy++)
+          for (let iz = 0; iz < dz; iz++)
+            for (let ix = 0; ix < dx; ix++) {
+              const hull = BLOCK_HULL[id]!;
+              const pts = new Float32Array(hull.length);
+              for (let i = 0; i < hull.length; i += 3) {
+                pts[i] = s.minX + x + ix - s.comX + hull[i];
+                pts[i + 1] = s.minY + y + iy - s.comY + hull[i + 1];
+                pts[i + 2] = s.minZ + z + iz - s.comZ + hull[i + 2];
+              }
+              const shape = RAPIER.ColliderDesc.convexHull(pts);
+              if (!shape) continue;
+              const col = this.world.createCollider(
+                shape.setMass(BLOCK_MASS[id]).setFriction(bodyFriction).setFrictionCombineRule(RAPIER.CoefficientCombineRule.Min).setRestitution(0).setRestitutionCombineRule(RAPIER.CoefficientCombineRule.Min)
+                  .setActiveEvents(RAPIER.ActiveEvents.CONTACT_FORCE_EVENTS).setContactForceEventThreshold(eventThreshold).setCollisionGroups(WORLD_GROUPS),
+                rec.body,
+              );
+              rec.colliders.push(col);
+              this.registry.set(col.handle, { kind: 'ship', ship: s });
+            }
+        continue;
+      }
+      // 손잡이: 모델의 팔과 막대(얇은 상자들)만 충돌한다. 칸 전체가 막으면 경사나 턱에서 걸린다. 마찰도 거의 없다
+      if (BLOCK_BASE[id] === Block.CartHandle && BLOCK_MODEL[id]) {
+        const boxes = BLOCK_MODEL[id]!;
+        for (let iy = 0; iy < dy; iy++)
+          for (let iz = 0; iz < dz; iz++)
+            for (let ix = 0; ix < dx; ix++)
+              for (const b of boxes) {
+                const desc = RAPIER.ColliderDesc.cuboid((b.x1 - b.x0) / 32, (b.y1 - b.y0) / 32, (b.z1 - b.z0) / 32)
+                  .setTranslation(s.minX + x + ix - s.comX + (b.x0 + b.x1) / 32, s.minY + y + iy - s.comY + (b.y0 + b.y1) / 32, s.minZ + z + iz - s.comZ + (b.z0 + b.z1) / 32)
+                  .setMass(BLOCK_MASS[id] / boxes.length)
+                  .setFriction(CONFIG.cart.wheelFriction)
+                  .setFrictionCombineRule(RAPIER.CoefficientCombineRule.Min)
+                  .setRestitution(0)
+                  .setActiveEvents(RAPIER.ActiveEvents.CONTACT_FORCE_EVENTS)
+                  .setContactForceEventThreshold(eventThreshold)
+                  .setCollisionGroups(PASSABLE_GROUPS);
+                const col = this.world.createCollider(desc, rec.body);
+                rec.colliders.push(col);
+                this.registry.set(col.handle, { kind: 'ship', ship: s });
+              }
+        continue;
+      }
+      const hx = dx / 2, hy = dy / 2, hz = dz / 2, oy = 0, friction = bodyFriction;
+      const ox = 0, oz = 0;
+      const shape = RAPIER.ColliderDesc.cuboid(hx, hy, hz);
       const desc = shape
         .setTranslation(s.minX + x + dx / 2 - s.comX + ox, s.minY + y + dy / 2 - s.comY + oy, s.minZ + z + dz / 2 - s.comZ + oz)
         .setMass(BLOCK_MASS[id] * dx * dy * dz)
@@ -248,12 +298,12 @@ export class ShipBodies {
       rec.colliders.push(col);
       this.registry.set(col.handle, { kind: 'ship', ship: s });
     };
-    add(0.5, 0.375, 0.5, 0.5, 0.125, 0.5, m * 0.5); // 바닥판 (바닥에서 4/16 띄움, 두께 4/16)
+    add(0.5, 0.125, 0.5, 0.5, 0.125, 0.5, m * 0.5); // 바닥판 (칸 맨 아래까지, 두께 4/16)
     const T = 0.0625; // 벽 반두께 (2/16 의 절반)
-    if (!neighbor(-1, 0)) add(T, 0.75, 0.5, T, 0.25, 0.5, m * 0.125);
-    if (!neighbor(1, 0)) add(1 - T, 0.75, 0.5, T, 0.25, 0.5, m * 0.125);
-    if (!neighbor(0, -1)) add(0.5, 0.75, T, 0.5, 0.25, T, m * 0.125);
-    if (!neighbor(0, 1)) add(0.5, 0.75, 1 - T, 0.5, 0.25, T, m * 0.125);
+    if (!neighbor(-1, 0)) add(T, 0.625, 0.5, T, 0.375, 0.5, m * 0.125);
+    if (!neighbor(1, 0)) add(1 - T, 0.625, 0.5, T, 0.375, 0.5, m * 0.125);
+    if (!neighbor(0, -1)) add(0.5, 0.625, T, 0.5, 0.375, T, m * 0.125);
+    if (!neighbor(0, 1)) add(0.5, 0.625, 1 - T, 0.5, 0.375, T, m * 0.125);
   }
 
   private push(s: Ship, rec: ShipRec): void {

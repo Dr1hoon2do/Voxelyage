@@ -10,7 +10,7 @@
  * 도구 머리 피해는 아직 도구 종류별 임시 값이다 (개별 도구와 부품은 다음 단계에서 대체한다).
  */
 import { BLOCK_BASE, Block } from './blocks';
-import { BLOCKS_PER_WOOD, WOODS, partOfIndex, cartBlockId, cartItemId } from './woods';
+import { BLOCK_PARTS, WOODS, cartBlockId, cartItemId } from './woods';
 import { CONFIG } from '../core/config';
 import { Item } from '../gameplay/items';
 import { reduceDamage } from './damage';
@@ -71,6 +71,7 @@ const M: Record<number, MaterialInfo> = {
   [Block.Distiller]: { tag: 'stone', hp: 200, hardness: 10, strength: 0, brittle: 1, toughness: legacy(70), yield: [Item.Distiller, 1] },
   [Block.CartBox]: { tag: 'wood', hp: 100, hardness: 10, strength: 0, brittle: 2, toughness: legacy(30), yield: [Item.CartBox, 1] },
   [Block.CartWheel]: { tag: 'wood', hp: 80, hardness: 8, strength: 0, brittle: 2, toughness: legacy(25), yield: [Item.CartWheel, 1] },
+  [Block.Ramp]: { tag: 'wood', hp: 80, hardness: 8, strength: 0, brittle: 2, toughness: legacy(25), yield: [Item.CartBox, 1] },
   [Block.CartHandle]: { tag: 'wood', hp: 40, hardness: 5, strength: 0, brittle: 2, toughness: legacy(15), yield: [Item.CartHandle, 1] },
   [Block.Stove]: { tag: 'stone', hp: 200, hardness: 10, strength: 0, brittle: 1, toughness: legacy(70), yield: [Item.Stove, 1] },
   // 자갈: 블록은 드랍하지 않고, 누적 피해 25%마다 부싯돌이 1개씩 (총 4개)
@@ -96,12 +97,11 @@ export const MATERIAL: (MaterialInfo | undefined)[] = [];
 for (let i = 0; i < 256; i++) MATERIAL[i] = M[BLOCK_BASE[i]];
 // 수레 블록은 나무 종류마다 튼튼함과 드랍 아이템이 다르다 (woods.ts)
 WOODS.forEach((wd, w) => {
-  for (let i = 0; i < BLOCKS_PER_WOOD; i++) {
-    const p = partOfIndex(i);
+  BLOCK_PARTS.forEach((part, i) => {
     const id = cartBlockId(w, i);
     const base = M[BLOCK_BASE[id]]!;
-    MATERIAL[id] = { ...base, hp: Math.round(base.hp * wd.sturdy), toughness: base.toughness * wd.sturdy, yield: [cartItemId(w, p), 1] };
-  }
+    MATERIAL[id] = { ...base, hp: Math.round(base.hp * wd.sturdy), toughness: base.toughness * wd.sturdy, yield: [cartItemId(w, part.item), 1] };
+  });
 });
 
 /**

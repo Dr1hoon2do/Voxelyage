@@ -6,7 +6,7 @@
  */
 import RAPIER from '@dimforge/rapier3d-compat';
 import { BLOCK_SOLID } from '../world/blocks';
-import { BLOCK_COLLIDER } from '../world/blockmodels';
+import { BLOCK_COLLIDER, BLOCK_HULL } from '../world/blockmodels';
 import { isLeafBlock } from '../world/blocks';
 import { LEAF_GROUPS } from './groups';
 import { CONFIG } from '../core/config';
@@ -118,10 +118,16 @@ export class TerrainColliders {
     let anyLeaf = false;
     let any = false;
     const small: number[] = []; // 칸보다 작은 충돌 모양을 가진 블록의 칸 번호
+    const hulls: number[] = []; // 경사처럼 볼록한 모양(껍질)으로 충돌하는 블록의 칸 번호
     const d = c.data;
     for (let i = 0; i < 4096; i++) {
       const id = d[i];
       if (id && BLOCK_SOLID[id] === 1) {
+        if (BLOCK_HULL[id]) {
+          hulls.push(i);
+          any = true;
+          continue;
+        }
         if (BLOCK_COLLIDER[id]) {
           small.push(i);
           any = true;
@@ -177,6 +183,20 @@ export class TerrainColliders {
           this.registry.set(col.handle, { kind: 'terrain', key: c.k });
         }
       }
+    }
+    for (const i of hulls) {
+      const bx = i & 15, bz = (i >> 4) & 15, by = i >> 8;
+      const hull = BLOCK_HULL[d[i]]!;
+      const pts = new Float32Array(hull.length);
+      for (let k = 0; k < hull.length; k += 3) {
+        pts[k] = bx + hull[k];
+        pts[k + 1] = by + hull[k + 1];
+        pts[k + 2] = bz + hull[k + 2];
+      }
+      const shape = RAPIER.ColliderDesc.convexHull(pts);
+      if (!shape) continue;
+      const col = this.world.createCollider(shape.setFriction(CONFIG.ship.friction).setFrictionCombineRule(RAPIER.CoefficientCombineRule.Min).setRestitution(0).setRestitutionCombineRule(RAPIER.CoefficientCombineRule.Min), body);
+      this.registry.set(col.handle, { kind: 'terrain', key: c.k });
     }
     this.recs.set(c.k, { body, used: this.tick });
   }
