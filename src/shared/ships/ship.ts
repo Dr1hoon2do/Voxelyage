@@ -895,6 +895,7 @@ export class Ship {
       const nW = this.wheels.length / 3;
       const per = this.mass / nW;
       let touching = 0;
+      let rollX = 0, rollZ = 0; // 닿은 바퀴들이 구르는 방향(첫 바퀴 기준)
       for (let i = 0; i < this.wheels.length; i += 3) {
         const lx = this.wheels[i] + 0.5 - comX, ly = this.wheels[i + 1] + 0.5 - comY, lz = this.wheels[i + 2] + 0.5 - comZ;
         const rx = R[0] * lx + R[1] * ly + R[2] * lz, ry = R[3] * lx + R[4] * ly + R[5] * lz, rz = R[6] * lx + R[7] * ly + R[8] * lz;
@@ -905,6 +906,10 @@ export class Ship {
         const al = Math.hypot(ax, az) || 1;
         const ux = ax / al, uz = az / al;
         const fx0 = -uz, fz0 = ux; // 구르는 방향
+        if (touching === 1) {
+          rollX = fx0;
+          rollZ = fz0;
+        }
         // 바퀴 자리의 속도 (몸체 속도 + 회전)
         const vx = this.vx + (this.wy * rz - this.wz * ry);
         const vz = this.vz + (this.wx * ry - this.wy * rx);
@@ -918,6 +923,17 @@ export class Ship {
         Ty += rz * fx - rx * fz; // 수평 회전만 (옆으로 기울이지는 않는다)
       }
       if (touching) Ty += -this.mass * this.radius * this.radius * 0.3 * K.yawDamp * this.wy * (touching / nW);
+      // 바퀴가 구르는 방향이 끄는 방향과 어긋나 있으면 수레를 돌려 맞춘다 (바퀴만 서로 나란하면 어느 면에 붙였든 굴러가게)
+      const pl = Math.hypot(this.pullFx, this.pullFz);
+      if (touching && pl > 1e-6) {
+        const px = this.pullFx / pl, pz = this.pullFz / pl;
+        // 구르는 방향은 손잡이가 있는 쪽을 향하게 잡는다 (손잡이가 앞이 되도록 돌린다). 손잡이가 구르는 방향의 옆이면 끄는 방향 쪽으로
+        const hxr = this.pullX - this.x, hzr = this.pullZ - this.z;
+        const dh = rollX * hxr + rollZ * hzr;
+        const sgn = Math.abs(dh) > 0.3 ? (dh >= 0 ? 1 : -1) : rollX * px + rollZ * pz >= 0 ? 1 : -1;
+        const fx = rollX * sgn, fz = rollZ * sgn;
+        Ty += this.mass * this.radius * this.radius * 0.3 * K.steer * (fz * px - fx * pz);
+      }
     }
     out[0] = Fx;
     out[1] = Fy;

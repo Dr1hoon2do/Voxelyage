@@ -81,14 +81,13 @@ describe('수레 끌기', () => {
     expect(p.cart).toBe(s.id);
   });
 
-  it('바퀴가 없으면 땅에 끌려서 거의 못 움직이고, 플레이어도 손잡이에서 멀어지지 못한다', () => {
+  it('바퀴가 없으면 땅에 끌려서 거의 못 움직인다', () => {
     const { sim, p, handle } = buildCart(false);
     sim.use(p, handle);
     const s = sim.ships[0];
     const z0 = s.z;
     walk(sim, 3, -1);
     expect(s.z - z0).toBeLessThan(2.5);
-    expect(Math.hypot(p.x - s.x, p.z - s.z)).toBeLessThan(5);
   });
 
   it('짐이 300kg을 넘으면 못 끈다', () => {
@@ -106,12 +105,12 @@ describe('수레 끌기', () => {
     expect(s.z - z0).toBeLessThan(1.5);
   });
 
-  it('짐 무게 단계: 150kg까지 편함, 300kg까지 힘이 35% 줄고, 넘으면 못 끈다', () => {
+  it('짐 무게: 300kg 까지는 끌 수 있고 넘으면 못 끈다 (그 아래는 무게만큼 물리로 느려진다)', () => {
     const { sim } = buildCart();
     expect(sim.cart.pullScale(150)).toBe(1);
-    expect(sim.cart.pullScale(151)).toBeCloseTo(0.65, 9);
-    expect(sim.cart.pullScale(300)).toBeCloseTo(0.65, 9);
-    expect(sim.cart.pullScale(301)).toBe(0);
+    expect(sim.cart.pullScale(151)).toBe(1); // 150kg 를 넘어도 힘을 따로 깎지 않는다
+    expect(sim.cart.pullScale(300)).toBe(1);
+    expect(sim.cart.pullScale(301)).toBe(0); // 사람 힘의 한계
   });
 
   it('손잡이를 잡으면 달리기를 못 하고(점프는 된다), 상자 칸은 50kg까지 담긴다', () => {
@@ -302,5 +301,36 @@ describe('가만히 두어 잠든 수레도 잡고 끌면 깨어나 움직인다
     const z0 = s.z;
     walk(sim, 4, -1);
     expect(s.z - z0).toBeGreaterThan(3);
+  });
+});
+
+describe('바퀴가 서로 나란하면 어느 면에 붙였든 굴러간다', () => {
+  it('바퀴 축이 수레 길이 방향(끄는 방향)과 같아도 수레가 돌아서 굴러 따라온다', () => {
+    const sim = new Sim(1, { autoGenerate: true, generate: groundGen() });
+    for (let cx = -4; cx <= 4; cx++) for (let cz = 0; cz <= 6; cz++) for (let cy = 1; cy <= 3; cy++) sim.world.ensureChunk(cx, cy, cz);
+    const Z = 20;
+    for (const z of [0, 1]) {
+      sim.world.setBlock(0, 40, Z + z, Block.CartBox);
+      sim.world.setBlock(-1, 40, Z + z, wheelBlockId(0, 0)); // 북향 바퀴 (축이 z): 길이 방향으로는 안 구르는 바퀴
+      sim.world.setBlock(1, 40, Z + z, wheelBlockId(0, 0));
+    }
+    sim.world.setBlock(0, 40, Z + 2, Block.CartHandle);
+    const p = sim.addPlayer(0.5, 40, Z + 3.7);
+    p.yaw = 0;
+    sim.use(p, { kind: 'world', id: Block.CartHandle, x: 0, y: 40, z: Z + 2, nx: 0, ny: 1, nz: 0, dist: 1 });
+    const s = sim.ships[0];
+    walk(sim, 8, -1);
+    expect(p.cart).toBe(s.id); // 놓치지 않았다
+    expect(Math.hypot(s.x, s.z - (Z + 1))).toBeGreaterThan(8); // 한참 끌려왔다
+  });
+
+  it('가만히 서서 손잡이를 잡고 있어도 수레 쪽으로 걸어갈 수 있다(완전히 막히지 않는다)', () => {
+    const { sim, p, handle } = buildCart();
+    sim.use(p, handle);
+    const s = sim.ships[0];
+    p.z = s.z + 5; // 줄이 끝까지 당겨진 거리에서 시작
+    const z0 = p.z;
+    walk(sim, 2, 1); // 수레 쪽(-z)으로 걷는다
+    expect(z0 - p.z).toBeGreaterThan(1);
   });
 });

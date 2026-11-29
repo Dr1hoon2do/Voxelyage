@@ -21,12 +21,15 @@ export class CartSystem {
     return this.sim.blockStates.cargoKg(ship.body);
   }
 
-  /** 짐 무게로 정해지는 끄는 힘 배율: 1 편함, 0.65 힘듦, 0 못 끎 */
+  /** 사람 힘의 한계: 짐이 기준 무게의 hard 배(300kg)를 넘으면 못 끈다 (1 끌 수 있음, 0 못 끎). 그 아래는 무게가 물리로 그대로 느려짐을 만든다 (massScale) */
   pullScale(kg: number): number {
-    const K = CONFIG.cart, base = CONFIG.inventory.base;
-    if (kg <= base * K.comfort) return 1;
-    if (kg <= base * K.hard) return K.slowScale;
-    return 0;
+    return kg <= CONFIG.inventory.base * CONFIG.cart.hard ? 1 : 0;
+  }
+
+  /** 짐이 실려 무거워진 만큼 같은 힘으로는 덜 가속된다: 몸체 질량 / (몸체 질량 + 짐 질량). 짐 1kg = 1/kgPerUnit 질량 단위 */
+  massScale(ship: Ship): number {
+    const cargo = this.cargoKg(ship) / CONFIG.cart.kgPerUnit;
+    return ship.mass / (ship.mass + cargo);
   }
 
   /** 손잡이를 잡는다 */
@@ -80,7 +83,7 @@ export class CartSystem {
         const vhz = ship.vz + (ship.wx * rY - ship.wy * rX);
         ax = K.follow * e * (dx / dist) - K.damping * vhx;
         az = K.follow * e * (dz / dist) - K.damping * vhz;
-        const amax = K.maxAccel * scale;
+        const amax = K.maxAccel * scale * this.massScale(ship);
         const al = Math.hypot(ax, az);
         if (al > amax) {
           ax = (ax / al) * amax;
@@ -122,6 +125,7 @@ export class CartSystem {
     const h = ship.localToWorld(cx + 0.5, cy + 0.5, cz + 0.5, tmp);
     const e = Math.hypot(p.x - h.x, p.z - h.z) - K.hold;
     if (e <= K.leash) return 1;
-    return Math.max(0, 1 - (e - K.leash) / (K.leashMax - K.leash));
+    // 완전히 멈추지는 않는다: 줄이 끝까지 당겨져도 천천히는 걸을 수 있어야 수레 쪽으로 돌아가거나 방향을 틀 수 있다
+    return Math.max(K.leashFloor, 1 - (e - K.leash) / (K.leashMax - K.leash));
   }
 }
