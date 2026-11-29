@@ -317,6 +317,10 @@ export class Game implements InputHost {
     }
     if (!t) return;
     const r = sim.placeHeld(p, t);
+    if (r === 'ok' && sim.building.assembledNote) {
+      this.hud.toast(sim.building.assembledNote, 'good'); // 바퀴나 손잡이를 이어 붙여 저절로 구조물이 됐다
+      sim.building.assembledNote = '';
+    }
     if (r === 'ok') {
       // 방향이 있는 블록은 어느 쪽을 향해 놓였는지 알려 준다
       const body = t.kind === 'ship' ? t.ship!.body : sim.world;

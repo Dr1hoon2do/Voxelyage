@@ -9,6 +9,7 @@ import { BLOCK_HIDDEN } from '../../shared/world/blocks';
 import { meshChunk } from '../../shared/world/mesher';
 import type { RopeKind } from '../../shared/ships/sailRig';
 import { OarViews } from './oarView';
+import { WheelViews } from './wheelView';
 import { SailViews } from './sailView';
 import type { Ship } from '../../shared/ships/ship';
 import type { Sim } from '../../shared/sim';
@@ -23,6 +24,7 @@ interface View {
   initialised: boolean;
   sails: SailViews;
   oars: OarViews;
+  wheels: WheelViews;
 }
 
 const qa = new THREE.Quaternion();
@@ -85,7 +87,7 @@ export class ShipViews {
       if (!v) {
         const group = new THREE.Group();
         this.scene.add(group);
-        v = { ship, group, meshes: new Map(), mask: null, maskVersion: -1, initialised: false, sails: new SailViews(group), oars: new OarViews(group) };
+        v = { ship, group, meshes: new Map(), mask: null, maskVersion: -1, initialised: false, sails: new SailViews(group), oars: new OarViews(group), wheels: new WheelViews(group) };
         this.views.set(ship.id, v);
       }
       v.ship = ship;
@@ -103,6 +105,7 @@ export class ShipViews {
       );
       v.group.updateMatrixWorld(true);
       v.oars.update(ship, dt);
+      v.wheels.update(ship, dt);
       v.sails.update(ship, wind.x * ws, wind.z * ws, holding && holding.ship === ship.id ? holding : undefined);
     }
     for (const [id, v] of this.views) {
@@ -160,6 +163,7 @@ export class ShipViews {
   private disposeView(v: View): void {
     v.sails.dispose();
     v.oars.dispose();
+    v.wheels.dispose();
     for (const m of v.meshes.values()) m.geometry.dispose();
     v.mask?.geometry.dispose();
     this.scene.remove(v.group);

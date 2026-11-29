@@ -116,7 +116,8 @@ WOODS.forEach((wd, w) => {
   BLOCK_PARTS.forEach((part, i) => {
     const mass = (part.kind === 'wheel' ? WHEEL_MASS[part.size] : PART_MASS[part.kind]) * wd.weight;
     const name = part.kind === 'wheel' ? WHEEL_SPEC[part.size].name : ITEM_PART_NAME[part.item];
-    BLOCK_INFO[cartBlockId(w, i)] = { name: `${wd.name} ${name}`, hex: shade(wd.color, PART_SHADE[part.kind]), solid: true, craft: true, mass, hardness: part.kind === 'box' ? 0.3 : 0.25 };
+    // 경사 블록은 땅에 까는 길이라 구조물로 조립되지 않는다 (옆에 세운 수레가 경사를 끌고 가지 않게)
+    BLOCK_INFO[cartBlockId(w, i)] = { name: `${wd.name} ${name}`, hex: shade(wd.color, PART_SHADE[part.kind]), solid: true, craft: part.kind !== 'ramp', mass, hardness: part.kind === 'box' ? 0.3 : 0.25 };
   });
 });
 
@@ -147,6 +148,7 @@ BLOCK_ENTITY[Block.Sail] = BLOCK_ENTITY[Block.Vane] = BLOCK_ENTITY[Block.Oar] = 
 /** 따로 그리는 엔티티 블록(돛, 풍향계, 노): 선박 메시에서 뺀다. 수레 손잡이는 걸리지 않고 지나갈 뿐 일반 블록처럼 그린다 */
 export const BLOCK_HIDDEN = new Uint8Array(256);
 BLOCK_HIDDEN[Block.Sail] = BLOCK_HIDDEN[Block.Vane] = BLOCK_HIDDEN[Block.Oar] = 1;
+WOODS.forEach((_, w) => BLOCK_PARTS.forEach((part, i) => { if (part.kind === 'wheel') BLOCK_HIDDEN[cartBlockId(w, i)] = 1; })); // 바퀴는 따로 그려 돌린다 (client/render/wheelView.ts)
 WOODS.forEach((_, w) => {
   BLOCK_PARTS.forEach((part, i) => {
     if (part.kind === 'handle') BLOCK_ENTITY[cartBlockId(w, i)] = 1; // 수레 손잡이는 걸리지 않고 지나갈 수 있다

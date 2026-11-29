@@ -197,15 +197,20 @@ describe('이어 붙은 수레 상자는 용량을 합쳐 쓴다', () => {
 });
 
 describe('수레 바퀴는 누른 면에 붙는다', () => {
-  it('상자의 동쪽 면을 누르면 동향, 남쪽 면을 누르면 남향 바퀴가 놓인다', () => {
+  it('상자의 동쪽 면을 누르면 동향, 서쪽 면을 누르면 서향 바퀴가 놓인다', () => {
     const { sim, p } = buildCart(false);
     const Z = 20;
     const click = (x: number, z: number, nx: number, nz: number): Target => ({ kind: 'world', id: Block.CartBox, x, y: 40, z, nx, ny: 0, nz, dist: 1 });
-    expect(sim.building.placeAt(click(0, Z, 1, 0), Block.CartWheel, p)).toBe(true);
-    expect(sim.world.getBlock(1, 40, Z)).toBe(wheelBlockId(0, 1));
-    expect(sim.building.placeAt(click(0, Z, -1, 0), Block.CartWheel, p)).toBe(true);
-    expect(sim.world.getBlock(-1, 40, Z)).toBe(wheelBlockId(0, 3));
-    expect(sim.building.placeAt(click(0, Z + 1, 0, 1), Block.CartWheel, p)).toBe(false); // 그 자리는 손잡이가 있다
+    expect(sim.building.placeAt(click(0, Z, 1, 0), Block.CartWheel, p)).toBe(true); // 바퀴를 이어 붙이면 구조물로 조립된다
+    const s = sim.ships[0];
+    const wheelIds: number[] = [];
+    for (let i = 0; i < s.wheels.length; i += 3) wheelIds.push(s.body.getBlock(s.wheels[i], s.wheels[i + 1], s.wheels[i + 2]));
+    expect(wheelIds).toEqual([wheelBlockId(0, 1)]); // 동향
+    // 이미 구조물이 된 수레의 서쪽 면에도 놓을 수 있다
+    const bx = s.solid; let box: [number, number, number] | null = null;
+    for (let i = 0; i < bx.length; i += 3) if (s.body.getBlock(bx[i], bx[i + 1], bx[i + 2]) === Block.CartBox) { box = [bx[i], bx[i + 1], bx[i + 2]]; break; }
+    expect(sim.building.placeAt({ kind: 'ship', ship: s, id: Block.CartBox, x: box![0], y: box![1], z: box![2], nx: -1, ny: 0, nz: 0, dist: 1 }, Block.CartWheel, p)).toBe(true);
+    expect(s.body.getBlock(box![0] - 1, box![1], box![2])).toBe(wheelBlockId(0, 3)); // 서향
   });
 });
 
@@ -412,5 +417,56 @@ describe('수레 속도, 타기', () => {
     for (let i = 0; i < Math.round(3 / TICK_DT); i++) sim.tick(TICK_DT, [emptyInput(), emptyInput()]);
     expect(rider.y).toBeGreaterThan(40.2); // 바닥판 위에 서 있다 (땅 높이 40 보다 위)
     expect(rider.y).toBeLessThan(s.y + 1.2);
+  });
+});
+
+describe('구조물 전용 블록을 이어 붙이면 알아서 조립된다', () => {
+  it('상자 옆에 바퀴를 놓으면 바퀴 달린 구조물이 되고, 바퀴 없이 손잡이만으로는 안 된다', () => {
+    const { sim, p } = buildCart(false);
+    const Z = 20;
+    const click = (x: number, z: number, nx: number, nz: number): Target => ({ kind: 'world', id: Block.CartBox, x, y: 40, z, nx, ny: 0, nz, dist: 1 });
+    // 바퀴 없이 상자 둘과 손잡이: 아직 땅 위 블록이다
+    expect(sim.ships).toHaveLength(0);
+    // 바퀴를 상자 옆면에 붙이면 이어진 덩어리가 구조물로 조립된다
+    expect(sim.building.placeAt(click(0, Z, 1, 0), Block.CartWheel, p)).toBe(true);
+    expect(sim.ships).toHaveLength(1);
+    expect(sim.ships[0].wheels.length / 3).toBe(1);
+    expect(sim.building.assembledNote).toContain('조립');
+    expect(sim.world.getBlock(0, 40, Z)).toBe(0); // 월드의 블록은 구조물로 옮겨졌다
+  });
+
+  it('바퀴 없이 단독으로 놓은 바퀴나 이어진 블록이 없는 바퀴는 그냥 블록이다', () => {
+    const sim = new Sim(1, { autoGenerate: true, generate: groundGen() });
+    for (let cx = -1; cx <= 0; cx++) for (let cz = 0; cz <= 1; cz++) sim.world.ensureChunk(cx, 2, cz);
+    const p = sim.addPlayer(9.5, 40, 9.5);
+    const ground: Target = { kind: 'world', id: Block.Grass, x: 5, y: 39, z: 5, nx: 0, ny: 1, nz: 0, dist: 1 };
+    expect(sim.building.placeAt(ground, Block.CartWheel, p)).toBe(true);
+    expect(sim.ships).toHaveLength(0); // 홀로 놓인 바퀴: 조립하지 않는다
+  });
+});
+
+describe('경사 블록', () => {
+  it('플레이어가 경사 블록을 걸어서 올라 한 칸 높은 곳에 선다', () => {
+    const sim = new Sim(1, { autoGenerate: true, generate: groundGen() });
+    for (let cx = -1; cx <= 0; cx++) for (let cz = 0; cz <= 2; cz++) for (let cy = 1; cy <= 3; cy++) sim.world.ensureChunk(cx, cy, cz);
+    for (let x = -2; x <= 2; x++) {
+      sim.world.setBlock(x, 40, 30, rampBlockId(0, 0)); // 북쪽(-z)으로 높아지는 경사
+      for (let z = 20; z <= 29; z++) sim.world.setBlock(x, 40, z, Block.Stone); // 위쪽 단
+    }
+    const p = sim.addPlayer(0.5, 40, 33.5);
+    p.yaw = 0; // 북을 본다
+    for (let i = 0; i < Math.round(2 / TICK_DT); i++) sim.tick(TICK_DT, [{ ...emptyInput(), moveZ: 1 }]);
+    expect(p.z).toBeLessThan(29); // 경사를 지나 위쪽 단에 올랐다
+    expect(p.y).toBeGreaterThan(40.9);
+  });
+
+  it('판자 한 장을 깎으면 경사 블록 둘이 나오고, 나무마다 따로 있다', async () => {
+    const { RECIPES } = await import('../src/shared/gameplay/recipes');
+    const { WOODS, cartItemId } = await import('../src/shared/world/woods');
+    const { ITEMS } = await import('../src/shared/gameplay/itemRegistry');
+    const r = RECIPES.find((x) => x.id === 'ramp_oak')!;
+    expect(r.output).toEqual([cartItemId(2, 5), 2]);
+    expect(ITEMS[cartItemId(2, 5)].name).toContain('경사');
+    expect(WOODS.length).toBeGreaterThan(2);
   });
 });

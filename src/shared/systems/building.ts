@@ -1,13 +1,14 @@
 /**
  * 블록 놓기와 조타륜 조립: 놓을 수 있는 곳인지(지탱·겹침) 보고, 방향 있는 블록은 보는 쪽으로 놓는다.
  */
+import { CONFIG } from '../core/config';
 import { MATERIAL } from '../world/materials';
 import { BLOCK_BASE, BLOCK_REPLACEABLE, BLOCK_SOLID, Block } from '../world/blocks';
 import { FACING_VEC, facingFromDir, hasFacing, rotateFacing, withFacing, type FacingId } from '../world/blockmodels';
 import { ITEMS } from '../gameplay/items';
 import { playerOverlapsBox, type PlayerState } from '../player';
 import type { Ship } from '../ships/ship';
-import { assembleShip } from '../ships/shipBuilder';
+import { assembleShip, groupInfo } from '../ships/shipBuilder';
 import type { InteractResult, Sim, Target } from '../sim';
 import { isStruct, findUnsupported } from '../world/structure';
 
@@ -91,6 +92,8 @@ export class BuildingSystem {
         this.placeReason = 'cartlimit';
         return false;
       }
+      // 구조물 전용 블록(바퀴, 손잡이)을 이어 붙이면 이어진 블록이 알아서 구조물로 조립된다 (바퀴가 하나라도 있는 덩어리일 때)
+      if (ok && (BLOCK_BASE[id] === Block.CartWheel || BLOCK_BASE[id] === Block.CartHandle)) this.autoAssemble(x, y, z);
       return ok;
     }
     const ship = t.ship!;
@@ -135,6 +138,20 @@ export class BuildingSystem {
     this.sim.ships.push(ship);
     this.sim.cart.grab(player, ship, 0, 0, 0); // 손잡이 칸이 로컬 (0,0,0)
     return { type: 'carted', text: `수레로 조립하고 손잡이를 잡았다 (블록 ${ship.solid.length / 3}개)` };
+  }
+
+  /** 마지막 자동 조립 알림 (클라이언트가 읽고 비운다) */
+  assembledNote = '';
+
+  /** (x,y,z) 에 놓은 구조물 전용 블록을 기준으로 이어진 덩어리를 조립한다: 다른 블록과 이어져 있고 바퀴가 있을 때만 */
+  private autoAssemble(x: number, y: number, z: number): void {
+    const g = groupInfo(this.sim.world, x, y, z);
+    if (g.count < 2 || g.wheels < 1 || g.count > CONFIG.ship.assembleMax) return;
+    const ship = assembleShip(this.sim.world, this.sim.nextShipId, x, y, z);
+    if (!ship) return;
+    this.sim.nextShipId++;
+    this.sim.ships.push(ship);
+    this.assembledNote = `구조물로 조립했다 (블록 ${ship.solid.length / 3}개)`;
   }
 
   /** 조타륜을 눌렀을 때: 선박 위 조타륜이면 탑승, 월드의 조타륜이면 연결된 블록을 선박으로 조립 */

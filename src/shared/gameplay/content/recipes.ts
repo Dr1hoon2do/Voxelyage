@@ -61,14 +61,18 @@ defineWoodGroup('rain_catcher', '빗물받이 만들기', { station: 'hand', nee
 defineRecipe({ id: 'distiller', name: '증류기 만들기', station: 'hand', inputs: [[Item.Pot, 1], [Item.Stone, 4], [Item.GrassRope, 2]], output: [Item.Distiller, 1] });
 
 /* ---------- 수레: 나무 종류마다 레시피를 만든다 (world/woods.ts). 판자는 그 나무의 것만 쓴다 ---------- */
-defineWoodGroup('cart_box', '수레 상자 짜기', { station: 'hand', needTool: 'axe' }, (wd, w) => ({ inputs: [[wd.plank, 4], [Item.GrassRope, 3]], output: [cartItemId(w, 0), 1] }));
-defineWoodGroup('cart_wheel', '수레 바퀴 깎기', { station: 'hand', needTool: 'axe' }, (wd, w) => ({ inputs: [[wd.plank, 2], [Item.Branch, 2], [Item.GrassRope, 2]], output: [cartItemId(w, 1), 1] }));
-defineWoodGroup('cart_handle', '수레 손잡이 만들기', { station: 'hand' }, (wd, w) => ({ inputs: [[wd.plank, 1], [Item.Branch, 2], [Item.GrassRope, 2]], output: [cartItemId(w, 2), 1] }));
+defineWoodGroup('cart_box', '상자 짜기', { station: 'hand', needTool: 'axe' }, (wd, w) => ({ inputs: [[wd.plank, 4], [Item.GrassRope, 3]], output: [cartItemId(w, 0), 1] }));
+defineWoodGroup('cart_wheel_small', '작은 바퀴 깎기', { station: 'hand', needTool: 'axe' }, (wd, w) => ({ inputs: [[wd.plank, 1], [Item.Branch, 1], [Item.GrassRope, 1]], output: [cartItemId(w, 3), 1] }));
+defineWoodGroup('cart_wheel', '바퀴 깎기', { station: 'hand', needTool: 'axe' }, (wd, w) => ({ inputs: [[wd.plank, 2], [Item.Branch, 2], [Item.GrassRope, 2]], output: [cartItemId(w, 1), 1] }));
+defineWoodGroup('cart_wheel_large', '큰 바퀴 깎기', { station: 'hand', needTool: 'axe' }, (wd, w) => ({ inputs: [[wd.plank, 4], [Item.Branch, 4], [Item.GrassRope, 3]], output: [cartItemId(w, 4), 1] }));
+defineWoodGroup('cart_handle', '손잡이 만들기', { station: 'hand' }, (wd, w) => ({ inputs: [[wd.plank, 1], [Item.Branch, 2], [Item.GrassRope, 2]], output: [cartItemId(w, 2), 1] }));
+// 경사 블록: 판자 한 장으로 두 개 (수레가 굴러 오를 길, 걸어 다닐 길)
+defineWoodGroup('ramp', '경사 블록 깎기', { station: 'hand' }, (wd, w) => ({ inputs: [[wd.plank, 1]], output: [cartItemId(w, 5), 2] }));
 
 /* ---------- 제작 창의 하위 분류와 걸리는 시간 ---------- */
 export const RECIPE_CATEGORIES = ['로프와 끈', '그릇과 가방', '건축 재료와 장치', '수레', '조리와 보존', '배 부품'] as const;
 const CATEGORY: Record<string, (typeof RECIPE_CATEGORIES)[number]> = {
-  grass_rope: '로프와 끈', nettle_rope: '로프와 끈', stick: '건축 재료와 장치',
+  grass_rope: '로프와 끈', nettle_rope: '로프와 끈', stick: '건축 재료와 장치', ramp: '건축 재료와 장치',
   backpack: '그릇과 가방', canteen: '그릇과 가방', leather_flask: '그릇과 가방', raw_pot: '그릇과 가방', bone_rod: '그릇과 가방',
   plank: '건축 재료와 장치',
   water_barrel: '건축 재료와 장치', rain_catcher: '건축 재료와 장치', distiller: '건축 재료와 장치', stove: '건축 재료와 장치',
@@ -76,9 +80,9 @@ const CATEGORY: Record<string, (typeof RECIPE_CATEGORIES)[number]> = {
   salt_fish: '조리와 보존', dry_fruit: '조리와 보존', salt: '조리와 보존',
   cloth: '배 부품', rudder: '배 부품', vane: '배 부품', keel: '배 부품', anchor: '배 부품', oar: '배 부품', lamp: '배 부품', helm: '배 부품', rod: '그릇과 가방',
 };
-const SECONDS: Record<string, number> = { plank: 4, stick: 3, stove: 8, water_barrel: 10, rain_catcher: 6, distiller: 12, raw_pot: 6, backpack: 8, composite_resin: 5, anchor: 8, rudder: 6, helm: 6, keel: 6 };
+const SECONDS: Record<string, number> = { plank: 4, stick: 3, ramp: 3, stove: 8, water_barrel: 10, rain_catcher: 6, distiller: 12, raw_pot: 6, backpack: 8, composite_resin: 5, anchor: 8, rudder: 6, helm: 6, keel: 6 };
 for (const r of RECIPES) {
   const key = r.group?.id ?? r.id; // 묶음은 묶음 id 로 분류와 시간을 정한다
   r.cat = CATEGORY[key] ?? (key.startsWith('cart_') ? '수레' : '배 부품');
-  r.seconds = SECONDS[key] ?? (key.startsWith('cart_') ? CART_SECONDS[key.split('_')[1]] : r.seconds);
+  r.seconds = SECONDS[key] ?? (key.startsWith('cart_') ? CART_SECONDS[key.split('_')[1]] ?? 6 : r.seconds);
 }

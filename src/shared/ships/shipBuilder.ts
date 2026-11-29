@@ -60,13 +60,40 @@ export function buildSloop(ship: Ship): void {
   set(5, 4, 10, Block.Lamp);
 }
 
+/** (x,y,z) 에서 26방향으로 이어진 craft 블록 덩어리의 크기와 바퀴 수 (조립 전에 미리 본다) */
+export function groupInfo(world: World, x0: number, y0: number, z0: number): { count: number; wheels: number } {
+  const seen = new Set<number>();
+  const keyOf = (x: number, y: number, z: number) => ((x + 4096) * 8192 + (y + 4096)) * 8192 + (z + 4096);
+  const stack: number[] = [x0, y0, z0];
+  seen.add(keyOf(x0, y0, z0));
+  let count = 0, wheels = 0;
+  while (stack.length && count <= CONFIG.ship.assembleMax) {
+    const z = stack.pop()!, y = stack.pop()!, x = stack.pop()!;
+    count++;
+    if (BLOCK_BASE[world.getBlock(x, y, z)] === Block.CartWheel) wheels++;
+    for (let dz = -1; dz <= 1; dz++)
+      for (let dy = -1; dy <= 1; dy++)
+        for (let dx = -1; dx <= 1; dx++) {
+          if (!dx && !dy && !dz) continue;
+          const k = keyOf(x + dx, y + dy, z + dz);
+          if (seen.has(k)) continue;
+          const b = world.getBlock(x + dx, y + dy, z + dz);
+          if (b <= 0 || !BLOCK_CRAFT[b]) continue;
+          seen.add(k);
+          stack.push(x + dx, y + dy, z + dz);
+        }
+  }
+  return { count, wheels };
+}
+
 /**
  * (hx,hy,hz) 의 조타륜에 26방향으로 이어진 craft 블록을 모아 선박으로 만든다.
  * 블록은 월드에서 사라지고, 선박은 그 자리에 그대로 놓인다. 실패하면 null.
  */
 export function assembleShip(world: World, id: number, hx: number, hy: number, hz: number): Ship | null {
   const origin = world.getBlock(hx, hy, hz);
-  if (!isHelm(origin) && BLOCK_BASE[origin] !== Block.CartHandle) return null; // 조타륜(배) 또는 수레 손잡이(수레)가 조립의 기준 칸이다
+  const ob = BLOCK_BASE[origin];
+  if (!isHelm(origin) && ob !== Block.CartHandle && ob !== Block.CartWheel) return null; // 조타륜(배), 수레 손잡이, 바퀴(바퀴 달린 구조물)가 조립의 기준 칸이다
   const found: number[] = [];
   const seen = new Set<number>();
   const keyOf = (x: number, y: number, z: number) => ((x + 4096) * 8192 + (y + 4096)) * 8192 + (z + 4096);
