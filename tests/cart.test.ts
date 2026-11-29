@@ -287,3 +287,20 @@ describe('수레가 손잡이 쪽으로 방향을 틀며 따라온다', () => {
     expect(Math.abs(Math.abs(yaw) - Math.PI / 2)).toBeLessThan(0.5); // 수레가 옆을 향하도록 돌았다
   });
 });
+
+describe('가만히 두어 잠든 수레도 잡고 끌면 깨어나 움직인다', () => {
+  it('손잡이를 잡기 전에 한참 두어 잠들었어도 끌린다', () => {
+    const { sim, p, handle } = buildCart();
+    sim.use(p, handle);
+    const s = sim.ships[0];
+    sim.cart.release(p, s);
+    p.x = 0.5; p.z = 20 + 3.7;
+    for (let i = 0; i < Math.round(30 / TICK_DT); i++) sim.tick(TICK_DT, [emptyInput()]); // 30초 가만히
+    expect(s.asleep).toBe(true);
+    const [cx, cy, cz] = [s.cartHandles[0], s.cartHandles[1], s.cartHandles[2]];
+    sim.cart.grab(p, s, cx, cy, cz);
+    const z0 = s.z;
+    walk(sim, 4, -1);
+    expect(s.z - z0).toBeGreaterThan(3);
+  });
+});

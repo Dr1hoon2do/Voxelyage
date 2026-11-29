@@ -34,6 +34,7 @@ export class CartSystem {
     p.cart = ship.id;
     p.cartCell = [x, y, z];
     p.fly = false;
+    if (ship.asleep) ship.wake(); // 가만히 있어 잠든 수레는 힘을 받지 않으므로 깨운다
   }
 
   release(p: PlayerState, ship?: Ship): void {
@@ -68,6 +69,7 @@ export class CartSystem {
         sim.events.push(p.id, '손잡이에서 너무 멀어져 놓쳤다', 'bad');
         continue;
       }
+      if (ship.asleep && dist > K.hold) ship.wake(); // 끌려 나갈 때도 잠들어 있으면 깨운다
       const scale = this.pullScale(this.cargoKg(ship));
       const e = dist - K.hold; // 줄이 당겨진 길이
       let ax = 0, az = 0;
