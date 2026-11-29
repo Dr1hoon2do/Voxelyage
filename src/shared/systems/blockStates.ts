@@ -247,6 +247,49 @@ export class BlockStateSystem {
     return out;
   }
 
+  /** 가까이(reach m)의 보관함들 칸 내용물 (이어 붙은 수레 상자는 칸마다). 제작 재료로 쓴다 */
+  private cellsNear(p: PlayerState, reach = 2.2): SlotContents[] {
+    const out: SlotContents[] = [];
+    const seen = new Set<SlotContents>();
+    for (const st of this.nearbyStations(p, reach)) {
+      for (const place of this.groupOf(st.place)) {
+        const state = this.stateAt(place, false);
+        if (!state) continue;
+        for (const slot of Object.values(state.slots)) if (!seen.has(slot)) { seen.add(slot); out.push(slot); }
+      }
+    }
+    return out;
+  }
+
+  /** 가까운 보관함 안의 이 기본 아이템의 개수 */
+  containerCount(p: PlayerState, item: number, reach = 2.2): number {
+    let n = 0;
+    for (const c of this.cellsNear(p, reach)) for (const k in c) if (c[k] > 0 && baseOf(Number(k)) === item) n += c[k];
+    return n;
+  }
+
+  /** 가까운 보관함에서 이 기본 아이템 n 개를 꺼낸다 (가까운 순서). 꺼낸 기록을 돌려준다 */
+  takeFromContainers(p: PlayerState, item: number, n: number, reach = 2.2): { cell: SlotContents; key: number; n: number }[] {
+    const out: { cell: SlotContents; key: number; n: number }[] = [];
+    for (const c of this.cellsNear(p, reach)) {
+      for (const k in c) {
+        if (n <= 0) return out;
+        if (!(c[k] > 0) || baseOf(Number(k)) !== item) continue;
+        const t = Math.min(n, c[k]);
+        c[k] -= t;
+        if (c[k] <= 0) delete c[k];
+        n -= t;
+        out.push({ cell: c, key: Number(k), n: t });
+      }
+    }
+    return out;
+  }
+
+  /** takeFromContainers 로 꺼낸 것을 되돌린다 */
+  giveBackToContainers(list: { cell: SlotContents; key: number; n: number }[]): void {
+    for (const t of list) t.cell[t.key] = (t.cell[t.key] ?? 0) + t.n;
+  }
+
   private ctx(t: Place, state: BlockState, gs: number, dt: number): WorkCtx {
     return { sim: this.sim, body: this.bodyOf(t), ship: t.ship, x: t.x, y: t.y, z: t.z, state, gs, dt };
   }

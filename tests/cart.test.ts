@@ -349,3 +349,29 @@ describe('지나갈 수 있는 블록도 지형과는 부딪힌다', () => {
     expect(s.y).toBeLessThan(41.5); // 떨어져 땅에 얹혔다
   });
 });
+
+describe('제작은 가까운 보관함의 재료도 쓴다', () => {
+  it('수레 상자에 든 판자로 가방이 비어도 제작이 되고, 실패하면 그대로 돌아온다', async () => {
+    const { RECIPES } = await import('../src/shared/gameplay/recipes');
+    const { sim, p, handle } = buildCart();
+    sim.use(p, handle);
+    const s = sim.ships[0];
+    sim.cart.release(p, s);
+    const inv = sim.inventoryOf(p);
+    inv.add(Item.Plank, 3); // 한 번에 들 수 있는 만큼
+    p.x = s.x; p.z = s.z;
+    const place = boxPlace(s);
+    expect(sim.blockStates.transfer(p, place, 'cargo', Item.Plank, 3, 'in').moved).toBe(3);
+    expect(inv.count(Item.Plank)).toBe(0);
+    const rudder = RECIPES.find((r) => r.id === 'rudder')!; // 판자 2 -> 방향타
+    expect(sim.poolCount(p, Item.Plank)).toBe(3);
+    expect(sim.canCraftNow(p, rudder).ok).toBe(true);
+    expect(sim.craft(p, rudder).ok).toBe(true);
+    expect(inv.count(Item.Rudder)).toBe(1);
+    expect(sim.poolCount(p, Item.Plank)).toBe(1); // 상자에서 2개 쓰였다
+    // 멀어지면 못 쓴다
+    p.x = s.x + 20;
+    expect(sim.poolCount(p, Item.Plank)).toBe(0);
+    expect(sim.craft(p, rudder).ok).toBe(false);
+  });
+});

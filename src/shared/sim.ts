@@ -591,26 +591,36 @@ export class Sim implements PlayerContext {
     return res;
   }
 
-  /** 가방과 가까운 바닥(약 4m)을 합친 개수: 제작은 바닥에 떨어진 재료도 쓴다 */
+  /** 가방, 가까운 바닥(약 4m), 가까운 보관함(약 2m)을 합친 개수: 제작은 바닥과 보관함의 재료도 쓴다 */
   poolCount(player: PlayerState, item: number): number {
-    return this.inventoryOf(player).count(item) + this.dropSystem.groundCount(player, item);
+    return this.inventoryOf(player).count(item) + this.dropSystem.groundCount(player, item) + this.blockStates.containerCount(player, item);
   }
 
   /**
-   * 가방에 모자란 재료를 가까운 바닥에서 가방으로 끌어온다 (제작 직전). 제작이 실패하면 revert 로 모두 되돌린다.
+   * 가방에 모자란 재료를 가까운 바닥과 보관함에서 가방으로 끌어온다 (제작 직전). 제작이 실패하면 revert 로 모두 되돌린다.
    * 무게 한도 때문에 다 못 담은 몫은 바닥에 그대로 남는다.
    */
   private pullFromGround(player: PlayerState, needs: readonly (readonly [number, number])[]): { revert(): void } {
     const inv = this.inventoryOf(player);
     const log: { taken: { drop: Drop; n: number }[]; key: number; added: number }[] = [];
+    const clog: { cell: Record<number, number>; key: number; n: number; added: number }[] = [];
     for (const [item, n] of needs) {
-      const missing = n - inv.count(item);
+      let missing = n - inv.count(item);
       if (missing <= 0) continue;
       const taken = this.dropSystem.takeGround(player, item, missing);
       for (const t of taken) {
         const added = inv.add(t.drop.item, t.n);
         if (added < t.n) this.dropSystem.giveBack([{ drop: t.drop, n: t.n - added }]); // 못 담은 몫은 바닥에
         log.push({ taken: [{ drop: t.drop, n: added }], key: t.drop.item, added });
+        missing -= added;
+      }
+      // 그래도 모자라면 가까운 보관함에서 (상자, 화덕 …)
+      if (missing > 0) {
+        for (const t of this.blockStates.takeFromContainers(player, item, missing)) {
+          const added = inv.add(t.key, t.n);
+          if (added < t.n) this.blockStates.giveBackToContainers([{ cell: t.cell, key: t.key, n: t.n - added }]); // 못 담은 몫은 보관함에
+          clog.push({ cell: t.cell, key: t.key, n: t.n, added });
+        }
       }
     }
     return {
@@ -618,6 +628,10 @@ export class Sim implements PlayerContext {
         for (const l of log) {
           inv.remove(l.key, l.added);
           this.dropSystem.giveBack(l.taken);
+        }
+        for (const l of clog) {
+          inv.remove(l.key, l.added);
+          this.blockStates.giveBackToContainers([{ cell: l.cell, key: l.key, n: l.added }]);
         }
       },
     };
