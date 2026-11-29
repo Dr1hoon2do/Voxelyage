@@ -375,3 +375,55 @@ describe('제작은 가까운 보관함의 재료도 쓴다', () => {
     expect(sim.craft(p, rudder).ok).toBe(false);
   });
 });
+
+describe('수레 속도, 턱 오르기 자세, 타기', () => {
+  const speedOf = (cargoKg: number) => {
+    const { sim, p, handle } = buildCart();
+    sim.use(p, handle);
+    const s = sim.ships[0];
+    if (cargoKg > 0) sim.blockStates.stateAt(boxPlace(s))!.slots.cargo = { [Item.Stone]: Math.round(cargoKg / 15) };
+    walk(sim, 3, -1); // 가속
+    const z0 = p.z;
+    walk(sim, 3, -1);
+    return (p.z - z0) / 3;
+  };
+  it('빈 수레는 기본 속도의 90%, 짐이 60kg 늘 때마다 10%p 느려진다', () => {
+    const base = 5; // CONFIG.player.walk
+    expect(speedOf(0)).toBeGreaterThan(base * 0.8);
+    expect(speedOf(0)).toBeLessThan(base * 0.95);
+    expect(speedOf(60)).toBeGreaterThan(base * 0.7);
+    expect(speedOf(60)).toBeLessThan(base * 0.85);
+    expect(speedOf(120)).toBeGreaterThan(base * 0.6);
+    expect(speedOf(120)).toBeLessThan(base * 0.75);
+  });
+
+  it('턱을 오를 때 수레는 수평을 유지하고 뒤집히지 않는다', () => {
+    const sim = new Sim(1, { autoGenerate: true, generate: stepGen() });
+    for (let cx = -1; cx <= 0; cx++) for (let cz = 0; cz <= 4; cz++) for (let cy = 1; cy <= 3; cy++) sim.world.ensureChunk(cx, cy, cz);
+    const Z = 22;
+    for (const z of [0, 1]) { sim.world.setBlock(0, 40, Z + z, Block.CartBox); for (const x of [-1, 1]) sim.world.setBlock(x, 40, Z + z, wheelBlockId(0, x < 0 ? 3 : 1)); }
+    sim.world.setBlock(0, 40, Z + 2, Block.CartHandle);
+    const p = sim.addPlayer(0.5, 40, Z + 3.7);
+    sim.use(p, { kind: 'world', id: Block.CartHandle, x: 0, y: 40, z: Z + 2, nx: 0, ny: 1, nz: 0, dist: 1 });
+    const s = sim.ships[0];
+    let worstUp = 1;
+    for (let i = 0; i < Math.round(14 / TICK_DT); i++) {
+      sim.tick(TICK_DT, [{ ...emptyInput(), moveZ: -1, jump: p.z > 29 && p.z < 33 }]);
+      worstUp = Math.min(worstUp, s.R[4]); // 위쪽 축이 얼마나 위를 향하나 (1 = 수평)
+    }
+    expect(s.z).toBeGreaterThan(33);
+    expect(s.y).toBeGreaterThan(40.9);
+    expect(worstUp).toBeGreaterThan(0.9); // 25도 넘게 기울지 않았다
+  });
+
+  it('속이 빈 수레 상자 안에 서 있으면 수레와 함께 움직인다', () => {
+    const { sim, p, handle } = buildCart();
+    sim.use(p, handle);
+    const s = sim.ships[0];
+    sim.cart.release(p, s);
+    const rider = sim.addPlayer(s.x, s.y + 1.5, s.z); // 상자 위에서 떨어져 안에 선다
+    for (let i = 0; i < Math.round(3 / TICK_DT); i++) sim.tick(TICK_DT, [emptyInput(), emptyInput()]);
+    expect(rider.y).toBeGreaterThan(s.y - 0.2); // 바닥판 위에 서 있다 (땅까지 안 떨어졌다)
+    expect(rider.y).toBeLessThan(s.y + 1.2);
+  });
+});

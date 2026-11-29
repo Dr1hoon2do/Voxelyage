@@ -144,8 +144,9 @@ export class Ship {
   /** 손잡이가 끄는 힘 (월드, 수평)과 그 힘이 걸리는 점 (CartSystem 이 틱마다 정한다). 끌지 않으면 0 */
   pullFx = 0;
   pullFy = 0;
-  /** 수레가 마지막으로 턱을 넘으려 튄 시각 (CartSystem) */
-  hopAt = -99;
+  /** 수레가 턱을 한 칸 올라가는 중 (CartSystem): y0 에서 dy 만큼 total 초 동안, 끝난 시각 */
+  glide: { t: number; total: number; dy: number; y0: number } | null = null;
+  glideEnd = -99;
   pullFz = 0;
   pullX = 0;
   pullY = 0;

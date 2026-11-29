@@ -171,6 +171,13 @@ export class ShipBodies {
     const eventThreshold = s.mass * C.gravity * 1.5;
     for (const [x, y, z, dx, dy, dz] of mergeBoxes(ids, W, H, D)) {
       const id = ids[x + W * (z + D * y)];
+      // 수레 상자: 속이 빈 상자(바닥과 벽)라 플레이어가 안에 탈 수 있다. 이어 붙은 쪽 벽은 없다
+      if (BLOCK_BASE[id] === Block.CartBox) {
+        for (let iy = 0; iy < dy; iy++)
+          for (let iz = 0; iz < dz; iz++)
+            for (let ix = 0; ix < dx; ix++) this.addCartShell(s, rec, ids, W, D, x + ix, y + iy, z + iz, id, C.friction, eventThreshold);
+        continue;
+      }
       // 수레: 바퀴는 얇고 마찰이 거의 없고, 상자는 바닥에서 조금 띄워 바퀴만 땅에 닿게 한다
       let hx = dx / 2, hy = dy / 2, hz = dz / 2, oy = 0;
       let friction = C.friction;
@@ -215,6 +222,38 @@ export class ShipBodies {
     rec.version = s.version;
     // 질량중심이 옮겨졌을 수 있다: Ship.refresh 가 포즈를 보정해 두었으니 다시 맞춘다
     this.push(s, rec);
+  }
+
+  /** 수레 상자 한 칸의 충돌: 바닥판과 (이웃 수레 상자가 없는 쪽의) 벽. 모델(blockmodels cartBoxModel)과 같은 모양 */
+  private addCartShell(s: Ship, rec: ShipRec, ids: Uint16Array, W: number, D: number, gx: number, gy: number, gz: number, id: number, friction: number, eventThreshold: number): void {
+    const m = BLOCK_MASS[id];
+    const neighbor = (dx: number, dz: number): boolean => {
+      const nx = gx + dx, nz = gz + dz;
+      if (nx < 0 || nz < 0 || nx >= W || nz >= D) return false;
+      return BLOCK_BASE[ids[nx + W * (nz + D * gy)]] === Block.CartBox;
+    };
+    const ox = s.minX + gx - s.comX, oy = s.minY + gy - s.comY, oz = s.minZ + gz - s.comZ;
+    const add = (cx: number, cy: number, cz: number, hx: number, hy: number, hz: number, mass: number): void => {
+      const desc = RAPIER.ColliderDesc.cuboid(hx, hy, hz)
+        .setTranslation(ox + cx, oy + cy, oz + cz)
+        .setMass(mass)
+        .setFriction(friction)
+        .setFrictionCombineRule(RAPIER.CoefficientCombineRule.Min)
+        .setRestitution(0)
+        .setRestitutionCombineRule(RAPIER.CoefficientCombineRule.Min)
+        .setActiveEvents(RAPIER.ActiveEvents.CONTACT_FORCE_EVENTS)
+        .setContactForceEventThreshold(eventThreshold)
+        .setCollisionGroups(WORLD_GROUPS);
+      const col = this.world.createCollider(desc, rec.body);
+      rec.colliders.push(col);
+      this.registry.set(col.handle, { kind: 'ship', ship: s });
+    };
+    add(0.5, 0.375, 0.5, 0.5, 0.125, 0.5, m * 0.5); // 바닥판 (바닥에서 4/16 띄움, 두께 4/16)
+    const T = 0.0625; // 벽 반두께 (2/16 의 절반)
+    if (!neighbor(-1, 0)) add(T, 0.75, 0.5, T, 0.25, 0.5, m * 0.125);
+    if (!neighbor(1, 0)) add(1 - T, 0.75, 0.5, T, 0.25, 0.5, m * 0.125);
+    if (!neighbor(0, -1)) add(0.5, 0.75, T, 0.5, 0.25, T, m * 0.125);
+    if (!neighbor(0, 1)) add(0.5, 0.75, 1 - T, 0.5, 0.25, T, m * 0.125);
   }
 
   private push(s: Ship, rec: ShipRec): void {
