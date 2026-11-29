@@ -58,7 +58,7 @@ describe('개별 아이템(도구)', () => {
     expect(inv.has(Item.Axe)).toBe(true);
   });
 
-  it('기본 부품(부싯돌, 나뭇가지, 풀 로프)에서 능력치가 계산된다', () => {
+  it('기본 부품(부싯돌, 나무막대, 풀 로프)에서 능력치가 계산된다', () => {
     const inv = new Inventory();
     inv.add(Item.Axe, 1);
     const inst = inv.store.get(inv.keysOf(Item.Axe)[0])!;

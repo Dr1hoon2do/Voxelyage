@@ -23,7 +23,6 @@ export const CONFIG = {
     recoverAt: 25, // 지친 상태는 기력이 이만큼 찰 때까지 이어진다
     fallSafeSpeed: 14, // 이 속도(m/s)까지 떨어져도 다치지 않는다 (플레이어 중력 28 에서 약 3.5m 높이)
     fallDamagePerSpeed: 7, // 넘은 속도 1 m/s 당 피해
-    starveDamage: 0.7, // 굶었을 때 초당
     breathSeconds: 22, // 숨 참는 시간
     drownDamage: 9, // 숨이 다했을 때 초당
   },
@@ -93,7 +92,6 @@ export const CONFIG = {
       lever: 0.12, // 돛 힘이 걸리는 높이 배율. 풀세일 옆바람이면 30° 넘게 기울고, 더 세게 받거나 키를 급히 꺾으면 뒤집힌다. 돛을 줄이면 덜 기운다
       setRate: 0.35, // 초당 펴고 접는 양 (줄을 당기는 속도)
       trimRate: 0.5, // 초당 돛 각도 변화 (rad)
-      trimMax: Math.PI / 2, // 돛 각도 한계 (rad, 90° = 선체와 직각)
     },
     // 방향타: 방향타 블록 한 칸이 물에 잠겨 앞으로 갈 때 옆으로 미는 힘 = k·A·v²·각도. 조타륜은 방향타 각도(−1~1)를 돌린다
     // 용골: 물에 잠긴 칸이 옆으로 밀리는 것을 크게 막는다 (칸마다 옆 저항 lat, 앞뒤 저항 fwd)
@@ -154,7 +152,6 @@ export const CONFIG = {
   touch: {
     joystickSize: 108,
     joystickColor: '#f0bd62',
-    sprintAt: 0.94, // 이동 스틱을 이 비율 이상 밀면 달리기
     dragSensitivity: 0.0055, // 드래그 1px 당 회전(rad) 기본값. 사용자 감도 배율이 곱해진다
     tapMaxMove: 12, // 이보다 적게 움직이고 떼면 탭 (놓기 버튼)
     sensRange: [0.4, 2.5] as [number, number], // 시점 감도 배율 범위
@@ -171,32 +168,28 @@ export const CONFIG = {
     scanUp: 8,
     scanDown: 16,
   },
-  /** 수레: 짐 무게(kg)별로 끌 수 있는 정도. 기준 무게(inventory.base)의 배수로 정한다 */
+  /** 수레 (systems/cart.ts, physics/shipBodies.ts) */
   cart: {
-    hard: 25, // 짐이 기준 무게의 이 배수(300kg)를 넘으면 사람 힘으로는 못 끈다. 그 아래는 무게만큼 물리로 덜 가속될 뿐 따로 힘을 깎지 않는다
-    kgPerUnit: 33, // 구조물 질량 단위 하나가 몇 kg 인가 (짐이 가속을 얼마나 늦추는지 계산용)
-    steer: 4, // 바퀴가 구르는 방향과 끄는 방향이 어긋나면 수레를 돌려 맞추는 세기 (회전 가속, 1/s²)
-    leashFloor: 0.3, // 줄이 끝까지 당겨져도 플레이어 속도는 이 배율 밑으로 안 내려간다
-    maxAccel: 11, // 바퀴가 있을 때 손잡이가 낼 수 있는 가속 (m/s²). 45° 경사를 오를 만큼(중력 14 x sin45)
-    dragAccel: 4, // 바퀴가 없을 때 (땅에 끌려서 이 가속으로는 거의 못 움직인다) // 편하게 끌 때 손잡이가 낼 수 있는 가속 (m/s²)
-    follow: 40, // 손잡이가 플레이어를 따라가는 용수철 세기 (1/s²)
-    damping: 14,
-    brakeAccel: 30, // 플레이어 속도에 맞추려는 감쇠가 낼 수 있는 가속 한도 (멈추면 같이 서게) // 따라갈 때의 감쇠 (1/s)
-    hold: 1.4, // 손잡이와 플레이어가 이 거리(m) 안이면 힘이 없다 (어느 쪽에 서 있어도 된다)
-    leash: 0.8, // 줄이 hold 보다 이만큼(m) 더 당겨지면 플레이어가 느려지기 시작하고
-    leashMax: 2.0, // 이만큼이면 멈춘다
-    reach: 5.5, // 이보다 멀어지면 손잡이를 놓는다
+    hard: 25, // 짐이 기준 무게(inventory.base)의 이 배수(300kg)를 넘으면 사람 힘으로는 못 끈다
     emptySpeed: 0.9, // 빈 수레를 끌 때 걷는 속도 (기본 이동 속도 대비)
     stepMul: 5, // 짐이 기준 무게의 이 배수(60kg)마다
     speedPerStep: 0.1, // 걷는 속도가 이만큼(10%p) 느려진다
     minSpeed: 0.1, // 아무리 무거워도 이 아래로는 안 내려간다
-    lateralDamp: 10, // 바퀴가 땅에 닿아 있을 때 옆 미끄러짐을 막는 세기 (1/s)
-    rollDamp: 0.4, // 구르는 저항 (1/s)
-    yawDamp: 1.2, // 바퀴로 구르는 몸체의 회전 감쇠 (1/s)
-    bodyFriction: 0.05, // 바퀴 달린 구조물의 나머지 블록 마찰 (바퀴가 없으면 CONFIG.ship.friction)
+    hold: 1.4, // 손잡이와 플레이어가 이 거리(m) 안이면 끄는 용수철 힘이 없다
+    leash: 0.8, // 줄이 hold 보다 이만큼(m) 더 당겨지면 플레이어가 느려지기 시작하고
+    leashMax: 2.0, // 이만큼이면 가장 느려진다
+    leashFloor: 0.3, // 줄이 끝까지 당겨져도 플레이어 속도는 이 배율 밑으로 안 내려간다
+    reach: 5.5, // 이보다 멀어지면 손잡이를 놓는다
+    follow: 40, // 줄이 당겨졌을 때 손잡이를 끄는 용수철 세기 (1/s²)
+    damping: 14, // 손잡이를 플레이어 속도에 맞추는 감쇠 (1/s)
+    maxAccel: 11, // 바퀴가 땅에 닿았을 때 끄는 용수철이 낼 수 있는 가속 (m/s²). 45° 경사를 오를 만큼(중력 14 x sin45)
+    brakeAccel: 30, // 바퀴가 땅에 닿았을 때 속도를 맞추는 감쇠의 가속 한도 (멈추면 같이 서게)
+    dragAccel: 4, // 바퀴가 없거나 땅에 닿지 않을 때의 두 가속 한도 (땅에 끌려서 거의 못 움직인다)
+    steer: 4, // 바퀴가 구르는 방향과 끄는 방향이 어긋나면 수레를 돌려 맞추는 세기 (회전 가속, 1/s²)
+    bodyFriction: 0.05, // 바퀴가 땅에 닿은 구조물의 나머지 블록 마찰 (아니면 CONFIG.ship.friction)
     wheelGrip: 1.0, // 바퀴 마찰 (땅과 Max 규칙: 땅을 붙잡고 구른다)
-    wheelSpinDamp: 3, // 바퀴가 도는 것을 늦추는 감쇠 (구르는 저항: 이 값 x 0.25 /s 로 수레 속도가 줄어든다)
-    wheelFriction: 0.03, // 바퀴 칸의 마찰 (다른 블록은 CONFIG.ship.friction)
+    wheelSpinDamp: 3, // 바퀴 회전 감쇠 (구르는 저항)
+    handleFriction: 0.03, // 손잡이 충돌의 마찰
   },
   /** 제작: timed 가 true 면 시간이 걸린다(움직이면 끊김). 지금은 끈다 (폰에서 기다리는 동안 할 일이 없다) */
   crafting: { timed: false },
@@ -223,8 +216,6 @@ export const CONFIG = {
     speed: [1, 0.8, 0.5, 0.25], // 단계별 이동 속도 배율
     drainPerSec: 0.02, // 3단계에서 초당 깎이는 최대 체력 비율
     equipFactor: 0.5, // 손과 등에 장착한 도구와 배낭의 무게 배율
-    comfort: 25, // (옛 값, 시험용) 사용하지 않는다
-    maxWeight: 90,
     pockets: 12,
   },
 

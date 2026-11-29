@@ -245,7 +245,7 @@ export class ShipBodies {
             }
         continue;
       }
-      // 손잡이: 모델의 팔과 막대(얇은 상자들)만 충돌한다. 칸 전체가 막으면 경사나 턱에서 걸린다. 마찰도 거의 없다
+      // 손잡이: 모델의 팔과 막대(얇은 상자들)만 충돌한다. 마찰도 거의 없다
       if (BLOCK_BASE[id] === Block.CartHandle && BLOCK_MODEL[id]) {
         const boxes = BLOCK_MODEL[id]!;
         for (let iy = 0; iy < dy; iy++)
@@ -255,7 +255,7 @@ export class ShipBodies {
                 const desc = RAPIER.ColliderDesc.cuboid((b.x1 - b.x0) / 32, (b.y1 - b.y0) / 32, (b.z1 - b.z0) / 32)
                   .setTranslation(s.minX + x + ix - s.comX + (b.x0 + b.x1) / 32, s.minY + y + iy - s.comY + (b.y0 + b.y1) / 32, s.minZ + z + iz - s.comZ + (b.z0 + b.z1) / 32)
                   .setMass(BLOCK_MASS[id] / boxes.length)
-                  .setFriction(CONFIG.cart.wheelFriction)
+                  .setFriction(CONFIG.cart.handleFriction)
                   .setFrictionCombineRule(RAPIER.CoefficientCombineRule.Min)
                   .setRestitution(0)
                   .setActiveEvents(RAPIER.ActiveEvents.CONTACT_FORCE_EVENTS)

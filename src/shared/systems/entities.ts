@@ -50,21 +50,6 @@ export class EntitySystem {
     if (this.list.some((e) => e.removed)) this.list = this.list.filter((e) => !e.removed);
   }
 
-  /** (x,y,z) 에서 reach m 안의 가장 가까운 엔티티 */
-  nearest(x: number, y: number, z: number, reach: number): Entity | null {
-    let best: Entity | null = null;
-    let bd = reach;
-    for (const e of this.list) {
-      const w = e.worldPos(this.sim);
-      const d = Math.hypot(w.x - x, w.y + e.height / 2 - y, w.z - z);
-      if (d < bd) {
-        bd = d;
-        best = e;
-      }
-    }
-    return best;
-  }
-
   /** 시선 레이가 맞춘 엔티티 (몸을 세로 원기둥으로 본다). 가장 가까운 것 */
   pick(ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, reach: number): { entity: Entity; dist: number } | null {
     let best: { entity: Entity; dist: number } | null = null;

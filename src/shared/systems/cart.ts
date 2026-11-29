@@ -1,9 +1,8 @@
 /**
- * CartSystem — 수레 끌기.
+ * CartSystem — 수레 끌기와 수레 위 짐.
  * 손잡이를 잡으면 플레이어는 평소처럼 걸어 다니고, 손잡이(수레)가 줄에 끌리듯 따라온다 (정해진 방향·자리는 없다).
- * 끄는 힘은 짐 무게로 정해진다: 기준 무게(12kg)의 12.5배(150kg)까지는 편하게, 그 위 25배(300kg)까지는 끄는 힘이 35% 줄고, 넘으면 못 끈다.
- * 수레가 못 따라오면 플레이어가 손잡이에서 멀어질 수 없다 (손잡이가 처진 만큼 속도가 줄고 끝에서 멈춘다).
- * 달리기는 막고 점프는 된다. 수레는 한 칸 높은 턱에 막히면 위로 튀어 올라 넘는다 (stepAhead). 손잡이를 다시 쓰거나 너무 멀어지면 놓는다.
+ * 끄는 속도와 한계는 수레에 실린 무게(cargoKg)로 정해진다: 상자 칸의 짐, 수레 위의 바닥 아이템, 올라탄 사람.
+ * 달리기는 막고 점프는 된다. 턱은 바퀴로 굴러서 오르고, 한 칸 높이는 경사 블록으로 오른다. 손잡이를 다시 쓰거나 너무 멀어지면 놓는다.
  */
 import { CONFIG } from '../core/config';
 import type { PlayerState } from '../player';
@@ -59,14 +58,13 @@ export class CartSystem {
     if (this.noAbsorb.size > 64) for (const [k, t] of this.noAbsorb) if (t < now) this.noAbsorb.delete(k);
   }
 
-  /** 사람 힘의 한계: 짐이 기준 무게의 hard 배(300kg)를 넘으면 못 끈다 (1 끌 수 있음, 0 못 끎). 그 아래는 무게가 물리로 그대로 느려짐을 만든다 (massScale) */
+  /** 사람 힘의 한계: 짐이 기준 무게의 hard 배(300kg)를 넘으면 못 끈다 (1 끌 수 있음, 0 못 끎) */
   pullScale(kg: number): number {
     return kg <= CONFIG.inventory.base * CONFIG.cart.hard ? 1 : 0;
   }
 
   /**
    * 수레를 끌 때 걷는 속도 배율(기본 이동 속도 대비): 빈 수레 90%, 짐이 기준 무게의 5배(60kg)마다 10%p 느려진다 (60kg 80%, 120kg 70%).
-   * 수레는 이 속도를 따라올 만큼 힘이 있다고 본다 (짐 무게는 속도로만 반영한다).
    */
   cartSpeed(kg: number): number {
     const K = CONFIG.cart;
@@ -83,13 +81,12 @@ export class CartSystem {
 
   release(p: PlayerState, ship?: Ship): void {
     p.cart = 0;
-    if (ship) ship.pullFx = ship.pullFy = ship.pullFz = 0;
+    if (ship) ship.pullFx = ship.pullFz = 0;
   }
 
   /**
    * 손잡이가 플레이어를 따라가게 힘을 정한다 (물리 한 틱 전에 부른다).
-   * 손잡이는 플레이어에게 가는 줄에 매달린 것처럼 움직인다: 플레이어와 hold(m) 안이면 힘이 없고(어느 쪽에 서 있어도 된다),
-   * 그보다 멀어지면 플레이어 쪽으로 끌려온다.
+   * 줄이 당겨진 만큼(플레이어와의 거리 - hold) 끄는 용수철, 그리고 항상 플레이어 속도에 맞추는 감쇠. hold 안이면 용수철 힘은 없다.
    */
   update(): void {
     const sim = this.sim;
@@ -97,7 +94,7 @@ export class CartSystem {
     this.absorbDrops();
     // 끌지 않는 수레는 힘을 0 으로
     for (const s of sim.ships) {
-      s.pullFx = s.pullFy = s.pullFz = 0;
+      s.pullFx = s.pullFz = 0;
     }
     for (const p of sim.players) {
       if (!p.cart) continue;
@@ -126,13 +123,12 @@ export class CartSystem {
         return l > m && l > 0 ? [(x / l) * m, (z / l) * m] : [x, z];
       };
       // 꽉 잡은 느낌: 줄이 당겨졌을 때 끄는 용수철(힘 한도 있음) + 항상 플레이어 속도에 맞추려는 감쇠(손잡이가 플레이어와 같이 움직이고, 멈추면 같이 선다)
-      const rolling = ship.wheelsTouching > 0; // 바퀴가 땅에 닿아 있어야 굴러서 힘이 잘 먹는다 (뒤집히거나 바퀴가 떠 있으면 땅에 끌린다)
-      const amax = (rolling ? K.maxAccel : K.dragAccel) * scale; // 바퀴가 있으면 굴러서 힘이 잘 먹고, 없으면 땅에 끌린다
+      const rolling = ship.wheelsTouching > 0; // 바퀴가 땅에 닿아 있어야 굴러서 힘이 잘 먹는다 (바퀴가 없거나 떠 있으면 땅에 끌린다)
+      const amax = (rolling ? K.maxAccel : K.dragAccel) * scale;
       const [sx, sz] = e > 0 && dist > 1e-6 ? clamp2(K.follow * e * (dx / dist), K.follow * e * (dz / dist), amax) : [0, 0];
       const [dxA, dzA] = scale > 0 ? clamp2(-K.damping * vhx, -K.damping * vhz, rolling ? K.brakeAccel : K.dragAccel) : [0, 0];
       const ax = sx + dxA, az = sz + dzA;
       ship.pullFx = ship.mass * ax;
-      ship.pullFy = 0;
       ship.pullFz = ship.mass * az;
       ship.pullX = h.x;
       ship.pullY = h.y;

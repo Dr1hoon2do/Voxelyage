@@ -1,5 +1,5 @@
 /** 아이템 표시용 도우미: 분류, 설명(마우스를 올리면 뜨는 글), 색 */
-import { ITEMS, type Inventory } from '../../shared/gameplay/items';
+import { ITEMS } from '../../shared/gameplay/items';
 import { baseOf } from '../../shared/gameplay/batch';
 import { formatAmount, isWeightUnit } from '../../shared/gameplay/units';
 import { isInstanceKey } from '../../shared/gameplay/itemInstances';
@@ -23,9 +23,6 @@ export function itemCat(key: number): ItemCat {
 
 export const hexOf = (n: number): string => `#${n.toString(16).padStart(6, '0')}`;
 export const fmtKg = (kg: number): string => (kg >= 10 ? Math.round(kg * 10) / 10 : Math.round(kg * 100) / 100).toString();
-
-/** 이 아이템 묶음이 가방에서 차지하는 몸이 느끼는 무게(kg)가 아니라 실제 질량(kg) */
-export const stackMass = (inv: Inventory, key: number, n: number): number => inv.keyMass(key) * n;
 
 /** 마우스를 올렸을 때 보이는 설명 */
 export function itemTooltip(sim: Sim, key: number, n = 1): string {

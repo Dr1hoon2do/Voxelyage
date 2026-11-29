@@ -11,7 +11,6 @@ const HARBOR_SEE = 130;
 const EVERY = 1;
 
 export const cellKey = (cx: number, cz: number): number => (cx + 8192) * 16384 + (cz + 8192);
-export const cellOf = (key: number): [number, number] => [Math.floor(key / 16384) - 8192, (key % 16384) - 8192];
 
 export class ExplorationSystem {
   private t = 0;

@@ -8,7 +8,7 @@
  *
  * 번호 규칙 (저장에 들어가므로 순서를 바꾸지 않는다, 새 나무는 끝에만 붙인다):
  *   블록 id = 38 + 나무 번호 * 21 + 나무 안의 번호 (BLOCK_PARTS 표),  아이템 id = 98 + 나무 번호 * 6 + 부품 번호
- *   0번(야자수)이 처음 만든 38~46, 98~100 은 그대로다. 블록 id 는 255 가 한계라 나무는 10종쯤까지 늘릴 수 있다.
+ *   블록 id 는 255 가 한계라 나무는 10종쯤까지 늘릴 수 있다.
  */
 import { Item } from '../gameplay/content/itemIds';
 
@@ -73,7 +73,6 @@ export const BLOCK_PARTS: readonly PartIndex[] = [
 ];
 export const BLOCKS_PER_WOOD = BLOCK_PARTS.length; // 21
 export const ITEMS_PER_WOOD = 6;
-export const ITEM_PART_KIND: readonly PartKind[] = ['box', 'wheel', 'handle', 'wheel', 'wheel', 'ramp'];
 export const ITEM_PART_NAME: readonly string[] = ['상자', '바퀴', '손잡이', '작은 바퀴', '큰 바퀴', '경사 블록'];
 
 const BLOCK_BASE_ID = 38;
@@ -95,11 +94,8 @@ export function shade(hex: number, f: number): number {
 
 /** 블록 id → 부품 정보 (이 표의 블록이 아니면 undefined) */
 export const PART_OF: (PartIndex | undefined)[] = new Array(256).fill(undefined);
-/** 블록 id → 나무 번호, 이 표의 블록이 아니면 -1 */
-export const CART_WOOD_OF = new Int8Array(256).fill(-1);
 WOODS.forEach((_, w) => {
   BLOCK_PARTS.forEach((part, i) => {
     PART_OF[cartBlockId(w, i)] = part;
-    CART_WOOD_OF[cartBlockId(w, i)] = w;
   });
 });

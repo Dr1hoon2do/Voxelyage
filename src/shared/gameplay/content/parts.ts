@@ -7,7 +7,7 @@ import { Item } from './itemIds';
 
 /** 머리: 기본 피해와 경도 기여 (부싯돌 = 1티어 재료) */
 definePart(Item.Flint, { slot: 'head', damage: 8, hardness: 4 });
-/** 손잡이: 내구도 (일반 나뭇가지 = 1티어 재료) */
+/** 손잡이: 내구도 (일반 나무막대 = 1티어 재료) */
 definePart(Item.Branch, { slot: 'handle', durability: 1000 });
 /** 로프: 강도 (풀 줄기로 꼰 로프 = 1티어 재료) */
 definePart(Item.BoneRod, { slot: 'handle', durability: 3000 });

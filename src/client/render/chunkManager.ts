@@ -45,9 +45,6 @@ export class ChunkManager {
     private readonly mats: { solid: THREE.Material; water: THREE.Material },
   ) {}
 
-  get meshedCount(): number {
-    return this.entries.size;
-  }
   get pending(): number {
     return this.genQ.length + this.meshQ.length;
   }

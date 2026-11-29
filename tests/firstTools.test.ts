@@ -7,7 +7,7 @@ import { Block } from '../src/shared/world/blocks';
 const rec = (id: string) => RECIPES.find((r) => r.id === id)!;
 
 describe('첫 도구 루프', () => {
-  it('맨손으로 시작해서 풀 로프, 부싯돌, 나뭇가지로 도끼를 만들고, 그 도끼로 판자를 켠다', () => {
+  it('맨손으로 시작해서 풀 로프, 부싯돌, 나무막대로 도끼를 만들고, 그 도끼로 판자를 켠다', () => {
     const sim = new Sim(1337, { autoGenerate: true, genVersion: 2 });
     const p = sim.startNewGame();
     const inv = sim.inventoryOf(p);
@@ -32,7 +32,7 @@ describe('첫 도구 루프', () => {
     expect(inv.count(Item.PinePlank)).toBe(2);
   });
 
-  it('잎을 부수면 나뭇가지가 가끔 나온다', () => {
+  it('잎을 부수면 나무막대가 가끔 나온다', () => {
     const sim = new Sim(1337, { autoGenerate: true, genVersion: 2 });
     let got = 0;
     for (let i = 0; i < 400; i++) {

@@ -128,9 +128,8 @@ BLOCK_PICKABLE[Block.FlintStone] = BLOCK_PICKABLE[Block.TallGrass] = BLOCK_PICKA
 export const BLOCK_REPLACEABLE = new Uint8Array(256);
 BLOCK_REPLACEABLE[Block.TallGrass] = BLOCK_REPLACEABLE[Block.Nettle] = 1;
 
-/** 목재 종류별 통나무, 판자 (기존 Log, Planks 는 야자수) */
+/** 목재 종류별 통나무 (기존 Log 는 야자수) */
 export const WOOD_LOGS: number[] = [Block.Log, Block.PineLog, Block.OakLog, Block.Bamboo];
-export const WOOD_PLANKS: number[] = [Block.Planks, Block.PinePlanks, Block.OakPlanks, Block.BambooPlanks];
 export const WOOD_LEAVES: number[] = [Block.Leaves, Block.PineLeaves, Block.OakLeaves];
 
 const LOG_FLAG = new Uint8Array(256);
@@ -163,18 +162,6 @@ WOODS.forEach((_, w) => {
   BLOCK_PARTS.forEach((part, i) => (BLOCK_BASE[cartBlockId(w, i)] = baseOfKind[part.kind]));
 });
 BLOCK_BASE[Block.HelmE] = BLOCK_BASE[Block.HelmS] = BLOCK_BASE[Block.HelmW] = Block.Helm;
-
-/** 핫바 순서 (크리에이티브: 무한) */
-export const HOTBAR: number[] = [
-  Block.Planks,
-  Block.Log,
-  Block.Sail,
-  Block.Helm,
-  Block.Lamp,
-  Block.Stone,
-  Block.Sand,
-  Block.Dirt,
-];
 
 export const BLOCK_SOLID = new Uint8Array(256);
 export const BLOCK_CRAFT = new Uint8Array(256);

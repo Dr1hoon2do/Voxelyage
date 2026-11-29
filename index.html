@@ -26,7 +26,6 @@
       #hud { position: absolute; inset: 0; pointer-events: none; }
       .panel { position: absolute; background: var(--panel); border: 1px solid var(--line); padding: 10px 12px; display: flex; flex-direction: column; gap: 4px; }
       #tl { left: 12px; top: 12px; min-width: 150px; }
-      #tl .big { font: 500 26px/1 ui-monospace, monospace; color: var(--accent); }
       #tl small { color: var(--mist); font-size: 12px; }
       #shipPanel { left: 12px; top: 112px; width: 190px; }
       .row { display: flex; justify-content: space-between; gap: 10px; font-size: 12px; color: var(--mist); }
@@ -107,13 +106,7 @@
 
       /* 가방 화면 */
       .isec { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border: 1px solid var(--line); background: rgba(8,24,36,.5); }
-      .ihead { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-      .ihead span { color: var(--mist); font: 12px ui-monospace, monospace; margin-right: auto; }
       .isec small { color: var(--mist); }
-      .ibar { height: 5px; background: #12303f; overflow: hidden; position: relative; }
-      .ibar i, #invBar { position: absolute; inset: 0; background: var(--accent); transform-origin: left; display: block; }
-      #invBar { background: linear-gradient(90deg, #4f9ac0, var(--accent)); transition: transform .15s; }
-      #invBar.over { background: linear-gradient(90deg, var(--accent), var(--bad)); }
       .isec h3 { margin: 0 0 4px; font-size: 14px; }
       .irow small { color: var(--mist); display: block; }
       .irow { display: flex; align-items: center; gap: 8px; padding: 4px 0; border-top: 1px solid rgba(42,70,88,.5); flex-wrap: wrap; }
@@ -252,17 +245,15 @@
       body.touch .kb { display: none; }
       body.touch .tc { display: block; }
       body.touch .keys.tc { display: grid; }
-      body.touch #hotbar { left: auto; right: 68px; top: 16px; bottom: auto; transform: none; gap: 4px; flex-wrap: wrap; justify-content: flex-end; max-width: calc(100% - 300px); }
       body.touch .slot { width: 40px; padding: 3px; }
       body.touch .slot i { width: 22px; height: 22px; }
       body.touch .slot kbd, body.touch .slot span { display: none; }
       body.touch .slot.on { transform: none; }
       body.touch #toasts { width: min(300px, 40vw); }
       body.touch #tl { padding: 6px 10px; }
-      body.touch #tl .big { font-size: 20px; }
       body.touch #shipPanel { top: 92px; width: 168px; }
       body.touch #target { display: none; }
-      @media (orientation: portrait) { body.touch #toasts { width: calc(100% - 32px); } body.touch #hotbar { max-width: calc(100% - 90px); } }
+      @media (orientation: portrait) { body.touch #toasts { width: calc(100% - 32px); } }
       @media (max-height: 460px) { .card h1 { font-size: 30px; } .card p, .keys { font-size: 12px; } .btn { padding: 9px 20px; } }
     </style>
   </head>
