@@ -31,6 +31,9 @@ export interface ShipRec {
   watch: WatchSlot;
 }
 
+/** 수레 바퀴 충돌 상자 모서리의 둥글림 반지름 (m) */
+const WHEEL_ROUND = 0.07;
+
 export class ShipBodies {
   private readonly recs = new Map<Ship, ShipRec>();
 
@@ -188,7 +191,10 @@ export class ShipBodies {
         hy -= 0.125;
         oy = 0.125;
       }
-      const desc = RAPIER.ColliderDesc.cuboid(hx, hy, hz)
+      // 바퀴는 모서리를 둥글게 해서 지형 청크 이음매(같은 높이의 직육면체 사이 틈)에 걸리지 않고 미끄러지게 한다
+      const rr = BLOCK_BASE[id] === Block.CartWheel ? WHEEL_ROUND : 0;
+      const shape = rr > 0 ? RAPIER.ColliderDesc.roundCuboid(Math.max(0.01, hx - rr), Math.max(0.01, hy - rr), Math.max(0.01, hz - rr), rr) : RAPIER.ColliderDesc.cuboid(hx, hy, hz);
+      const desc = shape
         .setTranslation(s.minX + x + dx / 2 - s.comX + ox, s.minY + y + dy / 2 - s.comY + oy, s.minZ + z + dz / 2 - s.comZ + oz)
         .setMass(BLOCK_MASS[id] * dx * dy * dz)
         .setFriction(friction)

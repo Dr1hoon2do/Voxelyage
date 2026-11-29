@@ -260,3 +260,30 @@ describe('수레 손잡이도 누른 면에 붙는다', () => {
     }
   });
 });
+
+describe('수레가 손잡이 쪽으로 방향을 틀며 따라온다', () => {
+  it('옆으로 걸으면 수레가 돌아 손잡이가 플레이어 뒤를 따라오고, 청크 경계를 넘어도 걸리지 않는다', () => {
+    const sim = new Sim(1, { autoGenerate: true, generate: groundGen() });
+    for (let cx = -4; cx <= 4; cx++) for (let cz = 0; cz <= 6; cz++) for (let cy = 1; cy <= 3; cy++) sim.world.ensureChunk(cx, cy, cz);
+    const Z = 20;
+    for (const z of [0, 1]) {
+      sim.world.setBlock(0, 40, Z + z, Block.CartBox);
+      for (const x of [-1, 1]) sim.world.setBlock(x, 40, Z + z, wheelBlockId(0, x < 0 ? 3 : 1));
+    }
+    sim.world.setBlock(0, 40, Z + 2, Block.CartHandle);
+    const p = sim.addPlayer(0.5, 40, Z + 3.7);
+    p.yaw = 0;
+    sim.use(p, { kind: 'world', id: Block.CartHandle, x: 0, y: 40, z: Z + 2, nx: 0, ny: 1, nz: 0, dist: 1 });
+    const s = sim.ships[0];
+    const z0 = s.z;
+    walk(sim, 6, -1); // 뒤(+z)로 20 m 가까이: z 32 (청크 경계)를 지난다
+    expect(s.z - z0).toBeGreaterThan(12);
+    walk(sim, 4, 0);
+    for (let i = 0; i < Math.round(4 / TICK_DT); i++) sim.tick(TICK_DT, [{ ...emptyInput(), moveX: 1 }]); // 옆(+x)으로 걷는다
+    const h = s.localToWorld(0.5, 0.5, 0.5, { x: 0, y: 0, z: 0 });
+    expect(Math.hypot(p.x - h.x, p.z - h.z)).toBeLessThan(3.5); // 손잡이가 플레이어를 따라왔다
+    expect(p.cart).toBe(s.id);
+    const yaw = Math.atan2(2 * (s.q.w * s.q.y + s.q.x * s.q.z), 1 - 2 * (s.q.y * s.q.y + s.q.x * s.q.x));
+    expect(Math.abs(Math.abs(yaw) - Math.PI / 2)).toBeLessThan(0.5); // 수레가 옆을 향하도록 돌았다
+  });
+});

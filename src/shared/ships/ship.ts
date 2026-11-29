@@ -890,33 +890,34 @@ export class Ship {
       Tz += rx * this.pullFy - ry * this.pullFx;
     }
     if (this.wheels.length) {
-      let grounded = false;
-      let axisZ = 0;
-      for (let i = 0; i < this.wheels.length && !grounded; i += 3) {
+      // 바퀴마다 땅에 닿아 있으면 그 바퀴 자리에서 옆 미끄러짐을 막고 구르는 저항을 준다 (힘이 바퀴 자리에 걸리므로 수레가 손잡이 쪽으로 방향을 틀며 따라온다)
+      const K = CONFIG.cart;
+      const nW = this.wheels.length / 3;
+      const per = this.mass / nW;
+      let touching = 0;
+      for (let i = 0; i < this.wheels.length; i += 3) {
         const lx = this.wheels[i] + 0.5 - comX, ly = this.wheels[i + 1] + 0.5 - comY, lz = this.wheels[i + 2] + 0.5 - comZ;
-        const wx = this.x + R[0] * lx + R[1] * ly + R[2] * lz;
-        const wy = this.y + R[3] * lx + R[4] * ly + R[5] * lz;
-        const wz = this.z + R[6] * lx + R[7] * ly + R[8] * lz;
-        if (world.isSolid(Math.floor(wx), Math.floor(wy - 0.65), Math.floor(wz))) {
-          grounded = true;
-          axisZ = this.wheelAxis[i / 3];
-        }
-      }
-      if (grounded) {
-        const K = CONFIG.cart;
+        const rx = R[0] * lx + R[1] * ly + R[2] * lz, ry = R[3] * lx + R[4] * ly + R[5] * lz, rz = R[6] * lx + R[7] * ly + R[8] * lz;
+        if (!world.isSolid(Math.floor(this.x + rx), Math.floor(this.y + ry - 0.65), Math.floor(this.z + rz))) continue;
+        touching++;
+        const axisZ = this.wheelAxis[i / 3];
         const ax = axisZ ? R[2] : R[0], az = axisZ ? R[8] : R[6]; // 바퀴 축(로컬 x 또는 z)이 가리키는 수평 방향
         const al = Math.hypot(ax, az) || 1;
         const ux = ax / al, uz = az / al;
-        const vLat = this.vx * ux + this.vz * uz; // 옆으로 미끄러지는 속도
-        const vFx = -uz, vFz = ux; // 구르는 방향
-        const vRoll = this.vx * vFx + this.vz * vFz;
-        const m = this.mass;
-        const fl = -m * K.lateralDamp * vLat;
-        const fr = -m * K.rollDamp * vRoll;
-        Fx += ux * fl + vFx * fr;
-        Fz += uz * fl + vFz * fr;
-        Ty += -m * this.radius * this.radius * 0.3 * K.yawDamp * this.wy;
+        const fx0 = -uz, fz0 = ux; // 구르는 방향
+        // 바퀴 자리의 속도 (몸체 속도 + 회전)
+        const vx = this.vx + (this.wy * rz - this.wz * ry);
+        const vz = this.vz + (this.wx * ry - this.wy * rx);
+        const vLat = vx * ux + vz * uz;
+        const vRoll = vx * fx0 + vz * fz0;
+        const fl = -per * K.lateralDamp * vLat;
+        const fr = -per * K.rollDamp * vRoll;
+        const fx = ux * fl + fx0 * fr, fz = uz * fl + fz0 * fr;
+        Fx += fx;
+        Fz += fz;
+        Ty += rz * fx - rx * fz; // 수평 회전만 (옆으로 기울이지는 않는다)
       }
+      if (touching) Ty += -this.mass * this.radius * this.radius * 0.3 * K.yawDamp * this.wy * (touching / nW);
     }
     out[0] = Fx;
     out[1] = Fy;
