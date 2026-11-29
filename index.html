@@ -184,12 +184,12 @@
       #screen.invmode #scrInv { position: absolute; inset: 0; width: auto; height: auto; }
       #invLeft, #invRight { flex: 1 1 0; width: 0; min-width: 0; overflow: hidden; display: flex; flex-direction: column; gap: 6px; min-height: 0; }
       /* 위쪽 줄(닫기, 칩)은 상자 밖, 상자는 그 아래 */
-      #ctxBody { border: 1px solid var(--line); background: rgba(8,24,36,.62); padding: 6px; }
+      /* 칩(장비, 제작 …)은 닫기 줄이 아니라 이 상자 안 맨 위에 둔다 */
+      #ctxBox { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 6px; border: 1px solid var(--line); background: rgba(8,24,36,.62); padding: 6px; }
       #ctxBody > *, #invList > * { min-width: 0; max-width: 100%; }
       #ctxBody, #invList { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; touch-action: pan-y; display: flex; flex-direction: column; gap: 4px; }
       #invTop { display: flex; gap: 6px; align-items: center; flex: none; min-width: 0; }
       #invTop .btn { flex: none; padding: 6px 14px; border-radius: 14px; font-size: 13px; min-height: 30px; text-align: center; }
-      #invTop .chipbar { flex: 1; min-width: 0; }
       /* 가로로 넘기는 작은 칩 줄 */
       .chipbar { display: flex; gap: 6px; overflow-x: auto; white-space: nowrap; flex: none; scrollbar-width: none; touch-action: pan-x; -webkit-overflow-scrolling: touch; padding-bottom: 2px; cursor: grab; }
       .chipbar::-webkit-scrollbar { display: none; }
@@ -400,8 +400,8 @@
 
         <div id="scrInv" class="inv2" hidden>
           <div id="invLeft">
-            <div id="invTop"><button class="btn" id="btnInvClose" type="button">닫기</button><div class="chipbar" id="ctxBar"></div></div>
-            <div id="ctxBody"></div>
+            <div id="invTop"><button class="btn" id="btnInvClose" type="button">닫기</button></div>
+            <div id="ctxBox"><div class="chipbar" id="ctxBar"></div><div id="ctxBody"></div></div>
           </div>
           <div id="invRight">
             <div id="invSummary"></div>
