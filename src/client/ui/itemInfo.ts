@@ -1,25 +1,19 @@
 /** 아이템 표시용 도우미: 분류, 설명(마우스를 올리면 뜨는 글), 색 */
 import { ITEMS } from '../../shared/gameplay/items';
+import { ITEM_CATS, itemCategory, type ItemCat } from '../../shared/gameplay/itemCategories';
 import { baseOf } from '../../shared/gameplay/batch';
 import { formatAmount, isWeightUnit } from '../../shared/gameplay/units';
 import { isInstanceKey } from '../../shared/gameplay/itemInstances';
 import { TOOL_KINDS, PART_SLOT_NAME, PARTS } from '../../shared/gameplay/toolParts';
 import type { Sim } from '../../shared/sim';
 
-export type ItemCat = 'tool' | 'material' | 'food' | 'block' | 'bag';
+export type { ItemCat };
 
-export const CAT_NAME: Record<ItemCat, string> = { tool: '도구와 무기', material: '재료', food: '음식과 물', block: '건축 블록', bag: '가방' };
+/** 분류 이름 (가방 화면의 묶음 제목) */
+export const CAT_NAME = Object.fromEntries(ITEM_CATS.map((c) => [c.id, c.name])) as Record<ItemCat, string>;
 
 /** 아이템이 속한 분류 */
-export function itemCat(key: number): ItemCat {
-  const d = ITEMS[baseOf(key)];
-  if (!d) return 'material';
-  if (d.kind === 'container') return 'bag';
-  if (d.kind === 'tool' || d.weapon) return 'tool';
-  if (d.food || d.fluidCap) return 'food';
-  if (d.block !== undefined) return 'block';
-  return 'material';
-}
+export const itemCat = itemCategory;
 
 export const hexOf = (n: number): string => `#${n.toString(16).padStart(6, '0')}`;
 export const fmtKg = (kg: number): string => (kg >= 10 ? Math.round(kg * 10) / 10 : Math.round(kg * 100) / 100).toString();

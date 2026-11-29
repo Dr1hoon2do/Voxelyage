@@ -12,6 +12,7 @@ import { CONFIG } from '../../shared/core/config';
 import { CraftPanel } from './craftPanel';
 import { enableDragScroll } from './dragScroll';
 import { StationPanel, nearbyStations, type StationEntry } from './stationPanel';
+import { ITEM_CATS } from '../../shared/gameplay/itemCategories';
 import { CAT_NAME, fmtKg, hexOf, itemCat, itemTooltip, type ItemCat } from './itemInfo';
 import { esc, type InvContext } from './invContext';
 
@@ -19,17 +20,11 @@ const $ = (id: string) => document.getElementById(id) as HTMLElement;
 type Slot = 'left' | 'right' | 'back';
 const SLOT_NAME: Record<Slot, string> = { left: '왼손', right: '오른손', back: '등' };
 const TIER_TEXT = ['편안함', '무거움 (이동 -20%)', '아주 무거움 (이동 -50%, 달리기·점프 불가)', '짓눌림 (이동 -75%, 체력이 깎인다)'];
-const FILTERS: { id: string; name: string }[] = [
-  { id: 'all', name: '전체' },
-  { id: 'tool', name: '도구' },
-  { id: 'material', name: '재료' },
-  { id: 'food', name: '음식·물' },
-  { id: 'block', name: '건축' },
-];
+const FILTERS: { id: string; name: string }[] = [{ id: 'all', name: '전체' }, ...ITEM_CATS.map((c) => ({ id: c.id, name: c.chip }))];
 type Sort = 'cat' | 'name' | 'weight';
 const SORT_NAME: Record<Sort, string> = { cat: '분류순', name: '이름순', weight: '무게순' };
 const SORT_NEXT: Record<Sort, Sort> = { cat: 'name', name: 'weight', weight: 'cat' };
-const CAT_ORDER: ItemCat[] = ['tool', 'food', 'material', 'block', 'bag'];
+const CAT_ORDER: ItemCat[] = ITEM_CATS.map((c) => c.id);
 
 export class InventoryScreen {
   private ctx: InvContext | null = null;
