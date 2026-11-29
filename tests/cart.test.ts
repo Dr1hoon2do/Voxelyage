@@ -524,3 +524,39 @@ describe('뒤집힌 수레', () => {
     expect([...s.wheelGround].every((g) => g === 0)).toBe(true);
   });
 });
+
+describe('수레 위의 바닥 아이템과 탄 사람은 무게로 센다', () => {
+  it('상자 안에 떨어진 아이템은 보관함에 저절로 담기고, 용량이 넘치면 밖으로 튕겨 나간다', () => {
+    const { sim, p, handle } = buildCart();
+    sim.use(p, handle);
+    const s = sim.ships[0];
+    sim.cart.release(p, s);
+    p.x = s.x + 8; // 멀리 (잠든 수레를 깨우지 않게)
+    const box = boxPlace(s);
+    // 상자 칸 안쪽 위에서 돌 10개(150kg)를 떨어뜨린다: 상자 2칸 = 100kg 이라 6개(90kg)만 담긴다
+    const top = s.localToWorld(box.x + 0.5, box.y + 1.0, box.z + 0.5, { x: 0, y: 0, z: 0 });
+    sim.dropSystem.spawnDrop(Item.Stone, 10, top.x, top.y, top.z, 0, 0, 0);
+    for (let i = 0; i < Math.round(3 / TICK_DT); i++) sim.tick(TICK_DT, [emptyInput()]);
+    expect(sim.cart.cargoKg(s)).toBeGreaterThan(80); // 상자에 담긴 90kg 안팎
+    expect(sim.cart.cargoKg(s)).toBeLessThan(100.1); // 용량 100kg 을 넘지 않는다
+    const loose = sim.dropSystem.list.filter((d) => d.item === Item.Stone).reduce((m, d) => m + d.n, 0);
+    expect(loose).toBe(4); // 못 담은 4개는 밖에 남아 있다
+  });
+
+  it('수레 위에 얹힌 바닥 아이템과 올라탄 사람의 몸무게도 짐 무게에 들어간다', () => {
+    const { sim, p, handle } = buildCart();
+    sim.use(p, handle);
+    const s = sim.ships[0];
+    const base = sim.cart.cargoKg(s);
+    const d = sim.dropSystem.spawnDrop(Item.Stone, 4, s.x + 3, s.y + 5, s.z, 0, 0, 0); // 상자 밖이지만 수레에 얹힌 것으로 친다
+    d.ship = s.id;
+    expect(sim.cart.cargoKg(s)).toBeCloseTo(base + 4 * 15, 5);
+    d.n = 0;
+    const rider = sim.addPlayer(s.x, s.y + 1, s.z);
+    rider.groundShip = s.id;
+    expect(sim.cart.cargoKg(s)).toBeGreaterThan(base + 60); // 사람 몸무게(수십 kg) 반영
+    expect(sim.cart.cartSpeed(sim.cart.cargoKg(s))).toBeLessThan(sim.cart.cartSpeed(base));
+    // 끄는 사람 자신은 세지 않는다
+    expect(sim.cart.cargoKg(s) - base).toBeCloseTo(rider.mass, 5);
+  });
+});

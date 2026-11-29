@@ -14,11 +14,49 @@ import type { Sim } from '../sim';
 const tmp = { x: 0, y: 0, z: 0 };
 
 export class CartSystem {
+  private readonly noAbsorb = new Map<number, number>();
+
   constructor(private readonly sim: Sim) {}
 
-  /** 수레에 실린 짐의 무게 (kg) */
+  /**
+   * 수레에 실린 무게 (kg): 상자 칸에 든 짐 + 수레 위에 얹힌 바닥 아이템 + 올라탄 사람(몸무게와 소지품, 끄는 사람은 뺀다).
+   */
   cargoKg(ship: Ship): number {
-    return this.sim.blockStates.cargoKg(ship.body);
+    const sim = this.sim;
+    let kg = sim.blockStates.cargoKg(ship.body);
+    for (const d of sim.dropSystem.list) if (d.n > 0 && d.ship === ship.id) kg += sim.blockStates.unitMassOf(d.item) * d.n;
+    for (const p of sim.players) if (!p.dead && p.groundShip === ship.id && p.cart !== ship.id) kg += p.mass;
+    return kg;
+  }
+
+  /** 상자 칸 안에 가만히 떨어진 바닥 아이템을 보관함에 넣는다. 용량이 넘치는 몫은 상자 밖 위로 튕겨 낸다 (수레 위에 무게 없이 쌓아 나르는 것을 막는다) */
+  private absorbDrops(): void {
+    const sim = this.sim;
+    const now = sim.time;
+    for (const d of [...sim.dropSystem.list]) {
+      if (d.n <= 0 || d.ship <= 0 || Math.abs(d.vy) > 0.6) continue;
+      if ((this.noAbsorb.get(d.id) ?? 0) > now) continue;
+      const ship = sim.getShip(d.ship);
+      if (!ship) continue;
+      const l = ship.worldToLocal(d.x, d.y, d.z, tmp);
+      const cx = Math.floor(l.x), cy = Math.floor(l.y - 0.2), cz = Math.floor(l.z);
+      if (BLOCK_BASE[ship.body.getBlock(cx, cy, cz)] !== Block.CartBox) continue;
+      const fx = l.x - cx, fz = l.z - cz, fy = l.y - cy;
+      if (fx < 0.1 || fx > 0.9 || fz < 0.1 || fz > 0.9 || fy < 0.25 || fy > 1.4) continue; // 상자 안쪽 바닥 위만
+      const place = { kind: 'ship' as const, ship, x: cx, y: cy, z: cz };
+      const stored = sim.blockStates.storeLoose(place, d.item, d.n);
+      d.n -= stored;
+      if (d.n <= 0) continue;
+      // 넘친 몫: 상자 위로 튕겨 낸다 (잠깐 다시 담기지 않게 한다)
+      const out = ship.dirToWorld(fx - 0.5, 0, fz - 0.5, { x: 0, y: 0, z: 0 });
+      const ol = Math.hypot(out.x, out.z) || 1;
+      const top = ship.localToWorld(cx + fx, cy + 1.6, cz + fz, { x: 0, y: 0, z: 0 });
+      const nd = sim.dropSystem.spawnDrop(d.item, d.n, top.x, top.y, top.z, (out.x / ol) * 2.5 + ship.vx, 3 + ship.vy, (out.z / ol) * 2.5 + ship.vz);
+      this.noAbsorb.set(nd.id, now + 2.5);
+      d.n = 0;
+    }
+    sim.dropSystem.prune();
+    if (this.noAbsorb.size > 64) for (const [k, t] of this.noAbsorb) if (t < now) this.noAbsorb.delete(k);
   }
 
   /** 사람 힘의 한계: 짐이 기준 무게의 hard 배(300kg)를 넘으면 못 끈다 (1 끌 수 있음, 0 못 끎). 그 아래는 무게가 물리로 그대로 느려짐을 만든다 (massScale) */
@@ -56,6 +94,7 @@ export class CartSystem {
   update(): void {
     const sim = this.sim;
     const K = CONFIG.cart;
+    this.absorbDrops();
     // 끌지 않는 수레는 힘을 0 으로
     for (const s of sim.ships) {
       s.pullFx = s.pullFy = s.pullFz = 0;

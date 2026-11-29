@@ -261,6 +261,29 @@ export class BlockStateSystem {
     return out;
   }
 
+  /** 아이템 하나(키)의 무게 (kg) */
+  unitMassOf(key: number): number {
+    return this.unitMass(key);
+  }
+
+  /**
+   * 바닥에 떨어진 아이템을 그 칸의 보관함(이어 붙은 수레 상자는 합친 용량)에 넣는다. 용량이 되는 만큼만 들어가고 넣은 개수를 돌려준다.
+   * (플레이어 없이 하는 넣기: 상자 안에 떨어진 물건이 저절로 담길 때)
+   */
+  storeLoose(t: Place, key: number, n: number): number {
+    const def = this.defAt(t);
+    const sd = def?.slots[0];
+    if (!def || !sd || !sd.accepts(baseOf(key))) return 0;
+    const group = this.groupOf(t);
+    const cells = group.map((g) => (this.stateAt(g)!.slots[sd.name] ??= {}));
+    const used = cells.reduce((m, cc) => m + this.mass(cc), 0);
+    const room = Math.floor((sd.capacity * group.length - used + 1e-9) / this.unitMass(key));
+    const move = Math.min(n, room);
+    if (move < 1) return 0;
+    cells[0][key] = (cells[0][key] ?? 0) + move;
+    return move;
+  }
+
   /** 가까운 보관함 안의 이 기본 아이템의 개수 */
   containerCount(p: PlayerState, item: number, reach = 2.2): number {
     let n = 0;
