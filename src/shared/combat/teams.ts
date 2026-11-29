@@ -1,13 +1,19 @@
 /**
  * 편(team)과 적대 관계. 같은 편끼리는 서로 공격하지 않고, 적대 관계인 편의 것만 자동으로 노린다.
- *   player   플레이어와 그의 선원
- *   pirate   해적
- *   merchant 상인·상선 (중립: 먼저 건드리지 않는다)
- *   wild     야생 동물
+ *   player      플레이어와 그의 선원
+ *   pirate      적대 해적 (플레이어, 상선, 해군을 노린다)
+ *   pirate_n    중립 해적 (먼저 건드리지 않고, 해군이 오면 피한다. 맞으면 반격한다)
+ *   navy        해군 (모든 해적을 노린다. 플레이어에게는 우호적)
+ *   navy_h      플레이어에게 공격받아 적대가 된 해군
+ *   merchant    상인·상선 (중립: 먼저 건드리지 않는다)
+ *   wild        야생 동물
  */
 const HOSTILE: Record<string, string[]> = {
-  player: ['pirate'],
-  pirate: ['player', 'merchant'],
+  player: ['pirate', 'navy_h'],
+  pirate: ['player', 'merchant', 'navy', 'navy_h'],
+  pirate_n: ['navy'],
+  navy: ['pirate', 'pirate_n'],
+  navy_h: ['player', 'pirate', 'pirate_n'],
   merchant: [],
   wild: [],
 };
@@ -20,3 +26,8 @@ export function isHostile(a: string, b: string): boolean {
 
 /** 서로 같은 편(또는 같은 진영)인가 — 폭발·유탄 피해 제외에 쓴다 */
 export const isAlly = (a: string, b: string): boolean => a === b;
+
+/** 해적인 편인가 (적대든 중립이든) */
+export const isPirateTeam = (t: string): boolean => t === 'pirate' || t === 'pirate_n';
+/** 해군인 편인가 (적대로 돌아섰어도) */
+export const isNavyTeam = (t: string): boolean => t === 'navy' || t === 'navy_h';

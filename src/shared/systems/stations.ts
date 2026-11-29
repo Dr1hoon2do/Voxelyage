@@ -8,7 +8,7 @@ import type { PlayerState } from '../player';
 import type { Sim } from '../sim';
 
 /** 제작대 종류 → 그 블록 */
-const BLOCK_OF: Partial<Record<Station, number>> = { stove: Block.Stove };
+const BLOCK_OF: Partial<Record<Station, number>> = { stove: Block.Stove, forge: Block.Forge };
 const REACH = 3.2;
 
 export class StationSystem {

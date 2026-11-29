@@ -13,6 +13,8 @@ import type { Sim } from '../sim';
 import { CrewCombat } from './crewCombat';
 import { Item } from '../gameplay/content/itemIds';
 import { hash2 } from '../core/noise';
+import { isNavyTeam, isPirateTeam } from '../combat/teams';
+import type { Ranged } from '../systems/seaFleet';
 
 const WALK = 1.7; // m/s
 const wrap = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));
@@ -31,6 +33,8 @@ export class CrewMember extends LivingEntity {
   home = 0;
   /** 지금 맡은 자리 id ('helm' | 'sail:3' | 'oar:x,y,z' | 'anchor') */
   station: string | null = null;
+  /** 원거리 무기: 없음(칼만), 활, 총. 해적과 해군 선원은 배를 만들 때 정해진다 */
+  ranged: Ranged = 'gun';
   private path: Cell[] | null = null;
   private pathGoal = '';
   private stuckT = 0;
@@ -61,6 +65,8 @@ export class CrewMember extends LivingEntity {
   /** 모습 색: 같은 편은 같은 옷 */
   get look(): CrewLook {
     if (this.team === 'pirate') return { skin: 0xc79a74, shirt: 0x5a2a2a, pants: 0x2a2a30, hat: 0x1d1d22 };
+    if (this.team === 'pirate_n') return { skin: 0xc79a74, shirt: 0x8a6a3a, pants: 0x3a3226, hat: 0xb98a3e };
+    if (isNavyTeam(this.team)) return { skin: 0xd9a37a, shirt: 0x2f5fb0, pants: 0xe8e8ee, hat: 0xf2f2f6 };
     if (this.team === 'merchant') return { skin: 0xd9a37a, shirt: 0x8a6a3a, pants: 0x4a3b2a, hat: 0xd8c9a0 };
     return { skin: 0xd9a37a, shirt: 0x2f7a6a, pants: 0x3a3a46, hat: 0xb83a3a };
   }
@@ -73,7 +79,12 @@ export class CrewMember extends LivingEntity {
       sim.spawnDrop(Item.Coin, 5 + Math.floor(hash2(this.id, 5, sim.seed) * 15), w.x, w.y + 1, w.z, 0.3, 1.6, 0.2);
       if (hash2(this.id, 9, sim.seed) < 0.5) sim.spawnDrop(Item.SmokedFish, 2, w.x, w.y + 1, w.z, -0.2, 1.5, 0.3);
     }
-    if (this.team === 'pirate') {
+    if (isNavyTeam(this.team)) {
+      const w = this.worldPos(sim);
+      sim.spawnDrop(Item.Coin, 6 + Math.floor(hash2(this.id, 5, sim.seed) * 18), w.x, w.y + 1, w.z, 0.3, 1.6, 0.2);
+      if (hash2(this.id, 6, sim.seed) < 0.4) sim.spawnDrop(Item.Bullet, 3 + Math.floor(hash2(this.id, 7, sim.seed) * 6), w.x, w.y + 1, w.z, -0.3, 1.6, 0.3);
+    }
+    if (isPirateTeam(this.team)) {
       const w = this.worldPos(sim);
       const n = Math.floor(8 + hash2(this.id, 5, sim.seed) * 30);
       sim.spawnDrop(Item.Coin, n, w.x, w.y + 1, w.z, 0.4, 1.8, 0.2);
@@ -86,7 +97,13 @@ export class CrewMember extends LivingEntity {
 
   describe(): string | null {
     const role = this.station ? STATION_NAME[this.station.split(':')[0]] ?? '' : '대기';
-    return `${this.name} · ${this.team === 'pirate' ? '해적' : '선원'} (${role})${this.healthText()}`;
+    const kind = this.team === 'pirate' ? '적대 해적' : this.team === 'pirate_n' ? '해적' : isNavyTeam(this.team) ? '해군' : '선원';
+    return `${this.name} · ${kind} (${role})${this.healthText()}`;
+  }
+
+  /** 맞으면 그 배가 반응한다: 중립 해적은 반격하고, 해군은 플레이어가 때렸으면 적대가 된다 */
+  protected onHurt(sim: Sim, byTeam: string): void {
+    if (this.home) sim.traffic.provoke(this.home, byTeam, this.lastHitBy);
   }
 
   private cell(): Cell {
@@ -176,13 +193,14 @@ export class CrewMember extends LivingEntity {
   }
 
   snapshot(): CrewSnapshot {
-    return { ...super.snapshot(), owner: this.owner, station: this.station, home: this.home };
+    return { ...super.snapshot(), owner: this.owner, station: this.station, home: this.home, ranged: this.ranged };
   }
 
   static from(s: CrewSnapshot): CrewMember {
     const c = new CrewMember(s.id, s.owner, s.ship, s.name, s.x, s.y, s.z, s.yaw, typeof s.team === 'string' ? s.team : 'player');
     c.restoreLiving(s);
     c.home = typeof s.home === 'number' ? s.home : s.ship;
+    if (s.ranged) c.ranged = s.ranged;
     return c;
   }
 }
@@ -191,6 +209,7 @@ export interface CrewSnapshot extends EntitySnapshot {
   owner: number;
   station: string | null;
   home?: number;
+  ranged?: Ranged;
 }
 
 const STATION_NAME: Record<string, string> = { helm: '조타', sail: '돛', oar: '노', anchor: '닻' };

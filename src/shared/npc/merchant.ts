@@ -48,6 +48,7 @@ export class Merchant {
   sellPrice(key: number, nowHour: number): number {
     const v = ITEMS[key]?.value;
     if (!v) return 0;
+    if (this.def.buys && !this.def.buys.includes(baseOf(key))) return 0;
     return Math.floor(v * this.def.buyRate * QUALITY[stageOf(key, nowHour)]);
   }
 

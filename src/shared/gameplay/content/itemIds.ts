@@ -82,5 +82,21 @@ export const Item = {
   CartBox: 98,
   CartWheel: 99,
   CartHandle: 100,
+  /** 바다 바이옴 특산과 금속 (광석과 주괴), 활과 화살, 해적 표식, 대장간 */
+  Bow: 130,
+  Arrow: 131,
+  PirateMark: 132,
+  CopperOre: 133,
+  CopperIngot: 134,
+  IronOre: 135,
+  IronIngot: 136,
+  Sulfur: 137,
+  Obsidian: 138,
+  Coral: 139,
+  Pearl: 140,
+  Spice: 141,
+  Fur: 142,
+  Forge: 143,
+  CuredMeat: 144,
 } as const;
 

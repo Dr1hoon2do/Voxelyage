@@ -2,9 +2,9 @@
 import { WorldGen, type WorldGenerator } from './worldgen';
 import { WorldGen2 } from './worldgen2';
 
-/** 새 게임이 쓰는 월드 생성 규칙 버전 (1: 작은 섬, 2: 대륙과 생물군계) */
-export const LATEST_GEN_VERSION = 2;
+/** 새 게임이 쓰는 월드 생성 규칙 버전 (1: 작은 섬, 2: 대륙과 생물군계, 3: 바다 바이옴별 지형과 광물) */
+export const LATEST_GEN_VERSION = 3;
 
 export function createWorldGen(seed: number, version = 1): WorldGenerator {
-  return version >= 2 ? new WorldGen2(seed) : new WorldGen(seed);
+  return version >= 2 ? new WorldGen2(seed, version >= 3) : new WorldGen(seed);
 }

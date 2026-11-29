@@ -10,7 +10,7 @@ import { PARTS, PART_SLOTS, PART_SLOT_NAME, TOOL_KINDS, computeToolStats, type P
 import { fmtKg, hexOf } from './itemInfo';
 import type { InvContext } from './invContext';
 
-const STATION_NAME: Record<string, string> = { stove: '화덕' };
+const STATION_NAME: Record<string, string> = { stove: '화덕', forge: '대장간' };
 const TOOL_TAB = '도구 만들기';
 const r1 = (n: number): string => (Math.round(n * 10) / 10).toString();
 

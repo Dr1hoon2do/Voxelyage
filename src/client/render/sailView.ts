@@ -10,7 +10,15 @@ import { ROPE_GRAB_LENGTH, clothHeight, panelCenter, ropeEnds, type RopeKind, ty
 import type { Ship } from '../../shared/ships/ship';
 
 const SUB = 2; // 칸 하나를 가로·세로 SUB 등분 (불룩함 표현용)
-const CLOTH = new THREE.MeshBasicMaterial({ color: 0xece4cf, side: THREE.DoubleSide, vertexColors: true });
+const CLOTH_DEFAULT = 0xece4cf;
+const CLOTH_MATS = new Map<number, THREE.MeshBasicMaterial>();
+/** 돛 색(0 = 기본 천 색)마다 재질을 하나씩 나눠 쓴다 */
+const clothMaterial = (tint: number): THREE.MeshBasicMaterial => {
+  const color = tint || CLOTH_DEFAULT;
+  let m = CLOTH_MATS.get(color);
+  if (!m) CLOTH_MATS.set(color, (m = new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide, vertexColors: true })));
+  return m;
+};
 const YARD = new THREE.MeshBasicMaterial({ color: 0x5a3d22 });
 const HALYARD = new THREE.LineBasicMaterial({ color: 0xcdbb94 });
 const SHEET = new THREE.LineBasicMaterial({ color: 0xb08a5a });
@@ -70,10 +78,10 @@ export class SailViews {
     for (const g of ship.sailGroups) {
       live.add(g.id);
       let it = this.items.get(g.id);
-      const sig = g.cells.join(',');
+      const sig = `${ship.sailTint}:${g.cells.join(',')}`;
       if (!it || it.sig !== sig) {
         if (it) this.remove(g.id, it);
-        it = this.create(g, sig);
+        it = this.create(g, sig, ship.sailTint);
         this.items.set(g.id, it);
       }
       it.group = g;
@@ -87,7 +95,7 @@ export class SailViews {
   }
 
   /** 칸마다 SUB×SUB 로 나눈 사각형을 모아 천 한 장을 만든다. 칸이 없는 자리는 비어 있다 */
-  private create(g: SailGroup, sig: string): Item {
+  private create(g: SailGroup, sig: string, tint: number): Item {
     const n = g.cells.length / 3;
     const verts = n * (SUB + 1) * (SUB + 1);
     const base = new Float32Array(verts * 2);
@@ -120,7 +128,7 @@ export class SailViews {
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(verts * 3).fill(1), 3));
     geo.setIndex(idx);
-    const cloth = new THREE.Mesh(geo, CLOTH);
+    const cloth = new THREE.Mesh(geo, clothMaterial(tint));
     cloth.frustumCulled = false;
     const yard = new THREE.Mesh(yardGeo, YARD);
     yard.scale.x = g.len + 0.3;

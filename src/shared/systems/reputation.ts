@@ -6,6 +6,7 @@
 import type { LivingEntity } from '../entity/livingEntity';
 import { CrewMember } from '../entity/crewMember';
 import { Npc } from '../npc/npc';
+import { isNavyTeam } from '../combat/teams';
 import type { PlayerState } from '../player';
 import type { Sim } from '../sim';
 
@@ -58,6 +59,7 @@ export class ReputationSystem {
     if (!byPlayer) return;
     const isMerchantFolk = (victim instanceof Npc && victim.merchant) || (victim instanceof CrewMember && victim.team === 'merchant');
     if (isMerchantFolk) this.add(byPlayer, 'merchants', -20, '상인을 해쳤다');
+    else if (victim instanceof CrewMember && isNavyTeam(victim.team)) this.add(byPlayer, 'merchants', -15, '해군을 해쳤다');
     else if (victim instanceof CrewMember && victim.team === 'pirate') {
       this.add(byPlayer, 'pirates', -1);
       this.add(byPlayer, 'merchants', 1);

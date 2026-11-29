@@ -113,3 +113,20 @@ WOODS.forEach((wd, w) => {
     defineItem({ id: cartItemId(w, p), name: `${wd.name} ${ITEM_PART_NAME[p]}`, mass: pt.mass * wd.weight, kind: 'material', hex: shade(wd.color, pt.shade), block: cartBlockId(w, pt.block), perBlock: 1, value: Math.round(pt.value * (0.8 + 0.2 * wd.sturdy)) });
   });
 });
+
+/* ---------- 금속과 바다 바이옴 특산, 활과 화살, 해적 표식 ---------- */
+defineItem({ id: Item.CopperOre, name: '구리 광석', mass: 1.5, kind: 'material', hex: 0xb87333, value: 6 });
+defineItem({ id: Item.CopperIngot, name: '구리 주괴', mass: 1.2, kind: 'material', hex: 0xd08a4c, value: 16 });
+defineItem({ id: Item.IronOre, name: '철광석', mass: 1.5, kind: 'material', hex: 0x8a5a4a, value: 8 });
+defineItem({ id: Item.IronIngot, name: '철 주괴', mass: 1.4, kind: 'material', hex: 0x9aa3ac, value: 24 });
+defineItem({ id: Item.Sulfur, name: '황', mass: 0.5, kind: 'material', hex: 0xe6d84a, value: 10 });
+defineItem({ id: Item.Obsidian, name: '흑요석', mass: 0.8, kind: 'material', hex: 0x1c1a28, value: 12 });
+defineItem({ id: Item.Coral, name: '산호', mass: 1, kind: 'material', hex: 0xe8706a, value: 15 });
+defineItem({ id: Item.Pearl, name: '진주', mass: 0.02, kind: 'material', hex: 0xf3efe6, value: 60 });
+defineItem({ id: Item.Spice, name: '향신료 열매', mass: 0.05, kind: 'material', hex: 0xb0502a, value: 25 });
+defineItem({ id: Item.Fur, name: '모피', mass: 0.4, kind: 'material', hex: 0x7a5a3a, value: 14 });
+defineItem({ id: Item.Forge, name: '대장간', mass: 25, kind: 'material', hex: 0x4a3f3a, block: Block.Forge, perBlock: 1, value: 40 });
+defineItem({ id: Item.CuredMeat, name: '향신료 고기', mass: 0.5, kind: 'material', hex: 0x8a3a24, food: { nutrition: 0.32 }, shelfLife: 40, value: 18 });
+defineItem({ id: Item.PirateMark, name: '해적 표식', mass: 0.2, kind: 'material', hex: 0x2b2b30, value: 60 });
+defineItem({ id: Item.Bow, name: '활', mass: 0.9, kind: 'tool', hex: 0x8a6a3a, tool: 'gun', quality: 1, value: 28, hands: 2, weapon: { kind: 'ranged', damage: 16, reach: 45, cooldown: 1.1, ammo: Item.Arrow, speed: 55, spread: 0.03 } });
+defineItem({ id: Item.Arrow, name: '화살', mass: 0.05, kind: 'material', hex: 0xb8a070, value: 2 });

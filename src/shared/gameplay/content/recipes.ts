@@ -15,6 +15,7 @@ export const CAT = {
   cook: '조리와 보존',
   ship: '배 부품',
   tool: '낚시와 도구',
+  metal: '금속과 무기',
 } as const;
 export const RECIPE_CATEGORIES = Object.values(CAT);
 
@@ -81,3 +82,18 @@ defineWoodGroup('helm', '조타륜 깎기', { cat: CAT.ship, station: 'hand', se
 /* ---------- 낚시와 도구 재료 ---------- */
 defineWoodGroup('rod', '낚싯대 만들기', { cat: CAT.tool, station: 'hand' }, (wd) => ({ inputs: [[wd.plank, 1], [Item.Cloth, 1]], output: [Item.FishingRod, 1] }));
 defineRecipe({ id: 'bone_rod', name: '뼈 막대 깎기', cat: CAT.tool, station: 'hand', needTool: 'blade', inputs: [[Item.Bone, 2]], output: [Item.BoneRod, 1] });
+
+/* ---------- 금속과 무기: 대장간 근처에서 광석을 녹이고 두드린다. 광석은 항해해야 얻는다 (world/seaBiomes.ts) ---------- */
+defineRecipe({ id: 'forge', name: '대장간 쌓기', cat: CAT.station, station: 'hand', seconds: 8, inputs: [[Item.Stone, 10], [Item.Dirt, 4]], output: [Item.Forge, 1] });
+defineRecipe({ id: 'copper_ingot', name: '구리 녹이기', cat: CAT.metal, station: 'forge', seconds: 6, inputs: [[Item.CopperOre, 2], [Item.Charcoal, 100]], output: [Item.CopperIngot, 1] });
+defineRecipe({ id: 'iron_ingot', name: '철 녹이기', cat: CAT.metal, station: 'forge', seconds: 8, inputs: [[Item.IronOre, 2], [Item.Charcoal, 150]], output: [Item.IronIngot, 1] });
+defineRecipe({ id: 'gunpowder', name: '화약 빻기', cat: CAT.metal, station: 'hand', seconds: 4, inputs: [[Item.CharcoalPowder, 20], [Item.Sulfur, 1], [Item.Salt, 1]], output: [Item.Gunpowder, 3] });
+defineRecipe({ id: 'bullet', name: '탄환 주조', cat: CAT.metal, station: 'forge', inputs: [[Item.IronIngot, 1]], output: [Item.Bullet, 8] });
+defineRecipe({ id: 'cannonball', name: '포탄 주조', cat: CAT.metal, station: 'forge', seconds: 5, inputs: [[Item.IronIngot, 2]], output: [Item.Cannonball, 1] });
+defineWoodGroup('cutlass', '커틀러스 벼리기', { cat: CAT.metal, station: 'forge', seconds: 8 }, (wd) => ({ inputs: [[Item.IronIngot, 2], [wd.plank, 1]], output: [Item.Cutlass, 1] }));
+defineWoodGroup('pistol', '부싯돌 권총 만들기', { cat: CAT.metal, station: 'forge', seconds: 10 }, (wd) => ({ inputs: [[Item.IronIngot, 3], [wd.plank, 2], [Item.Flint, 1]], output: [Item.Pistol, 1] }));
+defineWoodGroup('cannon', '대포 주조', { cat: CAT.metal, station: 'forge', seconds: 14 }, (wd) => ({ inputs: [[Item.IronIngot, 8], [wd.plank, 3]], output: [Item.Cannon, 1] }));
+defineRecipe({ id: 'bow', name: '활 만들기', cat: CAT.metal, station: 'hand', seconds: 5, inputs: [[Item.Branch, 2], [Item.GrassRope, 2]], output: [Item.Bow, 1] });
+defineRecipe({ id: 'arrow', name: '화살 깎기', cat: CAT.metal, station: 'hand', inputs: [[Item.Branch, 1], [Item.Flint, 1]], output: [Item.Arrow, 3] });
+defineWoodGroup('barrel', '통 짜기', { cat: CAT.vessel, station: 'hand', needTool: 'axe', seconds: 8 }, (wd) => ({ inputs: [[wd.plank, 6], [Item.GrassRope, 2]], output: [Item.Barrel, 1] }));
+defineRecipe({ id: 'cured_meat', name: '향신료 고기 절임', cat: CAT.cook, station: 'stove', inputs: [[Item.RawMeat, 2], [Item.Spice, 1]], output: [Item.CuredMeat, 2] });

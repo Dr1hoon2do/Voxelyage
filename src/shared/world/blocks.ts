@@ -50,6 +50,16 @@ export const Block = {
   CartHandle: 40,
   /** 경사 블록(판자로 만든 쐐기, 높아지는 쪽이 방향): 야자수 북향이 55 */
   Ramp: 55,
+  /** 바다 바이옴 특산: 광석, 황, 흑요석, 화산 암석, 산호, 향신료 덤불, 대장간, 난파선 보물 상자 (목재 블록 번호 뒤) */
+  CopperOre: 122,
+  IronOre: 123,
+  Sulfur: 124,
+  Obsidian: 125,
+  Basalt: 126,
+  Coral: 127,
+  SpiceBush: 128,
+  Forge: 129,
+  TreasureChest: 130,
 } as const;
 
 export interface BlockInfo {
@@ -120,6 +130,17 @@ WOODS.forEach((wd, w) => {
     BLOCK_INFO[cartBlockId(w, i)] = { name: `${wd.name} ${name}`, hex: shade(wd.color, PART_SHADE[part.kind]), solid: true, craft: part.kind !== 'ramp', mass, hardness: part.kind === 'box' ? 0.3 : 0.25 };
   });
 });
+
+/** 바다 바이옴 특산 블록과 대장간 */
+BLOCK_INFO[Block.CopperOre] = { name: '구리 광석', hex: 0xb87333, solid: true, craft: false, mass: 2.6, hardness: 0.6 };
+BLOCK_INFO[Block.IronOre] = { name: '철광석', hex: 0x8a5a4a, solid: true, craft: false, mass: 2.8, hardness: 0.7 };
+BLOCK_INFO[Block.Sulfur] = { name: '황', hex: 0xe6d84a, solid: true, craft: false, mass: 1.8, hardness: 0.35 };
+BLOCK_INFO[Block.Obsidian] = { name: '흑요석', hex: 0x1c1a28, solid: true, craft: false, mass: 2.6, hardness: 0.8 };
+BLOCK_INFO[Block.Basalt] = { name: '현무암', hex: 0x3a3a42, solid: true, craft: false, mass: 2.6, hardness: 0.6 };
+BLOCK_INFO[Block.Coral] = { name: '산호', hex: 0xe8706a, solid: true, craft: false, mass: 1.4, hardness: 0.3 };
+BLOCK_INFO[Block.SpiceBush] = { name: '향신료 덤불', hex: 0xb0502a, solid: true, craft: false, mass: 0.2, hardness: 0.1 };
+BLOCK_INFO[Block.Forge] = { name: '대장간', hex: 0x4a3f3a, solid: true, craft: true, mass: 1.4, hardness: 0.45 };
+BLOCK_INFO[Block.TreasureChest] = { name: '난파선 보물 상자', hex: 0x8a5a1e, solid: true, craft: false, mass: 0.8, hardness: 0.3 };
 
 /** 충돌은 없지만 조준해서 때리거나 주울 수 있는 블록 (식물, 바닥의 부싯돌) */
 export const BLOCK_PICKABLE = new Uint8Array(256);

@@ -79,6 +79,17 @@ const M: Record<number, MaterialInfo> = {
   // 바닥의 부싯돌: 체력 1이라 맨손으로 바로 줍는다
   [Block.FlintStone]: { tag: 'misc', hp: 1, hardness: 0, strength: 0, brittle: 10, toughness: legacy(1), yield: [Item.Flint, 1] },
   [Block.Pyrite]: { tag: 'stone', hp: 100, hardness: 10, strength: 0, brittle: 0.8, toughness: legacy(200), yield: [Item.Pyrite, 1] },
+  // 바다 바이옴 특산 (광석은 곡괭이, 황과 산호는 곡괭이, 덤불은 맨손)
+  [Block.CopperOre]: { tag: 'stone', hp: 300, hardness: 12, strength: 1, brittle: 0.8, toughness: legacy(300), yield: [Item.CopperOre, 1] },
+  [Block.IronOre]: { tag: 'stone', hp: 400, hardness: 16, strength: 2, brittle: 0.8, toughness: legacy(400), yield: [Item.IronOre, 1] },
+  [Block.Sulfur]: { tag: 'stone', hp: 120, hardness: 4, strength: 0, brittle: 1, toughness: legacy(120), yield: [Item.Sulfur, 2] },
+  [Block.Obsidian]: { tag: 'stone', hp: 500, hardness: 20, strength: 2, brittle: 2, toughness: legacy(500), yield: [Item.Obsidian, 1] },
+  [Block.Basalt]: { tag: 'stone', hp: 450, hardness: 20, strength: 2, brittle: 0.8, toughness: legacy(620), yield: [Item.Stone, 2] },
+  [Block.Coral]: { tag: 'stone', hp: 60, hardness: 4, strength: 0, brittle: 2, toughness: legacy(60), yield: [Item.Coral, 1], bonus: [Item.Pearl, 1, 0.2] },
+  [Block.SpiceBush]: { tag: 'plant', hp: 4, hardness: 0, strength: 0, brittle: 10, toughness: legacy(4), yield: [Item.Spice, 2] },
+  [Block.Forge]: { tag: 'stone', hp: 200, hardness: 10, strength: 0, brittle: 1, toughness: legacy(70), yield: [Item.Forge, 1] },
+  // 난파선 보물 상자: 부수면 금화와 덤이 쏟아진다
+  [Block.TreasureChest]: { tag: 'wood', hp: 60, hardness: 5, strength: 0, brittle: 2, toughness: legacy(20), yield: [Item.Coin, 80], bonus: [Item.IronIngot, 2, 0.5], bonus2: [Item.TreasureMap, 1, 0.5] },
   [Block.TallGrass]: { tag: 'plant', hp: 2, hardness: 0, strength: 0, brittle: 10, toughness: legacy(2), yield: [Item.GrassStalk, 1] },
   [Block.Nettle]: { tag: 'plant', hp: 2, hardness: 0, strength: 0, brittle: 10, toughness: legacy(2), yield: [Item.Nettle, 1] },
   // 목재 종류 (체력, 경도, 강도): 소나무 120/12/0, 참나무 200/20/2, 대나무 100/10/0. 야자수(기존)는 100/10/0

@@ -22,9 +22,9 @@ export const ITEM_CATS: { id: ItemCat; name: string; chip: string }[] = [
   { id: 'misc', name: '탄약과 기타', chip: '기타' },
 ];
 
-const DEVICE = new Set<number>([Item.Stove, Item.WaterBarrel, Item.RainCatcher, Item.Distiller, Item.Cannon, Item.Lamp]);
+const DEVICE = new Set<number>([Item.Stove, Item.WaterBarrel, Item.RainCatcher, Item.Distiller, Item.Cannon, Item.Lamp, Item.Forge]);
 const SHIP = new Set<number>([Item.Helm, Item.Rudder, Item.Vane, Item.Keel, Item.Anchor, Item.Oar]);
-const MISC = new Set<number>([Item.Coin, Item.TreasureMap, Item.Bullet, Item.Gunpowder, Item.Cannonball]);
+const MISC = new Set<number>([Item.Coin, Item.TreasureMap, Item.Bullet, Item.Gunpowder, Item.Cannonball, Item.Arrow, Item.PirateMark, Item.Pearl]);
 /** 수레 상자, 바퀴, 손잡이, 경사 블록 (나무 종류별 전부) */
 const CART_ITEMS = new Set<number>();
 for (let w = 0; w < WOODS.length; w++) for (let p = 0; p < ITEMS_PER_WOOD; p++) CART_ITEMS.add(cartItemId(w, p));

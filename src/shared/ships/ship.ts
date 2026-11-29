@@ -55,6 +55,8 @@ export interface ShipSnapshot {
   chunks: [number, Uint8Array][];
   damage?: [number, Float32Array][];
   debris?: boolean;
+  /** 돛 색 (0 = 기본 천 색) */
+  tint?: number;
   /** 내용물이 있는 블록의 상태 (로컬 칸 좌표) */
   states?: BlockStateSnapshot[];
 }
@@ -188,6 +190,8 @@ export class Ship {
 
   /** 구조 붕괴로 떨어져 나온 잔해인가 (조타 불가, 정지하면 월드 블록으로 다시 굳을 수 있다) */
   debris = false;
+  /** 돛 색 (0xRRGGBB, 0 = 기본 천 색). 해적·해군 배를 돛 색으로 구분한다 */
+  sailTint = 0;
   /** 월드에 굳히지 못한 잔해는 다시 시도하지 않는다 */
   noSolidify = false;
   /** 고정: 움직이지 않는 물체로 취급한다 (엔진의 고정 몸체). 테스트나 연출에서 포즈를 직접 정할 때 쓴다 */
@@ -962,6 +966,7 @@ export class Ship {
       chunks,
       damage,
       debris: this.debris,
+      tint: this.sailTint || undefined,
       states: [...this.body.states].map(([k, state]) => {
         const [x, y, z] = k.split(',').map(Number);
         return { x, y, z, state: structuredClone(state) };
@@ -1005,6 +1010,7 @@ export class Ship {
     }
     ship.steer = s.steer ?? 0;
     ship.debris = !!s.debris;
+    ship.sailTint = s.tint ?? 0;
     ship.savePrev();
     return ship;
   }

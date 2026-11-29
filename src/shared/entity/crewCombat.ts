@@ -63,7 +63,7 @@ export class CrewCombat {
       c.action = 'swing';
       if (this.meleeCd <= 0) {
         this.meleeCd = 0.95;
-        const dmg = c.team === 'pirate' ? 15 : 14;
+        const dmg = c.team === 'player' ? 14 : c.team === 'navy' || c.team === 'navy_h' ? 17 : 15;
         if (foe.kind === 'player') sim.vitals.damage(foe.player!, dmg, '칼');
         else foe.entity!.takeDamage(dmg, sim, c.team, c.owner);
         sim.effects.push('hit', fx, fy + 1.2, fz, 1);
@@ -71,7 +71,7 @@ export class CrewCombat {
       return true;
     }
     // 사격: 시야가 트여 있으면 서서 쏜다
-    if (dist < SHOOT_RANGE) {
+    if (c.ranged !== 'none' && dist < SHOOT_RANGE) {
       const ox = me.x, oy = me.y + 1.45, oz = me.z;
       const tx = fx, ty = fy + 1.2, tz = fz;
       const l = Math.hypot(tx - ox, ty - oy, tz - oz) || 1;
@@ -81,9 +81,10 @@ export class CrewCombat {
         ctx.body.step(c, dt, 0, 0);
         c.action = 'aim';
         if (this.shootCd <= 0) {
-          this.shootCd = 2.6 + hash2(c.id, this.n++, sim.seed) * 1.4;
-          // 떨어지는 탄도를 조금 보정해 위로 겨눈다
-          sim.combat.spawnBullet(c.team === 'pirate' ? 20 : 22, 85, 0.045, c.team, c.id, c.owner, ship.id, ox, oy, oz, (tx - ox) / l, (ty - oy) / l + l * 0.0006, (tz - oz) / l);
+          this.shootCd = (c.ranged === 'bow' ? 2.2 : 2.6) + hash2(c.id, this.n++, sim.seed) * 1.4;
+          // 떨어지는 탄도를 조금 보정해 위로 겨눈다. 활은 느리고 약하고 더 흩어진다
+          const gunDmg = c.team === 'player' || c.team === 'navy' || c.team === 'navy_h' ? 22 : 20;
+          sim.combat.spawnBullet(c.ranged === 'bow' ? 12 : gunDmg, c.ranged === 'bow' ? 55 : 85, c.ranged === 'bow' ? 0.07 : 0.045, c.team, c.id, c.owner, ship.id, ox, oy, oz, (tx - ox) / l, (ty - oy) / l + l * 0.0006, (tz - oz) / l);
         }
         return true;
       }

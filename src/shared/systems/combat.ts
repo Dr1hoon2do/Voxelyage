@@ -357,6 +357,7 @@ export class CombatSystem {
         }
       }
     }
+    sim.traffic.onBlast(x, y, z, reach, team, byPlayer);
     // 블록
     let broken = 0;
     const R = Math.ceil(radius);

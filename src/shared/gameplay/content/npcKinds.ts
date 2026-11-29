@@ -39,3 +39,28 @@ defineNpcKind({
     ],
   },
 });
+
+/** 해군 장교: 해군 배 갑판에서 군수품을 팔고 해적 표식을 사들인다 */
+defineNpcKind({
+  id: 'navy_officer',
+  title: '해군 장교',
+  look: { skin: 0xd9a37a, shirt: 0x2f5fb0, pants: 0xe8e8ee, hat: 0xf2f2f6 },
+  merchant: {
+    sellMarkup: 1,
+    buyRate: 1,
+    buys: [Item.PirateMark],
+    wares: [
+      { item: Item.Gunpowder, max: 30, restock: 8 },
+      { item: Item.Cannonball, max: 12, restock: 3 },
+      { item: Item.Bullet, max: 60, restock: 20 },
+      { item: Item.Arrow, max: 60, restock: 20 },
+      { item: Item.Cutlass, max: 3, restock: 1 },
+      { item: Item.Pistol, max: 2, restock: 1 },
+      { item: Item.Bow, max: 3, restock: 1 },
+      { item: Item.Plank, max: 20, restock: 5 },
+      { item: Item.Cloth, max: 10, restock: 2 },
+      { item: Item.Anchor, max: 1, restock: 1 },
+      { item: Item.Cannon, max: 1, restock: 1 },
+    ],
+  },
+});

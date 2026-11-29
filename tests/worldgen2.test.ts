@@ -22,8 +22,8 @@ function census(x0: number, z0: number, x1: number, z1: number) {
 }
 
 describe('월드 생성 v2', () => {
-  it('규칙 버전: 새 게임은 2, 이전은 1', () => {
-    expect(LATEST_GEN_VERSION).toBe(2);
+  it('규칙 버전: 새 게임은 3, 이전은 1과 2', () => {
+    expect(LATEST_GEN_VERSION).toBe(3);
     expect(createWorldGen(1).version).toBe(1);
     expect(createWorldGen(1, 1)).toBeInstanceOf(WorldGen);
     expect(createWorldGen(1, 2)).toBeInstanceOf(WorldGen2);

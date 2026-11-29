@@ -7,6 +7,7 @@ import { hash2 } from '../core/noise';
 import { Item } from '../gameplay/content/itemIds';
 import { ITEMS } from '../gameplay/items';
 import type { Sim } from '../sim';
+import { seaBiomeAt } from '../world/seaBiomes';
 import type { EntityContext } from './entity';
 import { LivingEntity } from './livingEntity';
 
@@ -64,7 +65,7 @@ export class LandAnimal extends LivingEntity {
     return `${this.name}${this.healthText()}`;
   }
 
-  /** 죽으면 고기를 남긴다. 칼이 있으면 가죽과 뼈도 얻는다 */
+  /** 죽으면 고기를 남긴다. 칼이 있으면 가죽과 뼈도 얻고, 북쪽 침엽 해역에서는 모피도 얻는다 */
   protected onDeath(sim: Sim): void {
     this.removed = true;
     const d = SPECIES[this.species];
@@ -75,6 +76,7 @@ export class LandAnimal extends LivingEntity {
     if (knife) {
       at(Item.Hide, d.hide);
       at(Item.Bone, d.bone);
+      if (seaBiomeAt(sim.seed, this.x, this.z) === 'north') at(Item.Fur, d.hide); // 북쪽 침엽 해역의 짐승은 모피도 남긴다
     } else if (d.hide + d.bone > 0 && p) sim.events.push(p.id, '칼이 없어 고기만 챙겼다', 'bad');
   }
 

@@ -17,6 +17,8 @@ export interface MerchantDef {
   /** 선원을 고용해 주는 상인인가 */
   hires?: boolean;
   sellMarkup: number;
+  /** 있으면 이 아이템들만 사 준다 (해군 장교가 해적 표식만 사는 것처럼) */
+  buys?: number[];
   /** 플레이어가 팔 때: 기본 가격의 몇 배 (신선도 배율이 더 곱해진다) */
   buyRate: number;
 }
