@@ -107,8 +107,9 @@ export class CartSystem {
   /** 바퀴 앞(가려는 방향 dx,dz)이 땅 위로 한 칸 솟은 턱이고 그 위가 비어 있는가 */
   private stepAhead(ship: Ship, dx: number, dz: number): boolean {
     const w = this.sim.world;
-    for (let i = 0; i < ship.wheels.length; i += 3) {
-      const c = ship.localToWorld(ship.wheels[i] + 0.5, ship.wheels[i + 1] + 0.5, ship.wheels[i + 2] + 0.5, tmp);
+    const cells = [...ship.wheels, ...ship.cartHandles]; // 바퀴와 손잡이(손잡이도 충돌 상자가 있어 턱에 막힌다)
+    for (let i = 0; i < cells.length; i += 3) {
+      const c = ship.localToWorld(cells[i] + 0.5, cells[i + 1] + 0.5, cells[i + 2] + 0.5, tmp);
       const x = Math.floor(c.x + dx * 0.8), z = Math.floor(c.z + dz * 0.8), y = Math.floor(c.y - 0.2);
       if (w.isSolid(x, y, z) && !w.isSolid(x, y + 1, z) && !w.isSolid(x, y + 2, z) && !w.isSolid(x, y + 3, z)) return true;
     }

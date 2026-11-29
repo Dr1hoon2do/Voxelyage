@@ -334,3 +334,18 @@ describe('바퀴가 서로 나란하면 어느 면에 붙였든 굴러간다', (
     expect(z0 - p.z).toBeGreaterThan(1);
   });
 });
+
+describe('지나갈 수 있는 블록도 지형과는 부딪힌다', () => {
+  it('손잡이 블록 하나뿐인 구조물이 땅 밑으로 꺼지지 않고 땅 위에 얹힌다', () => {
+    const sim = new Sim(1, { autoGenerate: true, generate: groundGen() });
+    for (let cx = -1; cx <= 0; cx++) for (let cz = 0; cz <= 2; cz++) for (let cy = 1; cy <= 3; cy++) sim.world.ensureChunk(cx, cy, cz);
+    sim.world.setBlock(0, 41, 20, Block.CartHandle); // 땅(y 39) 위 두 칸 공중
+    const p = sim.addPlayer(3.5, 40, 22.5);
+    sim.use(p, { kind: 'world', id: Block.CartHandle, x: 0, y: 41, z: 20, nx: 0, ny: 1, nz: 0, dist: 1 });
+    sim.cart.release(p, sim.ships[0]);
+    const s = sim.ships[0];
+    for (let i = 0; i < Math.round(6 / TICK_DT); i++) sim.tick(TICK_DT, [emptyInput()]);
+    expect(s.y).toBeGreaterThan(40); // 땅(윗면 y 40) 밑으로 꺼지지 않았다
+    expect(s.y).toBeLessThan(41.5); // 떨어져 땅에 얹혔다
+  });
+});

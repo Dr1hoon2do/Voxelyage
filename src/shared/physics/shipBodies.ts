@@ -10,7 +10,7 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import { FACING_VEC, facingOf } from '../world/blockmodels';
 import { BLOCK_BASE, Block, BLOCK_ENTITY, BLOCK_MASS } from '../world/blocks';
 import { CONFIG } from '../core/config';
-import { WORLD_GROUPS } from './groups';
+import { PASSABLE_GROUPS, WORLD_GROUPS } from './groups';
 import type { Ship } from '../ships/ship';
 import { mergeBoxes } from './boxes';
 import type { ColliderRegistry } from './registry';
@@ -187,9 +187,11 @@ export class ShipBodies {
           if (dz === 1) oz = -out[1] * 0.4;
         }
         friction = CONFIG.cart.wheelFriction;
-      } else if (BLOCK_BASE[id] === Block.CartBox) {
+      } else if (BLOCK_BASE[id] === Block.CartBox || BLOCK_BASE[id] === Block.CartHandle) {
+        // 상자와 손잡이는 바닥에서 조금 띄워 바퀴만 땅에 닿게 한다 (손잡이는 닿아도 끌리지 않게 마찰도 거의 없다)
         hy -= 0.125;
         oy = 0.125;
+        if (BLOCK_BASE[id] === Block.CartHandle) friction = CONFIG.cart.wheelFriction;
       }
       // 바퀴는 모서리를 둥글게 해서 지형 청크 이음매(같은 높이의 직육면체 사이 틈)에 걸리지 않고 미끄러지게 한다
       const rr = BLOCK_BASE[id] === Block.CartWheel ? WHEEL_ROUND : 0;
@@ -204,8 +206,8 @@ export class ShipBodies {
         .setActiveEvents(RAPIER.ActiveEvents.CONTACT_FORCE_EVENTS)
         .setContactForceEventThreshold(eventThreshold)
         .setCollisionGroups(WORLD_GROUPS);
-      // 돛·풍향계 같은 엔티티 블록은 부딪히지 않는다 (질량만 몸체에 더한다). 충돌 그룹 0 = 아무것과도 접촉하지 않음
-      if (BLOCK_ENTITY[id]) desc.setCollisionGroups(0);
+      // 돛·풍향계·노·수레 손잡이 같은 엔티티 블록은 플레이어·엔티티·아이템은 지나치지만, 지형과 다른 구조물과는 부딪힌다
+      if (BLOCK_ENTITY[id]) desc.setCollisionGroups(PASSABLE_GROUPS);
       const col = this.world.createCollider(desc, rec.body);
       rec.colliders.push(col);
       this.registry.set(col.handle, { kind: 'ship', ship: s });
