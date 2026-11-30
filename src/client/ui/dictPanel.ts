@@ -6,6 +6,7 @@ import { ITEMS } from '../../shared/gameplay/items';
 import { RECIPES, type Recipe } from '../../shared/gameplay/recipes';
 import { ITEM_SUBS, itemSubs, type ItemSub } from '../../shared/gameplay/itemCategories';
 import { itemSources, itemUses } from '../../shared/gameplay/itemSources';
+import { matcher } from '../../shared/gameplay/itemSearch';
 import { PARTS, PART_SLOT_NAME, TOOL_KINDS } from '../../shared/gameplay/toolParts';
 import { cellHtml } from './itemCell';
 import { STATION_NAME } from './craftPanel';
@@ -18,16 +19,22 @@ const ALL_IDS = (): number[] => Object.keys(ITEMS).map(Number).filter((i) => ITE
 export class DictPanel {
   private sel = 0;
   private sub: 'all' | ItemSub = 'all';
+  /** 검색어 (가방 화면의 검색창이 정한다) */
+  query = '';
+  /** 이전에 본 아이템들: 돌아가기로 한 단계씩 되돌아간다 */
+  private hist: number[] = [];
 
   /** 이 아이템을 사전에서 연다 */
   open(item: number): void {
+    if (this.sel && this.sel !== item) this.hist.push(this.sel);
     this.sel = item;
     this.sub = 'all';
   }
 
   click(act: string, el: HTMLElement): boolean {
     if (act === 'dsub') this.sub = el.dataset.sub as 'all' | ItemSub;
-    else if (act === 'dsel') this.sel = Number(el.dataset.key);
+    else if (act === 'dsel') this.open(Number(el.dataset.key));
+    else if (act === 'dback') this.sel = this.hist.pop() ?? this.sel;
     else return false;
     return true;
   }
@@ -35,11 +42,12 @@ export class DictPanel {
   render(ctx: InvContext): string {
     const chip = (id: string, name: string) => `<button class="chip sm ${id === this.sub ? 'on' : ''}" data-act="dsub" data-sub="${id}">${name}</button>`;
     const chips = chip('all', '전체') + ITEM_SUBS.map((s) => chip(s.id, s.name)).join('');
+    const match = this.query.trim() ? matcher(this.query) : null;
     const ids = ALL_IDS()
-      .filter((i) => this.sub === 'all' || itemSubs(i).includes(this.sub))
+      .filter((i) => (this.sub === 'all' || itemSubs(i).includes(this.sub)) && (!match || match(i)))
       .sort((a, b) => ITEM_SUBS.findIndex((s) => s.id === itemSubs(a)[0]) - ITEM_SUBS.findIndex((s) => s.id === itemSubs(b)[0]) || a - b);
     const cells = ids.map((i) => cellHtml({ key: i, act: 'dsel', sel: this.sel === i, tip: itemTip(ctx.sim, i) })).join('');
-    return `<div class="sect"><div class="shead"><b>사전</b><span>${ids.length}개</span></div><div class="chipbar2">${chips}</div></div><div class="cells">${cells}</div>${this.sel ? this.detail(this.sel) : '<div class="hint">아이템을 누르면 만드는 법과 쓰임이 보입니다</div>'}`;
+    return `<div class="sect"><div class="shead"><b>사전</b><span>${ids.length}개</span></div><div class="chipbar2">${chips}</div>${this.hist.length ? '<button class="mini" data-act="dback">돌아가기</button>' : ''}</div><div class="cells">${cells}</div>${this.sel ? this.detail(this.sel) : '<div class="hint">아이템을 누르면 만드는 법과 쓰임이 보입니다</div>'}`;
   }
 
   /** 레시피 한 줄: 재료 칸들 → 결과 칸 */

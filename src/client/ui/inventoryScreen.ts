@@ -18,6 +18,7 @@ import { StationPanel, nearbyStations, type StationEntry } from './stationPanel'
 import { ITEM_BIGS, SUB_NAME, itemBig, itemSubs, itemCategory, ITEM_SUBS, type ItemBig, type ItemSub } from '../../shared/gameplay/itemCategories';
 import { cellWeight, fmtKg, itemTip } from './itemInfo';
 import { DictPanel } from './dictPanel';
+import { matcher } from '../../shared/gameplay/itemSearch';
 import { hotbarCells } from './hotbarUi';
 import { cellHtml, tipAttr } from './itemCell';
 import { iconImg, toolIconOpts } from './itemIconUi';
@@ -62,6 +63,8 @@ export class InventoryScreen {
   private sort: Sort = (store.get('sort') as Sort) in SORT_NAME ? (store.get('sort') as Sort) : 'cat';
   private view: 'grid' | 'list' = store.get('view') === 'list' ? 'list' : 'grid';
   private favs = new Set<number>(JSON.parse(store.get('favs') ?? '[]') as number[]);
+  /** 가방 목록의 검색어 */
+  private invQuery = '';
   private open_: string | null = null; // 눌러서 고른 아이템의 키 (상세 칸에 행동 단추가 뜬다)
   private inited = false;
   private readonly craft = new CraftPanel();
@@ -97,6 +100,17 @@ export class InventoryScreen {
     window.addEventListener('pointercancel', () => (this.pressing = false), true);
     enableDragScroll($('ctxBar'));
     for (const id of ['ctxBody', 'invList', 'invSide', 'invDetail']) enableDragScroll($(id), 'y'); // 마우스로 끌어 넘기기 (터치는 기본 스크롤)
+    // 검색창: 글자가 바뀔 때마다 바로 거른다
+    $('ctxSearch').addEventListener('input', (e) => {
+      const v = (e.target as HTMLInputElement).value;
+      if (this.left === 'dict') this.dict.query = v;
+      else this.craft.query = v;
+      this.render();
+    });
+    $('invSearch').addEventListener('input', (e) => {
+      this.invQuery = (e.target as HTMLInputElement).value;
+      this.render();
+    });
     $('btnSort').dataset.act = 'sort';
     $('btnView').dataset.act = 'view';
   }
@@ -166,9 +180,14 @@ export class InventoryScreen {
     else leftHtml = this.craft.render(ctx);
     this.put('left', 'ctxBody', leftHtml);
     // 제작 화면에서만 위에 검색과 "만들 수 있는 것만" 이 보인다
-    $('ctxTools').hidden = !(this.left === 'craft' && !this.craft.toolOpen);
+    const searching = (this.left === 'craft' && !this.craft.toolOpen) || this.left === 'dict';
+    $('ctxTools').hidden = !searching;
+    $('ctxOnly').hidden = this.left !== 'craft';
+    const box = $('ctxSearch') as HTMLInputElement;
+    const q = this.left === 'dict' ? this.dict.query : this.craft.query;
+    if (box.value !== q) box.value = q; // 재료를 눌러 따라가면 검색어가 바뀐다
     $('ctxOnly').classList.toggle('on', this.craft.only);
-    $('ctxOnly').textContent = this.craft.only ? '전체 보기' : '만들 수 있는 것만 보기';
+    $('ctxOnly').textContent = this.craft.only ? '전체 보기' : '만들 수 있는 것만';
     // 오른쪽 칩과 정렬, 목록
     this.put('filt', 'invFilters', this.filtersHtml());
     $('btnSort').textContent = SORT_NAME[this.sort];
@@ -216,7 +235,8 @@ export class InventoryScreen {
     const inv = sim.inventoryOf(player);
     const hour = inv.clock?.hourStamp ?? null;
     const all = new Set<number>([...inv.allKeys(), ...inv.bags.map((b) => b.item)]);
-    const keys = [...all].filter((k) => this.owned(inv, k) > 0 && (this.big === 'all' || itemBig(k) === this.big) && (this.sub === 'all' || itemSubs(k).includes(this.sub)));
+    const match = this.invQuery.trim() ? matcher(this.invQuery) : null;
+    const keys = [...all].filter((k) => this.owned(inv, k) > 0 && (!match || match(k)) && (this.big === 'all' || itemBig(k) === this.big) && (this.sub === 'all' || itemSubs(k).includes(this.sub)));
     for (const k of keys) if (!firstSeen.has(k)) firstSeen.set(k, ++seq);
     const used = (k: number) => this.equipped(inv, k);
     const fav = (k: number) => this.favs.has(baseOf(k));

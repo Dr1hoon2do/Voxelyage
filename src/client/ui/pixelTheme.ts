@@ -216,7 +216,9 @@ body.touch #bottomHud .cell { width: 38px; }
 .chipbar2 { display: flex; flex-wrap: wrap; gap: 4px; }
 #ctxTools { display: flex; gap: 6px; align-items: center; flex: none; }
 #ctxTools[hidden] { display: none; }
-#ctxTools .chip { flex: 1; }
+#ctxTools .chip { flex: none; }
+.sbox { flex: 1; min-width: 0; background: #11141c; color: var(--text); border: 2px solid var(--line); box-shadow: inset 2px 2px 0 #06070b; padding: 6px 8px; border-radius: 0; user-select: text; -webkit-user-select: text; }
+.sbox:focus { outline: none; border-color: var(--accent); }
 .craftlist .hint { color: var(--mist); padding: 6px 2px; }
 .rdetail { display: flex; flex-direction: column; gap: 8px; padding: 8px; background: var(--panel); border: 2px solid var(--line); box-shadow: inset 2px 2px 0 var(--hi), inset -2px -2px 0 var(--lo); flex: none; }
 .rdetail .dhead { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; } .rdetail .dhead b { flex: 1 1 auto; min-width: 0; } .rdetail .dhead small { color: var(--mist); }

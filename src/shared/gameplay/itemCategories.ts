@@ -11,6 +11,10 @@ import { baseOf } from './batch';
 import { Item } from './content/itemIds';
 import { ITEMS_PER_WOOD, WOODS, cartItemId } from '../world/woods';
 
+/** 수레 아이템 부품 번호 (world/woods.ts): 상자는 보관함이라 기능 블록, 경사 블록은 수레 없이도 쓰는 길이라 건축 블록 */
+const CART_BOX = 0;
+const CART_RAMP = 5;
+
 export type ItemBig = 'tool' | 'block' | 'material';
 export type ItemSub = 'combat' | 'tool' | 'useful' | 'build' | 'func' | 'struct' | 'res' | 'ammo' | 'food';
 
@@ -34,15 +38,21 @@ export const BIG_OF = Object.fromEntries(ITEM_SUBS.map((s) => [s.id, s.big])) as
 
 /** 기능 블록: 놓고 쓰는 시설 */
 const FUNC = new Set<number>([Item.Stove, Item.WaterBarrel, Item.RainCatcher, Item.Distiller, Item.Cannon, Item.Lamp, Item.Forge]);
-/** 구조물 블록: 배에서만 쓰이는 부품 */
+/** 구조물 블록: 배와 수레에서만 쓰이는 부품 (배 부품, 수레 바퀴와 손잡이) */
 const SHIP = new Set<number>([Item.Helm, Item.Rudder, Item.Vane, Item.Keel, Item.Anchor, Item.Oar]);
 /** 바로 쓰는 전투 소모품 */
 const AMMO = new Set<number>([Item.Bullet, Item.Gunpowder, Item.Cannonball, Item.Arrow]);
 /** 칼은 사냥과 채집 도구이면서 무기다 */
 const BOTH = new Set<number>([Item.Knife]);
-/** 수레 상자, 바퀴, 손잡이, 경사 블록 (나무 종류별 전부) */
+/** 수레 부품 아이템 (나무 종류별 전부): 상자, 바퀴, 손잡이, 경사 블록 */
 const CART_ITEMS = new Set<number>();
-for (let w = 0; w < WOODS.length; w++) for (let p = 0; p < ITEMS_PER_WOOD; p++) CART_ITEMS.add(cartItemId(w, p));
+const CART_BOXES = new Set<number>();
+const CART_RAMPS = new Set<number>();
+for (let w = 0; w < WOODS.length; w++) {
+  for (let p = 0; p < ITEMS_PER_WOOD; p++) CART_ITEMS.add(cartItemId(w, p));
+  CART_BOXES.add(cartItemId(w, CART_BOX));
+  CART_RAMPS.add(cartItemId(w, CART_RAMP));
+}
 
 /** 아이템의 작은 분류들 (첫 번째가 대표) */
 export function itemSubs(key: number): ItemSub[] {
@@ -57,7 +67,8 @@ export function itemSubs(key: number): ItemSub[] {
   }
   if (d.food) return ['food'];
   if (AMMO.has(id)) return ['ammo'];
-  if (FUNC.has(id)) return ['func'];
+  if (FUNC.has(id) || CART_BOXES.has(id)) return ['func'];
+  if (CART_RAMPS.has(id)) return ['build'];
   if (SHIP.has(id) || CART_ITEMS.has(id)) return ['struct'];
   if (d.block !== undefined && id !== Item.Cloth) return ['build']; // 흙, 모래, 돌, 자갈, 통나무와 판자류, 잎, 대나무 줄기. 돛천은 돛이 되지만 재료로 본다
   return ['res'];

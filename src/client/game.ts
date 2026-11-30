@@ -152,7 +152,7 @@ export class Game implements InputHost {
       });
     }
     window.addEventListener('keydown', (e) => {
-      if (e.code === 'KeyI' && !e.repeat) this.toggleInventory();
+      if (e.code === 'KeyI' && !e.repeat && (e.target as HTMLElement | null)?.tagName !== 'INPUT') this.toggleInventory();
     });
     setInterval(() => {
       if (this.state === 'playing') void this.flush();

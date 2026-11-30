@@ -74,6 +74,8 @@ export const BLOCK_PARTS: readonly PartIndex[] = [
 export const BLOCKS_PER_WOOD = BLOCK_PARTS.length; // 21
 export const ITEMS_PER_WOOD = 6;
 export const ITEM_PART_NAME: readonly string[] = ['상자', '바퀴', '손잡이', '작은 바퀴', '큰 바퀴', '경사 블록'];
+/** 아이템 부품의 영어 id 조각 (palm_box, pine_big_wheel 처럼 나무 key 뒤에 붙는다) */
+export const ITEM_PART_KEY: readonly string[] = ['box', 'wheel', 'handle', 'small_wheel', 'big_wheel', 'ramp'];
 
 const BLOCK_BASE_ID = 38;
 const ITEM_BASE_ID = 98;

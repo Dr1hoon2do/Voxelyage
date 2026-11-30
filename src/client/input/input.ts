@@ -96,6 +96,7 @@ export class KeyboardMouseInput {
     const canvas = game.canvas;
     window.addEventListener('keydown', (e) => {
       if (!game.isPlaying) return;
+      if ((e.target as HTMLElement | null)?.tagName === 'INPUT') return; // 검색창에 글자를 치는 중에는 조작 키가 아니다
       c.keys[e.code] = true;
       if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
       const m = /^Digit([1-8])$/.exec(e.code);

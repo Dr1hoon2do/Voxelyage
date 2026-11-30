@@ -152,7 +152,7 @@ describe('아이템 분류', () => {
     expect(itemSubs(Item.Coin)).toEqual(['res']);
     expect(itemSubs(Item.Cannonball)).toEqual(['ammo']);
     expect(itemSubs(Item.CookedFish)).toEqual(['food']);
-    expect(itemSubs(98)).toEqual(['struct']); // 야자수 상자
+    expect(itemSubs(98)).toEqual(['func']); // 야자수 상자는 보관함
     expect(itemBig(Item.Forge)).toBe('block');
     expect(itemBig(Item.Gunpowder)).toBe('material');
     expect(itemBig(Item.Bow)).toBe('tool');
