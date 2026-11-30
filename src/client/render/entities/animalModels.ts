@@ -7,17 +7,11 @@ import type { Entity } from '../../../shared/entity/entity';
 import { Fish } from '../../../shared/entity/fish';
 import { LandAnimal, type Species } from '../../../shared/entity/landAnimal';
 import { GaitAnimator, Limb, Oscillator, hangLimb } from './gait';
+import { disposePixels, pbox } from './pixelBox';
 import type { EntityModel } from './entityModel';
 
-const BOX = new THREE.BoxGeometry(1, 1, 1);
-
-function part(parent: THREE.Object3D, color: number, sx: number, sy: number, sz: number, x: number, y: number, z: number): THREE.Mesh {
-  const m = new THREE.Mesh(BOX, new THREE.MeshBasicMaterial({ color }));
-  m.scale.set(sx, sy, sz);
-  m.position.set(x, y, z);
-  parent.add(m);
-  return m;
-}
+/** 도트 상자 한 개 (칸 단위). 겹치는 부품은 서로 같은 평면에 놓이지 않게 띄워 만든다 (pixelBox.ts 의 DECAL) */
+const part = (parent: THREE.Object3D, color: number, sx: number, sy: number, sz: number, x: number, y: number, z: number): THREE.Mesh => pbox(parent, color, sx, sy, sz, x, y, z);
 
 /** 머리·꼬리처럼 한쪽 끝을 축으로 움직이는 부분의 피벗 */
 function pivotAt(parent: THREE.Object3D, x: number, y: number, z: number): THREE.Group {
@@ -27,9 +21,7 @@ function pivotAt(parent: THREE.Object3D, x: number, y: number, z: number): THREE
   return g;
 }
 
-function disposeAll(root: THREE.Object3D): void {
-  root.traverse((o) => ((o as THREE.Mesh).material as THREE.Material | undefined)?.dispose());
-}
+const disposeAll = disposePixels;
 
 /** 앞이 -z 로 만든 몸을 앞이 +z 가 되게 돌려 담는 틀 (만들기 쉬운 쪽으로 만들고 한 번에 돌린다) */
 function rigOf(root: THREE.Object3D): THREE.Group {
@@ -55,8 +47,10 @@ export class FishModel implements EntityModel {
     part(body, color, 0.16, 0.2, 0.5, 0, 0.1, 0); // 몸통
     part(body, 0xf0efe6, 0.12, 0.08, 0.4, 0, 0.03, 0); // 배
     part(body, color, 0.04, 0.12, 0.2, 0, 0.26, 0); // 등지느러미
-    part(body, 0x111111, 0.03, 0.03, 0.03, 0.07, 0.14, -0.2); // 눈
-    part(body, 0x111111, 0.03, 0.03, 0.03, -0.07, 0.14, -0.2);
+    part(body, 0xf4f4f0, 0.06, 0.06, 0.03, 0.09, 0.14, -0.2); // 눈 (흰자와 눈동자)
+    part(body, 0xf4f4f0, 0.06, 0.06, 0.03, -0.09, 0.14, -0.2);
+    part(body, 0x111111, 0.03, 0.03, 0.03, 0.105, 0.14, -0.2);
+    part(body, 0x111111, 0.03, 0.03, 0.03, -0.105, 0.14, -0.2);
     this.tail = pivotAt(body, 0, 0.1, 0.25); // 꼬리 관절은 몸통 뒤끝
     part(this.tail, color, 0.03, 0.22, 0.18, 0, 0, 0.09);
   }
@@ -81,6 +75,8 @@ export class GullModel implements EntityModel {
     part(rig, 0xf4f4f0, 0.2, 0.18, 0.5, 0, 0, 0); // 몸통
     part(rig, 0xf4f4f0, 0.14, 0.14, 0.14, 0, 0.1, -0.28); // 머리
     part(rig, 0xe0a030, 0.05, 0.04, 0.12, 0, 0.09, -0.4); // 부리
+    part(rig, 0x111111, 0.03, 0.03, 0.03, 0.085, 0.13, -0.31); // 눈
+    part(rig, 0x111111, 0.03, 0.03, 0.03, -0.085, 0.13, -0.31);
     this.wingL = pivotAt(rig, -0.1, 0.05, 0); // 날개 관절은 어깨
     this.wingR = pivotAt(rig, 0.1, 0.05, 0);
     part(this.wingL, 0xe8e8e2, 0.6, 0.03, 0.22, -0.3, 0, 0);
@@ -132,6 +128,9 @@ export class LandAnimalModel implements EntityModel {
       this.head = pivotAt(rig, 0, 0.5, -0.45);
       part(this.head, 0x4a3022, 0.4, 0.38, 0.4, 0, 0, -0.17);
       part(this.head, 0xc79a8a, 0.22, 0.16, 0.16, 0, -0.05, -0.43); // 코
+      part(this.head, 0x111111, 0.05, 0.05, 0.03, 0.215, 0.06, -0.3); // 눈
+      part(this.head, 0x111111, 0.05, 0.05, 0.03, -0.215, 0.06, -0.3);
+      part(rig, 0x3a271b, 0.54, 0.12, 0.5, 0, 0.69, 0.2); // 등 갈기 (몸통보다 조금 넓고 높다)
       part(this.head, 0xefe8d0, 0.05, 0.05, 0.14, 0.13, -0.1, -0.41); // 엄니
       part(this.head, 0xefe8d0, 0.05, 0.05, 0.14, -0.13, -0.1, -0.41);
       four(0x3a271b, 0.12, 0.3, 0.12, 0.17, 0.3, 0.3);
@@ -141,15 +140,20 @@ export class LandAnimalModel implements EntityModel {
       part(this.head, 0xf2efe6, 0.14, 0.18, 0.14, 0, 0.05, -0.05);
       part(this.head, 0xd9382f, 0.04, 0.07, 0.1, 0, 0.17, -0.05); // 볏
       part(this.head, 0xe0a030, 0.05, 0.04, 0.08, 0, 0.05, -0.16); // 부리
+      part(this.head, 0x111111, 0.03, 0.03, 0.03, 0.085, 0.09, -0.08); // 눈
+      part(this.head, 0x111111, 0.03, 0.03, 0.03, -0.085, 0.09, -0.08);
       part(rig, 0xd9d4c4, 0.2, 0.2, 0.14, 0, 0.36, 0.2); // 꼬리깃
       limbs.push(new Limb(hangLimb(rig, 0xe0a030, 0.04, 0.2, 0.04, 0.06, 0.22, 0), 0));
       limbs.push(new Limb(hangLimb(rig, 0xe0a030, 0.04, 0.2, 0.04, -0.06, 0.22, 0), Math.PI));
     } else {
       part(rig, 0xe9e4d8, 0.7, 0.62, 1.2, 0, 0.95, 0);
-      part(rig, 0x3a3733, 0.72, 0.3, 0.4, 0, 1.02, 0.1); // 얼룩
+      part(rig, 0x3a3733, 0.74, 0.3, 0.4, 0, 1.02, 0.1); // 얼룩 (몸통 옆으로 조금 나온다)
+      part(rig, 0x3a3733, 0.3, 0.02, 0.36, -0.1, 1.27, -0.25); // 등 얼룩
       this.head = pivotAt(rig, 0, 1.1, -0.6);
       part(this.head, 0xe9e4d8, 0.42, 0.4, 0.4, 0, 0.05, -0.18);
       part(this.head, 0xd9b8a8, 0.3, 0.16, 0.12, 0, -0.06, -0.42); // 주둥이
+      part(this.head, 0x111111, 0.05, 0.05, 0.03, 0.22, 0.1, -0.3); // 눈
+      part(this.head, 0x111111, 0.05, 0.05, 0.03, -0.22, 0.1, -0.3);
       part(this.head, 0xcfcab8, 0.06, 0.12, 0.06, 0.16, 0.3, -0.12); // 뿔
       part(this.head, 0xcfcab8, 0.06, 0.12, 0.06, -0.16, 0.3, -0.12);
       this.tail = pivotAt(rig, 0, 1.15, 0.6);

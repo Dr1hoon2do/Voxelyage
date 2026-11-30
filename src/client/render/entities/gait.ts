@@ -9,6 +9,7 @@
  * 팔다리 축은 x 축 회전이다. 위쪽 끝(관절)을 축으로 하고, 양의 회전은 발끝을 뒤(-z)로 보낸다.
  */
 import * as THREE from 'three';
+import { pbox } from './pixelBox';
 
 /** 관절 하나. pivot 은 몸에 붙는 자리(엉덩이, 어깨)에 둔 Group */
 export class Limb {
@@ -78,12 +79,7 @@ export class Oscillator {
 export function hangLimb(parent: THREE.Object3D, color: number, w: number, h: number, d: number, x: number, y: number, z: number): THREE.Group {
   const pivot = new THREE.Group();
   pivot.position.set(x, y, z);
-  const m = new THREE.Mesh(BOX, new THREE.MeshBasicMaterial({ color }));
-  m.scale.set(w, h, d);
-  m.position.set(0, -h / 2, 0); // 위쪽 끝이 관절
-  pivot.add(m);
+  pbox(pivot, color, w, h, d, 0, -h / 2, 0); // 위쪽 끝이 관절
   parent.add(pivot);
   return pivot;
 }
-
-const BOX = new THREE.BoxGeometry(1, 1, 1);

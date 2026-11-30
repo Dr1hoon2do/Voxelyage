@@ -10,13 +10,34 @@ import { ROPE_GRAB_LENGTH, clothHeight, panelCenter, ropeEnds, type RopeKind, ty
 import type { Ship } from '../../shared/ships/ship';
 
 const SUB = 2; // 칸 하나를 가로·세로 SUB 등분 (불룩함 표현용)
+/** 돛천 짜임: 1 칸마다 16x16 도트가 한 번 반복된다 (곱해지는 회색 무늬) */
+let weave: THREE.DataTexture | null = null;
+function weaveTexture(): THREE.DataTexture {
+  if (weave) return weave;
+  const d = new Uint8Array(16 * 16 * 4);
+  for (let y = 0; y < 16; y++)
+    for (let x = 0; x < 16; x++) {
+      const i = (y * 16 + x) * 4;
+      const v = (x + y) % 2 === 0 ? 250 : 232;
+      const seam = x % 8 === 7 || y % 8 === 7 ? 0.9 : 1; // 천 폭 이음
+      d[i] = d[i + 1] = d[i + 2] = Math.round(v * seam);
+      d[i + 3] = 255;
+    }
+  weave = new THREE.DataTexture(d, 16, 16, THREE.RGBAFormat);
+  weave.wrapS = weave.wrapT = THREE.RepeatWrapping;
+  weave.magFilter = weave.minFilter = THREE.NearestFilter;
+  weave.generateMipmaps = false;
+  weave.colorSpace = THREE.SRGBColorSpace;
+  weave.needsUpdate = true;
+  return weave;
+}
 const CLOTH_DEFAULT = 0xece4cf;
 const CLOTH_MATS = new Map<number, THREE.MeshBasicMaterial>();
 /** 돛 색(0 = 기본 천 색)마다 재질을 하나씩 나눠 쓴다 */
 const clothMaterial = (tint: number): THREE.MeshBasicMaterial => {
   const color = tint || CLOTH_DEFAULT;
   let m = CLOTH_MATS.get(color);
-  if (!m) CLOTH_MATS.set(color, (m = new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide, vertexColors: true })));
+  if (!m) CLOTH_MATS.set(color, (m = new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide, vertexColors: true, map: weaveTexture() })));
   return m;
 };
 const YARD = new THREE.MeshBasicMaterial({ color: 0x5a3d22 });
@@ -127,6 +148,12 @@ export class SailViews {
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(verts * 3).fill(1), 3));
+    const uv = new Float32Array(verts * 2);
+    for (let i = 0; i < verts; i++) {
+      uv[i * 2] = pos[i * 3];
+      uv[i * 2 + 1] = pos[i * 3 + 1];
+    }
+    geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
     geo.setIndex(idx);
     const cloth = new THREE.Mesh(geo, clothMaterial(tint));
     cloth.frustumCulled = false;

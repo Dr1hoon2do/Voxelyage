@@ -28,7 +28,7 @@ export interface NpcKindDef {
   /** 머리 위에 띄울 직함 */
   title: string;
   /** 모습 색: 피부, 윗옷, 바지, 모자 */
-  look: { skin: number; shirt: number; pants: number; hat?: number };
+  look: { skin: number; shirt: number; pants: number; hat?: number; hair?: number; style?: string };
   merchant?: MerchantDef;
 }
 

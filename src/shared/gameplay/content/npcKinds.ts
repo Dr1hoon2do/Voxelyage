@@ -5,7 +5,7 @@ import { Item } from './itemIds';
 defineNpcKind({
   id: 'merchant',
   title: '항구 상인',
-  look: { skin: 0xd9a37a, shirt: 0x3d6a8a, pants: 0x4a3b2a, hat: 0xc9a23a },
+  look: { skin: 0xd9a37a, shirt: 0x3d6a8a, pants: 0x4a3b2a, hat: 0xc9a23a, style: 'merchant' },
   merchant: {
     hires: true,
     sellMarkup: 1.3,
@@ -44,7 +44,7 @@ defineNpcKind({
 defineNpcKind({
   id: 'navy_officer',
   title: '해군 장교',
-  look: { skin: 0xd9a37a, shirt: 0x2f5fb0, pants: 0xe8e8ee, hat: 0xf2f2f6 },
+  look: { skin: 0xd9a37a, shirt: 0x2f5fb0, pants: 0xe8e8ee, hat: 0xf2f2f6, style: 'navy' },
   merchant: {
     sellMarkup: 1,
     buyRate: 1,

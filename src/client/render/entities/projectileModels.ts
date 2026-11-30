@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { markUnlit } from '../lighting';
 import type { EntityModel } from './entityModel';
+import { pixelGeometry, pixelMaterial } from './pixelBox';
 
 export class BulletModel implements EntityModel {
   readonly root = new THREE.Group();
@@ -21,7 +22,7 @@ export class BulletModel implements EntityModel {
 
 export class CannonballModel implements EntityModel {
   readonly root = new THREE.Group();
-  private readonly mesh = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 8), new THREE.MeshBasicMaterial({ color: 0x1c1e22 }));
+  private readonly mesh = new THREE.Mesh(pixelGeometry(0.34, 0.34, 0.34, 1), pixelMaterial(0x2a2d33)); // 도트 쇠공 (네모난 복셀 모양)
 
   constructor() {
     this.root.add(this.mesh);

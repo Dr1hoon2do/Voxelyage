@@ -25,6 +25,9 @@ export interface CrewLook {
   shirt: number;
   pants: number;
   hat?: number;
+  hair?: number;
+  /** 복장 모양: 'pirate' | 'pirate_n' | 'navy' | 'merchant' | 'crew' (client/render/entities/humanoidModel.ts) */
+  style?: string;
 }
 
 export class CrewMember extends LivingEntity {
@@ -64,11 +67,11 @@ export class CrewMember extends LivingEntity {
 
   /** 모습 색: 같은 편은 같은 옷 */
   get look(): CrewLook {
-    if (this.team === 'pirate') return { skin: 0xc79a74, shirt: 0x5a2a2a, pants: 0x2a2a30, hat: 0x1d1d22 };
-    if (this.team === 'pirate_n') return { skin: 0xc79a74, shirt: 0x8a6a3a, pants: 0x3a3226, hat: 0xb98a3e };
-    if (isNavyTeam(this.team)) return { skin: 0xd9a37a, shirt: 0x2f5fb0, pants: 0xe8e8ee, hat: 0xf2f2f6 };
-    if (this.team === 'merchant') return { skin: 0xd9a37a, shirt: 0x8a6a3a, pants: 0x4a3b2a, hat: 0xd8c9a0 };
-    return { skin: 0xd9a37a, shirt: 0x2f7a6a, pants: 0x3a3a46, hat: 0xb83a3a };
+    if (this.team === 'pirate') return { skin: 0xc79a74, shirt: 0x7a2a2a, pants: 0x2a2a30, hat: 0x1d1d22, style: 'pirate' };
+    if (this.team === 'pirate_n') return { skin: 0xc79a74, shirt: 0xb89a62, pants: 0x3a3226, hat: 0xb98a3e, style: 'pirate_n' };
+    if (isNavyTeam(this.team)) return { skin: 0xd9a37a, shirt: 0x2f5fb0, pants: 0xe8e8ee, hat: 0xf2f2f6, style: 'navy' };
+    if (this.team === 'merchant') return { skin: 0xd9a37a, shirt: 0x8a6a3a, pants: 0x4a3b2a, hat: 0xd8c9a0, style: 'merchant' };
+    return { skin: 0xd9a37a, shirt: 0x2f7a6a, pants: 0x3a3a46, hat: 0xb83a3a, style: 'crew' };
   }
 
   /** 죽으면 해적은 전리품(금화·탄약)을 떨어뜨린다 */
