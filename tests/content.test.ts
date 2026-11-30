@@ -48,14 +48,14 @@ describe('레시피', () => {
     // 주머니·배낭을 통나무로 꽉 채운다 (판자 2개가 들어갈 틈이 없게)
     while (inv.add(Item.Log, 1) === 1) { /* 가득 찰 때까지 */ }
     const logs = inv.count(Item.Log);
-    const r = craft(inv, { id: 'x', name: 'x', cat: '건축 재료', station: 'hand', inputs: [[Item.Leaves, 1]], output: [Item.Log, 5] });
+    const r = craft(inv, { id: 'x', name: 'x', station: 'hand', inputs: [[Item.Leaves, 1]], output: [Item.Log, 5] });
     expect(r.ok).toBe(false);
     expect(inv.count(Item.Log)).toBe(logs);
   });
 
   it('없는 아이템이나 겹치는 id 의 레시피는 등록할 수 없다', () => {
-    expect(() => defineRecipe({ id: 'plank', name: 'x', cat: '건축 재료', station: 'hand', inputs: [[Item.Log, 1]], output: [Item.Plank, 1] })).toThrow(/겹칩니다/);
-    expect(() => defineRecipe({ id: 'ghost', name: 'x', cat: '건축 재료', station: 'hand', inputs: [[9999, 1]], output: [Item.Plank, 1] })).toThrow(/없는 아이템/);
+    expect(() => defineRecipe({ id: 'plank', name: 'x', station: 'hand', inputs: [[Item.Log, 1]], output: [Item.Plank, 1] })).toThrow(/겹칩니다/);
+    expect(() => defineRecipe({ id: 'ghost', name: 'x', station: 'hand', inputs: [[9999, 1]], output: [Item.Plank, 1] })).toThrow(/없는 아이템/);
   });
 
   it('Sim.craft 는 플레이어 가방에 적용된다', () => {
@@ -123,44 +123,38 @@ describe('저장 형식 버전', () => {
   });
 });
 
-describe('제작 분류', () => {
-  it('모든 레시피가 제작 창의 분류에 들어 있고, 묶음 하나는 한 분류 안에 있다', async () => {
-    const { RECIPE_CATEGORIES } = await import('../src/shared/gameplay/content/recipes');
-    for (const r of RECIPES) expect(RECIPE_CATEGORIES, r.id).toContain(r.cat);
-    const byGroup = new Map<string, Set<string>>();
-    for (const r of RECIPES) if (r.group) (byGroup.get(r.group.id) ?? byGroup.set(r.group.id, new Set()).get(r.group.id)!).add(r.cat);
-    for (const [g, cats] of byGroup) expect(cats.size, g).toBe(1);
-  });
-
-  it('로프와 끈 분류에 풀 로프, 쐐기풀 로프, 돛천이 있다', () => {
-    const cat = (id: string) => RECIPES.find((r) => r.id === id)!.cat;
-    expect(cat('grass_rope')).toBe('로프와 끈');
-    expect(cat('nettle_rope')).toBe('로프와 끈');
-    expect(cat('cloth')).toBe('로프와 끈');
-    expect(cat('rod')).toBe('낚시와 도구');
-  });
-});
-
 describe('아이템 분류', () => {
-  it('모든 아이템이 분류 목록 안의 분류를 하나 가진다', async () => {
-    const { itemCategory, ITEM_CATS } = await import('../src/shared/gameplay/itemCategories');
+  it('모든 아이템이 작은 분류를 가지고, 큰 분류는 하나다', async () => {
+    const { itemSubs, itemBig, ITEM_SUBS, BIG_OF } = await import('../src/shared/gameplay/itemCategories');
     const { ITEMS } = await import('../src/shared/gameplay/itemRegistry');
-    const ids = ITEM_CATS.map((c) => c.id);
-    for (const d of Object.values(ITEMS)) expect(ids, `${d.id} ${d.name}`).toContain(itemCategory(d.id));
+    const ids = ITEM_SUBS.map((c) => c.id);
+    for (const d of Object.values(ITEMS)) {
+      const subs = itemSubs(d.id);
+      expect(subs.length, `${d.id} ${d.name}`).toBeGreaterThan(0);
+      for (const s of subs) expect(ids).toContain(s);
+      expect(new Set(subs.map((s) => BIG_OF[s])).size, `${d.name} 큰 분류가 둘`).toBe(1);
+      expect(itemBig(d.id)).toBe(BIG_OF[subs[0]]);
+    }
   });
 
   it('대표 아이템이 맞는 분류로 간다', async () => {
-    const { itemCategory } = await import('../src/shared/gameplay/itemCategories');
+    const { itemSubs, itemBig } = await import('../src/shared/gameplay/itemCategories');
     const { Item } = await import('../src/shared/gameplay/content/itemIds');
-    expect(itemCategory(Item.GrassRope)).toBe('material');
-    expect(itemCategory(Item.Cloth)).toBe('material');
-    expect(itemCategory(Item.Plank)).toBe('block');
-    expect(itemCategory(Item.Helm)).toBe('ship');
-    expect(itemCategory(Item.Stove)).toBe('device');
-    expect(itemCategory(Item.Axe)).toBe('tool');
-    expect(itemCategory(Item.Backpack)).toBe('bag');
-    expect(itemCategory(Item.Coin)).toBe('misc');
-    expect(itemCategory(Item.Cannonball)).toBe('misc');
-    expect(itemCategory(98)).toBe('cart'); // 야자수 상자
+    expect(itemSubs(Item.GrassRope)).toEqual(['res']);
+    expect(itemSubs(Item.Cloth)).toEqual(['res']);
+    expect(itemSubs(Item.Plank)).toEqual(['build']);
+    expect(itemSubs(Item.Helm)).toEqual(['struct']);
+    expect(itemSubs(Item.Stove)).toEqual(['func']);
+    expect(itemSubs(Item.Axe)).toEqual(['tool']);
+    expect(itemSubs(Item.Cutlass)).toEqual(['combat']);
+    expect(itemSubs(Item.Knife)).toEqual(['tool', 'combat']); // 두 쓰임이 모두 있는 것만 둘 다
+    expect(itemSubs(Item.Backpack)).toEqual(['useful']);
+    expect(itemSubs(Item.Coin)).toEqual(['res']);
+    expect(itemSubs(Item.Cannonball)).toEqual(['ammo']);
+    expect(itemSubs(Item.CookedFish)).toEqual(['food']);
+    expect(itemSubs(98)).toEqual(['struct']); // 야자수 상자
+    expect(itemBig(Item.Forge)).toBe('block');
+    expect(itemBig(Item.Gunpowder)).toBe('material');
+    expect(itemBig(Item.Bow)).toBe('tool');
   });
 });

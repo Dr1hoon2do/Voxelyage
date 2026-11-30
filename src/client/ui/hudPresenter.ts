@@ -1,13 +1,12 @@
 /**
- * HUD 에 보여 줄 값을 게임 상태에서 만들어 Hud 에 넘긴다 (조준 설명, 상태, 배 패널, 핫바).
+ * HUD 에 보여 줄 값을 게임 상태에서 만들어 Hud 에 넘긴다 (조준 설명, 상태, 배 패널, 액션바).
  * Hud 는 화면 요소만 다루고, 무엇을 보일지는 여기서 정한다.
  */
 import { BLOCK_INFO } from '../../shared/world/blocks';
 import { CONFIG } from '../../shared/core/config';
 import { headingOf } from '../../shared/core/math3d';
 import { ITEMS, type Inventory } from '../../shared/gameplay/items';
-import { shortLabel } from '../../shared/gameplay/freshness';
-import { formatAmount, isWeightUnit } from '../../shared/gameplay/units';
+import { formatAmount } from '../../shared/gameplay/units';
 import { MATERIAL, SWING_TIME, damagePerSwing, type BlockTag } from '../../shared/world/materials';
 import { sailForce } from '../../shared/ships/sail';
 import { restTrim } from '../../shared/ships/sailRig';
@@ -16,6 +15,8 @@ import type { Sim, Target } from '../../shared/sim';
 import { fmtTime } from '../util';
 import { WEATHER_NAME } from '../../shared/systems/weather';
 import type { Hud } from './hud';
+import { hotbarCells } from './hotbarUi';
+import { toolIconOpts } from './itemIconUi';
 
 const KNOTS = 1.944;
 const TAG_NAME: Record<BlockTag, string> = { wood: '목재', stone: '돌', soil: '흙', plant: '식물', cloth: '천', misc: '기타' };
@@ -49,28 +50,13 @@ export class HudPresenter {
     this.hotSig = '';
   }
 
-  /** 오른쪽 세로 3칸 */
-  syncHotbar(inv: Inventory): void {
-    const S = inv.slots;
-    const two = inv.twoHandSlot();
-    const hour = inv.clock?.hourStamp ?? null;
-    const info = (key: number) => {
-      if (key <= 0) return { name: '', hex: 0, item: 0, amount: '', bar: null as number | null };
-      const d = ITEMS[key];
-      const ml = inv.store.get(key)?.fluid?.ml;
-      return { name: shortLabel(key, hour), hex: d.hex, item: key, amount: ml && ml >= 1 ? `${Math.round(ml)}ml` : inv.count(key) > 1 || isWeightUnit(key) ? formatAmount(key, inv.count(key)) : '', bar: inv.store.durabilityRatio(key) };
-    };
-    // 화면에는 등에 건 도구 칸만 둔다 (손에 든 것은 가방 화면에서 바꾼다)
-    const slots: { slot: 'left' | 'right' | 'back'; label: string }[] = [{ slot: 'back', label: '등' }];
-    const entries = slots.map(({ slot, label }) => {
-      const raw = S[slot];
-      const key = raw === -1 ? S[slot === 'left' ? 'right' : 'left'] : raw;
-      return { slot, label, ...info(key), on: slot !== 'back' && (two ? raw > 0 : inv.active === slot), two: raw === -1 };
-    });
-    const sig = entries.map((e) => `${e.slot}|${e.name}|${e.amount}|${e.on}|${e.two}|${Math.round((e.bar ?? 0) * 100)}`).join(';') + `|${hour}`;
+  /** 아래 가운데 액션바 8칸과 왼손 칸 */
+  syncHotbar(sim: Sim, inv: Inventory): void {
+    const { main, off } = hotbarCells(inv, 'hot', undefined, (k) => toolIconOpts(sim, k));
+    const sig = `${main}|${off}`;
     if (sig === this.hotSig) return;
     this.hotSig = sig;
-    this.hud.setSlots(entries);
+    this.hud.setHotbar(main, off);
   }
 
   /** 가까운 바닥 아이템 목록 (눌러서 줍는다) */
@@ -109,7 +95,7 @@ export class HudPresenter {
     this.hud.setWeight(`짐 ${wgt.toFixed(1)} / ${inv.carryLimit()} kg · 속도 ${Math.round(inv.speedMul() * 100)}%`, inv.overloadTier() > 0);
     const job = sim.crafting.jobOf(p);
     this.hud.setCraft(job ? job.name : null, job ? job.t / job.total : 0);
-    this.syncHotbar(inv);
+    this.syncHotbar(sim, inv);
     const rigged = mounted ?? (p.rope ? sim.getShip(p.rope) : undefined);
     if (!rigged) {
       this.hud.setShip(false);

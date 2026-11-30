@@ -2,7 +2,7 @@
 import { formatAmount, isWeightUnit } from '../../shared/gameplay/units';
 import { targetToRef } from '../../shared/protocol';
 import type { Place } from '../../shared/systems/blockStates';
-import { fmtKg, itemTip } from './itemInfo';
+import { cellWeight, fmtKg, itemTip } from './itemInfo';
 import { cellHtml } from './itemCell';
 import { esc, type InvContext } from './invContext';
 
@@ -55,7 +55,7 @@ export class StationPanel {
       (view.actions.length ? `<div class="cacts">${view.actions.map((a) => `<button class="mini" data-act="stDo" data-do="${a.id}" ${a.why ? 'disabled' : ''}>${a.label}</button>${a.why ? `<small class="why">${esc(a.why)}</small>` : ''}`).join('')}</div>` : '');
     // 안에 든 것은 공용 아이템 칸으로: 누르면 한 번에 step 만큼 꺼낸다. 칸마다 전부 꺼내기 단추가 있다
     const cell = (it: { key: number; label: string; n: number }, slot: string) =>
-      cellHtml({ key: it.key, qty: it.n > 1 ? formatAmount(it.key, it.n) : '', act: 'stTake', attrs: `data-slot="${slot}" data-item="${it.key}" data-n="${STEP(it.key)}"`, tip: `${itemTip(ctx.sim, it.key, it.n)}\n\n누르면 ${STEP(it.key) === 1 ? '1개' : formatAmount(it.key, STEP(it.key))}를 꺼낸다` });
+      cellHtml({ key: it.key, qty: it.n > 1 ? formatAmount(it.key, it.n) : '', wt: cellWeight(ctx.sim, it.key, it.n), act: 'stTake', attrs: `data-slot="${slot}" data-item="${it.key}" data-n="${STEP(it.key)}"`, tip: `${itemTip(ctx.sim, it.key, it.n)}\n\n누르면 ${STEP(it.key) === 1 ? '1개' : formatAmount(it.key, STEP(it.key))}를 꺼낸다` });
     const slots = view.slots
       .map((s) => {
         const inside = s.items.length ? `<div class="cells">${s.items.map((i) => cell(i, s.name)).join('')}</div><div class="cacts"><button class="mini" data-act="stTakeAll" data-slot="${s.name}">전부 꺼내기</button></div>` : '<div class="iempty">비어 있음</div>';

@@ -96,11 +96,11 @@ b, strong { font-weight: 700; }
 .ic.empty { border: 2px dashed #3a4258; box-sizing: border-box; }
 
 /* 계단 모서리 패널 */
-.panel, .isec, #ctxBox, .inv2 .stats, #slotsR .slot, #pickList button, #crewBar .cb, .inv2 .ir, .inv2 .iacts, .btn, .mini, .chip, .tbtn, #pickHint, .field input, .srow select {
+.panel, .isec, #ctxBox, .inv2 .stats, #pickList button, #crewBar .cb, .inv2 .ir, .inv2 .iacts, .btn, .mini, .chip, .tbtn, #pickHint, .field input, .srow select {
   border: 2px solid var(--line) !important; border-radius: 0 !important;
   clip-path: polygon(0 2px, 2px 2px, 2px 0, calc(100% - 2px) 0, calc(100% - 2px) 2px, 100% 2px, 100% calc(100% - 2px), calc(100% - 2px) calc(100% - 2px), calc(100% - 2px) 100%, 2px 100%, 2px calc(100% - 2px), 0 calc(100% - 2px));
 }
-.panel, .isec, #ctxBox, .inv2 .stats, #slotsR .slot, #pickHint { background: var(--panel); box-shadow: inset 2px 2px 0 var(--hi), inset -2px -2px 0 var(--lo); }
+.panel, .isec, #ctxBox, .inv2 .stats, #pickHint { background: var(--panel); box-shadow: inset 2px 2px 0 var(--hi), inset -2px -2px 0 var(--lo); }
 .inv2 .ir { background: var(--panel2); box-shadow: inset 2px 2px 0 #343c52, inset -2px -2px 0 #161a24; min-height: 44px; }
 .inv2 .ir.open, .inv2 .ir.sel { border-color: var(--accent) !important; }
 .inv2 .iacts { background: var(--panel2); box-shadow: inset 0 -2px 0 var(--lo); border-top: 0 !important; }
@@ -161,25 +161,43 @@ b, strong { font-weight: 700; }
 .inv2 .sbar i { background: var(--accent); }
 
 /* 오른쪽 칸과 바닥 아이템 목록 */
-#slotsR .slot { width: 76px; height: 70px; padding: 4px; align-items: center; justify-content: flex-start; gap: 2px; }
-#slotsR .slot .ic { margin-top: 2px; }
-#slotsR .slot span { max-width: 100%; text-align: center; white-space: normal; line-height: 1.2; display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
-#slotsR .slot small { z-index: 1; }
-#slotsR .slot.on { border-color: var(--accent) !important; }
 #pickList button { gap: 8px; padding: 4px 8px; }
 #pickList button .ic { width: 24px; height: 24px; }
-body.touch .slot .ic { width: 24px; height: 24px; }
 .toast { border-left-width: 4px; }
 #target { background: #0c0e14; border: 2px solid #3a4258; }
 #crewBar .cb { min-width: 136px; }
 body.creative #vitals { display: none; }
+/* 칸: 오른쪽 위 무게, 장비 중 초록 줄, 액션바 번호 */
+.cell .w { position: absolute; right: 3px; top: 2px; color: #cfd6e8; text-shadow: 1px 1px 0 #000; font-style: normal; text-decoration: none; line-height: 1; pointer-events: none; }
+.cell.eq::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: #4cd964; pointer-events: none; }
+.cell.eq .dur { bottom: 5px; }
+.cell[data-lab]::before { content: attr(data-lab); position: absolute; left: 3px; top: 2px; color: #9aa4c0; line-height: 1; text-shadow: 1px 1px 0 #000; pointer-events: none; z-index: 1; }
+.cell.empty { cursor: pointer; }
+.inv2 .ir.eq { border-left: 4px solid #4cd964 !important; }
+.inv2 .tag.eq { background: #4cd964; color: #0b1a22; }
+.inv2 .subhead { color: var(--mist); font-size: 11px; letter-spacing: .06em; padding: 6px 2px 0; }
+.inv2 .drow { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding: 4px 0; border-bottom: 1px solid rgba(42,70,88,.5); }
+.inv2 .drow .cells { display: flex; gap: 3px; padding: 0; } .inv2 .drow .cell { width: 40px; min-width: 40px; }
+.inv2 .drow .arrow { color: var(--mist); } .inv2 .drow small { color: var(--mist); font-size: 11px; } .inv2 .drow .rname { flex-basis: 100%; }
+.inv2 .dsec { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; } .inv2 .dnote { color: var(--text); font-size: 12px; line-height: 1.5; }
+#invHot { flex: none; } #invHot .hbar { display: flex; gap: 10px; align-items: center; }
+#invHot .cells { display: flex; gap: 3px; padding: 0; flex-wrap: nowrap; } #invHot .cell { width: 40px; min-width: 0; flex: 1 1 0; max-width: 46px; }
+#invHot .cells.hot:not(.off) { flex: 1; }
+/* 게임 화면 아래: 액션바 8칸과 왼손 칸 */
+#bottomHud .cell { width: 44px; min-width: 0; }
+body.touch #bottomHud .cell { width: 38px; }
+#bottomHud .cell .ic { width: 32px; height: 32px; } body.touch #bottomHud .cell .ic { width: 28px; height: 28px; }
+#hotbar, #hotOff { padding: 0; }
+#hotOff { margin-right: 4px; }
+#vitals { width: 100%; }
+
 
 /* 공용 아이템 칸 */
 .cells { display: grid; grid-template-columns: repeat(auto-fill, minmax(46px, 1fr)); gap: 4px; padding: 2px 0 6px; }
 .cell { position: relative; aspect-ratio: 1 / 1; min-width: 46px; background: var(--panel2); border: 2px solid var(--line); box-shadow: inset 2px 2px 0 #343c52, inset -2px -2px 0 #161a24; display: grid; place-items: center; cursor: pointer; box-sizing: border-box; clip-path: polygon(0 2px, 2px 2px, 2px 0, calc(100% - 2px) 0, calc(100% - 2px) 2px, 100% 2px, 100% calc(100% - 2px), calc(100% - 2px) calc(100% - 2px), calc(100% - 2px) 100%, 2px 100%, 2px calc(100% - 2px), 0 calc(100% - 2px)); }
 .cell .ic { width: 32px; height: 32px; }
 .cell:hover { background: #2c3347; }
-.cell.sel { border-color: var(--accent); background: #26384a; }
+.cell.sel { border-color: #ffe14a; background: #26384a; }
 .cell.dim .ic { opacity: .35; filter: grayscale(.6); }
 .cell .q { position: absolute; right: 3px; bottom: 1px; color: #fff; text-shadow: 1px 1px 0 #000, -1px 1px 0 #000, 1px -1px 0 #000, -1px -1px 0 #000; font-style: normal; text-decoration: none; font-weight: 700; line-height: 1; pointer-events: none; }
 .cell .dur { position: absolute; left: 4px; right: 4px; bottom: 3px; height: 4px; background: #11141c; pointer-events: none; }

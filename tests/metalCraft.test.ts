@@ -72,8 +72,8 @@ describe('금속과 무기 제작', () => {
   it('활은 화살을 쓰는 원거리 무기다', async () => {
     const { ITEMS } = await import('../src/shared/gameplay/items');
     expect(ITEMS[Item.Bow].weapon?.ammo).toBe(Item.Arrow);
-    expect(itemCategory(Item.Bow)).toBe('tool');
-    expect(itemCategory(Item.Forge)).toBe('device');
+    expect(itemCategory(Item.Bow)).toBe('combat');
+    expect(itemCategory(Item.Forge)).toBe('func');
   });
 
   it('해군 장교만 해적 표식을 사 주고 항구 상인은 사지 않는다', () => {

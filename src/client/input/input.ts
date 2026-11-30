@@ -83,6 +83,7 @@ export interface InputHost {
   dismount(): void;
   selectSlot(i: number): void;
   cycleSlot(d: number): void;
+  toggleHand(): void;
   setTouchMode(on: boolean): void;
   toast(text: string, kind?: string): void;
 }
@@ -97,8 +98,9 @@ export class KeyboardMouseInput {
       if (!game.isPlaying) return;
       c.keys[e.code] = true;
       if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
-      const m = /^Digit([1-9])$/.exec(e.code);
+      const m = /^Digit([1-8])$/.exec(e.code);
       if (m) game.selectSlot(Number(m[1]) - 1);
+      if (e.code === 'KeyT' && !e.repeat) game.toggleHand();
       if (e.code === 'KeyF' && !e.repeat) c.flyToggle = true;
       if (e.code === 'KeyR' && !e.repeat) game.eat();
       if (e.code === 'KeyQ' && !e.repeat) game.throwHeld();

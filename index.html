@@ -34,7 +34,10 @@
       .bar i { position: absolute; inset: 0; background: linear-gradient(90deg, #4f9ac0, var(--accent)); transform-origin: left; transform: scaleX(0); }
       .bar i.rev { background: var(--bad); transform-origin: right; }
       /* 아래 가운데 상태 막대 (마인크래프트처럼). 허기와 수분은 두 겹: 앞(밝은) 막대가 다 닳면 뒤(진한) 막대가 닳는다 */
-      #vitals { position: absolute; left: 50%; bottom: max(10px, env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); width: min(380px, 44vw); display: flex; flex-direction: column; gap: 4px; pointer-events: none; }
+      #bottomHud { position: absolute; left: 50%; bottom: max(8px, env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); display: flex; align-items: flex-end; gap: 12px; pointer-events: none; }
+      #hotMain { display: flex; flex-direction: column; gap: 4px; }
+      #vitals { display: flex; flex-direction: column; gap: 4px; pointer-events: none; }
+      #hotbar, #hotOff { display: flex; gap: 3px; pointer-events: auto; touch-action: none; }
       .vrow { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
       .vbar { height: 12px; background: #0e1a22; position: relative; overflow: hidden; border: 1px solid rgba(0,0,0,.6); }
       .vbar i { position: absolute; inset: 0; transform-origin: left; }
@@ -140,6 +143,8 @@
       #pickHint kbd { margin-right: 6px; }
       #pickHint.show { display: block; }
       #bUse { display: none; }
+      /* 좁은 터치 화면: 오른쪽 행동 단추를 액션바 위로 올린다 */
+      @media (max-width: 760px) { body.touch #acts { bottom: 100px; } }
       body.touch #bUse.show { display: grid; position: absolute; right: 184px; bottom: 28px; width: 72px; height: 72px; }
 
       /* 상단 가운데 버튼 줄 */
@@ -147,17 +152,6 @@
       /* 가방 버튼: 화면 오른쪽 아래 구석 */
       #btnInv { position: absolute; right: max(8px, env(safe-area-inset-right, 0px)); bottom: max(8px, env(safe-area-inset-bottom, 0px)); width: 58px; height: 46px; border-radius: 10px; font-size: 13px; display: grid; pointer-events: auto; }
       #topBtns .tbtn { width: 56px; height: 38px; border-radius: 10px; font-size: 13px; }
-      /* 오른쪽 세로 3칸: 왼손, 오른손, 등 */
-      #slotsR { position: absolute; right: max(8px, env(safe-area-inset-right, 0px)); top: max(8px, env(safe-area-inset-top, 0px)); display: flex; flex-direction: column; gap: 8px; pointer-events: auto; }
-      #slotsR .slot { width: 68px; height: 62px; border: 2px solid var(--line); background: var(--panel); padding: 4px; display: flex; flex-direction: column; justify-content: space-between; cursor: pointer; touch-action: none; position: relative; overflow: hidden; }
-      #slotsR .slot.on { border-color: var(--accent); }
-      #slotsR .slot.two { opacity: .55; }
-      #slotsR .slot i { display: block; height: 18px; border: 1px solid rgba(0,0,0,.5); }
-      #slotsR .slot span { font-size: 11px; line-height: 1.15; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-      #slotsR .slot small { position: absolute; right: 4px; top: 2px; font-size: 9px; color: var(--mist); }
-      #slotsR .slot em.dur { position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: #12303f; }
-      #slotsR .slot em.dur b { display: block; height: 100%; background: var(--good); }
-      #slotsR .slot em.dur.low b { background: var(--bad); }
       /* 가까운 바닥 아이템 목록 */
       #pickList { position: absolute; left: max(12px, env(safe-area-inset-left, 0px)); bottom: 150px; width: 210px; display: none; flex-direction: column; gap: 4px; pointer-events: auto; }
       #pickList.show { display: flex; }
@@ -182,7 +176,7 @@
       #ctxBody > *, #invList > * { min-width: 0; max-width: 100%; }
       #ctxBody, #invList { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; touch-action: pan-y; display: flex; flex-direction: column; gap: 4px; }
       #invTop { display: flex; gap: 6px; align-items: center; flex: none; min-width: 0; }
-      #invTop .btn { flex: none; padding: 6px 14px; border-radius: 14px; font-size: 13px; min-height: 30px; text-align: center; }
+      #invTop .chip { flex: none; padding: 6px 14px; border-radius: 14px; font-size: 13px; min-height: 30px; text-align: center; }
       /* 가로로 넘기는 작은 칩 줄 */
       .chipbar { display: flex; gap: 6px; overflow-x: auto; white-space: nowrap; flex: none; scrollbar-width: none; touch-action: pan-x; -webkit-overflow-scrolling: touch; padding-bottom: 2px; cursor: grab; }
       .chipbar::-webkit-scrollbar { display: none; }
@@ -290,19 +284,24 @@
         <div id="target"></div>
         <div id="toasts"></div>
         <div id="pickHint"></div>
-        <div id="vitals" aria-label="플레이어 상태">
-          <div class="vbar br" id="brWrap" title="숨" hidden><i id="brBar"></i><span>숨</span></div>
-          <div class="vrow">
-            <div class="vbar hp" title="체력"><i id="hpBar"></i><span>체력</span></div>
-            <div class="vbar st" id="stWrap" title="기력"><i id="stBar"></i><span>기력</span></div>
-          </div>
-          <div class="vrow">
-            <div class="vbar hg" title="허기 (앞쪽이 다 닳면 뒤쪽이 닳는다)"><i class="back" id="hgBack"></i><i class="front" id="hgFront"></i><span>허기</span></div>
-            <div class="vbar th" title="수분 (앞쪽이 다 닳면 뒤쪽이 닳는다)"><i class="back" id="thBack"></i><i class="front" id="thFront"></i><span>수분</span></div>
+        <div id="bottomHud">
+          <div id="hotOff"></div>
+          <div id="hotMain">
+            <div id="vitals" aria-label="플레이어 상태">
+              <div class="vbar br" id="brWrap" title="숨" hidden><i id="brBar"></i><span>숨</span></div>
+              <div class="vrow">
+                <div class="vbar st" id="stWrap" title="기력"><i id="stBar"></i><span>기력</span></div>
+                <div class="vbar th" title="수분 (앞쪽이 다 닳면 뒤쪽이 닳는다)"><i class="back" id="thBack"></i><i class="front" id="thFront"></i><span>수분</span></div>
+              </div>
+              <div class="vrow">
+                <div class="vbar hp" title="체력"><i id="hpBar"></i><span>체력</span></div>
+                <div class="vbar hg" title="포만감 (앞쪽이 다 닳면 뒤쪽이 닳는다)"><i class="back" id="hgBack"></i><i class="front" id="hgFront"></i><span>포만감</span></div>
+              </div>
+            </div>
+            <div id="hotbar"></div>
           </div>
         </div>
         <button class="tbtn" id="btnInv" type="button" aria-label="가방">가방</button>
-        <div id="slotsR"></div>
         <div id="pickList"></div>
         <div id="craftProg"><span id="craftName"></span><div class="bar"><i id="craftBar"></i></div></div>
         <div id="topBtns">
@@ -392,7 +391,7 @@
 
         <div id="scrInv" class="inv2" hidden>
           <div id="invLeft">
-            <div id="invTop"><button class="btn" id="btnInvClose" type="button">닫기</button></div>
+            <div id="invTop"><button class="chip" id="btnInvClose" type="button">닫기</button></div>
             <div id="ctxBox"><div class="chipbar" id="ctxBar"></div><div id="ctxTools" hidden><button class="chip" id="ctxOnly" type="button">만들 수 있는 것만 보기</button></div><div id="ctxBody"></div></div>
           </div>
           <div id="invRight">
@@ -403,6 +402,7 @@
               <div id="invSide"><div id="invFilters"></div></div>
             </div>
             <div id="invDetail"></div>
+            <div id="invHot"></div>
           </div>
         </div>
 

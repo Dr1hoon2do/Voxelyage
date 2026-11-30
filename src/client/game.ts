@@ -8,7 +8,7 @@ import { CONFIG } from '../shared/core/config';
 import { SEA_LEVEL, TICK_DT } from '../shared/core/constants';
 import type { CrewCommand } from '../shared/systems/crew';
 import type { SimFx } from '../shared/systems/effects';
-import { ITEMS, Item } from '../shared/gameplay/items';
+import { HOTBAR_SIZE, ITEMS, Item } from '../shared/gameplay/items';
 import { baseOf } from '../shared/gameplay/batch';
 import { initPhysics } from '../shared/physics';
 import { emptyInput, inWater, type PlayerInput, type PlayerState } from '../shared/player';
@@ -105,7 +105,7 @@ export class Game implements InputHost {
   constructor() {
     this.touchMode = TouchInput.isTouchDevice();
     this.gl = new GameRenderer(this.canvas, this.touchMode);
-    this.hud = new Hud((slot) => this.quickSlot(slot), (id) => this.pickDrop(id));
+    this.hud = new Hud((slot) => this.pressSlot(slot), (id) => this.pickDrop(id));
     this.presenter = new HudPresenter(this.hud);
     this.invScreen = new InventoryScreen(() => this.closeInventory());
     this.tradeUi = new TradeUi({
@@ -241,22 +241,30 @@ export class Game implements InputHost {
     p.yaw += dYaw;
     p.pitch = Math.max(-L, Math.min(L, p.pitch + dPitch));
   }
-  /** 오른쪽 세로 칸(왼손, 오른손, 등)을 눌렀다 */
-  quickSlot(slot: 'left' | 'right' | 'back'): void {
+  /** 액션바 칸(0~7)을 눌렀다: 그 칸의 아이템을 오른손에 든다. 왼손 칸('off')을 누르면 왼손과 오른손을 번갈아 쓴다 */
+  pressSlot(slot: number | 'off'): void {
     const sim = this.sim, p = this.player;
     if (!sim || !p || this.state !== 'playing') return;
-    sim.apply(p, { type: 'quick', slot });
+    if (slot === 'off') this.toggleHand();
+    else sim.apply(p, { type: 'select', index: slot });
     this.presenter.invalidateHotbar();
   }
-  /** 숫자 키 1, 2, 3 (왼손, 오른손, 등) */
+  /** 숫자 키 1~8 */
   selectSlot(i: number): void {
-    const slot = (['left', 'right', 'back'] as const)[i];
-    if (slot) this.quickSlot(slot);
+    if (i >= 0 && i < HOTBAR_SIZE) this.pressSlot(i);
   }
-  /** 마우스 휠: 왼손과 오른손을 번갈아 쓴다 */
-  cycleSlot(_d: number): void {
+  /** 마우스 휠: 액션바 칸을 차례로 고른다 */
+  cycleSlot(d: number): void {
     if (!this.sim || !this.player) return;
-    this.quickSlot(this.sim.inventoryOf(this.player).active === 'right' ? 'left' : 'right');
+    const inv = this.sim.inventoryOf(this.player);
+    this.pressSlot((inv.sel + d + HOTBAR_SIZE) % HOTBAR_SIZE);
+  }
+  /** 왼손과 오른손 중 쓰는 손을 바꾼다 */
+  toggleHand(): void {
+    const sim = this.sim, p = this.player;
+    if (!sim || !p || this.state !== 'playing') return;
+    sim.apply(p, { type: 'hand', hand: sim.inventoryOf(p).active === 'right' ? 'left' : 'right' });
+    this.presenter.invalidateHotbar();
   }
   /** 가까운 바닥 아이템 목록에서 하나를 눌러 줍는다 */
   pickDrop(id: number): void {

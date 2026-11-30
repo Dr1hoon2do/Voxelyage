@@ -193,7 +193,8 @@ export const CONFIG = {
     handleFriction: 0.03, // 손잡이 충돌의 마찰
   },
   /** 제작: timed 가 true 면 시간이 걸린다(움직이면 끊김). 지금은 끈다 (폰에서 기다리는 동안 할 일이 없다) */
-  crafting: { timed: false },
+  /** 제작: 시간이 걸리나, 재료로 쓰는 보관함의 거리(m: 약 3칸). 바닥 재료의 거리는 DropSystem 이 정한다 */
+  crafting: { timed: false, containerReach: 3.2 },
   /** 맞았을 때 밀려나는 정도: 기본 속도(m/s)와 줄어드는 시간 상수(초), 몸무게 기준(kg)이 가벼울수록 많이 밀린다 */
   knockback: { speed: 4.5, tau: 0.18, refMass: 80 },
   /** 충돌이 생명체에 주는 피해: 에너지(J)를 체력으로 바꾸는 비율과, 생명체 기본 경도(이 이하의 약한 충격은 피해 0) */

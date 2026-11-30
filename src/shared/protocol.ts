@@ -43,9 +43,16 @@ export type ClientCommand =
   | { type: 'rod'; dir: [number, number, number] }
   | { type: 'craft'; recipe: string }
   | { type: 'craftCancel' }
-  | { type: 'equip'; slot: 'left' | 'right' | 'back'; item: number }
-  | { type: 'unequip'; slot: 'left' | 'right' | 'back' }
-  | { type: 'quick'; slot: 'left' | 'right' | 'back' }
+  /** 액션바 칸에 아이템을 올린다 (item 0 이면 비운다) */
+  | { type: 'hotbar'; index: number; item: number }
+  /** 액션바 칸을 고른다 (오른손에 든다) */
+  | { type: 'select'; index: number }
+  /** 왼손 칸에 아이템을 올린다 (item 0 이면 비운다) */
+  | { type: 'offhand'; item: number }
+  /** 쓰는 손을 바꾼다 */
+  | { type: 'hand'; hand: 'left' | 'right' }
+  /** 아이템을 쓰는 손에 든다 */
+  | { type: 'grip'; item: number }
   | { type: 'pickup'; drop: number; n?: number }
   | { type: 'wear'; bag: number }
   | { type: 'transfer'; target: TargetRef; slot: string; item: number; n: number; dir: 'in' | 'out' }
@@ -138,14 +145,18 @@ export function applyCommand(sim: Sim, p: PlayerState, c: ClientCommand): Comman
     case 'craftCancel':
       sim.crafting.cancel(p);
       return { ok: true };
-    case 'equip':
-      return { ok: sim.inventoryOf(p).equip(c.slot, c.item) };
-    case 'unequip':
-      sim.inventoryOf(p).unequip(c.slot);
+    case 'hotbar':
+      return { ok: sim.inventoryOf(p).setHotbar(c.index, c.item) };
+    case 'select':
+      sim.inventoryOf(p).select(c.index);
       return { ok: true };
-    case 'quick':
-      sim.inventoryOf(p).quickSlot(c.slot);
+    case 'offhand':
+      return { ok: sim.inventoryOf(p).setOffhand(c.item) };
+    case 'hand':
+      sim.inventoryOf(p).useHand(c.hand);
       return { ok: true };
+    case 'grip':
+      return { ok: sim.inventoryOf(p).hold(c.item) };
     case 'wear': {
       const inv = sim.inventoryOf(p);
       if (c.bag < 0) inv.unwear();

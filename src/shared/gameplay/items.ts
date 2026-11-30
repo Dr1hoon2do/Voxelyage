@@ -30,6 +30,21 @@ export interface Bag {
   slow?: number;
 }
 
+/** 액션바 칸 수 */
+export const HOTBAR_SIZE = 8;
+
+/** 인벤토리 저장 모양. slots 는 액션바가 생기기 전 저장(왼손, 오른손, 등)이다 */
+export interface InvSnapshot {
+  pockets: Contents;
+  bags: Bag[];
+  held: number;
+  hotbar?: number[];
+  sel?: number;
+  off?: number;
+  active?: 'left' | 'right';
+  slots?: { left: number; right: number; back: number };
+}
+
 /** 같은 곳에 들어갈 수 있는지 시험할 때 쓰는 복사 */
 const clone = (c: Contents): Contents => ({ ...c });
 
@@ -41,42 +56,28 @@ export class Inventory {
   pockets: Contents = {};
   bags: Bag[] = [];
   /**
-   * 장비 칸: 왼손, 오른손, 등. 값은 아이템 키 (0 = 비어 있음, -1 = 다른 손의 양손 도구가 두 손을 쓰는 중).
-   * 장비한 아이템도 가방 안에 그대로 있고, 칸은 그 키를 가리킬 뿐이다.
+   * 액션바 8칸: 값은 아이템 키 (0 = 비어 있음). 칸은 가방 안의 아이템을 가리키는 포인터일 뿐이다 (아이템이 옮겨 가지 않는다).
+   * 같은 아이템이 두 칸에 놓이지 않는다.
    */
-  slots: { left: number; right: number; back: number } = { left: 0, right: 0, back: 0 };
-  /** 등에서 꺼내 든 도구의 키 (0 = 없음): 다른 것을 들면 이 도구는 등으로 돌아간다 */
-  backOrigin = 0;
-  /** 지금 쓰는 손 (held 가 가리키는 손) */
+  hotbar: number[] = new Array(HOTBAR_SIZE).fill(0);
+  /** 지금 고른 액션바 칸 (오른손에 든다) */
+  sel = 0;
+  /** 왼손 칸 (액션바와 별개의 한 칸) */
+  off = 0;
+  /** 지금 쓰는 손 (held 가 가리키는 손): right = 액션바에서 고른 것, left = 왼손 칸 */
   active: 'left' | 'right' = 'right';
 
   /** 손에 든 아이템 (0 = 맨손). 개별 아이템이면 그 고유 키. 쓰는 손의 칸이다 */
   get held(): number {
-    const v = this.slots[this.active];
-    if (v > 0) return v;
-    if (v === -1) return this.slots[this.active === 'left' ? 'right' : 'left'];
-    return 0;
+    return this.active === 'left' ? this.off : this.hotbar[this.sel];
   }
   set held(v: number) {
-    const a = this.active, o = a === 'left' ? 'right' : 'left';
-    const two = this.twoHandSlot();
-    if (two) {
-      this.slots.left = this.slots.right = 0;
-      this.active = two;
-      this.slots[two] = v > 0 && v !== -1 ? v : 0;
-      if (v > 0 && (ITEMS[baseOf(v)]?.hands ?? 1) === 2) this.slots[two === 'left' ? 'right' : 'left'] = -1;
-      return;
-    }
-    this.slots[a] = v > 0 ? v : 0;
-    if (v > 0 && (ITEMS[baseOf(v)]?.hands ?? 1) === 2) this.slots[o] = -1;
+    const k = v > 0 ? v : 0;
+    if (k) this.clearKey(k);
+    if (this.active === 'left') this.off = k;
+    else this.hotbar[this.sel] = k;
   }
 
-  /** 양손 도구를 든 손 (없으면 null) */
-  twoHandSlot(): 'left' | 'right' | null {
-    if (this.slots.right === -1 && this.slots.left > 0) return 'left';
-    if (this.slots.left === -1 && this.slots.right > 0) return 'right';
-    return null;
-  }
   /** 개별 아이템(도구, 물통)의 부품·내구도·담긴 양. Sim 에 붙이면 Sim 의 것을 쓴다 (attach) */
   store = new ItemStore();
 
@@ -107,14 +108,14 @@ export class Inventory {
     return w;
   }
 
-  /** 장비 칸(왼손, 오른손, 등)에 든 도구의 키들 */
+  /** 두 손에 든 도구의 키들 */
   equippedTools(): number[] {
     const out: number[] = [];
-    for (const k of [this.slots.left, this.slots.right, this.slots.back]) if (k > 0 && ITEMS[baseOf(k)]?.kind === 'tool' && this.count(k) > 0) out.push(k);
+    for (const k of [this.off, this.hotbar[this.sel]]) if (k > 0 && ITEMS[baseOf(k)]?.kind === 'tool' && this.count(k) > 0) out.push(k);
     return out;
   }
 
-  /** 몸이 느끼는 총 무게(kg): 메고 있는 가방 안은 감소율만큼, 장비한 도구와 배낭은 절반만 느낀다 */
+  /** 몸이 느끼는 총 무게(kg): 메고 있는 가방 안은 감소율만큼, 손에 든 도구와 배낭은 절반만 느낀다 */
   effectiveWeight(): number {
     const F = CONFIG.inventory.equipFactor;
     let w = this.pocketsMass();
@@ -293,7 +294,8 @@ export class Inventory {
       delete c[from];
       c[to] = (c[to] ?? 0) + v;
       n += v;
-      for (const sl of ['left', 'right', 'back'] as const) if (this.slots[sl] === from) this.slots[sl] = to;
+      this.hotbar = this.hotbar.map((k) => (k === from ? to : k));
+      if (this.off === from) this.off = to;
     };
     one(this.pockets);
     for (const b of this.bags) one(b.contents);
@@ -328,104 +330,83 @@ export class Inventory {
     return true;
   }
 
-  /* ---------------- 장비 ---------------- */
-  /** 가진 것이 없어진 장비 칸을 비운다 */
+  /* ---------------- 손과 액션바 ---------------- */
+  /** 가진 것이 없어진 칸을 비운다 */
   cleanSlots(): void {
-    const S = this.slots;
-    for (const sl of ['left', 'right', 'back'] as const) if (S[sl] > 0 && this.count(S[sl]) === 0) S[sl] = 0;
-    if (this.backOrigin > 0 && S.left !== this.backOrigin && S.right !== this.backOrigin) this.backOrigin = 0;
-    if (S.left === -1 && !(S.right > 0)) S.left = 0;
-    if (S.right === -1 && !(S.left > 0)) S.right = 0;
+    this.hotbar = this.hotbar.map((k) => (k > 0 && this.count(k) > 0 ? k : 0));
+    if (this.off > 0 && this.count(this.off) === 0) this.off = 0;
   }
 
-  /** 이 키가 놓인 장비 칸 (없으면 null) */
-  slotOf(key: number): 'left' | 'right' | 'back' | null {
-    for (const sl of ['left', 'right', 'back'] as const) if (this.slots[sl] === key) return sl;
-    return null;
+  /** 액션바와 왼손 칸에서 이 키를 뺀다 (같은 아이템은 한 칸에만 놓인다) */
+  private clearKey(key: number): void {
+    this.hotbar = this.hotbar.map((k) => (k === key ? 0 : k));
+    if (this.off === key) this.off = 0;
   }
 
-  /**
-   * 아이템을 장비 칸에 올린다. 양손 도구는 두 손을 다 쓴다.
-   * 이미 들고 있던 도구는 가방 쪽으로 돌아가고, 등에 있던 도구를 꺼내 든 경우에는 그 자리(등)로 간다.
-   */
-  equip(slot: 'left' | 'right' | 'back', key: number): boolean {
-    if (key <= 0 || this.count(key) < 1) return false;
-    const d = ITEMS[baseOf(key)];
-    if (!d || d.kind === 'container') return false;
-    const S = this.slots;
-    const from = this.slotOf(key);
-    if (slot === 'back') {
-      if (d.kind !== 'tool') return false;
-      const old = S.back;
-      if (from === 'left' || from === 'right') {
-        this.unequip(from);
-        S.back = key;
-        if (old > 0 && this.count(old) > 0) this.equip(from, old); // 맞바꾼다
-      } else S.back = key;
+  /** 이 키가 놓인 칸: 액션바 번호(0~7), 왼손 칸('off'), 없으면 null */
+  slotOf(key: number): number | 'off' | null {
+    if (key <= 0) return null;
+    const i = this.hotbar.indexOf(key);
+    if (i >= 0) return i;
+    return this.off === key ? 'off' : null;
+  }
+
+  /** 지금 손에 든 칸에 놓인 아이템인가 (오른손은 고른 칸, 왼손은 왼손 칸) */
+  inHand(key: number): boolean {
+    return key > 0 && (this.hotbar[this.sel] === key || this.off === key);
+  }
+
+  /** 액션바 칸에 아이템을 올린다 (key 0 이면 비운다). 가진 아이템만 된다 */
+  setHotbar(index: number, key: number): boolean {
+    if (!(index >= 0 && index < HOTBAR_SIZE)) return false;
+    if (key <= 0) {
+      this.hotbar[index] = 0;
       return true;
     }
-    const fromBack = from === 'back';
-    const prev = [S.left, S.right].filter((k) => k > 0 && k !== key);
-    if (from === 'left' || from === 'right') this.unequip(from);
-    if (fromBack) S.back = 0;
-    this.active = slot;
-    const other = slot === 'left' ? 'right' : 'left';
-    const hands = d.hands ?? 1;
-    // 자리 비우기
-    if (this.twoHandSlot()) S.left = S.right = 0;
-    if (hands === 2) {
-      S.left = S.right = 0;
-      S[slot] = key;
-      S[other] = -1;
-    } else {
-      if (S[slot] > 0) prev.push(S[slot]);
-      S[slot] = key;
-    }
-    if (fromBack) {
-      // 등에서 꺼내 들었으면, 들고 있던 도구는 등으로
-      const tool = prev.find((k) => ITEMS[baseOf(k)]?.kind === 'tool' && k !== key && this.count(k) > 0);
-      if (tool) S.back = tool;
-      this.backOrigin = key;
-    } else if (this.backOrigin > 0 && prev.includes(this.backOrigin) && !S.back && this.count(this.backOrigin) > 0) {
-      // 등에서 꺼내 든 도구를 두고 다른 것을 들면, 그 도구는 다시 등으로 돌아간다 (등이 비어 있을 때)
-      S.back = this.backOrigin;
-      this.backOrigin = 0;
-    }
+    if (this.count(key) < 1 || ITEMS[baseOf(key)]?.kind === 'container') return false;
+    this.clearKey(key);
+    this.hotbar[index] = key;
     return true;
   }
 
-  /** 칸을 비운다 (물건은 가방에 그대로). 양손 도구면 두 손이 다 빈다 */
-  unequip(slot: 'left' | 'right' | 'back'): void {
-    const S = this.slots;
-    if (slot !== 'back' && S[slot] === this.backOrigin) this.backOrigin = 0;
-    if (slot === 'back') {
-      S.back = 0;
-      return;
+  /** 왼손 칸에 아이템을 올린다 (key 0 이면 비운다) */
+  setOffhand(key: number): boolean {
+    if (key <= 0) {
+      this.off = 0;
+      return true;
     }
-    const other = slot === 'left' ? 'right' : 'left';
-    if (S[slot] === -1) S[other] = 0;
-    if (S[other] === -1) S[other] = 0;
-    S[slot] = 0;
+    if (this.count(key) < 1 || ITEMS[baseOf(key)]?.kind === 'container') return false;
+    this.clearKey(key);
+    this.off = key;
+    return true;
   }
 
-  /** 화면의 칸 단추를 눌렀다: 손이면 그 손을 쓰고, 등이면 쓰는 손과 맞바꾼다 */
-  quickSlot(slot: 'left' | 'right' | 'back'): void {
-    if (slot !== 'back') {
-      const two = this.twoHandSlot();
-      this.active = two ?? slot;
-      return;
+  /** 액션바 칸을 고른다: 오른손에 든다 */
+  select(index: number): void {
+    if (!(index >= 0 && index < HOTBAR_SIZE)) return;
+    this.sel = index;
+    this.active = 'right';
+  }
+
+  /** 쓰는 손을 정한다 (왼손 칸을 눌렀을 때) */
+  useHand(hand: 'left' | 'right'): void {
+    this.active = hand;
+  }
+
+  /**
+   * 아이템을 쓰는 손에 들게 한다: 오른손이면 고른 칸에 올리고(이미 액션바에 있으면 그 칸을 고른다), 왼손이면 왼손 칸에 올린다.
+   * 가방 화면의 "들기" 단추와 먹기가 쓴다.
+   */
+  hold(key: number): boolean {
+    if (key <= 0 || this.count(key) < 1) return false;
+    if (ITEMS[baseOf(key)]?.kind === 'container') return false;
+    if (this.active === 'left') return this.setOffhand(key);
+    const at = this.hotbar.indexOf(key);
+    if (at >= 0) {
+      this.sel = at;
+      return true;
     }
-    const key = this.slots.back;
-    if (key > 0) this.equip(this.twoHandSlot() ?? this.active, key);
-    else {
-      const h = this.held; // 등이 비어 있으면 쓰는 손의 도구를 등에 건다
-      if (h > 0 && ITEMS[baseOf(h)]?.kind === 'tool') {
-        const t = this.twoHandSlot() ?? this.active;
-        this.unequip(t);
-        this.slots.back = h;
-        if (h === this.backOrigin) this.backOrigin = 0;
-      }
-    }
+    return this.setHotbar(this.sel, key);
   }
 
   /* ---------------- 가방 착용 ---------------- */
@@ -541,38 +522,47 @@ export class Inventory {
           c[inst.key] = 1;
           if (!first) first = inst.key;
         }
-        if (this.held === key) this.held = first;
+        this.hotbar = this.hotbar.map((h) => (h === key ? first : h));
+        if (this.off === key) this.off = first;
       }
     };
     fix(this.pockets);
     for (const b of this.bags) fix(b.contents);
-    // 손에 든 것이 개별 아이템의 기본 id 이면 가진 것의 고유 키로 바꾼다 (이전 저장, 테스트)
-    if (this.held && !isInstanceKey(this.held) && ITEMS[this.held]?.instance) {
-      const k = this.keysOf(this.held)[0];
-      if (k) this.held = k;
-    }
+    // 칸이 개별 아이템의 기본 id 를 가리키면 가진 것의 고유 키로 바꾼다 (이전 저장, 테스트)
+    const own = (k: number) => (k > 0 && !isInstanceKey(k) && ITEMS[k]?.instance ? this.keysOf(k)[0] ?? 0 : k);
+    this.hotbar = this.hotbar.map(own);
+    this.off = own(this.off);
   }
 
   /* ---------------- 저장 ---------------- */
-  snapshot(): { pockets: Contents; bags: Bag[]; held: number; slots?: { left: number; right: number; back: number }; active?: 'left' | 'right'; backOrigin?: number } {
+  snapshot(): InvSnapshot {
     return {
       pockets: clone(this.pockets),
       bags: this.bags.map((b) => ({ item: b.item, contents: clone(b.contents), worn: b.worn, at: b.at, slow: b.slow })),
       held: this.held,
-      slots: { ...this.slots },
+      hotbar: [...this.hotbar],
+      sel: this.sel,
+      off: this.off,
       active: this.active,
-      backOrigin: this.backOrigin,
     };
   }
-  restore(s: { pockets: Contents; bags: Bag[]; held: number; slots?: { left: number; right: number; back: number }; active?: 'left' | 'right'; backOrigin?: number }): void {
+  restore(s: InvSnapshot): void {
     this.pockets = clone(s.pockets);
     this.bags = s.bags.map((b) => ({ item: b.item, contents: clone(b.contents), worn: b.worn, at: b.at, slow: b.slow }));
-    this.slots = s.slots ? { ...s.slots } : { left: 0, right: 0, back: 0 };
+    this.hotbar = new Array(HOTBAR_SIZE).fill(0).map((_, i) => s.hotbar?.[i] ?? 0);
+    this.sel = s.sel ?? 0;
+    this.off = s.off ?? 0;
     this.active = s.active ?? 'right';
-    this.backOrigin = s.backOrigin ?? 0;
-    if (!s.slots) this.held = s.held;
+    if (!s.hotbar) {
+      // 액션바가 생기기 전 저장: 오른손에 들던 것은 첫 칸, 왼손에 들던 것은 왼손 칸으로
+      const right = s.slots ? s.slots.right : s.held;
+      const left = s.slots ? s.slots.left : 0;
+      if (right > 0) this.hotbar[0] = right;
+      if (left > 0) this.off = left;
+      this.active = s.slots?.left && s.slots.left > 0 && s.active === 'left' ? 'left' : 'right';
+    }
   }
-  static from(s: { pockets: Contents; bags: Bag[]; held: number; slots?: { left: number; right: number; back: number }; active?: 'left' | 'right'; backOrigin?: number }, store?: ItemStore): Inventory {
+  static from(s: InvSnapshot, store?: ItemStore): Inventory {
     const inv = new Inventory();
     if (store) inv.store = store;
     inv.restore(s);

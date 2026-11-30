@@ -281,7 +281,9 @@ describe('저장과 줍기', () => {
     invSnap.pockets[Item.Axe] = 1;
     invSnap.pockets[Item.Shovel] = 1;
     invSnap.held = Item.Axe;
-    delete invSnap.slots; // 장비 칸이 생기기 전 저장
+    delete invSnap.hotbar; // 액션바가 생기기 전 저장
+    delete invSnap.sel;
+    delete invSnap.off;
     const copy = Sim.restore(snap, { autoGenerate: true } as never);
     const inv = copy.inventoryOf(copy.players[0]);
     expect(inv.count(Item.Axe)).toBe(1);

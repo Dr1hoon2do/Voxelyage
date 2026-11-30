@@ -1,10 +1,12 @@
 /**
  * 가방 화면 (모바일과 PC 공용).
  *  오른쪽: 내 인벤토리가 항상 보인다. 분류 칩(가로로 넘김)과 정렬 버튼이 위에 있고, 목록은 긴 바 한 줄씩이다.
- *  왼쪽: 위쪽 칩 줄(가로로 넘김)에서 장비, 제작, 주변 바닥, 가까운 작업대(약 2m 안)를 고르면 그 화면이 왼쪽에 뜬다.
+ *  왼쪽: 위쪽 칩 줄(가로로 넘김)에서 제작, 사전, 주변 바닥, 가까운 작업대(약 2m 안)를 고르면 그 화면이 왼쪽에 뜬다.
+ *  오른쪽 아래: 액션바 8칸과 왼손 칸. 아이템을 고르고 칸을 누르면 그 칸이 아이템을 가리킨다 (아이템은 가방에 그대로).
  * 그래서 인벤토리를 보면서 제작하고, 줍고, 보관함을 쓴다. 화면이 열려 있어도 게임은 계속 흐르므로 주기적으로 다시 그린다.
  */
-import { ITEMS } from '../../shared/gameplay/items';
+import { ITEMS, type Inventory } from '../../shared/gameplay/items';
+import type { Sim } from '../../shared/sim';
 import { baseOf } from '../../shared/gameplay/batch';
 import { isInstanceKey } from '../../shared/gameplay/itemInstances';
 import { formatAmount } from '../../shared/gameplay/units';
@@ -13,17 +15,16 @@ import { CraftPanel } from './craftPanel';
 import { CreativePanel } from './creativePanel';
 import { enableDragScroll } from './dragScroll';
 import { StationPanel, nearbyStations, type StationEntry } from './stationPanel';
-import { ITEM_CATS } from '../../shared/gameplay/itemCategories';
-import { CAT_NAME, fmtKg, itemCat, itemTip, type ItemCat } from './itemInfo';
+import { ITEM_BIGS, SUB_NAME, itemBig, itemSubs, itemCategory, ITEM_SUBS, type ItemBig, type ItemSub } from '../../shared/gameplay/itemCategories';
+import { cellWeight, fmtKg, itemTip } from './itemInfo';
+import { DictPanel } from './dictPanel';
+import { hotbarCells } from './hotbarUi';
 import { cellHtml, tipAttr } from './itemCell';
 import { iconImg, toolIconOpts } from './itemIconUi';
 import { esc, type InvContext } from './invContext';
 
 const $ = (id: string) => document.getElementById(id) as HTMLElement;
-type Slot = 'left' | 'right' | 'back';
-const SLOT_NAME: Record<Slot, string> = { left: '왼손', right: '오른손', back: '등' };
 const TIER_TEXT = ['편안함', '무거움 (이동 -20%)', '아주 무거움 (이동 -50%, 달리기·점프 불가)', '짓눌림 (이동 -75%, 체력이 깎인다)'];
-const FILTERS: { id: string; name: string }[] = [{ id: 'all', name: '전체' }, ...ITEM_CATS.map((c) => ({ id: c.id, name: c.chip }))];
 type Sort = 'cat' | 'name' | 'weight' | 'value' | 'recent';
 const SORT_NAME: Record<Sort, string> = { cat: '분류순', name: '이름순', weight: '무게순', value: '가치순', recent: '최근순' };
 const SORT_NEXT: Record<Sort, Sort> = { cat: 'name', name: 'weight', weight: 'value', value: 'recent', recent: 'cat' };
@@ -49,27 +50,30 @@ const store = {
 const known = new Set<number>();
 const firstSeen = new Map<number, number>();
 let seq = 0;
-const CAT_ORDER: ItemCat[] = ITEM_CATS.map((c) => c.id);
+const SUB_ORDER: ItemSub[] = ITEM_SUBS.map((c) => c.id);
 
 export class InventoryScreen {
   private ctx: InvContext | null = null;
-  /** 왼쪽에 뜬 화면: equip, craft, ground, st:<작업대> */
-  private left = 'equip';
-  private filter = 'all';
+  /** 왼쪽에 뜬 화면: craft, dict, creative, ground, st:<작업대> */
+  private left = 'craft';
+  /** 오른쪽 분류: 큰 분류와 그 안의 작은 분류 */
+  private big: 'all' | ItemBig = 'all';
+  private sub: 'all' | ItemSub = 'all';
   private sort: Sort = (store.get('sort') as Sort) in SORT_NAME ? (store.get('sort') as Sort) : 'cat';
   private view: 'grid' | 'list' = store.get('view') === 'list' ? 'list' : 'grid';
   private favs = new Set<number>(JSON.parse(store.get('favs') ?? '[]') as number[]);
   private open_: string | null = null; // 눌러서 고른 아이템의 키 (상세 칸에 행동 단추가 뜬다)
   private inited = false;
-  /** 상세 칸에 긴 설명(얻는 곳, 쓰임)을 펼쳤나 */
-  private info = false;
   private readonly craft = new CraftPanel();
   private readonly creative = new CreativePanel();
+  private readonly dict = new DictPanel();
   private readonly station = new StationPanel();
   private stations: StationEntry[] = [];
   private timer = 0;
   private pressing = false;
-  private last = { sum: '', bar: '', left: '', filt: '', list: '', detail: '' };
+  /** 화면을 연 시각: 가방 단추를 누른 손가락의 뒤늦은 클릭이 같은 자리의 칸(오른쪽 아래 액션바)을 누르지 않게 한다 */
+  private openedAt = 0;
+  private last = { sum: '', bar: '', left: '', filt: '', list: '', hot: '', detail: '' };
 
   constructor(private readonly onClose: () => void) {
     const root = $('scrInv');
@@ -100,14 +104,15 @@ export class InventoryScreen {
   /** 화면을 연다. station 을 주면 그 작업대가 왼쪽에 바로 뜬다 */
   show(ctx: InvContext, stationId?: string): void {
     this.ctx = ctx;
-    this.last = { sum: '', bar: '', left: '', filt: '', list: '', detail: '' };
+    this.openedAt = performance.now();
+    this.last = { sum: '', bar: '', left: '', filt: '', list: '', hot: '', detail: '' };
     if (!this.inited) {
       // 처음 열 때 가진 것은 새 아이템이 아니다
       this.inited = true;
       for (const k of ctx.sim.inventoryOf(ctx.player).allKeys()) known.add(baseOf(k));
     }
     if (stationId) this.left = `st:${stationId}`;
-    else if (this.left.startsWith('st:')) this.left = 'equip';
+    else if (this.left.startsWith('st:')) this.left = 'craft';
     this.open_ = null;
     this.render();
     window.clearInterval(this.timer);
@@ -135,7 +140,7 @@ export class InventoryScreen {
     const { sim, player } = ctx;
     const inv = sim.inventoryOf(player);
     this.stations = nearbyStations(ctx);
-    if (this.left.startsWith('st:') && !this.stations.some((s) => `st:${s.id}` === this.left)) this.left = 'equip'; // 멀어진 작업대는 사라진다
+    if (this.left.startsWith('st:') && !this.stations.some((s) => `st:${s.id}` === this.left)) this.left = 'craft'; // 멀어진 작업대는 사라진다
     // 오른쪽 위: 무게
     const w = inv.effectiveWeight(), lim = inv.carryLimit(), hard = inv.hardLimit();
     const tier = inv.overloadTier();
@@ -145,8 +150,8 @@ export class InventoryScreen {
     // 왼쪽 칩 줄
     const ground = sim.dropSystem.nearby(player, 4).length;
     const chips = [
-      this.chip('ctx', 'left', 'equip', '장비'),
       this.chip('ctx', 'left', 'craft', '제작'),
+      this.chip('ctx', 'left', 'dict', '사전'),
       ...(sim.creative ? [this.chip('ctx', 'left', 'creative', '전체 아이템', 0, 'st')] : []),
       this.chip('ctx', 'left', 'ground', '주변 바닥', ground),
       ...this.stations.map((s) => this.chip('ctx', 'left', `st:${s.id}`, s.title, 0, 'st')),
@@ -154,34 +159,55 @@ export class InventoryScreen {
     this.put('bar', 'ctxBar', chips);
     // 왼쪽 본문
     let leftHtml = '';
-    if (this.left === 'craft') leftHtml = this.craft.render(ctx);
+    if (this.left === 'dict') leftHtml = this.dict.render(ctx);
     else if (this.left === 'creative') leftHtml = this.creative.render(ctx);
     else if (this.left === 'ground') leftHtml = this.groundHtml(ctx);
     else if (this.left.startsWith('st:')) leftHtml = this.station.render(this.stations.find((s) => `st:${s.id}` === this.left)!, ctx);
-    else leftHtml = this.equipHtml(ctx);
+    else leftHtml = this.craft.render(ctx);
     this.put('left', 'ctxBody', leftHtml);
     // 제작 화면에서만 위에 검색과 "만들 수 있는 것만" 이 보인다
-    $('ctxTools').hidden = !(this.left === 'craft' && this.craft.sub !== '도구 만들기');
+    $('ctxTools').hidden = !(this.left === 'craft' && !this.craft.toolOpen);
     $('ctxOnly').classList.toggle('on', this.craft.only);
     $('ctxOnly').textContent = this.craft.only ? '전체 보기' : '만들 수 있는 것만 보기';
     // 오른쪽 칩과 정렬, 목록
-    this.put('filt', 'invFilters', FILTERS.map((f) => this.chip('filter', 'filter', f.id, f.name)).join(''));
+    this.put('filt', 'invFilters', this.filtersHtml());
     $('btnSort').textContent = SORT_NAME[this.sort];
     $('btnView').textContent = this.view === 'grid' ? '칸' : '목록';
     this.put('list', 'invList', this.itemsHtml(ctx));
+    this.put('hot', 'invHot', this.hotbarHtml(ctx));
     this.put('detail', 'invDetail', this.detailHtml(ctx));
   }
 
   private chip(act: string, key: string, id: string, name: string, badge = 0, cls = ''): string {
-    const on = (key === 'left' ? this.left : this.filter) === id;
+    const on = (key === 'left' ? this.left : key === 'big' ? this.big : this.sub) === id;
     return `<button class="chip ${cls} ${on ? 'on' : ''}" data-act="${act}" data-id="${id}">${esc(name)}${badge ? `<em>${badge}</em>` : ''}</button>`;
   }
 
+  /** 오른쪽 분류 칩: 큰 분류 아래에 고른 큰 분류의 작은 분류가 붙는다 */
+  private filtersHtml(): string {
+    const out = [this.chip('filter', 'big', 'all', '전체')];
+    for (const b of ITEM_BIGS) {
+      out.push(this.chip('filter', 'big', b.id, b.name));
+      if (this.big === b.id) for (const s of b.subs) out.push(this.chip('filterSub', 'sub', s.id, s.name, 0, 'sm'));
+    }
+    return out.join('');
+  }
+
   /** 내용이 바뀌었을 때만 갈아 끼운다 (같은 내용이면 요소를 그대로 둔다) */
-  private put(slot: 'sum' | 'bar' | 'left' | 'filt' | 'list' | 'detail', id: string, html: string): void {
+  private put(slot: 'sum' | 'bar' | 'left' | 'filt' | 'list' | 'hot' | 'detail', id: string, html: string): void {
     if (this.last[slot] === html) return;
     this.last[slot] = html;
     $(id).innerHTML = html;
+  }
+
+  /** 가진 개수: 가방(배낭, 통)은 몸에 지닌 개수 */
+  private owned(inv: Inventory, key: number): number {
+    return ITEMS[baseOf(key)]?.kind === 'container' ? inv.bags.filter((b) => b.item === key).length : inv.count(key);
+  }
+
+  /** 손에 들었거나 메고 있는 장비인가 */
+  private equipped(inv: Inventory, key: number): boolean {
+    return inv.inHand(key) || inv.bags.some((b) => b.item === key && b.worn);
   }
 
   /** 내 인벤토리: 장비 중인 것, 즐겨찾기가 맨 위, 그 아래는 정렬 방식대로. 칸 보기와 목록 보기 */
@@ -189,13 +215,14 @@ export class InventoryScreen {
     const { sim, player } = ctx;
     const inv = sim.inventoryOf(player);
     const hour = inv.clock?.hourStamp ?? null;
-    const keys = inv.allKeys().filter((k) => inv.count(k) > 0 && (this.filter === 'all' || itemCat(k) === (this.filter as ItemCat)));
+    const all = new Set<number>([...inv.allKeys(), ...inv.bags.map((b) => b.item)]);
+    const keys = [...all].filter((k) => this.owned(inv, k) > 0 && (this.big === 'all' || itemBig(k) === this.big) && (this.sub === 'all' || itemSubs(k).includes(this.sub)));
     for (const k of keys) if (!firstSeen.has(k)) firstSeen.set(k, ++seq);
-    const used = (k: number) => inv.slotOf(k) !== null;
+    const used = (k: number) => this.equipped(inv, k);
     const fav = (k: number) => this.favs.has(baseOf(k));
     const name = (k: number) => ITEMS[baseOf(k)]?.name ?? '';
-    const mass = (k: number) => inv.keyMass(k) * inv.count(k);
-    const value = (k: number) => (ITEMS[baseOf(k)]?.value ?? 0) * inv.count(k);
+    const mass = (k: number) => inv.keyMass(k) * this.owned(inv, k);
+    const value = (k: number) => (ITEMS[baseOf(k)]?.value ?? 0) * this.owned(inv, k);
     const order = (a: number, b: number) => {
       if (used(a) !== used(b)) return used(a) ? -1 : 1;
       if (fav(a) !== fav(b)) return fav(a) ? -1 : 1;
@@ -203,7 +230,7 @@ export class InventoryScreen {
       if (this.sort === 'weight') return mass(b) - mass(a) || a - b;
       if (this.sort === 'value') return value(b) - value(a) || a - b;
       if (this.sort === 'recent') return (firstSeen.get(b) ?? 0) - (firstSeen.get(a) ?? 0);
-      return CAT_ORDER.indexOf(itemCat(a)) - CAT_ORDER.indexOf(itemCat(b)) || baseOf(a) - baseOf(b) || a - b;
+      return SUB_ORDER.indexOf(itemCategory(a)) - SUB_ORDER.indexOf(itemCategory(b)) || baseOf(a) - baseOf(b) || a - b;
     };
     keys.sort(order);
     const out: string[] = [];
@@ -213,56 +240,67 @@ export class InventoryScreen {
       cells = [];
     };
     for (const k of keys) {
-      const g = used(k) ? '장비 중' : fav(k) ? '즐겨찾기' : this.sort === 'cat' && this.filter === 'all' ? CAT_NAME[itemCat(k)] : '';
+      const g = used(k) ? '장비 중' : fav(k) ? '즐겨찾기' : this.sort === 'cat' && this.sub === 'all' ? SUB_NAME[itemCategory(k)] : '';
       if (g && g !== group) {
         flush();
         out.push(`<div class="grp">${g}</div>`);
       }
       if (g) group = g;
-      if (this.view === 'grid') cells.push(this.itemCell(ctx, k, inv.count(k)));
+      if (this.view === 'grid') cells.push(this.itemCell(ctx, k, this.owned(inv, k)));
       else {
         flush();
-        out.push(this.itemRow(ctx, k, inv.count(k), hour));
+        out.push(this.itemRow(ctx, k, this.owned(inv, k), hour));
       }
     }
     flush();
     return out.join('') || `<div class="iempty">비어 있다</div>`;
   }
 
-  private itemCell(ctx: InvContext, key: number, n: number): string {
-    const { sim } = ctx;
+  private durOf(sim: Sim, key: number): number | null {
     const inst = isInstanceKey(key) ? sim.items.get(key) : undefined;
-    const dur = inst && inst.maxDurability > 0 ? Math.max(0, inst.durability / inst.maxDurability) : null;
-    return cellHtml({ key, qty: dur !== null ? '' : n > 1 ? formatAmount(key, n) : '', dur, fav: this.favs.has(baseOf(key)), isNew: !known.has(baseOf(key)), sel: this.open_ === String(key), act: 'row', tip: itemTip(sim, key, n), icon: toolIconOpts(sim, key) });
+    return inst && inst.maxDurability > 0 ? Math.max(0, inst.durability / inst.maxDurability) : null;
+  }
+
+  private itemCell(ctx: InvContext, key: number, n: number): string {
+    const { sim, player } = ctx;
+    const dur = this.durOf(sim, key);
+    const inv = sim.inventoryOf(player);
+    return cellHtml({ key, qty: dur !== null ? '' : n > 1 ? formatAmount(key, n) : '', wt: cellWeight(sim, key, n), dur, eq: this.equipped(inv, key), fav: this.favs.has(baseOf(key)), isNew: !known.has(baseOf(key)), sel: this.open_ === String(key), act: 'row', tip: itemTip(sim, key, n), icon: toolIconOpts(sim, key) });
   }
 
   private itemRow(ctx: InvContext, key: number, n: number, hour: number | null): string {
     const { sim, player } = ctx;
     const inv = sim.inventoryOf(player);
-    const slot = inv.slotOf(key);
-    const inst = isInstanceKey(key) ? sim.items.get(key) : undefined;
-    const dur = inst && inst.maxDurability > 0 ? Math.max(0, inst.durability / inst.maxDurability) : null;
-    const tag = slot ? `<em class="tag">${SLOT_NAME[slot]}</em>` : '';
+    const at = inv.slotOf(key);
+    const tag = this.equipped(inv, key) ? '<em class="tag eq">장비</em>' : at === 'off' ? '<em class="tag">왼손</em>' : at !== null ? `<em class="tag">${at + 1}번 칸</em>` : '';
+    const dur = this.durOf(sim, key);
     const qty = dur !== null ? `<div class="dur${dur < 0.25 ? ' low' : ''}"><b style="width:${Math.round(dur * 100)}%"></b></div>` : `<div class="qty">${formatAmount(key, n)}</div>`;
     const label = inv.labelOf(key, hour).replace(/ \(내구 \d+%\)$/, '');
     const open = this.open_ === String(key);
     const dots = `${!known.has(baseOf(key)) ? '<u class="nw"></u>' : ''}${this.favs.has(baseOf(key)) ? '<u class="fv"></u>' : ''}`;
-    return `<div class="ir ${open ? 'open' : ''}" data-act="row" data-key="${key}" ${tipAttr(itemTip(sim, key, n))}>${iconImg(key, toolIconOpts(sim, key))}<div class="nm"><b>${esc(label)}</b>${tag}${dots}</div>${qty}<div class="wt">${fmtKg(inv.keyMass(key) * n)} kg</div></div>`;
+    return `<div class="ir ${open ? 'open' : ''} ${this.equipped(inv, key) ? 'eq' : ''}" data-act="row" data-key="${key}" ${tipAttr(itemTip(sim, key, n))}>${iconImg(key, toolIconOpts(sim, key))}<div class="nm"><b>${esc(label)}</b>${tag}${dots}</div>${qty}<div class="wt">${cellWeight(sim, key, n)}</div></div>`;
   }
 
-  /** 고른 아이템의 상세: 이름, 설명(얻는 곳, 쓰임), 행동 단추 */
+  /** 오른쪽 아래: 액션바 8칸과 왼손 칸 */
+  private hotbarHtml(ctx: InvContext): string {
+    const { sim, player } = ctx;
+    const { main, off } = hotbarCells(sim.inventoryOf(player), 'hslot', (k, n) => itemTip(sim, k, n), (k) => toolIconOpts(sim, k));
+    return `<div class="hbar"><div class="cells hot">${main}</div><div class="cells hot off">${off}</div></div>`;
+  }
+
+  /** 고른 아이템의 상세: 이름, 효과, 행동 단추 */
   private detailHtml(ctx: InvContext): string {
     const { sim, player } = ctx;
     const inv = sim.inventoryOf(player);
     const key = this.open_ === null ? 0 : Number(this.open_);
-    const n = key ? inv.count(key) : 0;
-    if (!key || n <= 0) return '<div class="hint">아이템을 누르면 자세한 설명과 행동이 보입니다</div>';
+    const n = key ? this.owned(inv, key) : 0;
+    if (!key || n <= 0) return '<div class="hint">아이템을 누르면 효과와 행동이 보입니다. 아이템을 고르고 아래 액션바 칸을 누르면 그 칸에 놓입니다</div>';
     const hour = inv.clock?.hourStamp ?? null;
     const label = inv.labelOf(key, hour).replace(/ \(내구 \d+%\)$/, '');
     const isFav = this.favs.has(baseOf(key));
-    const tip = itemTip(sim, key, n).split('\n');
-    const head = tip.slice(1).map((l) => (l ? `<div>${esc(l)}</div>` : '<div class="gap"></div>')).join('');
-    return `<div class="dhead">${iconImg(key, toolIconOpts(sim, key))}<b>${esc(label)}</b><button class="mini ${this.info ? 'on' : ''}" data-act="info">설명</button><button class="mini ${isFav ? 'on' : ''}" data-act="fav" data-key="${key}">${isFav ? '즐겨찾기 해제' : '즐겨찾기'}</button></div>${this.info ? `<div class="dtext">${head}</div>` : `<div class="dtext">${esc(tip[1] ?? '')}</div>`}<div class="iacts">${this.actions(ctx, key, n)}</div>`;
+    const tip = itemTip(sim, key, n).split('\n').slice(1);
+    const body = tip.map((l) => `<div>${esc(l)}</div>`).join('');
+    return `<div class="dhead">${iconImg(key, toolIconOpts(sim, key))}<b>${esc(label)}</b><button class="mini ${isFav ? 'on' : ''}" data-act="fav" data-key="${key}">${isFav ? '즐겨찾기 해제' : '즐겨찾기'}</button></div><div class="dtext">${body}</div><div class="iacts">${this.actions(ctx, key, n)}</div>`;
   }
 
   private actions(ctx: InvContext, key: number, n: number): string {
@@ -278,42 +316,20 @@ export class InventoryScreen {
         if (n > sl.step) out.push(`<button class="mini put" data-act="stPut" data-slot="${sl.slot}" data-item="${key}" data-n="all">전부 넣기</button>`);
       }
     }
-    const slot = inv.slotOf(key);
+    const at = inv.slotOf(key);
     if (d.kind === 'container') {
       const idx = inv.bags.findIndex((x) => x.item === d.id);
       if (d.reduction !== undefined) out.push(inv.bags[idx]?.worn ? b('bagOff', '벗기') : b('bagOn', '메기', `data-bag="${idx}"`));
     } else {
-      if (slot === 'left' || slot === 'right') out.push(b('unequip', `${SLOT_NAME[slot]}에서 내려놓기`, `data-slot="${slot}"`));
-      if (slot !== 'right') out.push(b('equip', '오른손에 들기', 'data-slot="right"'));
-      if (slot !== 'left') out.push(b('equip', '왼손에 들기', 'data-slot="left"'));
-      if (d.kind === 'tool') out.push(slot === 'back' ? b('unequip', '등에서 내리기', 'data-slot="back"') : b('equip', '등에 걸기', 'data-slot="back"'));
+      if (at === null || at === 'off') out.push(b('grip', '오른손에 들기'));
+      if (at !== 'off') out.push(b('offhand', '왼손에 놓기'));
+      if (at !== null) out.push(b('unslot', at === 'off' ? '왼손에서 빼기' : `${at + 1}번 칸에서 빼기`, `data-i="${at}"`));
       if (d.food) out.push(b('eat', '먹기'));
     }
+    out.push(b('dict', '사전'));
     out.push(b('drop', '버리기 1', 'data-n="1"'));
     if (n > 1) out.push(b('drop', '전부 버리기', `data-n="${n}"`));
-    return out.join('') + `<small>${(d.hands ?? 1) === 2 && d.kind === 'tool' ? '양손 도구: 두 손을 쓴다' : d.kind === 'tool' ? '한손 도구' : ''}</small>`;
-  }
-
-  /** 왼쪽 기본 화면: 손과 등, 배낭 */
-  private equipHtml(ctx: InvContext): string {
-    const { sim, player } = ctx;
-    const inv = sim.inventoryOf(player);
-    const hour = inv.clock?.hourStamp ?? null;
-    const slotRow = (slot: Slot) => {
-      let k = inv.slots[slot];
-      const locked = k === -1;
-      if (locked) k = inv.slots[slot === 'left' ? 'right' : 'left'];
-      const label = k > 0 ? esc(inv.labelOf(k, hour)) : '비어 있음';
-      const btn = k > 0 && !locked ? `<button class="mini" data-act="unequip" data-slot="${slot}">내려놓기</button>` : '';
-      return `<div class="ir"><div class="nm"><b>${SLOT_NAME[slot]}</b><small>${locked ? `양손 도구: ${label}` : label}</small></div>${btn}</div>`;
-    };
-    const bags = inv.bags.map((bag, i) => {
-      const d = ITEMS[bag.item];
-      if (d.reduction === undefined) return '';
-      const info = `들 수 있는 무게 +${d.carryBonus ?? 0}kg · 안의 짐 무게 -${Math.round((d.reduction ?? 0) * 100)}%`;
-      return `<div class="ir"><div class="nm"><b>${d.name}</b><small>${bag.worn ? '메고 있다' : '벗어 두었다'} · ${info}</small></div><button class="mini" data-act="${bag.worn ? 'bagOff' : 'bagOn'}" data-bag="${i}">${bag.worn ? '벗기' : '메기'}</button></div>`;
-    });
-    return `<div class="sect"><div class="shead"><b>손과 등</b><span>장비한 도구는 무게가 절반</span></div>${(['left', 'right', 'back'] as Slot[]).map(slotRow).join('')}</div><div class="sect"><div class="shead"><b>배낭</b></div>${bags.join('') || '<div class="iempty">배낭이 없다</div>'}</div><small class="note">머리, 몸, 다리, 발 장비는 옷 아이템이 생기면 여기에 추가된다</small>`;
+    return out.join('');
   }
 
   /** 주변 바닥의 아이템 */
@@ -329,20 +345,39 @@ export class InventoryScreen {
     return `<div class="ir"><button class="mini" data-act="pickAll">전부 줍기</button><small>무게 한도까지만 든다</small></div>${rows.join('')}`;
   }
 
+  /** 액션바 칸(또는 왼손 칸)을 눌렀다: 고른 아이템이 있으면 그 칸에 놓고, 없으면 그 칸의 아이템을 고른다 */
+  private onHotSlot(ctx: InvContext, i: string): void {
+    const inv = ctx.sim.inventoryOf(ctx.player);
+    const cur = i === 'off' ? inv.off : inv.hotbar[Number(i)];
+    const pick = this.open_ === null ? 0 : Number(this.open_);
+    const can = pick > 0 && ITEMS[baseOf(pick)]?.kind !== 'container' && this.owned(inv, pick) > 0;
+    if (can && pick !== cur) {
+      const r = i === 'off' ? ctx.cmd({ type: 'offhand', item: pick }) : ctx.cmd({ type: 'hotbar', index: Number(i), item: pick });
+      if (!r.ok) ctx.toast('그 칸에 놓을 수 없다', 'warn');
+      return;
+    }
+    if (i === 'off') ctx.cmd({ type: 'hand', hand: 'left' });
+    else ctx.cmd({ type: 'select', index: Number(i) });
+    this.open_ = cur > 0 ? String(cur) : null;
+  }
+
   private onClick(e: MouseEvent): void {
     const ctx = this.ctx;
-    if (!ctx) return;
+    if (!ctx || performance.now() - this.openedAt < 350) return;
     const el = (e.target as HTMLElement).closest('[data-act]') as HTMLElement | null;
     if (!el || (el as HTMLButtonElement).disabled) return;
     const act = el.dataset.act!;
     const key = Number(el.dataset.key);
-    const inv = ctx.sim.inventoryOf(ctx.player);
     const toast = (r: { ok: boolean; text?: string }) => {
       if (r.text) ctx.toast(r.text, r.ok ? 'good' : 'warn');
     };
     if (act === 'ctx') this.left = el.dataset.id!;
     else if (act === 'filter') {
-      this.filter = el.dataset.id!;
+      this.big = el.dataset.id as 'all' | ItemBig;
+      this.sub = 'all';
+      this.open_ = null;
+    } else if (act === 'filterSub') {
+      this.sub = this.sub === el.dataset.id ? 'all' : (el.dataset.id as ItemSub);
       this.open_ = null;
     } else if (act === 'sort') {
       this.sort = SORT_NEXT[this.sort];
@@ -350,24 +385,33 @@ export class InventoryScreen {
     } else if (act === 'view') {
       this.view = this.view === 'grid' ? 'list' : 'grid';
       store.set('view', this.view);
-    } else if (act === 'info') this.info = !this.info;
-    else if (act === 'fav') {
+    } else if (act === 'fav') {
       const b = baseOf(key);
       if (this.favs.has(b)) this.favs.delete(b);
       else this.favs.add(b);
       store.set('favs', JSON.stringify([...this.favs]));
     } else if (act === 'row') this.select(String(key));
-    else if (act === 'equip') toast(ctx.cmd({ type: 'equip', slot: el.dataset.slot as Slot, item: key }));
-    else if (act === 'unequip') ctx.cmd({ type: 'unequip', slot: el.dataset.slot as Slot });
-    else if (act === 'eat') {
-      ctx.cmd({ type: 'equip', slot: inv.active, item: key });
+    else if (act === 'grip') {
+      ctx.cmd({ type: 'hand', hand: 'right' });
+      toast(ctx.cmd({ type: 'grip', item: key }));
+    } else if (act === 'offhand') toast(ctx.cmd({ type: 'offhand', item: key }));
+    else if (act === 'unslot') {
+      if (el.dataset.i === 'off') ctx.cmd({ type: 'offhand', item: 0 });
+      else ctx.cmd({ type: 'hotbar', index: Number(el.dataset.i), item: 0 });
+    } else if (act === 'hslot') this.onHotSlot(ctx, el.dataset.i!);
+    else if (act === 'dict') {
+      this.dict.open(baseOf(key));
+      this.left = 'dict';
+    } else if (act === 'eat') {
+      ctx.cmd({ type: 'hand', hand: 'right' });
+      ctx.cmd({ type: 'grip', item: key });
       toast(ctx.cmd({ type: 'eat' }));
     } else if (act === 'drop') toast(ctx.cmd({ type: 'drop', item: key, n: Number(el.dataset.n), dir: ctx.dropDir() }));
     else if (act === 'bagOn') ctx.cmd({ type: 'wear', bag: Number(el.dataset.bag) });
     else if (act === 'bagOff') ctx.cmd({ type: 'wear', bag: -1 });
     else if (act === 'pick') toast(ctx.cmd({ type: 'pickup', drop: Number(el.dataset.drop) }));
     else if (act === 'pickAll') for (const { drop } of ctx.sim.dropSystem.nearby(ctx.player, 4)) ctx.cmd({ type: 'pickup', drop: drop.id });
-    else if (this.creative.click(act, el, ctx) || this.craft.click(act, el, ctx)) {
+    else if (this.creative.click(act, el, ctx) || this.craft.click(act, el, ctx) || this.dict.click(act, el)) {
       /* 처리됨 */
     } else {
       const st = this.stations.find((s) => `st:${s.id}` === this.left);

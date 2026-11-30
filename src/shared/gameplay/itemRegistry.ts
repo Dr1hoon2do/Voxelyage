@@ -48,8 +48,6 @@ export interface ItemDef {
   weapon?: WeaponDef;
   /** 배낭: 메면 들 수 있는 무게 한도가 이만큼(kg) 늘어난다 */
   carryBonus?: number;
-  /** 도구: 필요한 손 수 (기본 1). 2 이면 양손을 쓴다 */
-  hands?: 1 | 2;
   /** 가방: 이 배율만큼 안의 음식이 느리게 상한다 (통, 소금 항아리 …). 1보다 커야 한다 */
   preserve?: number;
   /** 기본 가격 (금화). 없으면 거래할 수 없다 */

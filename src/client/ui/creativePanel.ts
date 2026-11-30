@@ -2,10 +2,10 @@
  * 크리에이티브 모드의 왼쪽 칸: 모든 아이템을 격자로 보여 주고 눌러서 받는다. 시간과 날씨도 여기서 바꾼다.
  */
 import { ITEMS } from '../../shared/gameplay/items';
-import { ITEM_CATS } from '../../shared/gameplay/itemCategories';
+import { ITEM_SUBS, itemSubs } from '../../shared/gameplay/itemCategories';
 import { isWeightUnit } from '../../shared/gameplay/units';
 import { cellHtml } from './itemCell';
-import { itemCat, itemTip } from './itemInfo';
+import { itemTip } from './itemInfo';
 import type { InvContext } from './invContext';
 
 const QTY = [1, 10, 64];
@@ -33,12 +33,12 @@ export class CreativePanel {
     const chip = (act: string, label: string, attrs: string, on: boolean) => `<button class="chip sm ${on ? 'on' : ''}" data-act="${act}" ${attrs}>${label}</button>`;
     const ids = Object.keys(ITEMS).map(Number).filter((i) => ITEMS[i]);
     const list = ids
-      .filter((i) => (this.cat === 'all' || itemCat(i) === this.cat))
-      .sort((a, b) => ITEM_CATS.findIndex((c) => c.id === itemCat(a)) - ITEM_CATS.findIndex((c) => c.id === itemCat(b)) || a - b);
+      .filter((i) => this.cat === 'all' || itemSubs(i).some((s) => s === this.cat))
+      .sort((a, b) => ITEM_SUBS.findIndex((c) => c.id === itemSubs(a)[0]) - ITEM_SUBS.findIndex((c) => c.id === itemSubs(b)[0]) || a - b);
     const cells = list.map((i) => cellHtml({ key: i, act: 'cgive', tip: `${itemTip(ctx.sim, i)}\n\n누르면 ${this.qty}개를 받는다` })).join('');
     return `<div class="sect"><div class="shead"><b>받을 개수</b></div><div class="chipbar2">${QTY.map((n) => chip('cqty', `${n}`, `data-n="${n}"`, this.qty === n)).join('')}</div></div>` +
       `<div class="sect"><div class="shead"><b>시각</b></div><div class="chipbar2">${TIMES.map(([l, h]) => chip('ctime', l, `data-h="${h}"`, false)).join('')}</div><div class="shead"><b>날씨</b></div><div class="chipbar2">${WEATHER.map(([l, k]) => chip('cweather', l, `data-kind="${k}"`, ctx.sim.weatherOverride === (k === 'auto' ? null : k))).join('')}</div></div>` +
-      `<div class="sect"><div class="shead"><b>아이템</b><span>${list.length}개</span></div><div class="chipbar2">${[{ id: 'all', chip: '전체' }, ...ITEM_CATS].map((c) => chip('ccat', 'chip' in c ? c.chip : '', `data-id="${c.id}"`, this.cat === c.id)).join('')}</div></div>` +
+      `<div class="sect"><div class="shead"><b>아이템</b><span>${list.length}개</span></div><div class="chipbar2">${[{ id: 'all', name: '전체' }, ...ITEM_SUBS].map((c) => chip('ccat', c.name, `data-id="${c.id}"`, this.cat === c.id)).join('')}</div></div>` +
       `<div class="cells">${cells}</div>`;
   }
 }

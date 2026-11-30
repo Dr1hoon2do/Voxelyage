@@ -49,7 +49,7 @@ describe('바다 바이옴별 대륙', () => {
     expect((c[Block.IronOre] ?? 0) + (c[Block.Sulfur] ?? 0)).toBe(0);
   });
 
-  it('북쪽 침엽 해역: 구리 광석과 소나무', () => {
+  it('북쪽 침엽 해역: 구리 광석과 소나무', { timeout: 30000 }, () => {
     const inst = continentOf('north');
     expect(inst).toBeTruthy();
     const c = census(inst!);

@@ -3,6 +3,7 @@
  * 블록 정의(world/blockStates.ts)에 따라 상태를 만들고, 플레이어와 칸 사이에 물건을 옮기고, 블록이 부서지면 내용물을 떨어뜨린다.
  * 상태는 블록이 있는 World(월드 또는 선박 몸체)에 붙어 있어서 블록과 함께 옮겨 다닌다. 갱신(타이머)은 이 시스템이 맡는다.
  */
+import { CONFIG } from '../core/config';
 import { baseOf } from '../gameplay/batch';
 import { ITEMS } from '../gameplay/items';
 import { isInstanceKey } from '../gameplay/itemInstances';
@@ -284,15 +285,15 @@ export class BlockStateSystem {
     return move;
   }
 
-  /** 가까운 보관함 안의 이 기본 아이템의 개수 */
-  containerCount(p: PlayerState, item: number, reach = 2.2): number {
+  /** 가까운 보관함(약 3칸) 안의 이 기본 아이템의 개수 */
+  containerCount(p: PlayerState, item: number, reach = CONFIG.crafting.containerReach): number {
     let n = 0;
     for (const c of this.cellsNear(p, reach)) for (const k in c) if (c[k] > 0 && baseOf(Number(k)) === item) n += c[k];
     return n;
   }
 
   /** 가까운 보관함에서 이 기본 아이템 n 개를 꺼낸다 (가까운 순서). 꺼낸 기록을 돌려준다 */
-  takeFromContainers(p: PlayerState, item: number, n: number, reach = 2.2): { cell: SlotContents; key: number; n: number }[] {
+  takeFromContainers(p: PlayerState, item: number, n: number, reach = CONFIG.crafting.containerReach): { cell: SlotContents; key: number; n: number }[] {
     const out: { cell: SlotContents; key: number; n: number }[] = [];
     for (const c of this.cellsNear(p, reach)) {
       for (const k in c) {

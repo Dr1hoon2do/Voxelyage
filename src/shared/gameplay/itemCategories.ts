@@ -1,45 +1,74 @@
 /**
- * 아이템 분류 (가방 화면의 분류 칩과 정렬). 아이템마다 분류가 하나다.
- * 도구, 음식, 가방은 아이템 종류(kind, food, fluidCap)로 정하고, 나머지는 아래 목록으로 나눈다. 목록에 없으면 재료다.
+ * 아이템 분류 (가방 화면의 분류 칩과 정렬).
+ *  큰 분류는 아이템마다 하나, 작은 분류는 여러 개를 가질 수 있다 (기준은 엄격하게: 실제로 두 쓰임이 모두 있는 것만).
+ *   도구: 전투 / 도구 / 유용한 것
+ *   블록: 건축 블록 / 기능 블록 / 구조물 블록
+ *   재료·소모품: 일반 자원 / 전투 소모품 / 식량
+ * 작은 분류의 첫 번째가 대표 분류다 (정렬과 묶음 제목에 쓴다).
  */
 import { ITEMS } from './itemRegistry';
 import { baseOf } from './batch';
 import { Item } from './content/itemIds';
 import { ITEMS_PER_WOOD, WOODS, cartItemId } from '../world/woods';
 
-export type ItemCat = 'tool' | 'food' | 'material' | 'block' | 'device' | 'ship' | 'cart' | 'bag' | 'misc';
+export type ItemBig = 'tool' | 'block' | 'material';
+export type ItemSub = 'combat' | 'tool' | 'useful' | 'build' | 'func' | 'struct' | 'res' | 'ammo' | 'food';
 
-/** 분류 이름과 가방 화면에서 보이는 순서 */
-export const ITEM_CATS: { id: ItemCat; name: string; chip: string }[] = [
-  { id: 'tool', name: '도구와 무기', chip: '도구·무기' },
-  { id: 'food', name: '음식과 물', chip: '음식·물' },
-  { id: 'material', name: '재료', chip: '재료' },
-  { id: 'block', name: '건축 블록', chip: '건축 블록' },
-  { id: 'device', name: '장치와 시설', chip: '장치' },
-  { id: 'ship', name: '배 부품', chip: '배 부품' },
-  { id: 'cart', name: '수레와 경사', chip: '수레·경사' },
-  { id: 'bag', name: '가방', chip: '가방' },
-  { id: 'misc', name: '탄약과 기타', chip: '기타' },
+export interface BigDef {
+  id: ItemBig;
+  name: string;
+  subs: { id: ItemSub; name: string }[];
+}
+
+/** 큰 분류와 그 안의 작은 분류 (화면에 보이는 순서) */
+export const ITEM_BIGS: BigDef[] = [
+  { id: 'tool', name: '도구', subs: [{ id: 'combat', name: '전투' }, { id: 'tool', name: '도구' }, { id: 'useful', name: '유용한 것' }] },
+  { id: 'block', name: '블록', subs: [{ id: 'build', name: '건축 블록' }, { id: 'func', name: '기능 블록' }, { id: 'struct', name: '구조물 블록' }] },
+  { id: 'material', name: '재료·소모품', subs: [{ id: 'res', name: '일반 자원' }, { id: 'ammo', name: '전투 소모품' }, { id: 'food', name: '식량' }] },
 ];
 
-const DEVICE = new Set<number>([Item.Stove, Item.WaterBarrel, Item.RainCatcher, Item.Distiller, Item.Cannon, Item.Lamp, Item.Forge]);
+/** 작은 분류 전체 (큰 분류 순서대로) */
+export const ITEM_SUBS = ITEM_BIGS.flatMap((b) => b.subs.map((s) => ({ ...s, big: b.id })));
+export const SUB_NAME = Object.fromEntries(ITEM_SUBS.map((s) => [s.id, s.name])) as Record<ItemSub, string>;
+export const BIG_OF = Object.fromEntries(ITEM_SUBS.map((s) => [s.id, s.big])) as Record<ItemSub, ItemBig>;
+
+/** 기능 블록: 놓고 쓰는 시설 */
+const FUNC = new Set<number>([Item.Stove, Item.WaterBarrel, Item.RainCatcher, Item.Distiller, Item.Cannon, Item.Lamp, Item.Forge]);
+/** 구조물 블록: 배에서만 쓰이는 부품 */
 const SHIP = new Set<number>([Item.Helm, Item.Rudder, Item.Vane, Item.Keel, Item.Anchor, Item.Oar]);
-const MISC = new Set<number>([Item.Coin, Item.TreasureMap, Item.Bullet, Item.Gunpowder, Item.Cannonball, Item.Arrow, Item.PirateMark, Item.Pearl]);
+/** 바로 쓰는 전투 소모품 */
+const AMMO = new Set<number>([Item.Bullet, Item.Gunpowder, Item.Cannonball, Item.Arrow]);
+/** 칼은 사냥과 채집 도구이면서 무기다 */
+const BOTH = new Set<number>([Item.Knife]);
 /** 수레 상자, 바퀴, 손잡이, 경사 블록 (나무 종류별 전부) */
 const CART_ITEMS = new Set<number>();
 for (let w = 0; w < WOODS.length; w++) for (let p = 0; p < ITEMS_PER_WOOD; p++) CART_ITEMS.add(cartItemId(w, p));
 
-export function itemCategory(key: number): ItemCat {
+/** 아이템의 작은 분류들 (첫 번째가 대표) */
+export function itemSubs(key: number): ItemSub[] {
   const id = baseOf(key);
   const d = ITEMS[id];
-  if (!d) return 'material';
-  if (d.kind === 'container') return 'bag';
-  if (d.kind === 'tool' || d.weapon) return 'tool';
-  if (d.food || d.fluidCap) return 'food';
-  if (CART_ITEMS.has(id)) return 'cart';
-  if (DEVICE.has(id)) return 'device';
-  if (SHIP.has(id)) return 'ship';
-  if (MISC.has(id)) return 'misc';
-  if (d.block !== undefined && id !== Item.Cloth) return 'block'; // 흙, 모래, 돌, 자갈, 통나무와 판자류, 잎, 대나무 줄기. 돛천은 돛이 되지만 재료로 본다
-  return 'material';
+  if (!d) return ['res'];
+  if (d.kind === 'container' || d.fluidCap) return ['useful']; // 가방, 물통
+  if (d.kind === 'tool' || d.weapon) {
+    if (BOTH.has(id)) return ['tool', 'combat'];
+    if (d.weapon || id === Item.Spear) return ['combat'];
+    return ['tool'];
+  }
+  if (d.food) return ['food'];
+  if (AMMO.has(id)) return ['ammo'];
+  if (FUNC.has(id)) return ['func'];
+  if (SHIP.has(id) || CART_ITEMS.has(id)) return ['struct'];
+  if (d.block !== undefined && id !== Item.Cloth) return ['build']; // 흙, 모래, 돌, 자갈, 통나무와 판자류, 잎, 대나무 줄기. 돛천은 돛이 되지만 재료로 본다
+  return ['res'];
+}
+
+/** 대표 작은 분류 */
+export function itemCategory(key: number): ItemSub {
+  return itemSubs(key)[0];
+}
+
+/** 큰 분류 (아이템마다 하나) */
+export function itemBig(key: number): ItemBig {
+  return BIG_OF[itemCategory(key)];
 }

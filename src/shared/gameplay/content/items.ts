@@ -18,14 +18,14 @@ defineItem({ id: Item.Keel, name: '용골재', mass: 45, kind: 'material', hex: 
 defineItem({ id: Item.Anchor, name: '닻', mass: 80, kind: 'material', hex: 0x4a5560, block: Block.Anchor, perBlock: 1, value: 70 });
 defineItem({ id: Item.Oar, name: '노', mass: 6, kind: 'material', hex: 0xb8854a, block: Block.Oar, perBlock: 1, value: 12 });
 defineItem({ id: Item.Lamp, name: '등불', mass: 3, kind: 'material', hex: 0xffd36a, block: Block.Lamp, perBlock: 1, value: 12 });
-defineItem({ id: Item.Shovel, name: '삽', mass: 3, kind: 'tool', hex: 0x9aa7b0, tool: 'shovel', quality: 1, value: 20, instance: true, hands: 2 });
-defineItem({ id: Item.Axe, name: '도끼', mass: 2.5, kind: 'tool', hex: 0xb86b3a, tool: 'axe', quality: 1, value: 22, instance: true, hands: 2 });
-defineItem({ id: Item.Pickaxe, name: '곡괭이', mass: 4, kind: 'tool', hex: 0x6f7c86, tool: 'pick', quality: 1, value: 26, instance: true, hands: 2 });
+defineItem({ id: Item.Shovel, name: '삽', mass: 3, kind: 'tool', hex: 0x9aa7b0, tool: 'shovel', quality: 1, value: 20, instance: true });
+defineItem({ id: Item.Axe, name: '도끼', mass: 2.5, kind: 'tool', hex: 0xb86b3a, tool: 'axe', quality: 1, value: 22, instance: true });
+defineItem({ id: Item.Pickaxe, name: '곡괭이', mass: 4, kind: 'tool', hex: 0x6f7c86, tool: 'pick', quality: 1, value: 26, instance: true });
 defineItem({ id: Item.Backpack, name: '배낭', mass: 1.5, kind: 'container', hex: 0x4d6b4a, capacity: 50, carryBonus: 8, reduction: 0.45, value: 40 });
 
 
 defineItem({ id: Item.Stove, name: '화덕', mass: 20, kind: 'material', hex: 0x5b4a44, block: Block.Stove, perBlock: 1, value: 35 });
-defineItem({ id: Item.FishingRod, name: '낚싯대', mass: 1, kind: 'tool', hex: 0x8a6a3a, tool: 'rod', quality: 1, value: 25, instance: true, hands: 2 });
+defineItem({ id: Item.FishingRod, name: '낚싯대', mass: 1, kind: 'tool', hex: 0x8a6a3a, tool: 'rod', quality: 1, value: 25, instance: true });
 
 /**
  * 음식. shelfLife 는 게임 일수(하루 = 현실 20분), 월드 시계 기준으로 상한다. 상하면 '썩은 음식'이 된다.
@@ -88,7 +88,7 @@ defineItem({ id: Item.Bone, name: '뼈', mass: 0.3, kind: 'material', hex: 0xe8e
 
 /* ---------- 접착류 (9단계) ---------- */
 defineItem({ id: Item.Resin, name: '송진', mass: 0.001, kind: 'material', hex: 0xe0a53a, unit: 'g', value: 0 });
-defineItem({ id: Item.Spear, name: '작살', mass: 1.2, kind: 'tool', hex: 0x9a7a4a, tool: 'blade', quality: 1, value: 20, instance: true, hands: 2 });
+defineItem({ id: Item.Spear, name: '작살', mass: 1.2, kind: 'tool', hex: 0x9a7a4a, tool: 'blade', quality: 1, value: 20, instance: true });
 defineItem({ id: Item.LeatherFlask, name: '가죽 물통', mass: 0.4, kind: 'material', hex: 0x9a7448, instance: true, fluidCap: 500, value: 14 });
 defineItem({ id: Item.BoneRod, name: '뼈 막대', mass: 0.4, kind: 'material', hex: 0xe8e2cf, value: 6 });
 
@@ -128,5 +128,5 @@ defineItem({ id: Item.Fur, name: '모피', mass: 0.4, kind: 'material', hex: 0x7
 defineItem({ id: Item.Forge, name: '대장간', mass: 25, kind: 'material', hex: 0x4a3f3a, block: Block.Forge, perBlock: 1, value: 40 });
 defineItem({ id: Item.CuredMeat, name: '향신료 고기', mass: 0.5, kind: 'material', hex: 0x8a3a24, food: { nutrition: 0.32 }, shelfLife: 40, value: 18 });
 defineItem({ id: Item.PirateMark, name: '해적 표식', mass: 0.2, kind: 'material', hex: 0x2b2b30, value: 60 });
-defineItem({ id: Item.Bow, name: '활', mass: 0.9, kind: 'tool', hex: 0x8a6a3a, tool: 'gun', quality: 1, value: 28, hands: 2, weapon: { kind: 'ranged', damage: 16, reach: 45, cooldown: 1.1, ammo: Item.Arrow, speed: 55, spread: 0.03 } });
+defineItem({ id: Item.Bow, name: '활', mass: 0.9, kind: 'tool', hex: 0x8a6a3a, tool: 'gun', quality: 1, value: 28, weapon: { kind: 'ranged', damage: 16, reach: 45, cooldown: 1.1, ammo: Item.Arrow, speed: 55, spread: 0.03 } });
 defineItem({ id: Item.Arrow, name: '화살', mass: 0.05, kind: 'material', hex: 0xb8a070, value: 2 });

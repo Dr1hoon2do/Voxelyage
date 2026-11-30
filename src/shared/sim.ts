@@ -614,7 +614,7 @@ export class Sim implements PlayerContext {
     return res;
   }
 
-  /** 가방, 가까운 바닥(약 4m), 가까운 보관함(약 2m)을 합친 개수: 제작은 바닥과 보관함의 재료도 쓴다 */
+  /** 가방, 가까운 바닥(약 4m), 가까운 보관함(약 3칸)을 합친 개수: 제작은 바닥과 보관함의 재료도 쓴다 */
   poolCount(player: PlayerState, item: number): number {
     return this.inventoryOf(player).count(item) + this.dropSystem.groundCount(player, item) + this.blockStates.containerCount(player, item);
   }

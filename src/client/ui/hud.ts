@@ -37,7 +37,9 @@ export class Hud {
     uw: $('uw'),
     bJump: $('bJump'),
     wgt: $('wgt'),
-    slotsR: $('slotsR'),
+    hotbar: $('hotbar'),
+    hotOff: $('hotOff'),
+    bottomHud: $('bottomHud'),
     pickList: $('pickList'),
     craftProg: $('craftProg'),
     craftName: $('craftName'),
@@ -51,25 +53,22 @@ export class Hud {
   private pickSig = '';
 
   constructor(
-    private readonly onSlot: (slot: 'left' | 'right' | 'back') => void,
+    private readonly onSlot: (slot: number | 'off') => void,
     private readonly onPick: (dropId: number) => void,
-  ) {}
-
-  /** 오른쪽 세로 3칸 (왼손, 오른손, 등). 누르면 그 칸을 쓴다 */
-  setSlots(entries: { slot: 'left' | 'right' | 'back'; label: string; name: string; hex: number; item: number; amount: string; bar: number | null; on: boolean; two: boolean }[]): void {
-    const box = this.el.slotsR;
-    box.textContent = '';
-    entries.forEach((e) => {
-      const s = document.createElement('div');
-      s.className = 'slot' + (e.on ? ' on' : '') + (e.two ? ' two' : '');
-      const dur = e.bar === null ? '' : `<em class="dur${e.bar < 0.25 ? ' low' : ''}"><b style="width:${Math.round(e.bar * 100)}%"></b></em>`;
-      s.innerHTML = `<small>${e.label}</small>${e.name ? iconImg(e.item) : '<i class="ic empty"></i>'}<span>${e.name || '비었음'}${e.amount ? ` ${e.amount}` : ''}</span>${dur}`;
-      s.addEventListener('pointerdown', (ev) => {
-        ev.preventDefault();
-        this.onSlot(e.slot);
-      });
-      box.appendChild(s);
+  ) {
+    // 액션바 칸을 누르면 그 칸을 쓴다 (한 곳에서 받는다: 칸 그림이 바뀌어도 눌림이 이어진다)
+    this.el.bottomHud.addEventListener('pointerdown', (ev) => {
+      const c = (ev.target as HTMLElement).closest('[data-i]') as HTMLElement | null;
+      if (!c) return;
+      ev.preventDefault();
+      this.onSlot(c.dataset.i === 'off' ? 'off' : Number(c.dataset.i));
     });
+  }
+
+  /** 아래 가운데 액션바 8칸과 왼손 칸 (칸 그림은 hotbarUi 가 만든다) */
+  setHotbar(main: string, off: string): void {
+    this.el.hotbar.innerHTML = main;
+    this.el.hotOff.innerHTML = off;
   }
 
   /** 가까이 떨어진 아이템 목록 (눌러서 줍는다). 비면 숨긴다 */

@@ -386,6 +386,20 @@ describe('제작은 가까운 보관함의 재료도 쓴다', () => {
     expect(sim.poolCount(p, Item.Plank)).toBe(0);
     expect(sim.craft(p, rudder).ok).toBe(false);
   });
+
+  it('보관함은 약 3칸(3.2m)까지, 그보다 멀면 못 쓴다', () => {
+    const { sim, p, handle } = buildCart();
+    sim.use(p, handle);
+    const s = sim.ships[0];
+    sim.cart.release(p, s);
+    p.x = s.x; p.z = s.z;
+    sim.blockStates.transfer(p, boxPlace(s), 'cargo', Item.Plank, 0, 'in');
+    sim.blockStates.stateAt(boxPlace(s))!.slots.cargo = { [Item.Plank]: 3 };
+    p.x = s.x + 3.0;
+    expect(sim.poolCount(p, Item.Plank)).toBe(3);
+    p.x = s.x + 4.5;
+    expect(sim.poolCount(p, Item.Plank)).toBe(0);
+  });
 });
 
 describe('수레 속도, 타기', () => {
