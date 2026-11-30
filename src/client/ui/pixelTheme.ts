@@ -217,6 +217,10 @@ body.touch #bottomHud .cell { width: 38px; }
 #ctxTools { display: flex; gap: 6px; align-items: center; flex: none; }
 #ctxTools[hidden] { display: none; }
 #ctxTools .chip { flex: none; }
+/* 큰 분류 아래에 붙는 작은 분류: 폭을 줄이고 오른쪽으로 밀고, 더 짙고 불투명한 바탕으로 한 단계 안쪽임을 보여 준다 */
+#invSide .chip.sm { width: calc(100% - 12px); margin-left: auto; min-height: 28px; padding: 5px 6px; background: #1b2130; opacity: 1; }
+#invSide .chip.sm:hover { background: #2a3350; }
+#invSide .chip.sm.on { background: var(--accent); }
 .sbox { flex: 1; min-width: 0; background: #11141c; color: var(--text); border: 2px solid var(--line); box-shadow: inset 2px 2px 0 #06070b; padding: 6px 8px; border-radius: 0; user-select: text; -webkit-user-select: text; }
 .sbox:focus { outline: none; border-color: var(--accent); }
 .craftlist .hint { color: var(--mist); padding: 6px 2px; }
