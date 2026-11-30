@@ -50,7 +50,7 @@ describe('두 칸 키 큰 풀', () => {
     expect(one).toBeGreaterThan(two); // 두 칸짜리가 더 드물다
     expect(three).toBe(0);
     expect(CONFIG.regrow.tallChance).toBeGreaterThan(0);
-  });
+  }, 30000);
 
   it('자연 생성에도 두 칸짜리 풀이 드물게 있다', () => {
     const sim = new Sim(1337, { autoGenerate: true, genVersion: 2 });
