@@ -31,7 +31,7 @@ import { toolIconOpts } from './ui/itemIconUi';
 import { DropsView, Particles, ViewModel } from './render/effects';
 import { ExplosionEffects } from './render/explosionFx';
 import { Hud } from './ui/hud';
-import { HudPresenter, describeTarget } from './ui/hudPresenter';
+import { HudPresenter } from './ui/hudPresenter';
 import { InventoryScreen } from './ui/inventoryScreen';
 import { enableDragScroll } from './ui/dragScroll';
 import type { InvContext } from './ui/invContext';
@@ -734,7 +734,7 @@ export class Game implements InputHost {
     if (this.state === 'loading') this.updateLoading(p);
 
     if (playing) {
-      this.aim(dt, sim, p);
+      this.aim(dt, sim);
       this.swing.update(dt, sim, p, this.target, this.eye, this.dir);
     } else this.swing.cancel();
     if (playing) this.tickDrinking(dt);
@@ -789,23 +789,21 @@ export class Game implements InputHost {
     }
   }
 
-  /** 조준 대상 찾기, 하이라이트, 설명 */
-  private aim(dt: number, sim: Sim, p: PlayerState): void {
+  /** 조준 대상 찾기와 하이라이트 */
+  private aim(dt: number, sim: Sim): void {
     const d = this.gl.lookDirection(this.dir);
     const t = sim.pick(this.eye.x, this.eye.y, this.eye.z, d.x, d.y, d.z, CONFIG.player.reach);
     this.target = t;
     const box = this.gl.hitBox;
     if (!t) {
       box.visible = false;
-      this.hud.setTarget('');
       this.hud.setMine(0);
       return;
     }
-    // 엔티티는 블록이 아니라서 블록 윤곽 상자를 그리지 않는다 (이름·안내만 띄운다)
+    // 엔티티는 블록이 아니라서 블록 윤곽 상자를 그리지 않는다
     if (t.kind === 'entity') {
       box.visible = false;
       this.hud.setMine(0);
-      this.hud.setTarget(describeTarget(sim, p, t, sim.inventoryOf(p), 0, this.touchMode));
       return;
     }
     box.visible = true;
@@ -827,11 +825,9 @@ export class Game implements InputHost {
     const mat = box.material as THREE.LineBasicMaterial;
     mat.color.setRGB(1, 1 - 0.25 * sw.hitFlash, 1 - 0.75 * sw.hitFlash);
     box.scale.setScalar(1 + 0.06 * sw.hitFlash);
-    const inv = sim.inventoryOf(p);
     const body = t.kind === 'ship' ? t.ship!.body : sim.world;
     const dmg = body.getDamage(t.x, t.y, t.z);
     this.hud.setMine(Math.min(1, dmg));
-    this.hud.setTarget(describeTarget(sim, p, t, inv, dmg, this.touchMode));
   }
 
   /** 시뮬레이션이 알린 순간 효과를 입자로 보여 준다 */

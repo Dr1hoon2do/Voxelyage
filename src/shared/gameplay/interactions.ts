@@ -31,8 +31,6 @@ export interface Interaction {
   priority: number;
   match(c: UseContext): boolean;
   run(c: UseContext): UseResult;
-  /** 조준했을 때 HUD 에 띄울 안내 문구 (없으면 안내하지 않는다) */
-  hint?(c: UseContext): string | null;
 }
 
 const list: Interaction[] = [];
@@ -55,10 +53,4 @@ export function findInteraction(c: UseContext): Interaction | null {
 /** '사용'을 실행한다. 반응하는 상호작용이 없으면 null */
 export function useTarget(c: UseContext): UseResult | null {
   return findInteraction(c)?.run(c) ?? null;
-}
-
-/** HUD 안내 문구 */
-export function hintFor(c: UseContext): string | null {
-  const i = findInteraction(c);
-  return i?.hint ? i.hint(c) : null;
 }

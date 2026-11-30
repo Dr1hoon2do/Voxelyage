@@ -164,7 +164,6 @@ b, strong { font-weight: 700; }
 #pickList button { gap: 8px; padding: 4px 8px; }
 #pickList button .ic { width: 24px; height: 24px; }
 .toast { border-left-width: 4px; }
-#target { background: #0c0e14; border: 2px solid #3a4258; }
 #crewBar .cb { min-width: 136px; }
 body.creative #vitals { display: none; }
 /* 칸: 오른쪽 위 무게, 장비 중 초록 줄, 액션바 번호 */

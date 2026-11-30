@@ -61,10 +61,6 @@ export class LandAnimal extends LivingEntity {
     this.heading = hash2(id, 9, seed) * Math.PI * 2;
   }
 
-  describe(): string | null {
-    return `${this.name}${this.healthText()}`;
-  }
-
   /** 죽으면 고기를 남긴다. 칼이 있으면 가죽과 뼈도 얻고, 북쪽 침엽 해역에서는 모피도 얻는다 */
   protected onDeath(sim: Sim): void {
     this.removed = true;

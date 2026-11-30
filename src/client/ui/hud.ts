@@ -32,7 +32,6 @@ export class Hud {
     windArrow: $('windArrow'),
     wndTxt: $('wndTxt'),
     mp: $('mp'),
-    target: $('target'),
     toasts: $('toasts'),
     uw: $('uw'),
     bJump: $('bJump'),
@@ -190,10 +189,6 @@ export class Hud {
     if (f === this.mineShown) return;
     this.mineShown = f;
     this.el.mp.style.transform = `scaleX(${frac})`;
-  }
-
-  setTarget(text: string): void {
-    if (this.el.target.textContent !== text) this.el.target.textContent = text;
   }
 
   setUnderwater(on: boolean): void {

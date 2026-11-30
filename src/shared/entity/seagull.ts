@@ -29,10 +29,6 @@ export class Seagull extends LivingEntity {
     this.solid = false;
   }
 
-  describe(): string | null {
-    return '갈매기';
-  }
-
   update(dt: number, ctx: EntityContext): void {
     const sim = ctx.sim;
     // 새 목적지: 가까이 날거나(40m 안) 높이 오른다

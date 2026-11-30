@@ -237,7 +237,7 @@ export class ContinentType extends StructureType {
         if (h < SEA_LEVEL + 1) continue;
         if (!this.info(inst, x, z, SEA_LEVEL, o)) continue;
         const kind = this.surfaceKind(inst, x, z, h);
-        this.scatter(d, w, x, z, h, kind, o, rnd, seed);
+        this.scatter(d, w, heightAt, x, z, h, kind, o, rnd, seed);
       }
     this.startPatch(inst, d, w, heightAt);
     const harbor = harborSiteOf(this.seed, inst, heightAt);
@@ -245,9 +245,14 @@ export class ContinentType extends StructureType {
   }
 
   /** 격자 칸 하나의 나무와 자원 */
-  private scatter(d: ContinentData, w: BlockWriter, x: number, z: number, h: number, kind: number, o: Info, rnd: (k: number) => number, seed: number): void {
+  private scatter(d: ContinentData, w: BlockWriter, heightAt: (x: number, z: number) => number, x: number, z: number, h: number, kind: number, o: Info, rnd: (k: number) => number, seed: number): void {
+    // 식물은 그 칸의 실제 지형 높이 바로 위에 놓는다. 옆 칸은 중심 칸과 지형 높이가 다를 수 있어서 중심 높이를 그대로 쓰면 공중에 뜨거나 땅에 묻힌다
+    // yy 는 중심 높이 기준 층(1 = 땅 위 첫 칸, 2 = 그 위, 키 큰 풀의 둘째 칸)
     const set = (xx: number, yy: number, zz: number, id: number) => {
-      if (w.get(xx, yy, zz) === Block.Air) w.set(xx, yy, zz, id);
+      const y = heightAt(xx, zz) + (yy - Math.round(h));
+      const below = w.get(xx, y - 1, zz); // 청크 아래쪽 경계 밖이면 -1: 지형이 정한 높이를 믿는다
+      if (w.get(xx, y, zz) !== Block.Air || below === Block.Water || below === Block.Air) return;
+      w.set(xx, y, zz, id);
     };
     // 자원: 부싯돌(해변, 자갈밭, 돌 지대에 모여 있다)
     const flintChance = kind === SURF_SAND || kind === SURF_GRAVEL ? 0.75 : kind === SURF_STONE ? 0.35 : 0.05;

@@ -83,7 +83,6 @@ describe('수리', () => {
     inv.held = Item.Plank;
     ship.body.addDamage(2, 2, 6, 0.6);
     const t = { kind: 'ship' as const, ship, x: 2, y: 2, z: 6, nx: 0, ny: 1, nz: 0, dist: 1, id: Block.Planks };
-    expect(sim.useHint(p, t)).toContain('수리');
     const r = sim.use(p, t)!;
     expect(r.type).toBe('repaired');
     expect(ship.body.getDamage(2, 2, 6)).toBe(0);

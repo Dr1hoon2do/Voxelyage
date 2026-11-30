@@ -98,12 +98,6 @@ export class CrewMember extends LivingEntity {
     if (this.owner) sim.events.push(this.owner, `${this.name} 선원이 쓰러졌다`, 'bad');
   }
 
-  describe(): string | null {
-    const role = this.station ? STATION_NAME[this.station.split(':')[0]] ?? '' : '대기';
-    const kind = this.team === 'pirate' ? '적대 해적' : this.team === 'pirate_n' ? '해적' : isNavyTeam(this.team) ? '해군' : '선원';
-    return `${this.name} · ${kind} (${role})${this.healthText()}`;
-  }
-
   /** 맞으면 그 배가 반응한다: 중립 해적은 반격하고, 해군은 플레이어가 때렸으면 적대가 된다 */
   protected onHurt(sim: Sim, byTeam: string): void {
     if (this.home) sim.traffic.provoke(this.home, byTeam, this.lastHitBy);
@@ -214,7 +208,5 @@ export interface CrewSnapshot extends EntitySnapshot {
   home?: number;
   ranged?: Ranged;
 }
-
-const STATION_NAME: Record<string, string> = { helm: '조타', sail: '돛', oar: '노', anchor: '닻' };
 
 defineEntityType('crew', (s) => CrewMember.from(s as CrewSnapshot));

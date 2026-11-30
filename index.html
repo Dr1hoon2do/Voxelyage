@@ -62,8 +62,6 @@
       #cross::after { left: -1px; top: -7px; width: 2px; height: 14px; }
       #mine { position: absolute; left: -22px; top: 20px; width: 44px; height: 3px; background: rgba(255,255,255,.18); overflow: hidden; }
       #mp { position: absolute; inset: 0; background: var(--accent); transform-origin: left; transform: scaleX(0); }
-      #target { position: absolute; left: 50%; top: calc(50% + 34px); transform: translateX(-50%); font-size: 12px; line-height: 1.4; color: #fff; background: #000; padding: 2px 8px; white-space: pre; text-align: center; }
-      #target:empty { display: none; }
       #wgt { color: var(--mist); }
       /* 메시지 창: 왼쪽 가운데, 바탕은 투명하고 글자가 있는 줄만 검정 바탕에 흰 글씨 */
       #toasts { position: absolute; left: max(12px, env(safe-area-inset-left, 0px)); top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; align-items: flex-start; gap: 3px; width: min(380px, 42vw); background: transparent; pointer-events: none; }
@@ -242,7 +240,6 @@
       body.touch #toasts { width: min(300px, 40vw); }
       body.touch #tl { padding: 6px 10px; }
       body.touch #shipPanel { top: 92px; width: 168px; }
-      body.touch #target { display: none; }
       @media (orientation: portrait) { body.touch #toasts { width: calc(100% - 32px); } }
       @media (max-height: 460px) { .card h1 { font-size: 30px; } .card p, .keys { font-size: 12px; } .btn { padding: 9px 20px; } }
     </style>
@@ -277,7 +274,6 @@
           <div id="wind"><div id="windArrow"></div><small id="wndTxt" style="color:var(--mist)">화살표는 바람이 오는 쪽</small></div>
         </section>
         <div id="cross"><div id="mine"><div id="mp"></div></div></div>
-        <div id="target"></div>
         <div id="toasts"></div>
         <div id="pickHint"></div>
         <div id="bottomHud">

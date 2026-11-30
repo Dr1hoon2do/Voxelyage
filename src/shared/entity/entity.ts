@@ -66,11 +66,6 @@ export abstract class Entity {
   /** 한 틱 행동한다: 생각하고(방향 정하기) 움직인다 */
   abstract update(dt: number, ctx: EntityContext): void;
 
-  /** 조준했을 때 HUD 에 띄울 설명 (없으면 null) */
-  describe(_sim: Sim): string | null {
-    return this.name || null;
-  }
-
   snapshot(): EntitySnapshot {
     return { type: this.type, id: this.id, name: this.name, x: this.x, y: this.y, z: this.z, yaw: this.yaw, ship: this.ship };
   }

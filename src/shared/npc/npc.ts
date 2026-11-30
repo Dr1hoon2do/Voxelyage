@@ -66,10 +66,6 @@ export class Npc extends LivingEntity {
     sim.spawnDrop(Item.Coin, 12, w.x, w.y + 1, w.z, 0.3, 1.8, 0.2);
   }
 
-  describe(): string | null {
-    return `${this.name} · ${this.def.title}${this.healthText()}`;
-  }
-
   snapshot(): NpcSnapshot {
     return { ...super.snapshot(), kind: this.kind, key: this.key, homeX: this.homeX, homeZ: this.homeZ, merchant: this.merchant?.snapshot() };
   }

@@ -40,10 +40,6 @@ export class Fish extends LivingEntity {
     this.solid = false;
   }
 
-  describe(): string | null {
-    return '물고기';
-  }
-
   /** 잡히거나 맞아 죽으면 생선을 남긴다 */
   protected onDeath(sim: Sim): void {
     this.removed = true;

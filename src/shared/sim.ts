@@ -14,7 +14,7 @@ import {
   type PlayerInput,
   type PlayerState,
 } from './player';
-import { hintFor, useTarget, type UseResult } from './gameplay/interactions';
+import { useTarget, type UseResult } from './gameplay/interactions';
 import { canCraft, craft, type CraftCheck, type Recipe } from './gameplay/recipes';
 import { SAVE_VERSION, migrateSnapshot } from './saveFormat';
 import { raycastVoxels, type RayHit } from './world/raycast';
@@ -551,11 +551,6 @@ export class Sim implements PlayerContext {
   /** 조준한 대상을 '사용'한다 (등록된 상호작용 중 첫 번째로 맞는 것). 반응하는 것이 없으면 null → 기본 동작은 블록 놓기 */
   use(player: PlayerState, target: Target): UseResult | null {
     return useTarget({ sim: this, player, target, held: this.inventoryOf(player).held });
-  }
-
-  /** 조준한 대상에 대한 '사용' 안내 문구 (없으면 null) */
-  useHint(player: PlayerState, target: Target): string | null {
-    return hintFor({ sim: this, player, target, held: this.inventoryOf(player).held });
   }
 
   /** 죽었을 때 다시 일어나는 곳: 가장 가까운 항구(이미 세운 곳), 없으면 시작 지점의 바다 */

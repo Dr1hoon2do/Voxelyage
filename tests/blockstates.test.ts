@@ -90,10 +90,9 @@ describe('블록 상태: 내용물이 있는 블록', () => {
     expect(sim.use(p, stoveTarget())?.ok).toBe(false);
   });
 
-  it('쓰면 container 결과가 나오고 안내 문구가 있다', () => {
+  it('쓰면 container 결과가 나온다', () => {
     const { sim, p } = setup();
     expect(sim.use(p, stoveTarget())).toMatchObject({ type: 'container', ok: true });
-    expect(sim.useHint(p, stoveTarget())).toContain('화덕');
   });
 
   it('서버 명령(transfer)으로 옮길 수 있다', () => {

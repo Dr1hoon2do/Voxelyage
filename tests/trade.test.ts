@@ -169,7 +169,6 @@ describe('NPC 조준과 저장', () => {
     const u = sim.use(p, t)!;
     expect(u.type).toBe('trade');
     expect(u.data).toBe(npc.id);
-    expect(sim.useHint(p, t)).toContain('거래');
   });
 
   it('빗나간 시선과 머리 위는 맞지 않는다', () => {
@@ -226,6 +225,6 @@ describe('엔티티 틀', () => {
     const t = sim.pick(0.5, 61.6, 0.5, 0, 0, -1, 6)!;
     expect(t.kind).toBe('entity');
     expect(t.id).toBe(0); // 블록 id 가 없다
-    expect(sim.entities.get(t.entity!)!.describe(sim)).toContain('항구 상인');
+    expect(sim.entities.get(t.entity!)).toBe(npc);
   });
 });

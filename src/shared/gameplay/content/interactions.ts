@@ -1,8 +1,7 @@
 import { Item } from '../content/itemIds';
 import { Npc } from '../../npc/npc';
 /** 상호작용 정의. 새 '사용'은 defineInteraction 으로 더한다 (우선순위가 큰 것이 먼저). */
-import { blockStateDef } from '../../world/blockStates';
-import { facingOf, useKind, FACING_NAME_SHIP, FACING_NAME_WORLD } from '../../world/blockmodels';
+import { useKind } from '../../world/blockmodels';
 import { defineInteraction } from '../interactions';
 
 /** 조타륜: 배 위의 것은 잡고(이미 잡고 있으면 내리고), 땅 위의 것은 이어진 블록을 배로 조립한다 */
@@ -16,15 +15,7 @@ defineInteraction({
     const r = c.sim.interactHelm(c.player, c.target);
     return { type: r.type, text: r.text, ok: r.type !== 'failed' };
   },
-  hint: (c) => {
-    const ship = c.target.kind === 'ship';
-    const f = facingOf(c.target.id);
-    const face = ship ? `${FACING_NAME_SHIP[f]} 방향` : `${FACING_NAME_WORLD[f]}쪽`;
-    return `조타륜 (${face}) — {사용}으로 잡기`; // {사용} 은 클라이언트가 입력 방식에 맞는 말('우클릭' 또는 '놓기')로 바꾼다
-  },
 });
-
-const ROPE_NAME = { halyard: '할야드 (돛 올리고 내리기)', sheet: '시트 (돛 각도)' } as const;
 
 /**
  * 돛 줄: 배 위에서 돛에 매인 줄(할야드·시트)을 잡는다. 이미 잡고 있으면 놓는다.
@@ -47,7 +38,6 @@ defineInteraction({
     c.player.fly = false;
     return { type: 'roped', text: `${t.rope === 'halyard' ? '할야드' : '시트'}를 잡았다`, ok: true };
   },
-  hint: (c) => `${ROPE_NAME[c.target.rope!]} — {사용}으로 ${c.player.rope ? '놓기' : '잡기'}`,
 });
 
 /**
@@ -68,10 +58,6 @@ defineInteraction({
     const hoisting = !a.hoisting;
     c.sim.anchorSystem.setHoisting(ship.id, hoisting);
     return { type: hoisting ? 'anchorUp' : 'anchorStop', text: hoisting ? '닻줄을 감는다' : '닻줄 감기를 멈췄다', ok: true };
-  },
-  hint: (c) => {
-    const a = c.sim.anchorSystem.anchorOf(c.target.ship!.id);
-    return !a ? '닻 — {사용}으로 닻 내리기' : a.hoisting ? '닻 — {사용}으로 감기 멈추기' : '닻 — {사용}으로 닻줄 감아 올리기';
   },
 });
 
@@ -94,7 +80,6 @@ defineInteraction({
     p.fly = false;
     return { type: 'oared', text: '노를 잡았다', ok: true };
   },
-  hint: (c) => `노 — {사용}으로 ${c.player.oar ? '놓기' : '잡기'}`,
 });
 
 /** 수레 손잡이: 잡으면 몸이 손잡이에 붙고, 걸어 다니는 대로 수레가 따라온다. 다시 쓰면 놓는다 */
@@ -106,7 +91,6 @@ defineInteraction({
     const r = c.sim.building.interactCartHandle(c.player, c.target);
     return { type: r.type, text: r.text, ok: r.type !== 'failed' };
   },
-  hint: (c) => `수레 손잡이 — {사용}으로 ${c.player.cart ? '놓기' : '잡기'}`,
 });
 
 /** NPC 와 말하기: 상인이면 거래 창을 연다. 클라이언트는 type 'trade' 와 data(NPC id)를 받아 화면을 띄운다 */
@@ -121,10 +105,6 @@ defineInteraction({
     if (Math.hypot(w.x - c.player.x, w.z - c.player.z) > 4.5) return { type: 'failed', text: '더 가까이 가야 한다', ok: false };
     return { type: 'trade', text: `${npc.name} (${npc.def.title})`, ok: true, data: npc.id };
   },
-  hint: (c) => {
-    const npc = c.sim.entities.get(c.target.entity!) as Npc;
-    return `${npc.name} · ${npc.def.title} — {사용}으로 ${npc.merchant ? '거래' : '말 걸기'}`;
-  },
 });
 
 /** 대포: 장전돼 있지 않으면 포탄과 화약을 넣어 장전하고, 장전돼 있으면 보는 쪽으로 쏜다 */
@@ -136,7 +116,6 @@ defineInteraction({
     const r = c.sim.combat.useCannon(c.player, c.target);
     return { type: r.ok ? 'cannon' : 'failed', text: r.text, ok: r.ok };
   },
-  hint: (c) => (c.sim.combat.cannonLoaded(c.target) ? '대포 (장전됨) — {사용}으로 발사 (보는 쪽으로)' : '대포 — {사용}으로 장전 (포탄 + 화약)'),
 });
 
 /**
@@ -154,7 +133,6 @@ defineInteraction({
     t.ship!.body.repairDamage(t.x, t.y, t.z);
     return { type: 'repaired', text: '판자를 덧대 수리했다', ok: true };
   },
-  hint: () => '금이 간 곳 — {사용}으로 판자를 덧대 수리 (판자 1)',
 });
 
 /**
@@ -169,5 +147,4 @@ defineInteraction({
     if (!c.sim.blockStates.inReach(c.player, { kind: t.kind === 'ship' ? 'ship' : 'world', ship: t.ship, x: t.x, y: t.y, z: t.z })) return { type: 'failed', text: '너무 멀다', ok: false };
     return { type: 'container', text: '', ok: true };
   },
-  hint: (c) => `${blockStateDef(c.target.id)?.title ?? '상자'} — {사용}으로 열기`,
 });

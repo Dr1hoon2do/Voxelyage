@@ -149,9 +149,7 @@ describe('닻 블록 조작', () => {
     const p = sim.addPlayer(100, 80, 100);
     sim.use(p, aimAt(sim, ship, 3, 3, 1)!);
     run(sim, 4);
-    expect(sim.useHint(p, aimAt(sim, ship, 3, 3, 1)!)).toContain('감아 올리기');
     sim.use(p, aimAt(sim, ship, 3, 3, 1)!);
-    expect(sim.useHint(p, aimAt(sim, ship, 3, 3, 1)!)).toContain('멈추기');
     const len = sim.anchors[0].length;
     expect(sim.use(p, aimAt(sim, ship, 3, 3, 1)!)?.type).toBe('anchorStop');
     run(sim, 2);
