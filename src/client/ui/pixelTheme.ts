@@ -172,6 +172,49 @@ body.touch .slot .ic { width: 24px; height: 24px; }
 .toast { border-left-width: 4px; }
 #target { background: #0c0e14; border: 2px solid #3a4258; }
 #crewBar .cb { min-width: 136px; }
+body.creative #vitals { display: none; }
+
+/* 공용 아이템 칸 */
+.cells { display: grid; grid-template-columns: repeat(auto-fill, minmax(46px, 1fr)); gap: 4px; padding: 2px 0 6px; }
+.cell { position: relative; aspect-ratio: 1 / 1; min-width: 46px; background: var(--panel2); border: 2px solid var(--line); box-shadow: inset 2px 2px 0 #343c52, inset -2px -2px 0 #161a24; display: grid; place-items: center; cursor: pointer; box-sizing: border-box; clip-path: polygon(0 2px, 2px 2px, 2px 0, calc(100% - 2px) 0, calc(100% - 2px) 2px, 100% 2px, 100% calc(100% - 2px), calc(100% - 2px) calc(100% - 2px), calc(100% - 2px) 100%, 2px 100%, 2px calc(100% - 2px), 0 calc(100% - 2px)); }
+.cell .ic { width: 32px; height: 32px; }
+.cell:hover { background: #2c3347; }
+.cell.sel { border-color: var(--accent); background: #26384a; }
+.cell.dim .ic { opacity: .35; filter: grayscale(.6); }
+.cell .q { position: absolute; right: 3px; bottom: 1px; color: #fff; text-shadow: 1px 1px 0 #000, -1px 1px 0 #000, 1px -1px 0 #000, -1px -1px 0 #000; font-style: normal; text-decoration: none; font-weight: 700; line-height: 1; pointer-events: none; }
+.cell .dur { position: absolute; left: 4px; right: 4px; bottom: 3px; height: 4px; background: #11141c; pointer-events: none; }
+.cell .dur b { display: block; height: 100%; background: var(--good); } .cell .dur.low b { background: var(--bad); }
+.nw, .fv { position: absolute; width: 6px; height: 6px; pointer-events: none; text-decoration: none; }
+.nw { left: 3px; top: 3px; background: #ff7a3a; box-shadow: 0 0 0 1px #000; }
+.fv { right: 3px; top: 3px; width: 8px; height: 8px; background: var(--gold); clip-path: polygon(50% 0, 62% 38%, 100% 38%, 70% 60%, 82% 100%, 50% 74%, 18% 100%, 30% 60%, 0 38%, 38% 38%); }
+.ir .nw, .ir .fv { position: static; display: inline-block; margin-left: 5px; align-self: center; }
+#tip { position: fixed; z-index: 99; max-width: 260px; background: #0c0e14; color: var(--text); border: 2px solid #3a4258; padding: 6px 8px; white-space: pre-line; pointer-events: none; line-height: 1.5; }
+#tip[hidden] { display: none; }
+/* 검색, 보기 전환 */
+#invTools { display: flex; gap: 6px; align-items: center; flex: none; }
+#invTools input { flex: 1; min-width: 0; background: #11141c; color: var(--text); border: 2px solid var(--line); padding: 7px 8px; box-shadow: inset 2px 2px 0 #06070b; border-radius: 0; user-select: text; -webkit-user-select: text; }
+#invTools input:focus { outline: none; border-color: var(--accent); }
+#invTools .mini { flex: none; padding: 7px 10px; }
+/* 제작 화면 */
+.chipbar2 { display: flex; flex-wrap: wrap; gap: 4px; }
+#ctxTools { display: flex; gap: 6px; align-items: center; flex: none; }
+#ctxTools[hidden] { display: none; }
+#ctxTools input { flex: 1; min-width: 0; background: #11141c; color: var(--text); border: 2px solid var(--line); padding: 7px 8px; box-shadow: inset 2px 2px 0 #06070b; border-radius: 0; user-select: text; -webkit-user-select: text; }
+#ctxTools input:focus { outline: none; border-color: var(--accent); }
+#ctxTools .chip { flex: none; }
+.craftlist .hint { color: var(--mist); padding: 6px 2px; }
+.rdetail { display: flex; flex-direction: column; gap: 8px; padding: 8px; background: var(--panel); border: 2px solid var(--line); box-shadow: inset 2px 2px 0 var(--hi), inset -2px -2px 0 var(--lo); flex: none; }
+.rdetail .dhead { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; } .rdetail .dhead b { flex: 1 1 auto; min-width: 0; } .rdetail .dhead small { color: var(--mist); }
+.rdetail .rin { padding: 0; }
+.rdetail .rneed { display: flex; gap: 10px; flex-wrap: wrap; }
+.rdetail .btn { text-align: center; }
+.cell .q.ok { color: var(--good); }
+/* 고른 아이템 상세 */
+#invDetail { flex: none; max-height: 36%; overflow-y: auto; touch-action: pan-y; background: var(--panel); border: 2px solid var(--line); box-shadow: inset 2px 2px 0 var(--hi), inset -2px -2px 0 var(--lo); padding: 8px; display: flex; flex-direction: column; gap: 6px; }
+#invDetail .hint { color: var(--mist); }
+#invDetail .dhead { display: flex; align-items: center; gap: 8px; } #invDetail .dhead b { flex: 1; min-width: 0; font-size: 11px !important; }
+#invDetail .dtext { color: var(--mist); line-height: 1.5; } #invDetail .dtext .gap { height: 4px; }
+#invDetail .iacts { border: 0 !important; background: none; box-shadow: none; padding: 0; clip-path: none; }
 `;
 
 /** 글꼴을 등록하고 스타일을 덧씌운다 (한 번만) */

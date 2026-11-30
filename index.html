@@ -333,6 +333,7 @@
         <div class="card" id="scrNew" hidden>
           <h2>새 세계</h2>
           <label class="field" for="inSeed"><span>시드 (비우면 무작위)</span><input id="inSeed" type="text" maxlength="40" autocomplete="off" placeholder="예: 1337 또는 아무 글자" /></label>
+          <div class="field"><span>모드</span><div class="chipbar" id="modeRow" style="cursor:default"><button class="chip on" type="button" data-mode="survival">서바이벌</button><button class="chip" type="button" data-mode="creative">크리에이티브</button></div><small id="modeNote" style="color:var(--mist)">허기, 갈증, 체력, 무게 제한이 있고 재료를 모아 만든다.</small></div>
           <p id="newWarn" style="color:var(--bad)" hidden>기존 세이브가 있습니다. 새로 시작하면 지워집니다.</p>
           <div class="stack">
             <button class="btn" id="btnNewGo" type="button">출항 준비</button>
@@ -392,14 +393,16 @@
         <div id="scrInv" class="inv2" hidden>
           <div id="invLeft">
             <div id="invTop"><button class="btn" id="btnInvClose" type="button">닫기</button></div>
-            <div id="ctxBox"><div class="chipbar" id="ctxBar"></div><div id="ctxBody"></div></div>
+            <div id="ctxBox"><div class="chipbar" id="ctxBar"></div><div id="ctxTools" hidden><input id="ctxSearch" type="search" placeholder="만들 것 검색 (초성도 됩니다)" autocomplete="off" /><button class="chip" id="ctxOnly" type="button">만들 수 있는 것만</button></div><div id="ctxBody"></div></div>
           </div>
           <div id="invRight">
             <div id="invSummary"></div>
+            <div id="invTools"><input id="invSearch" type="search" placeholder="이름 검색 (ㅍㅈ 처럼 초성도 됩니다)" autocomplete="off" /><button class="mini" id="btnView" type="button">칸</button><button class="mini" id="btnSort" type="button">정렬</button></div>
             <div id="invMain">
               <div id="invList"></div>
-              <div id="invSide"><div id="invFilters"></div><button class="mini" id="btnSort" type="button">정렬</button></div>
+              <div id="invSide"><div id="invFilters"></div></div>
             </div>
+            <div id="invDetail"></div>
           </div>
         </div>
 

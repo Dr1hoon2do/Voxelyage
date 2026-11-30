@@ -451,7 +451,14 @@ export class Game implements InputHost {
     on('btnHow', () => this.screens.show('scrHow'));
     on('btnHowBack', () => this.screens.show('scrTitle'));
     on('btnNewBack', () => this.screens.show('scrTitle'));
-    on('btnNewGo', () => void this.newGame(seedFromText(($('inSeed') as HTMLInputElement).value)));
+    on('btnNewGo', () => void this.newGame(seedFromText(($('inSeed') as HTMLInputElement).value), this.newMode === 'creative'));
+    $('modeRow').addEventListener('click', (e) => {
+      const b = (e.target as HTMLElement).closest('[data-mode]') as HTMLElement | null;
+      if (!b) return;
+      this.newMode = b.dataset.mode as 'survival' | 'creative';
+      for (const c of $('modeRow').querySelectorAll('.chip')) c.classList.toggle('on', c === b);
+      $('modeNote').textContent = this.newMode === 'creative' ? '다치지 않고 날아다니며, 모든 아이템을 받아 마음껏 짓는다. 블록은 한 번에 캐지고 놓아도 줄지 않는다.' : '허기, 갈증, 체력, 무게 제한이 있고 재료를 모아 만든다.';
+    });
     on('btnStart', () => this.start());
     on('btnResume', () => this.resume());
     on('btnSaveQuit', () => void this.saveQuit());
@@ -470,10 +477,13 @@ export class Game implements InputHost {
     this.screens.show('scrTitle');
   }
 
-  private async newGame(seed: number): Promise<void> {
+  /** 새 세계 화면에서 고른 모드 */
+  private newMode: 'survival' | 'creative' = 'survival';
+
+  private async newGame(seed: number, creative = false): Promise<void> {
     await this.store.clear();
     this.hasSave = false;
-    const sim = new Sim(seed, { genVersion: LATEST_GEN_VERSION });
+    const sim = new Sim(seed, { genVersion: LATEST_GEN_VERSION, creative });
     const player = sim.startNewGame();
     this.begin(sim, player);
   }
@@ -496,6 +506,7 @@ export class Game implements InputHost {
 
   private begin(sim: Sim, player: PlayerState): void {
     this.teardown();
+    document.body.classList.toggle('creative', sim.creative);
     this.sim = sim;
     this.player = player;
     player.mounted = 0;

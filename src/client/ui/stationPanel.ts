@@ -2,7 +2,8 @@
 import { formatAmount, isWeightUnit } from '../../shared/gameplay/units';
 import { targetToRef } from '../../shared/protocol';
 import type { Place } from '../../shared/systems/blockStates';
-import { fmtKg } from './itemInfo';
+import { fmtKg, itemTip } from './itemInfo';
+import { tipAttr } from './itemCell';
 import { iconImg } from './itemIconUi';
 import { esc, type InvContext } from './invContext';
 
@@ -50,7 +51,7 @@ export class StationPanel {
     const row = (it: { key: number; label: string; n: number }, slot: string, act: 'stPut' | 'stTake') => {
       const step = STEP(it.key);
       const stepText = step === 1 ? '1' : formatAmount(it.key, step);
-      return `<div class="ir">${iconImg(it.key)}<div class="nm"><b>${esc(it.label)}</b></div><div class="qty">${formatAmount(it.key, it.n)}</div><div class="wt">${fmtKg(ctx.sim.inventoryOf(ctx.player).keyMass(it.key) * it.n)} kg</div><button class="mini" data-act="${act}" data-slot="${slot}" data-item="${it.key}" data-n="${step}">${act === 'stPut' ? '넣기' : '꺼내기'} ${stepText}</button><button class="mini" data-act="${act}" data-slot="${slot}" data-item="${it.key}" data-n="all" ${it.n > step ? '' : 'disabled'}>전부</button></div>`;
+      return `<div class="ir" ${tipAttr(itemTip(ctx.sim, it.key, it.n))}>${iconImg(it.key)}<div class="nm"><b>${esc(it.label)}</b></div><div class="qty">${formatAmount(it.key, it.n)}</div><div class="wt">${fmtKg(ctx.sim.inventoryOf(ctx.player).keyMass(it.key) * it.n)} kg</div><button class="mini" data-act="${act}" data-slot="${slot}" data-item="${it.key}" data-n="${step}">${act === 'stPut' ? '넣기' : '꺼내기'} ${stepText}</button><button class="mini" data-act="${act}" data-slot="${slot}" data-item="${it.key}" data-n="all" ${it.n > step ? '' : 'disabled'}>전부</button></div>`;
     };
     const slots = view.slots
       .map((s) => {

@@ -42,9 +42,10 @@ export class BuildingSystem {
     const inv = this.sim.inventoryOf(p);
     const d = inv.held ? ITEMS[inv.held] : undefined;
     if (!d || d.kind !== 'material' || d.block === undefined) return 'noitem';
-    if (!inv.has(d.id, d.perBlock!)) return 'short';
+    const creative = this.sim.creative;
+    if (!creative && !inv.has(d.id, d.perBlock!)) return 'short';
     if (!this.placeAt(t, d.block, p)) return this.placeReason === 'unsupported' ? 'unsupported' : this.placeReason === 'cartlimit' ? 'cartlimit' : 'blocked';
-    inv.remove(d.id, d.perBlock!);
+    if (!creative) inv.remove(d.id, d.perBlock!);
     return 'ok';
   }
 

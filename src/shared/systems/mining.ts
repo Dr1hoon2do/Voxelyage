@@ -41,6 +41,11 @@ export class MiningSystem {
     const body = t.kind === 'ship' ? t.ship!.body : this.sim.world;
     const id = body.getBlock(t.x, t.y, t.z);
     if (!MATERIAL[id]) return { damage: 0, perSwing: 0, broken: false, blocked: false };
+    if (this.sim.creative) {
+      // 크리에이티브: 한 번에 캐지고 도구는 닳지 않는다
+      const r = this.hurt(t, 1, p);
+      return { damage: 0, perSwing: 1, broken: r.broken, blocked: false };
+    }
     const tool = inv.tool();
     const per = damagePerSwing(id, tool.cls, tool.quality, t.kind === 'ship', tool.damage); // 구조물(선박·잔해)은 강도가 낮다
     // 도구도 같은 피해를 받는다: 계산 전 피해가 도구의 강도와 경도로 줄어든 만큼 닳는다 (상처도 못 낸 타격도 마찬가지)

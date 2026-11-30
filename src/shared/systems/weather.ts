@@ -34,6 +34,12 @@ export class WeatherSystem {
     const clouds = smoothstep(0.34, 0.68, n) * grace;
     const rain = smoothstep(0.62, 0.8, n) * grace;
     const storm = smoothstep(0.8, 0.93, n) * grace;
+    const o = this.sim.weatherOverride;
+    if (o) {
+      // 크리에이티브에서 고른 날씨
+      const c = o === 'clear' ? 0 : o === 'cloudy' ? 0.8 : 1, r = o === 'rain' || o === 'storm' ? 0.9 : 0, st = o === 'storm' ? 1 : 0;
+      return { clouds: c, rain: r, storm: st, wind: 1 + st * 1.1 + r * 0.3 + c * 0.1, flash: this.flash(t, st) };
+    }
     return { clouds, rain, storm, wind: 1 + storm * 1.1 + rain * 0.3 + clouds * 0.1, flash: this.flash(t, storm) };
   }
 

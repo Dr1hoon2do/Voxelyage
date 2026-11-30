@@ -1,5 +1,7 @@
+import { installTooltip } from './ui/tooltip';
 import { installPixelTheme } from './ui/pixelTheme';
 installPixelTheme();
+installTooltip();
 import { Game } from './game';
 
 const game = new Game();

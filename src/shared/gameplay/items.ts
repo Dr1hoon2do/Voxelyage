@@ -36,6 +36,8 @@ const clone = (c: Contents): Contents => ({ ...c });
 export class Inventory {
   /** 월드 시계. 있으면 유통기한이 있는 아이템을 담을 때 '만든 시각'(지금)을 적는다. 저장되지 않는다 */
   clock: WorldClock | null = null;
+  /** 크리에이티브: 무게 제한이 없다 (Sim 이 매번 맞춰 준다. 저장하지 않는다) */
+  creative = false;
   pockets: Contents = {};
   bags: Bag[] = [];
   /**
@@ -133,11 +135,13 @@ export class Inventory {
 
   /** 더는 못 드는 무게 (kg) */
   hardLimit(): number {
+    if (this.creative) return Infinity;
     return this.carryLimit() * CONFIG.inventory.hardCap;
   }
 
   /** 짐 단계: 0 편함, 1 무거움(-20%), 2 아주 무거움(-50%, 달리기·점프 불가), 3 짓눌림(-75%, 체력이 깎임) */
   overloadTier(): 0 | 1 | 2 | 3 {
+    if (this.creative) return 0;
     const C = CONFIG.inventory;
     const w = this.effectiveWeight(), lim = this.carryLimit();
     if (w > lim * C.tier3) return 3;

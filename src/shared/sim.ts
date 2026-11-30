@@ -103,6 +103,8 @@ export interface SimSnapshot {
   /** 개별 아이템(도구, 물통): 인벤토리와 바닥에 있는 것의 부품·내구도·담긴 양 */
   /** 월드 생성 규칙 버전 (없으면 1) */
   genVersion?: number;
+  /** 크리에이티브 모드 세계인가 */
+  creative?: boolean;
   items?: ItemInstanceSnapshot[];
   /** 월드의 내용물 있는 블록 상태 (배 위의 것은 배 저장에 들어 있다) */
   blockStates?: BlockStateSnapshot[];
@@ -149,6 +151,10 @@ export class Sim implements PlayerContext {
   private readonly windBase: number;
   /** 바람 방향을 고정한다 (테스트·연출용, rad: +X 에서 +Z 쪽으로 잰 값). null 이면 시간에 따라 서서히 돈다 */
   windAngleOverride: number | null = null;
+  /** 크리에이티브 모드: 체력·기력·허기·갈증·무게 제한이 없고, 블록은 한 번에 캐지고, 놓아도 아이템이 줄지 않는다 (저장된다) */
+  creative = false;
+  /** 크리에이티브에서 고른 날씨 (null = 자연 그대로). 저장하지 않는다 */
+  weatherOverride: 'clear' | 'cloudy' | 'rain' | 'storm' | null = null;
   /** 시스템들: 구현은 systems/ 아래에 있고, 여기서는 연결만 한다 */
   readonly mining = new MiningSystem(this);
   readonly blockStates = new BlockStateSystem(this);
@@ -192,8 +198,9 @@ export class Sim implements PlayerContext {
 
   constructor(
     readonly seed: number,
-    opts: { autoGenerate?: boolean; generate?: (cx: number, cy: number, cz: number) => Uint8Array; genVersion?: number } = {},
+    opts: { autoGenerate?: boolean; generate?: (cx: number, cy: number, cz: number) => Uint8Array; genVersion?: number; creative?: boolean } = {},
   ) {
+    this.creative = !!opts.creative;
     this.gen = createWorldGen(seed, opts.genVersion ?? 1);
     this.world = new World({
       generate: opts.generate ?? ((cx, cy, cz) => this.gen.generate(cx, cy, cz)),
@@ -262,6 +269,7 @@ export class Sim implements PlayerContext {
       inv.clock = this.clock;
       this.inventories.set(p.id, inv);
     }
+    inv.creative = this.creative;
     if (inv.store !== this.items) inv.attach(this.items); // 밖에서 만들어 넣은 인벤토리도 같은 저장소를 쓰게 한다
     return inv;
   }
@@ -359,6 +367,20 @@ export class Sim implements PlayerContext {
     this.anchorSystem.prune();
     this.anchorSystem.update(dt);
     this.water.step(CONFIG.world.waterFillPerTick);
+    if (this.creative) this.creativeNeeds();
+  }
+
+  /** 크리에이티브: 필요(허기, 갈증, 기력, 숨, 체력)가 늘 가득하다 */
+  private creativeNeeds(): void {
+    for (const p of this.players) {
+      if (p.dead) continue;
+      p.hunger = 1;
+      p.thirst = 1;
+      p.breath = 1;
+      p.exhausted = false;
+      p.stamina = CONFIG.vitals.maxStamina;
+      p.health = CONFIG.vitals.maxHealth;
+    }
   }
 
   /* ---------------- 시작 ---------------- */
@@ -397,6 +419,7 @@ export class Sim implements PlayerContext {
     const h = this.gen.surfaceAt(site.x, site.z);
     this.world.ensureChunk(Math.floor(site.x / 16), Math.floor((h + 1) / 16), Math.floor(site.z / 16));
     const player = this.addPlayer(site.x + 0.5, h + 1, site.z + 0.5);
+    if (this.creative) player.fly = true; // 크리에이티브는 날아서 시작한다
     player.px = player.x;
     player.py = player.y;
     player.pz = player.z;
@@ -730,6 +753,7 @@ export class Sim implements PlayerContext {
       players: this.players.map((p) => ({ ...p })),
       inventories: [...this.inventories].map(([id, inv]) => [id, inv.snapshot()]),
       genVersion: this.gen.version,
+      creative: this.creative || undefined,
       items: this.items.snapshot(this.referencedItemKeys()),
       blockStates: this.blockStates.snapshotWorld(),
       placed: [...this.world.placed],
@@ -746,7 +770,7 @@ export class Sim implements PlayerContext {
 
   static restore(raw: SimSnapshot, opts: { autoGenerate?: boolean; generate?: (cx: number, cy: number, cz: number) => Uint8Array } = {}): Sim {
     const s = migrateSnapshot<SimSnapshot>(raw); // 오래된 저장은 최신 형식으로 올린다 (더 새 저장이면 오류)
-    const sim = new Sim(s.seed, { ...opts, genVersion: s.genVersion ?? 1 });
+    const sim = new Sim(s.seed, { ...opts, genVersion: s.genVersion ?? 1, creative: !!s.creative });
     sim.time = s.time;
     sim.nextShipId = s.nextShipId;
     sim.ships = s.ships.map((x) => Ship.deserialize(x));

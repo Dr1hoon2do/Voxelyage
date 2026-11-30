@@ -150,7 +150,8 @@ export class SeaTraffic {
       let accept = SPAWN_FREQ[size];
       if (kind === 'pirate') accept *= Math.min(1, 0.45 + 0.4 * (1 - sim.clock.daylight) + 0.2 * sim.weather.at().storm);
       if (hash2(n, 7, sim.seed + 91) > accept) continue;
-      const team: FleetTeam = kind === 'navy' ? 'navy' : hash2(n, 8, sim.seed + 91) < NEUTRAL_RATE[size] ? 'pirate_n' : 'pirate';
+      // 크리에이티브에서는 적대 해적이 나오지 않는다 (건축을 방해하지 않게)
+      const team: FleetTeam = kind === 'navy' ? 'navy' : sim.creative || hash2(n, 8, sim.seed + 91) < NEUTRAL_RATE[size] ? 'pirate_n' : 'pirate';
       this.spawn(kind, spot.x, spot.z, kind === 'pirate' && team === 'pirate' ? toPlayer : hash2(n, 5, sim.seed) * Math.PI * 2, { size, team });
     }
   }

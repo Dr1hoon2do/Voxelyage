@@ -6,6 +6,7 @@ import { formatAmount, isWeightUnit } from '../../shared/gameplay/units';
 import { isInstanceKey } from '../../shared/gameplay/itemInstances';
 import { TOOL_KINDS, PART_SLOT_NAME, PARTS } from '../../shared/gameplay/toolParts';
 import type { Sim } from '../../shared/sim';
+import { itemSources, itemUses } from '../../shared/gameplay/itemSources';
 
 export type { ItemCat };
 
@@ -38,5 +39,18 @@ export function itemTooltip(sim: Sim, key: number, n = 1): string {
   if (part) lines.push(`도구 부품: ${PART_SLOT_NAME[part.slot]}`);
   if (TOOL_KINDS[baseOf(key)] && !inst) lines.push('도구 만들기에서 부품을 조합해 만든다');
   if (isWeightUnit(key)) lines.push('무게 단위(g)로 센다');
+  return lines.join('\n');
+}
+
+/** 설명 전체(마우스를 올렸을 때, 상세 칸): 기본 설명에 가치, 얻는 곳, 쓰임을 덧붙인다 */
+export function itemTip(sim: Sim, key: number, n = 1): string {
+  const d = ITEMS[baseOf(key)];
+  if (!d) return '';
+  const lines = itemTooltip(sim, key, n).split('\n');
+  if (d.value) lines.push(`가치 ${d.value}냥`);
+  const src = itemSources(key);
+  if (src.length) lines.push('', '얻는 곳', ...src.slice(0, 6).map((s) => `· ${s}`));
+  const uses = itemUses(key);
+  if (uses.length) lines.push('', '쓰임', ...uses.map((s) => `· ${s}`));
   return lines.join('\n');
 }

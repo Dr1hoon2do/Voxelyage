@@ -60,6 +60,10 @@ export type ClientCommand =
   | { type: 'hire'; npc: number }
   | { type: 'quest'; action: 'accept' | 'turnin' | 'abandon'; npc?: number; id?: string }
   | { type: 'readMap' }
+  /** 크리에이티브 모드 전용: 아이템 받기, 시간 바꾸기, 날씨 고르기 */
+  | { type: 'creative'; action: 'give'; item: number; n: number }
+  | { type: 'creative'; action: 'time'; hour: number }
+  | { type: 'creative'; action: 'weather'; kind: 'auto' | 'clear' | 'cloudy' | 'rain' | 'storm' }
   | { type: 'respawn' };
 
 export const targetToRef = (t: Target): TargetRef => ({
@@ -208,6 +212,22 @@ export function applyCommand(sim: Sim, p: PlayerState, c: ClientCommand): Comman
     case 'readMap': {
       const r = sim.readTreasureMap(p);
       return { ok: r.ok, text: r.text };
+    }
+    case 'creative': {
+      if (!sim.creative) return { ok: false, text: '크리에이티브 모드에서만 쓸 수 있다' };
+      if (c.action === 'time') {
+        sim.clock.setHour(Math.max(0, Math.min(23.99, c.hour)));
+        return { ok: true, text: `시각을 ${Math.floor(c.hour)}시로 맞췄다` };
+      }
+      if (c.action === 'weather') {
+        sim.weatherOverride = c.kind === 'auto' ? null : c.kind;
+        return { ok: true, text: c.kind === 'auto' ? '날씨가 자연스럽게 흐른다' : '날씨를 바꿨다' };
+      }
+      const d = ITEMS[c.item];
+      if (!d) return { ok: false, text: '없는 아이템' };
+      const want = Math.max(1, Math.min(999, Math.floor(c.n)));
+      const got = sim.inventoryOf(p).add(c.item, want);
+      return { ok: got > 0, text: got > 0 ? `${d.name} ${got}개를 받았다` : '더 담을 수 없다' };
     }
     case 'respawn':
       sim.respawn(p);

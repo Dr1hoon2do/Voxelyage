@@ -40,7 +40,7 @@ export class VitalsSystem {
 
   /** 피해를 준다. 이미 죽었으면 무시. 죽으면 true */
   damage(p: PlayerState, amount: number, cause: string): boolean {
-    if (p.dead || amount <= 0) return false;
+    if (p.dead || amount <= 0 || this.sim.creative) return false; // 크리에이티브는 다치지 않는다
     p.health = Math.max(0, p.health - amount);
     p.hurtAt = this.sim.time;
     p.hurtCause = cause;
