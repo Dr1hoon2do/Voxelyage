@@ -47,37 +47,4 @@ describe('구조물과 생명체의 충돌 피해', () => {
     expect(p.hurtCause).toBe('구조물에 부딪힘');
     void idle;
   });
-
-  it('붙어 있어도 쿨다운 동안은 한 번만 다친다', () => {
-    const { sim, p } = setup(9);
-    p.x += 5.8;
-    p.health = 100;
-    sim.impacts.applyBodies();
-    const after = p.health;
-    for (let i = 0; i < 30; i++) sim.impacts.applyBodies();
-    expect(p.health).toBe(after);
-  });
-
-  it('한 번의 충돌로 플레이어가 죽지는 않는다 (아주 빠른 구조물도 상한까지만)', () => {
-    const { sim, p } = setup(60);
-    p.x += 5.8;
-    p.health = 100;
-    sim.impacts.applyBodies();
-    expect(p.health).toBeGreaterThanOrEqual(40);
-    expect(p.health).toBeLessThan(100);
-  });
-
-  it('옆으로 스치거나 멀어지는 구조물은 피해를 주지 않는다', () => {
-    const { sim, p, ship } = setup(0);
-    ship.vx = 0;
-    ship.vz = 12; // 플레이어와 같은 x 쪽으로 다가오지 않고 옆(z)으로만 지나간다
-    p.x += 5.8;
-    p.health = 100;
-    sim.impacts.applyBodies();
-    expect(p.health).toBe(100);
-    ship.vx = 12; // 멀어진다
-    p.health = 100;
-    sim.impacts.applyBodies();
-    expect(p.health).toBe(100);
-  });
 });

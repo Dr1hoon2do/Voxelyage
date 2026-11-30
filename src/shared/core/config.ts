@@ -201,8 +201,6 @@ export const CONFIG = {
     hpPerJoule: 0.02,
     hardness: 15,
     structureShare: 0.5, // 에너지 중 구조물 칸이 받는 비율
-    cooldown: 0.8, // 같은 생명체가 같은 구조물에 다시 피해를 입기까지 (초). 붙어 있는 동안 매 틱 맞지 않게
-    playerMaxHit: 60, // 플레이어가 한 번의 충돌로 입는 피해의 상한 (체력 100 에서 한 번에 죽지 않게)
   },
   work: {
     impactEfficiency: 0.3, // 충격 에너지 중 칸을 부수는 데 쓰이는 비율
