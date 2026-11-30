@@ -148,13 +148,13 @@ export class CraftPanel {
       .join('') + raws.map((i) => cellHtml({ key: i, sel: this.sel === `item:${i}`, act: 'recipeSel', attrs: `data-sel="item:${i}"`, tip: ITEMS[i].name })).join('');
     const cur = entries.find((e) => e.id === this.sel);
     const rawCur = this.sel?.startsWith('item:') ? Number(this.sel.slice(5)) : 0;
-    const detail = cur ? this.detail(cur.rep, cur.members, ctx) : rawCur && raws.includes(rawCur) ? this.rawDetail(rawCur) : '<div class="hint">만들고 싶은 것을 누르세요</div>';
+    const detail = cur ? this.detail(cur.rep, cur.members, ctx) : rawCur && raws.includes(rawCur) ? this.rawDetail(rawCur) : '';
     return `${back}<div class="cells">${cells}</div>${detail}`;
   }
 
   /** 만드는 법이 없는 아이템: 이 아이템을 쓰는 것으로 이어 가는 단추만 (얻는 방법은 적지 않는다) */
   private rawDetail(id: number): string {
-    return `<div class="rdetail"><div class="dhead">${iconImg(id)}<b>${esc(ITEMS[id].name)}</b></div><div class="rneed"><button class="mini" data-act="goUse" data-item="${id}">쓰이는 곳</button></div></div>`;
+    return `<div class="rdetail"><div class="dhead">${iconImg(id)}<b>${esc(ITEMS[id].name)}</b></div><div class="rneed"><button class="mini" data-act="goUse" data-item="${id}">용도</button></div></div>`;
   }
 
   /** 고른 레시피: 필요한 재료 칸(가진 수/필요 수), 작업대·도구·시간, 재료 고르기, 만들기 */
@@ -168,7 +168,7 @@ export class CraftPanel {
     const opts = members ? `<div class="opts">${members.map((m) => `<button class="chip sm ${m.id === r.id ? 'on' : ''} ${sim.canCraftNow(player, m).ok ? '' : 'dim'}" data-act="recipePick" data-group="${r.group!.id}" data-recipe="${m.id}">${m.group!.label}</button>`).join('')}</div>` : '';
     const [oi, on] = r.output;
     const title = members ? `${r.group!.name}` : r.name;
-    return `<div class="rdetail"><div class="dhead">${iconImg(oi)}<b>${title}</b><small>${ITEMS[oi].name} ×${on} · ${fmtKg(ITEMS[oi].mass * on)} kg</small></div><div class="cells rin">${ins}</div><div class="rneed">${st}${tool}</div>${opts}<div class="rneed"><button class="mini" data-act="goIng" data-item="${oi}">재료 모아 보기</button><button class="mini" data-act="goUse" data-item="${oi}">쓰이는 곳</button></div><button class="btn" data-act="craft" data-recipe="${r.id}" ${c.ok ? '' : 'disabled'} title="${c.text}">${c.ok ? '만들기' : c.text || '만들 수 없다'}</button></div>`;
+    return `<div class="rdetail"><div class="dhead">${iconImg(oi)}<b>${title}</b><small>${ITEMS[oi].name} ×${on} · ${fmtKg(ITEMS[oi].mass * on)} kg</small></div><div class="cells rin">${ins}</div><div class="rneed">${st}${tool}</div>${opts}<div class="rneed"><button class="mini" data-act="goIng" data-item="${oi}">재료</button><button class="mini" data-act="goUse" data-item="${oi}">용도</button></div><button class="btn" data-act="craft" data-recipe="${r.id}" ${c.ok ? '' : 'disabled'} title="${c.text}">${c.ok ? '만들기' : c.text || '만들 수 없다'}</button></div>`;
   }
 
   /** 도구를 만들 때 가진 재료가 없는 필수 부품 칸 */

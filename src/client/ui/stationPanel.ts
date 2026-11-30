@@ -62,7 +62,7 @@ export class StationPanel {
         return `<div class="sect"><div class="shead"><b>${s.label}</b><span>${fmtKg(s.used)} / ${fmtKg(s.capacity)} kg</span></div>${inside}</div>`;
       })
       .join('');
-    return `<div class="sect"><div class="shead"><b>${st.title}</b><span>${st.dist.toFixed(1)}m</span></div>${top}</div>${slots}<small class="note">오른쪽 인벤토리에서 아이템을 눌러 고른 뒤 아래 "넣기"를 누르면 들어간다. 안에 든 칸을 누르면 꺼낸다</small>`;
+    return `<div class="sect"><div class="shead"><b>${st.title}</b><span>${st.dist.toFixed(1)}m</span></div>${top}</div>${slots}`;
   }
 
   /** 이 작업대가 열려 있을 때, 내 아이템 key 를 넣을 수 있는 칸들 (오른쪽 목록의 행동 단추용) */

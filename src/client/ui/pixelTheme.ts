@@ -228,7 +228,7 @@ body.touch #bottomHud .cell { width: 38px; }
 .cell .q.ok { color: var(--good); }
 /* 고른 아이템 상세 */
 #invDetail { flex: none; max-height: 36%; overflow-y: auto; touch-action: pan-y; background: var(--panel); border: 2px solid var(--line); box-shadow: inset 2px 2px 0 var(--hi), inset -2px -2px 0 var(--lo); padding: 8px; display: flex; flex-direction: column; gap: 6px; }
-#invDetail .hint { color: var(--mist); }
+#invDetail:empty { display: none; }
 #invDetail .dhead { display: flex; align-items: center; gap: 8px; } #invDetail .dhead b { flex: 1; min-width: 0; font-size: 11px !important; }
 #invDetail .dtext { color: var(--mist); line-height: 1.5; } #invDetail .dtext .gap { height: 4px; }
 #invDetail .iacts { border: 0 !important; background: none; box-shadow: none; padding: 0; clip-path: none; }

@@ -308,7 +308,7 @@ export class InventoryScreen {
     const inv = sim.inventoryOf(player);
     const key = this.open_ === null ? 0 : Number(this.open_);
     const n = key ? this.owned(inv, key) : 0;
-    if (!key || n <= 0) return '<div class="hint">아이템을 누르면 효과와 행동이 보입니다. 아이템을 고르고 아래 액션바 칸을 누르면 그 칸에 놓입니다</div>';
+    if (!key || n <= 0) return '';
     const hour = inv.clock?.hourStamp ?? null;
     const label = inv.labelOf(key, hour).replace(/ \(내구 \d+%\)$/, '');
     const isFav = this.favs.has(baseOf(key));

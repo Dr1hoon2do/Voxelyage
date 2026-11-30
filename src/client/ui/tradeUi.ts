@@ -78,7 +78,7 @@ export class TradeUi {
 
   /** 고른 물건: 이름과 값, 사기/팔기 단추 */
   private selectedBar(q: TradeQuote): string {
-    if (!this.sel) return '<div class="hint">물건을 눌러 고르세요</div>';
+    if (!this.sel) return '';
     if (this.sel.side === 'buy') {
       const w = q.wares.find((x) => x.item === this.sel!.item);
       if (!w) return '';
