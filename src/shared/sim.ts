@@ -42,7 +42,6 @@ import { WorldClock } from './systems/worldClock';
 import { SimEvents } from './systems/events';
 import { SpoilageSystem } from './systems/spoilage';
 import { HungerSystem, type EatResult } from './systems/hunger';
-import { CraftingSystem } from './systems/crafting';
 import { CartSystem } from './systems/cart';
 import { RegrowthSystem } from './systems/regrowth';
 import { ThirstSystem, type DrinkResult } from './systems/thirst';
@@ -158,7 +157,6 @@ export class Sim implements PlayerContext {
   /** 시스템들: 구현은 systems/ 아래에 있고, 여기서는 연결만 한다 */
   readonly mining = new MiningSystem(this);
   readonly blockStates = new BlockStateSystem(this);
-  readonly crafting = new CraftingSystem(this);
   readonly cart = new CartSystem(this);
   readonly building = new BuildingSystem(this);
   readonly collapse = new CollapseSystem(this);
@@ -352,7 +350,6 @@ export class Sim implements PlayerContext {
     this.hunger.update(dt);
     this.thirst.update(dt);
     this.blockStates.update(dt);
-    this.crafting.update(dt);
     this.spoilage.update(dt);
     this.traffic.update(dt);
     this.fauna.update(dt);

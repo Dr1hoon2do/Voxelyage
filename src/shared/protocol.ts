@@ -42,7 +42,6 @@ export type ClientCommand =
   | { type: 'throw'; dir: [number, number, number] }
   | { type: 'rod'; dir: [number, number, number] }
   | { type: 'craft'; recipe: string }
-  | { type: 'craftCancel' }
   /** 액션바 칸에 아이템을 올린다 (item 0 이면 비운다) */
   | { type: 'hotbar'; index: number; item: number }
   /** 액션바 칸을 고른다 (오른손에 든다) */
@@ -139,12 +138,12 @@ export function applyCommand(sim: Sim, p: PlayerState, c: ClientCommand): Comman
     case 'craft': {
       const r: Recipe | undefined = RECIPES.find((x) => x.id === c.recipe);
       if (!r) return { ok: false, text: '없는 레시피' };
-      const st = sim.crafting.startRecipe(p, c.recipe);
-      return { ok: st.ok, text: st.text };
+      const can = sim.canCraftNow(p, r);
+      if (!can.ok) return { ok: false, text: can.text };
+      const res = sim.craft(p, r);
+      if (res.ok) return { ok: true, text: `${r.name}: ${ITEMS[r.output[0]].name} ${r.output[1]}개` };
+      return { ok: false, text: res.reason === 'full' ? '더는 들 수 없다 (최대 무게)' : res.reason === 'station' ? '제작대 가까이에서만 만들 수 있다' : res.reason === 'tool' ? '도구가 필요하다' : '재료가 모자라다' };
     }
-    case 'craftCancel':
-      sim.crafting.cancel(p);
-      return { ok: true };
     case 'hotbar':
       return { ok: sim.inventoryOf(p).setHotbar(c.index, c.item) };
     case 'select':
@@ -170,7 +169,7 @@ export function applyCommand(sim: Sim, p: PlayerState, c: ClientCommand): Comman
     }
     case 'craftTool': {
       const parts = { head: c.head, handle: c.handle, lashing: c.lashing, glue: c.glue };
-      const r = sim.crafting.startTool(p, c.tool, parts);
+      const r = sim.craftTool(p, c.tool, parts);
       return { ok: r.ok, text: r.text };
     }
     case 'transfer': {

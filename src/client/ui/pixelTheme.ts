@@ -176,10 +176,6 @@ body.creative #vitals { display: none; }
 .inv2 .ir.eq { border-left: 4px solid #4cd964 !important; }
 .inv2 .tag.eq { background: #4cd964; color: #0b1a22; }
 .inv2 .subhead { color: var(--mist); font-size: 11px; letter-spacing: .06em; padding: 6px 2px 0; }
-.inv2 .drow { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding: 4px 0; border-bottom: 1px solid rgba(42,70,88,.5); }
-.inv2 .drow .cells { display: flex; gap: 3px; padding: 0; } .inv2 .drow .cell { width: 40px; min-width: 40px; }
-.inv2 .drow .arrow { color: var(--mist); } .inv2 .drow small { color: var(--mist); font-size: 11px; } .inv2 .drow .rname { flex-basis: 100%; }
-.inv2 .dsec { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; } .inv2 .dnote { color: var(--text); font-size: 12px; line-height: 1.5; }
 #invHot { flex: none; } #invHot .hbar { display: flex; gap: 10px; align-items: center; }
 #invHot .cells { display: flex; gap: 3px; padding: 0; flex-wrap: nowrap; } #invHot .cell { width: 40px; min-width: 0; flex: 1 1 0; max-width: 46px; }
 #invHot .cells.hot:not(.off) { flex: 1; }

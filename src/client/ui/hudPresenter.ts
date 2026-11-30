@@ -93,8 +93,6 @@ export class HudPresenter {
     const inv = sim.inventoryOf(p);
     const wgt = inv.effectiveWeight();
     this.hud.setWeight(`짐 ${wgt.toFixed(1)} / ${inv.carryLimit()} kg · 속도 ${Math.round(inv.speedMul() * 100)}%`, inv.overloadTier() > 0);
-    const job = sim.crafting.jobOf(p);
-    this.hud.setCraft(job ? job.name : null, job ? job.t / job.total : 0);
     this.syncHotbar(sim, inv);
     const rigged = mounted ?? (p.rope ? sim.getShip(p.rope) : undefined);
     if (!rigged) {

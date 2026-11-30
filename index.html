@@ -159,9 +159,6 @@
       #pickList button i { width: 12px; height: 12px; flex: none; border: 1px solid rgba(0,0,0,.5); }
       #pickList button span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       #pickList button small { color: var(--mist); }
-      #craftProg { position: absolute; left: 50%; bottom: 96px; transform: translateX(-50%); width: 220px; display: none; flex-direction: column; gap: 4px; text-align: center; font-size: 13px; pointer-events: none; }
-      #craftProg.show { display: flex; }
-      #craftProg .bar i { position: absolute; inset: 0; background: var(--accent); transform-origin: left; }
       #bUse, body.touch #bUse.show { display: none !important; }
       /* 가방 화면: 왼쪽 분류, 오른쪽 목록. 뒤의 게임이 비친다 */
       #screen.invmode { background: rgba(4,12,20,.94); padding: 0; place-items: stretch; overflow: hidden; }
@@ -234,7 +231,6 @@
       .inv2 .stat b { text-align: right; font: 600 13px ui-monospace, monospace; }
       .inv2 .stick { position: sticky; bottom: 0; padding-top: 6px; background: linear-gradient(transparent, rgba(8,24,36,.95) 30%); flex: none; } .inv2 .stick .btn { width: 100%; text-align: center; padding: 12px; }
       .inv2 .stick .btn[disabled] { opacity: .5; }
-      #craftProg { display: none !important; }
       @media (max-height: 460px) { .inv2 .ir { min-height: 36px; padding: 4px 8px; } }
       body.touch .kb { display: none; }
       body.touch .tc { display: block; }
@@ -303,7 +299,6 @@
         </div>
         <button class="tbtn" id="btnInv" type="button" aria-label="가방">가방</button>
         <div id="pickList"></div>
-        <div id="craftProg"><span id="craftName"></span><div class="bar"><i id="craftBar"></i></div></div>
         <div id="topBtns">
           <button class="tbtn" id="btnPause" type="button" aria-label="메뉴">메뉴</button>
         </div>

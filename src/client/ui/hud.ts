@@ -41,9 +41,6 @@ export class Hud {
     hotOff: $('hotOff'),
     bottomHud: $('bottomHud'),
     pickList: $('pickList'),
-    craftProg: $('craftProg'),
-    craftName: $('craftName'),
-    craftBar: $('craftBar'),
     pickHint: $('pickHint'),
     bUse: $('bUse'),
   };
@@ -95,14 +92,6 @@ export class Hud {
       m.textContent = `외 ${items.length - 4}개 (가방의 주변 바닥)`;
       box.appendChild(m);
     }
-  }
-
-  /** 제작 진행 막대 (없으면 숨김) */
-  setCraft(name: string | null, frac: number): void {
-    this.el.craftProg.classList.toggle('show', name !== null);
-    if (name === null) return;
-    if (this.el.craftName.textContent !== name) this.el.craftName.textContent = name;
-    this.el.craftBar.style.transform = `scaleX(${Math.max(0, Math.min(1, frac))})`;
   }
 
   /** 줍을 수 있는 아이템 안내 (없으면 숨김) */

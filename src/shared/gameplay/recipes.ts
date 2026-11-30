@@ -20,8 +20,6 @@ export interface Recipe {
   output: [number, number];
   /** 가방에 이 분류의 도구가 있어야 한다 (도끼로 판자를 켜는 식) */
   needTool?: ToolClass;
-  /** 만드는 데 걸리는 시간 (초). 없으면 기본 3초 */
-  seconds?: number;
   /**
    * 같은 물건을 재료만 바꿔 만드는 레시피 묶음. 제작 창에서는 묶음 하나가 한 줄로 보이고, 그 안에서 재료(label)를 고른다.
    * 레시피 자체는 그대로 따로 있다 (id 마다 한 가지 재료 조합).

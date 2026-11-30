@@ -20,7 +20,7 @@ export const cellWeight = (sim: Sim, key: number, n: number): string => `${fmtWe
 /**
  * 마우스를 올렸을 때 보이는 설명 (마인크래프트처럼 간단하게).
  *  첫 줄 이름, 개수 또는 내구도, 총 무게(개당 무게), 그리고 도구 성능이나 먹었을 때 효과 같은 아이템 효과.
- *  블록과 재료는 효과가 없으니 앞의 세 줄이 전부다. 가격과 얻는 곳은 적지 않고, 쓰임은 사전에서 본다.
+ *  블록과 재료는 효과가 없으니 앞의 세 줄이 전부다. 가격과 얻는 곳은 적지 않는다.
  */
 export function itemTip(sim: Sim, key: number, n = 1): string {
   const d = ITEMS[baseOf(key)];

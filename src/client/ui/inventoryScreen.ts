@@ -1,7 +1,7 @@
 /**
  * 가방 화면 (모바일과 PC 공용).
  *  오른쪽: 내 인벤토리가 항상 보인다. 분류 칩(가로로 넘김)과 정렬 버튼이 위에 있고, 목록은 긴 바 한 줄씩이다.
- *  왼쪽: 위쪽 칩 줄(가로로 넘김)에서 제작, 사전, 주변 바닥, 가까운 작업대(약 2m 안)를 고르면 그 화면이 왼쪽에 뜬다.
+ *  왼쪽: 위쪽 칩 줄(가로로 넘김)에서 제작, 주변 바닥, 가까운 작업대(약 2m 안)를 고르면 그 화면이 왼쪽에 뜬다.
  *  오른쪽 아래: 액션바 8칸과 왼손 칸. 아이템을 고르고 칸을 누르면 그 칸이 아이템을 가리킨다 (아이템은 가방에 그대로).
  * 그래서 인벤토리를 보면서 제작하고, 줍고, 보관함을 쓴다. 화면이 열려 있어도 게임은 계속 흐르므로 주기적으로 다시 그린다.
  */
@@ -17,7 +17,6 @@ import { enableDragScroll } from './dragScroll';
 import { StationPanel, nearbyStations, type StationEntry } from './stationPanel';
 import { ITEM_BIGS, SUB_NAME, itemBig, itemSubs, itemCategory, ITEM_SUBS, type ItemBig, type ItemSub } from '../../shared/gameplay/itemCategories';
 import { cellWeight, fmtKg, itemTip } from './itemInfo';
-import { DictPanel } from './dictPanel';
 import { matcher } from '../../shared/gameplay/itemSearch';
 import { hotbarCells } from './hotbarUi';
 import { cellHtml, tipAttr } from './itemCell';
@@ -55,7 +54,7 @@ const SUB_ORDER: ItemSub[] = ITEM_SUBS.map((c) => c.id);
 
 export class InventoryScreen {
   private ctx: InvContext | null = null;
-  /** 왼쪽에 뜬 화면: craft, dict, creative, ground, st:<작업대> */
+  /** 왼쪽에 뜬 화면: craft, creative, ground, st:<작업대> */
   private left = 'craft';
   /** 오른쪽 분류: 큰 분류와 그 안의 작은 분류 */
   private big: 'all' | ItemBig = 'all';
@@ -69,7 +68,6 @@ export class InventoryScreen {
   private inited = false;
   private readonly craft = new CraftPanel();
   private readonly creative = new CreativePanel();
-  private readonly dict = new DictPanel();
   private readonly station = new StationPanel();
   private stations: StationEntry[] = [];
   private timer = 0;
@@ -103,8 +101,7 @@ export class InventoryScreen {
     // 검색창: 글자가 바뀔 때마다 바로 거른다
     $('ctxSearch').addEventListener('input', (e) => {
       const v = (e.target as HTMLInputElement).value;
-      if (this.left === 'dict') this.dict.query = v;
-      else this.craft.query = v;
+      this.craft.query = v;
       this.render();
     });
     $('invSearch').addEventListener('input', (e) => {
@@ -165,7 +162,6 @@ export class InventoryScreen {
     const ground = sim.dropSystem.nearby(player, 4).length;
     const chips = [
       this.chip('ctx', 'left', 'craft', '제작'),
-      this.chip('ctx', 'left', 'dict', '사전'),
       ...(sim.creative ? [this.chip('ctx', 'left', 'creative', '전체 아이템', 0, 'st')] : []),
       this.chip('ctx', 'left', 'ground', '주변 바닥', ground),
       ...this.stations.map((s) => this.chip('ctx', 'left', `st:${s.id}`, s.title, 0, 'st')),
@@ -173,18 +169,16 @@ export class InventoryScreen {
     this.put('bar', 'ctxBar', chips);
     // 왼쪽 본문
     let leftHtml = '';
-    if (this.left === 'dict') leftHtml = this.dict.render(ctx);
-    else if (this.left === 'creative') leftHtml = this.creative.render(ctx);
+    if (this.left === 'creative') leftHtml = this.creative.render(ctx);
     else if (this.left === 'ground') leftHtml = this.groundHtml(ctx);
     else if (this.left.startsWith('st:')) leftHtml = this.station.render(this.stations.find((s) => `st:${s.id}` === this.left)!, ctx);
     else leftHtml = this.craft.render(ctx);
     this.put('left', 'ctxBody', leftHtml);
     // 제작 화면에서만 위에 검색과 "만들 수 있는 것만" 이 보인다
-    const searching = (this.left === 'craft' && !this.craft.toolOpen) || this.left === 'dict';
+    const searching = this.left === 'craft' && !this.craft.toolOpen;
     $('ctxTools').hidden = !searching;
-    $('ctxOnly').hidden = this.left !== 'craft';
     const box = $('ctxSearch') as HTMLInputElement;
-    const q = this.left === 'dict' ? this.dict.query : this.craft.query;
+    const q = this.craft.query;
     if (box.value !== q) box.value = q; // 재료를 눌러 따라가면 검색어가 바뀐다
     $('ctxOnly').classList.toggle('on', this.craft.only);
     $('ctxOnly').textContent = this.craft.only ? '전체 보기' : '만들 수 있는 것만';
@@ -346,7 +340,6 @@ export class InventoryScreen {
       if (at !== null) out.push(b('unslot', at === 'off' ? '왼손에서 빼기' : `${at + 1}번 칸에서 빼기`, `data-i="${at}"`));
       if (d.food) out.push(b('eat', '먹기'));
     }
-    out.push(b('dict', '사전'));
     out.push(b('drop', '버리기 1', 'data-n="1"'));
     if (n > 1) out.push(b('drop', '전부 버리기', `data-n="${n}"`));
     return out.join('');
@@ -419,10 +412,7 @@ export class InventoryScreen {
       if (el.dataset.i === 'off') ctx.cmd({ type: 'offhand', item: 0 });
       else ctx.cmd({ type: 'hotbar', index: Number(el.dataset.i), item: 0 });
     } else if (act === 'hslot') this.onHotSlot(ctx, el.dataset.i!);
-    else if (act === 'dict') {
-      this.dict.open(baseOf(key));
-      this.left = 'dict';
-    } else if (act === 'eat') {
+    else if (act === 'eat') {
       ctx.cmd({ type: 'hand', hand: 'right' });
       ctx.cmd({ type: 'grip', item: key });
       toast(ctx.cmd({ type: 'eat' }));
@@ -431,7 +421,7 @@ export class InventoryScreen {
     else if (act === 'bagOff') ctx.cmd({ type: 'wear', bag: -1 });
     else if (act === 'pick') toast(ctx.cmd({ type: 'pickup', drop: Number(el.dataset.drop) }));
     else if (act === 'pickAll') for (const { drop } of ctx.sim.dropSystem.nearby(ctx.player, 4)) ctx.cmd({ type: 'pickup', drop: drop.id });
-    else if (this.creative.click(act, el, ctx) || this.craft.click(act, el, ctx) || this.dict.click(act, el)) {
+    else if (this.creative.click(act, el, ctx) || this.craft.click(act, el, ctx)) {
       /* 처리됨 */
     } else {
       const st = this.stations.find((s) => `st:${s.id}` === this.left);

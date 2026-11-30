@@ -155,7 +155,7 @@ describe('손과 액션바', () => {
   });
 });
 
-describe('줍기와 제작 시간', () => {
+describe('줍기와 바로 제작', () => {
   it('바닥 아이템은 명령으로 줍고, 멀면 못 줍고, 무게 한도까지만 든다', () => {
     const { sim, p, inv } = setup();
     const d = sim.spawnDrop(Item.Stone, 10, p.x, p.y + 1, p.z);
@@ -168,27 +168,7 @@ describe('줍기와 제작 시간', () => {
     expect(sim.apply(p, { type: 'pickup', drop: far.id }).ok).toBe(false);
   });
 
-  it('제작 시간을 켜면 시간이 걸리고, 움직이면 끊겨 재료가 그대로다', () => {
-    CONFIG.crafting.timed = true;
-    const { sim, p, inv } = setup();
-    inv.add(Item.GrassStalk, 3);
-    const r = RECIPES.find((x) => x.id === 'grass_rope')!;
-    expect(sim.apply(p, { type: 'craft', recipe: r.id }).ok).toBe(true);
-    for (let i = 0; i < 20; i++) sim.tick(0.05, [idle]);
-    expect(sim.crafting.jobOf(p)).toBeDefined();
-    expect(inv.count(Item.GrassRope)).toBe(0);
-    p.x += 2; // 자리를 벗어난다
-    sim.tick(0.05, [idle]);
-    expect(sim.crafting.jobOf(p)).toBeUndefined();
-    expect(inv.count(Item.GrassStalk)).toBe(3);
-    sim.apply(p, { type: 'craft', recipe: r.id });
-    for (let i = 0; i < 70; i++) sim.tick(0.05, [idle]);
-    expect(inv.count(Item.GrassRope)).toBe(1);
-    expect(inv.count(Item.GrassStalk)).toBe(0);
-    CONFIG.crafting.timed = false;
-  });
-
-  it('기본은 제작에 시간이 걸리지 않는다', () => {
+  it('제작은 시간이 걸리지 않고 바로 된다', () => {
     const { sim, p, inv } = setup();
     inv.add(Item.GrassStalk, 3);
     expect(sim.apply(p, { type: 'craft', recipe: 'grass_rope' }).ok).toBe(true);
