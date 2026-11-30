@@ -4,7 +4,9 @@
  * 출력은 순수 타입 배열이라 Three.js 없이 Worker/서버에서도 돌릴 수 있다.
  * 일반 블록은 solid, 물은 water 메시로 따로 나온다 (물은 반투명 재질을 쓴다).
  */
-import { BLOCK_INFO, BLOCK_LINEAR, Block, hexToLinear } from './blocks';
+import { BLOCK_INFO, Block } from './blocks';
+import { faceTile } from './blockTiles';
+import { ATLAS_COLS, ATLAS_ROWS, T_WHITE } from './tiles';
 import { BLOCK_FULL, BLOCK_JOIN, BLOCK_MODEL } from './blockmodels';
 import { CONFIG } from '../core/config';
 import { SEA_LEVEL, WATER_TOP, crackStage } from '../core/constants';
@@ -15,6 +17,8 @@ import { bakeGlow, lampsAround } from './lampLight';
 export interface MeshOut {
   positions: Float32Array;
   colors: Float32Array;
+  /** 정점마다 아틀라스 좌표 (고체 메시만, 물은 없다) */
+  uvs?: Float32Array;
   indices: Uint32Array;
   /** 정점마다 등불 빛 0~1 (고체 메시만). 밤에 셰이더가 쓴다 */
   glow?: Float32Array;
@@ -51,10 +55,23 @@ const AOD = FC.map((fc, f) => {
 });
 const FDELTA = NB.map(dl);
 
-const C_GRASS_TOP = hexToLinear(0x4f9a2c);
-const C_GRASS_SIDE = hexToLinear(0x6a8a35);
-const C_DIRT = hexToLinear(BLOCK_INFO[Block.Dirt].hex);
-const C_LOG_END = hexToLinear(0xb89a62);
+/** 타일 안 좌표(lu 오른쪽, lv 위쪽, 0~1) → 아틀라스 좌표. 가장자리 이웃 타일이 섞이지 않게 살짝 안쪽으로 모은다 */
+const EDGE = 0.002;
+const clampT = (t: number): number => Math.min(1 - EDGE, Math.max(EDGE, t));
+const atlasU = (tile: number, lu: number): number => ((tile % ATLAS_COLS) + clampT(lu)) / ATLAS_COLS;
+const atlasV = (tile: number, lv: number): number => (Math.floor(tile / ATLAS_COLS) + 1 - clampT(lv)) / ATLAS_ROWS;
+/** 블록 면 f 의 모서리(0/1 좌표 c)가 타일의 어디인가 */
+function faceUv(f: number, c: number[], out: number[]): void {
+  switch (f) {
+    case 0: out[0] = c[2]; out[1] = c[1]; break;
+    case 1: out[0] = 1 - c[2]; out[1] = c[1]; break;
+    case 2:
+    case 3: out[0] = c[0]; out[1] = c[2]; break;
+    case 4: out[0] = c[0]; out[1] = c[1]; break;
+    default: out[0] = 1 - c[0]; out[1] = c[1];
+  }
+}
+const fuv = [0, 0];
 
 const pad = new Uint8Array(18 * 18 * 18);
 const nbData: (Uint8Array | null)[] = new Array(27).fill(null);
@@ -77,49 +94,6 @@ function buildPad(world: World, c: Chunk): void {
       }
     }
   }
-}
-
-/** 블록 한 면의 색 → o[0..2] (선형 RGB). f 는 면 번호 (2 = 위, 3 = 아래) */
-function faceColor(id: number, wx: number, wy: number, wz: number, f: number, o: number[]): void {
-  const rnd = hash3(wx, wy, wz);
-  let r = BLOCK_LINEAR[id * 3], g = BLOCK_LINEAR[id * 3 + 1], b = BLOCK_LINEAR[id * 3 + 2];
-  let k = 1;
-  switch (id) {
-    case Block.Grass: {
-      const c = f === 2 ? C_GRASS_TOP : f === 3 ? C_DIRT : C_GRASS_SIDE;
-      [r, g, b] = c;
-      k = 0.85 + 0.3 * rnd;
-      break;
-    }
-    case Block.Log:
-    case Block.PineLog:
-    case Block.OakLog:
-      if (f === 2 || f === 3) [r, g, b] = C_LOG_END;
-      k = 0.85 + 0.25 * rnd;
-      break;
-    case Block.Planks:
-    case Block.PinePlanks:
-    case Block.OakPlanks:
-    case Block.BambooPlanks:
-      k = 0.85 + 0.12 * ((wx + wz) & 1) + 0.1 * rnd;
-      break;
-    case Block.Leaves:
-    case Block.PineLeaves:
-    case Block.OakLeaves:
-      k = 0.7 + 0.5 * rnd;
-      break;
-    case Block.Sail:
-      k = 0.92 + 0.08 * rnd;
-      break;
-    case Block.Stone:
-      k = 0.82 + 0.3 * rnd;
-      break;
-    default:
-      k = 0.88 + 0.2 * rnd;
-  }
-  o[0] = r * k;
-  o[1] = g * k;
-  o[2] = b * k;
 }
 
 /* 균열 무늬: 8×8 칸의 어두운 선. 변형 4가지 × 단계 1~3 (앞 단계를 포함하며 점점 늘어난다) */
@@ -156,7 +130,6 @@ const CRACK: Uint8Array[][] = [];
 const CRACK_DARK = [1, 0.94, 0.88, 0.82]; // 단계별 전체 어둡기
 const crackPos = [0, 0, 0];
 
-const tmpC = [0, 0, 0];
 const ao = [0, 0, 0, 0];
 
 /** hide: 그리지 않을 블록 표(id 로 찾는 0/1, 선박의 돛·풍향계처럼 따로 그리는 것). 이웃 면 가림 계산에서도 빈 칸으로 본다 */
@@ -166,7 +139,7 @@ export function meshChunk(world: World, c: Chunk, hide?: Uint8Array, underwaterT
   const d = c.data;
   const dmg = c.damage;
   const ox = c.cx * 16, oy = c.cy * 16, oz = c.cz * 16;
-  const P: number[] = [], Co: number[] = [], I: number[] = [];
+  const P: number[] = [], Co: number[] = [], I: number[] = [], U: number[] = [];
   const wP: number[] = [], wCo: number[] = [], wI: number[] = [];
   let nv = 0, wv = 0;
   const [wr, wg, wb] = CONFIG.render.waterColor;
@@ -201,7 +174,8 @@ export function meshChunk(world: World, c: Chunk, hide?: Uint8Array, underwaterT
         const stage = dmg ? crackStage(dmg[lx + (lz << 4) + (ly << 8)]) : 0;
         const crack = CRACK_DARK[stage];
 
-        // 모양 있는 블록(조타륜 등): 색 입힌 상자들로 그린다. 이웃을 가리지 않고 AO 도 없다
+        // 모양 있는 블록(조타륜 등): 타일을 입힌 상자들로 그린다. 이웃을 가리지 않고 AO 도 없다.
+        // 상자 면의 그림은 블록 안 좌표(1/16 칸)를 그대로 타일 좌표로 쓴다 (이어 붙은 상자가 무늬가 이어진다)
         const model = BLOCK_MODEL[id];
         if (model) {
           const jit = (0.94 + 0.12 * hash3(wx, wy, wz)) * crack;
@@ -211,9 +185,20 @@ export function meshChunk(world: World, c: Chunk, hide?: Uint8Array, underwaterT
             for (let f = 0; f < 6; f++) {
               const fc = FC[f];
               const k = SH[f] * jit;
+              const tile = b.tiles[f];
+              // 칸 밖으로 튀어나온 상자(큰 바퀴)는 면의 왼쪽 아래를 타일 원점으로 삼는다
+              const an = f >> 1; // 0 x, 1 y, 2 z
+              const ua = an === 0 ? 2 : 0, va = an === 1 ? 2 : 1; // 면의 가로(u)·세로(v)에 쓰는 좌표 축
+              const lo = [b.x0, b.y0, b.z0], hi = [b.x1, b.y1, b.z1];
+              const offU = lo[ua] < 0 || hi[ua] > 16 ? lo[ua] : 0, offV = lo[va] < 0 || hi[va] > 16 ? lo[va] : 0;
               for (let v = 0; v < 4; v++) {
-                P.push(lx + (fc[v][0] ? b.x1 : b.x0) / 16, ly + (fc[v][1] ? b.y1 : b.y0) / 16, lz + (fc[v][2] ? b.z1 : b.z0) / 16);
-                Co.push(b.rgb[0] * k, b.rgb[1] * k, b.rgb[2] * k);
+                const qx = fc[v][0] ? b.x1 : b.x0, qy = fc[v][1] ? b.y1 : b.y0, qz = fc[v][2] ? b.z1 : b.z0;
+                P.push(lx + qx / 16, ly + qy / 16, lz + qz / 16);
+                Co.push(k, k, k);
+                const q = [qx, qy, qz];
+                let lu = (q[ua] - offU) / 16;
+                if (f === 1 || f === 5) lu = 1 - lu;
+                U.push(atlasU(tile, lu), atlasV(tile, (q[va] - offV) / 16));
               }
               I.push(nv, nv + 1, nv + 2, nv, nv + 2, nv + 3);
               nv += 4;
@@ -223,16 +208,12 @@ export function meshChunk(world: World, c: Chunk, hide?: Uint8Array, underwaterT
         }
         for (let f = 0; f < 6; f++) {
           if (BLOCK_FULL[pad[pi + FDELTA[f]]]) continue;
-          faceColor(id, wx, wy, wz, f, tmpC);
-          if (crack < 1) {
-            tmpC[0] *= crack;
-            tmpC[1] *= crack;
-            tmpC[2] *= crack;
-          }
+          // 물속 깊이 4.5 칸 아래의 면은 무늬를 빼고 물 색 한 가지로 칠한다 (반투명 물 너머로 해저의 무늬가 비치지 않게)
+          const tile = underwaterTint && SEA_LEVEL - (oy + ly + 0.5) > 4.5 ? T_WHITE : faceTile(id, f, wx, wy, wz);
           const fc = FC[f];
           const aod = AOD[f];
           for (let v = 0; v < 4; v++) {
-            let k = 1;
+            let k = crack;
             if (emissive) ao[v] = 3;
             else {
               const t = aod[v];
@@ -240,15 +221,17 @@ export function meshChunk(world: World, c: Chunk, hide?: Uint8Array, underwaterT
               const s2 = BLOCK_FULL[pad[pi + t[1]]];
               const cr = BLOCK_FULL[pad[pi + t[2]]];
               ao[v] = s1 && s2 ? 0 : 3 - (s1 + s2 + cr);
-              k = SH[f] * AOF[ao[v]];
+              k = SH[f] * AOF[ao[v]] * crack;
             }
             P.push(lx + fc[v][0], ly + fc[v][1], lz + fc[v][2]);
             // 물속 깊이만큼 수면 색으로 물들인다: 반투명 물 너머로 해저가 선명하게 비치지 않게 (깊을수록 물과 같은 색)
             const dep = underwaterTint ? SEA_LEVEL - (oy + ly + fc[v][1]) : 0;
             if (dep > 0) {
               const m = Math.min(0.97, 1 - Math.exp(-dep * 0.16));
-              Co.push(tmpC[0] * k + (wr * 0.95 - tmpC[0] * k) * m, tmpC[1] * k + (wg * 0.95 - tmpC[1] * k) * m, tmpC[2] * k + (wb * 0.95 - tmpC[2] * k) * m);
-            } else Co.push(tmpC[0] * k, tmpC[1] * k, tmpC[2] * k);
+              Co.push(k + (wr * 0.95 - k) * m, k + (wg * 0.95 - k) * m, k + (wb * 0.95 - k) * m);
+            } else Co.push(k, k, k);
+            faceUv(f, fc[v], fuv);
+            U.push(atlasU(tile, fuv[0]), atlasV(tile, fuv[1]));
           }
           // 대각선을 AO 가 자연스러운 쪽으로 뒤집는다
           if (ao[0] + ao[2] > ao[1] + ao[3]) I.push(nv, nv + 1, nv + 2, nv, nv + 2, nv + 3);
@@ -272,7 +255,8 @@ export function meshChunk(world: World, c: Chunk, hide?: Uint8Array, underwaterT
                 crackPos[pa] = (i + ca) / 8;
                 crackPos[pb] = (j + cb) / 8;
                 P.push(lx + crackPos[0], ly + crackPos[1], lz + crackPos[2]);
-                Co.push(tmpC[0] * dk, tmpC[1] * dk, tmpC[2] * dk);
+                Co.push(dk, dk, dk);
+                U.push(atlasU(T_WHITE, 0.5), atlasV(T_WHITE, 0.5));
               }
               if (pos) I.push(nv, nv + 1, nv + 2, nv, nv + 2, nv + 3);
               else I.push(nv, nv + 2, nv + 1, nv, nv + 3, nv + 2);
@@ -282,9 +266,9 @@ export function meshChunk(world: World, c: Chunk, hide?: Uint8Array, underwaterT
         }
       }
 
-  const out = (p: number[], co: number[], i: number[]): MeshOut | null =>
-    i.length ? { positions: new Float32Array(p), colors: new Float32Array(co), indices: new Uint32Array(i) } : null;
-  const solid = out(P, Co, I);
+  const out = (p: number[], co: number[], i: number[], uv?: number[]): MeshOut | null =>
+    i.length ? { positions: new Float32Array(p), colors: new Float32Array(co), indices: new Uint32Array(i), uvs: uv ? new Float32Array(uv) : undefined } : null;
+  const solid = out(P, Co, I, U);
   if (solid) solid.glow = bakeGlow(solid.positions, lampsAround(world, c), ox, oy, oz);
   return { solid, water: out(wP, wCo, wI) };
 }

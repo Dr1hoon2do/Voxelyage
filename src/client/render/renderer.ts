@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { BLOCK_LINEAR, Block } from '../../shared/world/blocks';
 import { CONFIG } from '../../shared/core/config';
 import { SEA_LEVEL } from '../../shared/core/constants';
+import { buildAtlasTexture } from './atlas';
 import { installSceneLight, markGlow, markUnlit } from './lighting';
 
 const lin = (c: [number, number, number]) => new THREE.Color().setRGB(c[0], c[1], c[2]);
@@ -50,7 +51,7 @@ export class GameRenderer {
     this.scene.fog = new THREE.Fog(this.sky.getHex(), 40, 90);
 
     this.materials = {
-      solid: markGlow(new THREE.MeshBasicMaterial({ vertexColors: true })),
+      solid: markGlow(new THREE.MeshBasicMaterial({ vertexColors: true, map: buildAtlasTexture() })),
       water: new THREE.MeshBasicMaterial({
         vertexColors: true,
         transparent: true,

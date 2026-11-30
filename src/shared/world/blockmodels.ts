@@ -8,6 +8,7 @@
  * 모델이 있는 블록은 이웃의 면을 가리지 않는다(BLOCK_FULL 이 아니다). 그래서 작은 받침 주변에서도 바닥이 보인다.
  */
 import { BLOCK_BASE, BLOCK_SOLID, Block, hexToLinear } from './blocks';
+import { patternTile, type Pattern } from './tiles';
 import { WHEEL_SPEC, WOODS, cartBlockId, handleBlockId, rampBlockId, shade, wheelBlockId } from './woods';
 
 /** 방향. 선박 로컬에서는 N = 선수(-z), E = 우현(+x), S = 선미(+z), W = 좌현(-x) */
@@ -78,17 +79,25 @@ export interface ModelBox {
   x1: number;
   y1: number;
   z1: number;
-  /** 선형 RGB */
+  /** 선형 RGB (아이콘 평균색 등에 쓴다) */
   rgb: [number, number, number];
+  /** 면마다 그리는 16x16 타일 (0 +x, 1 -x, 2 +y, 3 -y, 4 +z, 5 -z). 면마다 다르게 칠할 수 있다 */
+  tiles: [number, number, number, number, number, number];
   /** 이 상자는 벽이다: 이 면(0 +x, 1 -x, 4 +z, 5 -z)의 이웃이 BLOCK_JOIN 블록이면 그리지 않는다 (이어 붙은 칸 사이가 트인다) */
   join?: number;
   /** 이 상자는 바로 위 칸이 같은 블록(겹쳐 자란 풀)일 때만 그린다: 아래 칸의 줄기가 위 칸으로 이어지게 */
   stack?: boolean;
 }
 
-const box = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, hex: number): ModelBox => ({
-  x0, y0, z0, x1, y1, z1, rgb: hexToLinear(hex),
-});
+/**
+ * 상자 하나. hex 와 무늬(pattern)로 16x16 타일을 만들고, faces 로 위·아래·옆면만 다른 색으로 칠할 수 있다.
+ * 같은 색과 무늬는 같은 타일이다.
+ */
+const box = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, hex: number, pattern: Pattern = 'plain', faces: { top?: number; bottom?: number; side?: number } = {}): ModelBox => {
+  const t = (c: number | undefined) => patternTile(pattern, c ?? hex);
+  const side = t(faces.side);
+  return { x0, y0, z0, x1, y1, z1, rgb: hexToLinear(hex), tiles: [side, side, t(faces.top), t(faces.bottom), side, side] };
+};
 
 /** 칸 중심 (8, 8) 을 축으로 위에서 보아 시계 방향 90° × turns */
 function rotateModel(boxes: ModelBox[], turns: number): ModelBox[] {
@@ -116,13 +125,13 @@ const PEG = 0xb98a4a;
  */
 function helmModel(): ModelBox[] {
   const boxes: ModelBox[] = [];
-  boxes.push(box(3, 0, 5, 13, 2, 13, DARK)); // 받침판
-  boxes.push(box(6.5, 2, 7.5, 9.5, 8.6, 11.5, DARK)); // 기둥
+  boxes.push(box(3, 0, 5, 13, 2, 13, DARK, 'wood')); // 받침판
+  boxes.push(box(6.5, 2, 7.5, 9.5, 8.6, 11.5, DARK, 'grain')); // 기둥
   const c = 1.4; // 바퀴 격자 크기
   const cx = 8, cy = 9.6;
   const z0 = 9.2, z1 = 10.8; // 바퀴 두께 (남쪽 면 쪽이 조타수를 향한다)
-  const cell = (i: number, j: number, hex: number, half = c / 2, zz0 = z0, zz1 = z1) =>
-    boxes.push(box(cx + c * i - half, cy + c * j - half, zz0, cx + c * i + half, cy + c * j + half, zz1, hex));
+  const cell = (i: number, j: number, hex: number, half = c / 2, zz0 = z0, zz1 = z1, pattern: Pattern = 'grain') =>
+    boxes.push(box(cx + c * i - half, cy + c * j - half, zz0, cx + c * i + half, cy + c * j + half, zz1, hex, pattern));
   for (let i = -3; i <= 3; i++) {
     for (let j = -3; j <= 3; j++) {
       const d = Math.hypot(i, j);
@@ -130,8 +139,8 @@ function helmModel(): ModelBox[] {
       else if (d > 0 && d < 2.4 && (i === 0 || j === 0 || Math.abs(i) === Math.abs(j))) cell(i, j, WOOD, c * 0.4); // 살대
     }
   }
-  cell(0, 0, BRASS, 1.1, 8.4, 11.6); // 중심축
-  for (const [i, j] of [[4, 0], [-4, 0], [0, 4], [0, -4], [3, 3], [-3, 3], [3, -3], [-3, -3]]) cell(i, j, PEG, 0.5, 9.4, 10.6); // 손잡이
+  cell(0, 0, BRASS, 1.1, 8.4, 11.6, 'metal'); // 중심축
+  for (const [i, j] of [[4, 0], [-4, 0], [0, 4], [0, -4], [3, 3], [-3, 3], [3, -3], [-3, -3]]) cell(i, j, PEG, 0.5, 9.4, 10.6, 'plain'); // 손잡이
   return boxes;
 }
 
@@ -139,10 +148,10 @@ function helmModel(): ModelBox[] {
 function cannonModel(): ModelBox[] {
   const IRON = 0x2a2d33, IRON2 = 0x3b3f47;
   return [
-    box(3, 0, 3, 13, 2.5, 14, 0x5a3b1f), // 받침 수레
-    box(2, 0, 4, 3.4, 4.2, 8, 0x3d2813), box(12.6, 0, 4, 14, 4.2, 8, 0x3d2813), // 바퀴
-    box(5, 3.2, 1.5, 11, 9, 14.5, IRON), // 포신
-    box(5.6, 9, 3, 10.4, 10, 12, IRON2), // 포신 윗면 띠
+    box(3, 0, 3, 13, 2.5, 14, 0x5a3b1f, 'wood'), // 받침 수레
+    box(2, 0, 4, 3.4, 4.2, 8, 0x3d2813, 'wood'), box(12.6, 0, 4, 14, 4.2, 8, 0x3d2813, 'wood'), // 바퀴
+    box(5, 3.2, 1.5, 11, 9, 14.5, IRON, 'metal'), // 포신
+    box(5.6, 9, 3, 10.4, 10, 12, IRON2, 'metal'), // 포신 윗면 띠
     box(6.4, 4.2, 0.4, 9.6, 7.8, 1.5, IRON2), // 포구
     box(6.8, 9, 12.5, 9.2, 10.4, 14.5, IRON2), // 포미 고리
   ];
@@ -169,7 +178,7 @@ function bladesModel(hexes: number[], tall: number, flowers = false, stacks = fa
 
 /** 대나무: 굵기 3/16 칸(약 20cm 안쪽)의 가는 초록 줄기에 마디 띠. 칸 한가운데 서 있다 */
 function bambooModel(): ModelBox[] {
-  const boxes: ModelBox[] = [box(6.5, 0, 6.5, 9.5, 16, 9.5, 0x7fae3c)];
+  const boxes: ModelBox[] = [box(6.5, 0, 6.5, 9.5, 16, 9.5, 0x7fae3c, 'grain')];
   for (const y of [3, 7.5, 12]) boxes.push(box(6.1, y, 6.1, 9.9, y + 0.8, 9.9, 0x5a8a2a)); // 마디
   boxes.push(box(8.3, 12.8, 9.5, 8.9, 15.4, 11.5, 0x8fbd4a)); // 곁가지 잎 한 쪽
   return boxes;
@@ -178,20 +187,20 @@ function bambooModel(): ModelBox[] {
 /** 나무 물통: 둥글게 깎은 통(12 x 14 x 12)에 쇠테 두 줄과 열린 윗면의 물 */
 function barrelModel(): ModelBox[] {
   return [
-    box(3, 0, 3, 13, 14, 13, 0x8a6035),
-    box(2.4, 0, 4, 13.6, 14, 12, 0x8a6035),
-    box(4, 0, 2.4, 12, 14, 13.6, 0x8a6035),
-    box(2.2, 3, 3.5, 13.8, 4, 12.5, 0x4a4a50), box(3.5, 3, 2.2, 12.5, 4, 13.8, 0x4a4a50),
-    box(2.2, 10, 3.5, 13.8, 11, 12.5, 0x4a4a50), box(3.5, 10, 2.2, 12.5, 11, 13.8, 0x4a4a50),
+    box(3, 0, 3, 13, 14, 13, 0x8a6035, 'grain'),
+    box(2.4, 0, 4, 13.6, 14, 12, 0x8a6035, 'grain'),
+    box(4, 0, 2.4, 12, 14, 13.6, 0x8a6035, 'grain'),
+    box(2.2, 3, 3.5, 13.8, 4, 12.5, 0x4a4a50, 'metal'), box(3.5, 3, 2.2, 12.5, 4, 13.8, 0x4a4a50, 'metal'),
+    box(2.2, 10, 3.5, 13.8, 11, 12.5, 0x4a4a50, 'metal'), box(3.5, 10, 2.2, 12.5, 11, 13.8, 0x4a4a50, 'metal'),
   ];
 }
 
 /** 빗물받이: 넓고 얕은 나무 쟁반(14 x 6 x 14) — 위로 열려 비를 받는다 */
 function catcherModel(): ModelBox[] {
   return [
-    box(1, 0, 1, 15, 1.5, 15, 0x7a5a38),
-    box(1, 1.5, 1, 15, 6, 2.5, 0x9a7448), box(1, 1.5, 13.5, 15, 6, 15, 0x9a7448),
-    box(1, 1.5, 2.5, 2.5, 6, 13.5, 0x9a7448), box(13.5, 1.5, 2.5, 15, 6, 13.5, 0x9a7448),
+    box(1, 0, 1, 15, 1.5, 15, 0x7a5a38, 'wood'),
+    box(1, 1.5, 1, 15, 6, 2.5, 0x9a7448, 'wood'), box(1, 1.5, 13.5, 15, 6, 15, 0x9a7448, 'wood'),
+    box(1, 1.5, 2.5, 2.5, 6, 13.5, 0x9a7448, 'wood'), box(13.5, 1.5, 2.5, 15, 6, 13.5, 0x9a7448, 'wood'),
   ];
 }
 
@@ -209,10 +218,10 @@ function distillerModel(): ModelBox[] {
 /** 상자: 나무 상자(위가 열림). 바닥판이 칸 맨 아래까지 닿는다. 바퀴가 달리면 바퀴가 땅에서 띄워 준다 */
 function cartBoxModel(color: number): ModelBox[] {
   const W = color, D = shade(color, 0.76);
-  const wall = (x0: number, z0: number, x1: number, z1: number, join: number): ModelBox => ({ ...box(x0, 4, z0, x1, 16, z1, W), join });
+  const wall = (x0: number, z0: number, x1: number, z1: number, join: number): ModelBox => ({ ...box(x0, 4, z0, x1, 16, z1, W, 'wood'), join });
   return [
-    box(0, 0, 0, 16, 4, 16, D), // 바닥판 (칸 맨 아래까지). 칸 크기는 기본 블록과 같고 위만 뚫려 있다
-    box(0, 4, 0, 2, 16, 2, W), box(14, 4, 0, 16, 16, 2, W), box(0, 4, 14, 2, 16, 16, W), box(14, 4, 14, 16, 16, 16, W), // 네 모서리 기둥
+    box(0, 0, 0, 16, 4, 16, D, 'wood', { top: shade(D, 0.9) }), // 바닥판 (칸 맨 아래까지). 칸 크기는 기본 블록과 같고 위만 뚫려 있다
+    box(0, 4, 0, 2, 16, 2, W, 'grain'), box(14, 4, 0, 16, 16, 2, W, 'grain'), box(0, 4, 14, 2, 16, 16, W, 'grain'), box(14, 4, 14, 16, 16, 16, W, 'grain'), // 네 모서리 기둥
     wall(14, 2, 16, 14, 0), wall(0, 2, 2, 14, 1), wall(2, 14, 14, 16, 4), wall(2, 0, 14, 2, 5), // 벽: +x, -x, +z, -z
   ];
 }
@@ -231,19 +240,19 @@ function cartWheelModel(color: number, size: number): ModelBox[] {
   for (let k = 0; k < n; k++) {
     const a = (k / n) * Math.PI * 2;
     const px = cx + Math.cos(a) * (R - t), py = cy + Math.sin(a) * (R - t);
-    out.push(box(px - t, py - t, z0, px + t, py + t, z1, rim)); // 테두리
+    out.push(box(px - t, py - t, z0, px + t, py + t, z1, rim, 'grain')); // 테두리
   }
-  out.push(box(cx - 1.2, cy - 1.2, z0 - 1, cx + 1.2, cy + 1.2, z1, hub)); // 축
+  out.push(box(cx - 1.2, cy - 1.2, z0 - 1, cx + 1.2, cy + 1.2, z1, hub, 'metal')); // 축
   const L = R - t * 1.6;
-  out.push(box(cx - L, cy - 0.6, z0 + 0.5, cx + L, cy + 0.6, z1 - 0.5, hub)); // 살대
-  out.push(box(cx - 0.6, cy - L, z0 + 0.5, cx + 0.6, cy + L, z1 - 0.5, hub));
+  out.push(box(cx - L, cy - 0.6, z0 + 0.5, cx + L, cy + 0.6, z1 - 0.5, hub, 'grain')); // 살대
+  out.push(box(cx - 0.6, cy - L, z0 + 0.5, cx + 0.6, cy + L, z1 - 0.5, hub, 'grain'));
   return out;
 }
 
 /** 경사 블록(북향): 북쪽(-z)으로 갈수록 높아지는 쐐기. 계단 8단으로 그린다 (충돌은 매끈한 쐐기 BLOCK_HULL) */
 function rampModel(color: number): ModelBox[] {
   const out: ModelBox[] = [];
-  for (let i = 0; i < 8; i++) out.push(box(0, 0, 14 - 2 * i, 16, 2 * (i + 1), 16 - 2 * i, i % 2 ? shade(color, 0.93) : color));
+  for (let i = 0; i < 8; i++) out.push(box(0, 0, 14 - 2 * i, 16, 2 * (i + 1), 16 - 2 * i, i % 2 ? shade(color, 0.93) : color, 'wood'));
   return out;
 }
 
@@ -251,8 +260,8 @@ function rampModel(color: number): ModelBox[] {
 function cartHandleModel(color: number): ModelBox[] {
   const W = shade(color, 0.85), D = shade(color, 0.7);
   return [
-    box(2, 8.5, 5, 4, 10.5, 16, W), box(12, 8.5, 5, 14, 10.5, 16, W), // 벽에서 나온 두 팔
-    box(2, 8, 3.5, 14, 11, 5.5, D), // 쥐는 막대
+    box(2, 8.5, 5, 4, 10.5, 16, W, 'grain'), box(12, 8.5, 5, 14, 10.5, 16, W, 'grain'), // 벽에서 나온 두 팔
+    box(2, 8, 3.5, 14, 11, 5.5, D, 'grain'), // 쥐는 막대
   ];
 }
 
