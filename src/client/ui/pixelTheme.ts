@@ -192,16 +192,13 @@ body.creative #vitals { display: none; }
 #tip[hidden] { display: none; }
 /* 검색, 보기 전환 */
 #invTools { display: flex; gap: 6px; align-items: center; flex: none; }
-#invTools input { flex: 1; min-width: 0; background: #11141c; color: var(--text); border: 2px solid var(--line); padding: 7px 8px; box-shadow: inset 2px 2px 0 #06070b; border-radius: 0; user-select: text; -webkit-user-select: text; }
-#invTools input:focus { outline: none; border-color: var(--accent); }
 #invTools .mini { flex: none; padding: 7px 10px; }
-/* 제작 화면 */
+/* 제작 화면, 거래, 작업대 */
+.pricebadge { position: absolute; left: 2px; top: 1px; color: var(--gold); text-shadow: 1px 1px 0 #000; font-weight: 700; line-height: 1; pointer-events: none; }
 .chipbar2 { display: flex; flex-wrap: wrap; gap: 4px; }
 #ctxTools { display: flex; gap: 6px; align-items: center; flex: none; }
 #ctxTools[hidden] { display: none; }
-#ctxTools input { flex: 1; min-width: 0; background: #11141c; color: var(--text); border: 2px solid var(--line); padding: 7px 8px; box-shadow: inset 2px 2px 0 #06070b; border-radius: 0; user-select: text; -webkit-user-select: text; }
-#ctxTools input:focus { outline: none; border-color: var(--accent); }
-#ctxTools .chip { flex: none; }
+#ctxTools .chip { flex: 1; }
 .craftlist .hint { color: var(--mist); padding: 6px 2px; }
 .rdetail { display: flex; flex-direction: column; gap: 8px; padding: 8px; background: var(--panel); border: 2px solid var(--line); box-shadow: inset 2px 2px 0 var(--hi), inset -2px -2px 0 var(--lo); flex: none; }
 .rdetail .dhead { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; } .rdetail .dhead b { flex: 1 1 auto; min-width: 0; } .rdetail .dhead small { color: var(--mist); }

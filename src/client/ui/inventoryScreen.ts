@@ -16,7 +16,6 @@ import { StationPanel, nearbyStations, type StationEntry } from './stationPanel'
 import { ITEM_CATS } from '../../shared/gameplay/itemCategories';
 import { CAT_NAME, fmtKg, itemCat, itemTip, type ItemCat } from './itemInfo';
 import { cellHtml, tipAttr } from './itemCell';
-import { matches } from './search';
 import { iconImg, toolIconOpts } from './itemIconUi';
 import { esc, type InvContext } from './invContext';
 
@@ -59,7 +58,6 @@ export class InventoryScreen {
   private filter = 'all';
   private sort: Sort = (store.get('sort') as Sort) in SORT_NAME ? (store.get('sort') as Sort) : 'cat';
   private view: 'grid' | 'list' = store.get('view') === 'list' ? 'list' : 'grid';
-  private query = '';
   private favs = new Set<number>(JSON.parse(store.get('favs') ?? '[]') as number[]);
   private open_: string | null = null; // 눌러서 고른 아이템의 키 (상세 칸에 행동 단추가 뜬다)
   private inited = false;
@@ -83,19 +81,11 @@ export class InventoryScreen {
       this.select(row.dataset.key!);
       this.render();
     });
-    $('ctxSearch').addEventListener('input', (e) => {
-      this.craft.query = this.creative.query = (e.target as HTMLInputElement).value;
-      this.render();
-    });
     $('ctxOnly').addEventListener('click', () => {
       this.craft.only = !this.craft.only;
       this.render();
     });
-    $('invSearch').addEventListener('input', (e) => {
-      this.query = (e.target as HTMLInputElement).value;
-      this.open_ = null;
-      this.render();
-    });
+
     $('btnInvClose').addEventListener('click', () => this.onClose());
     // 손가락(마우스)을 누르고 있는 동안에는 다시 그리지 않는다: 누른 단추가 사라지면 눌림이 사라진다
     root.addEventListener('pointerdown', () => (this.pressing = true), true);
@@ -171,10 +161,9 @@ export class InventoryScreen {
     else leftHtml = this.equipHtml(ctx);
     this.put('left', 'ctxBody', leftHtml);
     // 제작 화면에서만 위에 검색과 "만들 수 있는 것만" 이 보인다
-    $('ctxTools').hidden = !(this.left === 'creative' || (this.left === 'craft' && this.craft.sub !== '도구 만들기'));
-    $('ctxOnly').hidden = this.left === 'creative';
-    $('ctxSearch').setAttribute('placeholder', this.left === 'creative' ? '아이템 검색 (초성도 됩니다)' : '만들 것 검색 (초성도 됩니다)');
+    $('ctxTools').hidden = !(this.left === 'craft' && this.craft.sub !== '도구 만들기');
     $('ctxOnly').classList.toggle('on', this.craft.only);
+    $('ctxOnly').textContent = this.craft.only ? '전체 보기' : '만들 수 있는 것만 보기';
     // 오른쪽 칩과 정렬, 목록
     this.put('filt', 'invFilters', FILTERS.map((f) => this.chip('filter', 'filter', f.id, f.name)).join(''));
     $('btnSort').textContent = SORT_NAME[this.sort];
@@ -200,7 +189,7 @@ export class InventoryScreen {
     const { sim, player } = ctx;
     const inv = sim.inventoryOf(player);
     const hour = inv.clock?.hourStamp ?? null;
-    const keys = inv.allKeys().filter((k) => inv.count(k) > 0 && (this.filter === 'all' || itemCat(k) === (this.filter as ItemCat)) && matches(ITEMS[baseOf(k)]?.name ?? '', this.query));
+    const keys = inv.allKeys().filter((k) => inv.count(k) > 0 && (this.filter === 'all' || itemCat(k) === (this.filter as ItemCat)));
     for (const k of keys) if (!firstSeen.has(k)) firstSeen.set(k, ++seq);
     const used = (k: number) => inv.slotOf(k) !== null;
     const fav = (k: number) => this.favs.has(baseOf(k));
@@ -237,7 +226,7 @@ export class InventoryScreen {
       }
     }
     flush();
-    return out.join('') || `<div class="iempty">${this.query ? '찾는 아이템이 없다' : '비어 있다'}</div>`;
+    return out.join('') || `<div class="iempty">비어 있다</div>`;
   }
 
   private itemCell(ctx: InvContext, key: number, n: number): string {

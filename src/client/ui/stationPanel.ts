@@ -3,8 +3,7 @@ import { formatAmount, isWeightUnit } from '../../shared/gameplay/units';
 import { targetToRef } from '../../shared/protocol';
 import type { Place } from '../../shared/systems/blockStates';
 import { fmtKg, itemTip } from './itemInfo';
-import { tipAttr } from './itemCell';
-import { iconImg } from './itemIconUi';
+import { cellHtml } from './itemCell';
 import { esc, type InvContext } from './invContext';
 
 export interface StationEntry {
@@ -33,6 +32,12 @@ export class StationPanel {
       if (r.text) ctx.toast(r.text, r.ok ? 'good' : 'warn');
       return true;
     }
+    if (act === 'stTakeAll') {
+      const v = ctx.sim.blockStates.view(ctx.player, st.place);
+      const slot = v?.slots.find((s) => s.name === el.dataset.slot);
+      for (const it of slot?.items ?? []) ctx.cmd({ type: 'transfer', target: ref, slot: slot!.name, item: it.key, n: ALL, dir: 'out' });
+      return true;
+    }
     if (act === 'stPut' || act === 'stTake') {
       const key = Number(el.dataset.item);
       const n = el.dataset.n === 'all' ? ALL : Number(el.dataset.n);
@@ -48,18 +53,16 @@ export class StationPanel {
     if (!view) return '<div class="iempty">너무 멀어졌다</div>';
     const top = (view.status ? `<div class="cstatus">${esc(view.status)}</div>` : '') +
       (view.actions.length ? `<div class="cacts">${view.actions.map((a) => `<button class="mini" data-act="stDo" data-do="${a.id}" ${a.why ? 'disabled' : ''}>${a.label}</button>${a.why ? `<small class="why">${esc(a.why)}</small>` : ''}`).join('')}</div>` : '');
-    const row = (it: { key: number; label: string; n: number }, slot: string, act: 'stPut' | 'stTake') => {
-      const step = STEP(it.key);
-      const stepText = step === 1 ? '1' : formatAmount(it.key, step);
-      return `<div class="ir" ${tipAttr(itemTip(ctx.sim, it.key, it.n))}>${iconImg(it.key)}<div class="nm"><b>${esc(it.label)}</b></div><div class="qty">${formatAmount(it.key, it.n)}</div><div class="wt">${fmtKg(ctx.sim.inventoryOf(ctx.player).keyMass(it.key) * it.n)} kg</div><button class="mini" data-act="${act}" data-slot="${slot}" data-item="${it.key}" data-n="${step}">${act === 'stPut' ? '넣기' : '꺼내기'} ${stepText}</button><button class="mini" data-act="${act}" data-slot="${slot}" data-item="${it.key}" data-n="all" ${it.n > step ? '' : 'disabled'}>전부</button></div>`;
-    };
+    // 안에 든 것은 공용 아이템 칸으로: 누르면 한 번에 step 만큼 꺼낸다. 칸마다 전부 꺼내기 단추가 있다
+    const cell = (it: { key: number; label: string; n: number }, slot: string) =>
+      cellHtml({ key: it.key, qty: it.n > 1 ? formatAmount(it.key, it.n) : '', act: 'stTake', attrs: `data-slot="${slot}" data-item="${it.key}" data-n="${STEP(it.key)}"`, tip: `${itemTip(ctx.sim, it.key, it.n)}\n\n누르면 ${STEP(it.key) === 1 ? '1개' : formatAmount(it.key, STEP(it.key))}를 꺼낸다` });
     const slots = view.slots
       .map((s) => {
-        const inside = s.items.length ? s.items.map((i) => row(i, s.name, 'stTake')).join('') : '<div class="iempty">비어 있음</div>';
+        const inside = s.items.length ? `<div class="cells">${s.items.map((i) => cell(i, s.name)).join('')}</div><div class="cacts"><button class="mini" data-act="stTakeAll" data-slot="${s.name}">전부 꺼내기</button></div>` : '<div class="iempty">비어 있음</div>';
         return `<div class="sect"><div class="shead"><b>${s.label}</b><span>${fmtKg(s.used)} / ${fmtKg(s.capacity)} kg</span></div>${inside}</div>`;
       })
       .join('');
-    return `<div class="sect"><div class="shead"><b>${st.title}</b><span>${st.dist.toFixed(1)}m</span></div>${top}</div>${slots}<small class="note">오른쪽 인벤토리에서 아이템을 눌러 펼친 뒤 "넣기"를 누르면 들어간다</small>`;
+    return `<div class="sect"><div class="shead"><b>${st.title}</b><span>${st.dist.toFixed(1)}m</span></div>${top}</div>${slots}<small class="note">오른쪽 인벤토리에서 아이템을 눌러 고른 뒤 아래 "넣기"를 누르면 들어간다. 안에 든 칸을 누르면 꺼낸다</small>`;
   }
 
   /** 이 작업대가 열려 있을 때, 내 아이템 key 를 넣을 수 있는 칸들 (오른쪽 목록의 행동 단추용) */

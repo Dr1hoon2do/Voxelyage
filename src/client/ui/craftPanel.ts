@@ -10,7 +10,6 @@ import { PARTS, PART_SLOTS, PART_SLOT_NAME, TOOL_KINDS, computeToolStats, type P
 import { fmtKg } from './itemInfo';
 import { iconImg } from './itemIconUi';
 import { cellHtml } from './itemCell';
-import { matches } from './search';
 import type { InvContext } from './invContext';
 
 const STATION_NAME: Record<string, string> = { stove: '화덕', forge: '대장간' };
@@ -28,8 +27,7 @@ function contrib(slot: PartSlot, item: number, kind: ToolKind): string {
 
 export class CraftPanel {
   sub: string = '전체';
-  /** 검색어와 "만들 수 있는 것만" (가방 화면의 위쪽 검색 칸이 정한다) */
-  query = '';
+  /** "만들 수 있는 것만 보기" (가방 화면의 위쪽 단추가 정한다) */
   only = false;
   /** 고른 레시피(묶음이면 묶음 id, 아니면 레시피 id) */
   private sel: string | null = null;
@@ -94,11 +92,10 @@ export class CraftPanel {
       const members = gid ? list.filter((x) => x.group?.id === gid) : null;
       const chosen = members ? members.find((x) => x.id === this.groupSel[gid!]) ?? members.find((x) => sim.canCraftNow(player, x).ok) ?? members[0] : r;
       const ok = members ? members.some((x) => sim.canCraftNow(player, x).ok) : sim.canCraftNow(player, r).ok;
-      if (this.query && !matches(ITEMS[chosen.output[0]].name, this.query) && !matches(r.group ? r.group.name : r.name, this.query)) continue;
       if (this.only && !ok) continue;
       entries.push({ id: gid ?? r.id, rep: chosen, members, ok });
     }
-    if (!entries.length) return `<div class="iempty">${this.only ? '지금 만들 수 있는 것이 없다' : '찾는 레시피가 없다'}</div>`;
+    if (!entries.length) return `<div class="iempty">${this.only ? '지금 만들 수 있는 것이 없다' : '만들 수 있는 레시피가 없다'}</div>`;
     const cells = entries
       .map((e) => cellHtml({ key: e.rep.output[0], qty: e.rep.output[1] > 1 ? `×${e.rep.output[1]}` : '', dim: !e.ok, sel: this.sel === e.id, act: 'recipeSel', attrs: `data-sel="${e.id}"`, tip: `${e.members ? e.rep.group!.name : e.rep.name}${e.ok ? '' : '\n재료나 도구가 모자란다'}` }))
       .join('');

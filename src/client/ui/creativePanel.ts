@@ -1,13 +1,11 @@
 /**
  * 크리에이티브 모드의 왼쪽 칸: 모든 아이템을 격자로 보여 주고 눌러서 받는다. 시간과 날씨도 여기서 바꾼다.
- * 위쪽 검색 칸(가방 화면의 ctxSearch)이 이름을 거른다.
  */
 import { ITEMS } from '../../shared/gameplay/items';
 import { ITEM_CATS } from '../../shared/gameplay/itemCategories';
 import { isWeightUnit } from '../../shared/gameplay/units';
 import { cellHtml } from './itemCell';
 import { itemCat, itemTip } from './itemInfo';
-import { matches } from './search';
 import type { InvContext } from './invContext';
 
 const QTY = [1, 10, 64];
@@ -15,7 +13,6 @@ const TIMES: [string, number][] = [['아침', 7], ['낮', 12], ['저녁', 18], [
 const WEATHER: [string, string][] = [['자연', 'auto'], ['맑음', 'clear'], ['흐림', 'cloudy'], ['비', 'rain'], ['폭풍', 'storm']];
 
 export class CreativePanel {
-  query = '';
   private qty = 1;
   private cat = 'all';
 
@@ -36,7 +33,7 @@ export class CreativePanel {
     const chip = (act: string, label: string, attrs: string, on: boolean) => `<button class="chip sm ${on ? 'on' : ''}" data-act="${act}" ${attrs}>${label}</button>`;
     const ids = Object.keys(ITEMS).map(Number).filter((i) => ITEMS[i]);
     const list = ids
-      .filter((i) => (this.cat === 'all' || itemCat(i) === this.cat) && matches(ITEMS[i].name, this.query))
+      .filter((i) => (this.cat === 'all' || itemCat(i) === this.cat))
       .sort((a, b) => ITEM_CATS.findIndex((c) => c.id === itemCat(a)) - ITEM_CATS.findIndex((c) => c.id === itemCat(b)) || a - b);
     const cells = list.map((i) => cellHtml({ key: i, act: 'cgive', tip: `${itemTip(ctx.sim, i)}\n\n누르면 ${this.qty}개를 받는다` })).join('');
     return `<div class="sect"><div class="shead"><b>받을 개수</b></div><div class="chipbar2">${QTY.map((n) => chip('cqty', `${n}`, `data-n="${n}"`, this.qty === n)).join('')}</div></div>` +
