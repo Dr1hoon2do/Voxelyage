@@ -128,6 +128,8 @@ export class BuildingSystem {
       return { type: 'cartOff', text: '손잡이를 놓았다' };
     }
     if (player.mounted || player.rope || player.oar) return { type: 'failed', text: '손에 쥔 것을 먼저 놓아야 한다' };
+    const h = t.kind === 'ship' ? t.ship!.localToWorld(t.x + 0.5, t.y + 0.5, t.z + 0.5, { x: 0, y: 0, z: 0 }) : { x: t.x + 0.5, y: t.y + 0.5, z: t.z + 0.5 };
+    if (Math.hypot(player.x - h.x, player.y + 0.9 - h.y, player.z - h.z) > CONFIG.cart.grabReach) return { type: 'failed', text: '손잡이에 한 칸 거리까지 가까이 가야 잡을 수 있다' };
     if (t.kind === 'ship') {
       this.sim.cart.grab(player, t.ship!, t.x, t.y, t.z);
       return { type: 'carted', text: '손잡이를 잡았다' };

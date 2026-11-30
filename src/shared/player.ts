@@ -41,6 +41,8 @@ export interface PlayerState {
   cart: number;
   cartCell: [number, number, number];
   cartOff: [number, number];
+  /** 손잡이를 잡았을 때의 플레이어와 손잡이 사이 거리 (m). 이 거리가 그대로 유지되고 방향만 자유롭다 */
+  cartDist: number;
   /** 물에서 나온 직후 남은 시간(초). 이 동안은 벽을 기어오를 수 있다 */
   wetT: number;
   /** 짐 무게로 줄어든 속도·점프 배율 (인벤토리에서 매 틱 정해진다) */
@@ -99,7 +101,7 @@ export interface PlayerContext {
 export function createPlayer(id = 1, x = 0, y = 0, z = 0): PlayerState {
   return {
     id, x, y, z, vx: 0, vy: 0, vz: 0, yaw: 0, pitch: 0,
-    onGround: false, fly: false, inWater: false, headUnder: false, groundShip: 0, mounted: 0, rope: 0, ropeGroup: 0, ropeKind: 'halyard', oar: 0, oarCell: [0, 0, 0], cart: 0, cartCell: [0, 0, 0], cartOff: [0, 1], wetT: 0, speedMul: 1, jumpMul: 1, mass: CONFIG.player.bodyMass, hunger: 1, thirst: 1, saltStage: 0, saltT: 0, saltMl: 0, health: CONFIG.vitals.maxHealth, stamina: CONFIG.vitals.maxStamina, breath: 1, exhausted: false, dead: false, hurtAt: -99, hurtCause: '', swingCd: 0,
+    onGround: false, fly: false, inWater: false, headUnder: false, groundShip: 0, mounted: 0, rope: 0, ropeGroup: 0, ropeKind: 'halyard', oar: 0, oarCell: [0, 0, 0], cart: 0, cartCell: [0, 0, 0], cartOff: [0, 1], cartDist: 1, wetT: 0, speedMul: 1, jumpMul: 1, mass: CONFIG.player.bodyMass, hunger: 1, thirst: 1, saltStage: 0, saltT: 0, saltMl: 0, health: CONFIG.vitals.maxHealth, stamina: CONFIG.vitals.maxStamina, breath: 1, exhausted: false, dead: false, hurtAt: -99, hurtCause: '', swingCd: 0,
     px: x, py: y, pz: z,
   };
 }

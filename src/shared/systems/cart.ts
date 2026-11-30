@@ -1,6 +1,6 @@
 /**
  * CartSystem — 수레 끌기와 수레 위 짐.
- * 손잡이를 잡으면 플레이어는 평소처럼 걸어 다니고, 손잡이(수레)가 줄에 끌리듯 따라온다 (정해진 방향·자리는 없다).
+ * 손잡이를 잡으면 플레이어는 평소처럼 걸어 다니고, 잡은 순간의 손잡이와의 거리가 그대로 유지된 채 수레가 따라온다 (방향은 자유라서 수레는 돌아 따라온다).
  * 끄는 속도와 한계는 수레에 실린 무게(cargoKg)로 정해진다: 상자 칸의 짐, 수레 위의 바닥 아이템, 올라탄 사람.
  * 달리기는 막고 점프는 된다. 턱은 바퀴로 굴러서 오르고, 한 칸 높이는 경사 블록으로 오른다. 손잡이를 다시 쓰거나 너무 멀어지면 놓는다.
  */
@@ -75,6 +75,8 @@ export class CartSystem {
   grab(p: PlayerState, ship: Ship, x: number, y: number, z: number): void {
     p.cart = ship.id;
     p.cartCell = [x, y, z];
+    const h = ship.localToWorld(x + 0.5, y + 0.5, z + 0.5, tmp);
+    p.cartDist = Math.max(0.6, Math.min(CONFIG.cart.grabReach, Math.hypot(p.x - h.x, p.z - h.z)));
     p.fly = false;
     if (ship.asleep) ship.wake(); // 가만히 있어 잠든 수레는 힘을 받지 않으므로 깨운다
   }
@@ -86,7 +88,8 @@ export class CartSystem {
 
   /**
    * 손잡이가 플레이어를 따라가게 힘을 정한다 (물리 한 틱 전에 부른다).
-   * 줄이 당겨진 만큼(플레이어와의 거리 - hold) 끄는 용수철, 그리고 항상 플레이어 속도에 맞추는 감쇠. hold 안이면 용수철 힘은 없다.
+   * 손잡이는 플레이어에게서 잡은 거리(cartDist)만큼 떨어진 자리에 붙들린다: 플레이어와 손잡이를 잇는 방향은 그대로 두고 거리만 맞추는 용수철(멀면 끌고 가까우면 민다),
+   * 그리고 항상 플레이어 속도에 맞추는 감쇠. 방향은 자유라서 수레는 플레이어를 따라 돌며 끌려온다.
    */
   update(): void {
     const sim = this.sim;
@@ -111,9 +114,9 @@ export class CartSystem {
         sim.events.push(p.id, '손잡이에서 너무 멀어져 놓쳤다', 'bad');
         continue;
       }
-      if (ship.asleep && dist > K.hold) ship.wake(); // 끌려 나갈 때도 잠들어 있으면 깨운다
+      if (ship.asleep && Math.abs(dist - p.cartDist) > 0.05) ship.wake(); // 끌려 나갈 때도 잠들어 있으면 깨운다
       const scale = this.pullScale(this.cargoKg(ship));
-      const e = dist - K.hold; // 줄이 당겨진 길이
+      const e = dist - p.cartDist; // 잡은 거리에서 벌어진(+) 또는 좁혀진(-) 길이
       // 손잡이 점의 속도 (몸체 속도 + 회전)에서 플레이어 속도를 뺀 상대 속도
       const rX = h.x - ship.x, rY = h.y - ship.y, rZ = h.z - ship.z;
       const vhx = ship.vx + (ship.wy * rZ - ship.wz * rY) - p.vx;
@@ -125,7 +128,7 @@ export class CartSystem {
       // 꽉 잡은 느낌: 줄이 당겨졌을 때 끄는 용수철(힘 한도 있음) + 항상 플레이어 속도에 맞추려는 감쇠(손잡이가 플레이어와 같이 움직이고, 멈추면 같이 선다)
       const rolling = ship.wheelsTouching > 0; // 바퀴가 땅에 닿아 있어야 굴러서 힘이 잘 먹는다 (바퀴가 없거나 떠 있으면 땅에 끌린다)
       const amax = (rolling ? K.maxAccel : K.dragAccel) * scale;
-      const [sx, sz] = e > 0 && dist > 1e-6 ? clamp2(K.follow * e * (dx / dist), K.follow * e * (dz / dist), amax) : [0, 0];
+      const [sx, sz] = dist > 1e-6 ? clamp2(K.follow * e * (dx / dist), K.follow * e * (dz / dist), amax) : [0, 0];
       const [dxA, dzA] = scale > 0 ? clamp2(-K.damping * vhx, -K.damping * vhz, rolling ? K.brakeAccel : K.dragAccel) : [0, 0];
       const ax = sx + dxA, az = sz + dzA;
       ship.pullFx = ship.mass * ax;
@@ -136,7 +139,7 @@ export class CartSystem {
     }
   }
 
-  /** 잡고 있는 동안의 이동 속도 배율: 줄이 많이 당겨질수록 느려지고 끝에서 멈춘다 */
+  /** 잡고 있는 동안의 이동 속도 배율: 손잡이가 잡은 거리보다 많이 처질수록 느려진다 */
   speedScale(p: PlayerState): number {
     if (!p.cart) return 1;
     const ship = this.sim.getShip(p.cart);
@@ -144,10 +147,10 @@ export class CartSystem {
     const K = CONFIG.cart;
     const [cx, cy, cz] = p.cartCell;
     const h = ship.localToWorld(cx + 0.5, cy + 0.5, cz + 0.5, tmp);
-    const e = Math.hypot(p.x - h.x, p.z - h.z) - K.hold;
+    const e = Math.hypot(p.x - h.x, p.z - h.z) - p.cartDist;
     const base = this.cartSpeed(this.cargoKg(ship));
     if (e <= K.leash) return base;
-    // 완전히 멈추지는 않는다: 줄이 끝까지 당겨져도 천천히는 걸을 수 있어야 수레 쪽으로 돌아가거나 방향을 틀 수 있다
+    // 완전히 멈추지는 않는다: 손잡이가 많이 처져도 천천히는 걸을 수 있어야 수레 쪽으로 돌아가거나 방향을 틀 수 있다
     return base * Math.max(K.leashFloor, 1 - (e - K.leash) / (K.leashMax - K.leash));
   }
 }

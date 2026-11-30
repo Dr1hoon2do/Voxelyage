@@ -352,7 +352,7 @@ describe('지나갈 수 있는 블록도 지형과는 부딪힌다', () => {
     const sim = new Sim(1, { autoGenerate: true, generate: groundGen() });
     for (let cx = -1; cx <= 0; cx++) for (let cz = 0; cz <= 2; cz++) for (let cy = 1; cy <= 3; cy++) sim.world.ensureChunk(cx, cy, cz);
     sim.world.setBlock(0, 41, 20, Block.CartHandle); // 땅(y 39) 위 두 칸 공중
-    const p = sim.addPlayer(3.5, 40, 22.5);
+    const p = sim.addPlayer(0.5, 40, 21.7);
     sim.use(p, { kind: 'world', id: Block.CartHandle, x: 0, y: 41, z: 20, nx: 0, ny: 1, nz: 0, dist: 1 });
     sim.cart.release(p, sim.ships[0]);
     const s = sim.ships[0];
@@ -558,5 +558,33 @@ describe('수레 위의 바닥 아이템과 탄 사람은 무게로 센다', () 
     expect(sim.cart.cartSpeed(sim.cart.cargoKg(s))).toBeLessThan(sim.cart.cartSpeed(base));
     // 끄는 사람 자신은 세지 않는다
     expect(sim.cart.cargoKg(s) - base).toBeCloseTo(rider.mass, 5);
+  });
+});
+
+describe('손잡이는 한 칸 거리에서만 잡고, 잡은 거리가 그대로 유지된다', () => {
+  it('멀리서는 잡을 수 없다', () => {
+    const { sim, p, handle } = buildCart();
+    p.x += 6;
+    sim.use(p, handle);
+    expect(p.cart).toBe(0);
+  });
+
+  it('잡은 뒤 걸어도 손잡이와의 거리가 거의 변하지 않는다 (방향은 자유)', () => {
+    const { sim, p, handle } = buildCart();
+    sim.use(p, handle);
+    expect(p.cart).toBeGreaterThan(0);
+    const d0 = p.cartDist;
+    const s = sim.ships[0];
+    const dist = () => {
+      const [cx, cy, cz] = p.cartCell;
+      const h = s.localToWorld(cx + 0.5, cy + 0.5, cz + 0.5, { x: 0, y: 0, z: 0 });
+      return Math.hypot(p.x - h.x, p.z - h.z);
+    };
+    let worst = 0;
+    for (let i = 0; i < Math.round(6 / TICK_DT); i++) {
+      sim.tick(TICK_DT, [{ ...emptyInput(), moveZ: i < 200 ? 1 : 0, moveX: i >= 200 && i < 300 ? 1 : 0 }]);
+      if (i > 60) worst = Math.max(worst, Math.abs(dist() - d0));
+    }
+    expect(worst).toBeLessThan(0.3);
   });
 });
