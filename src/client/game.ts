@@ -118,7 +118,7 @@ export class Game implements InputHost {
     this.viewModel = new ViewModel(this.gl.camera);
     this.fx = new Particles(this.gl.scene);
     this.explosions = new ExplosionEffects(this.gl.scene);
-    this.dropsView = new DropsView(this.gl.scene);
+    this.dropsView = new DropsView(this.gl.scene, this.gl.camera);
     this.swing = new SwingController(this.controls, this.fx);
     this.kb = new KeyboardMouseInput(this);
     this.touch = new TouchInput(this);

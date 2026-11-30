@@ -1,90 +1,58 @@
 /**
  * 타격 연출: 1인칭 도구 모델(휘두르기 애니메이션)과 타격 파편.
- * 모델은 색 입힌 상자 몇 개로 만든 단순한 것이다. 블록과 같은 복셀 느낌을 유지한다.
+ * 들고 있는 아이템은 아이템 아이콘을 복셀로 세운 것(블록은 작은 블록)이고, 맨손은 도트 질감의 팔이다.
  */
 import * as THREE from 'three';
 import { ITEMS } from '../../shared/gameplay/items';
+import { baseOf } from '../../shared/gameplay/batch';
+import { shadeColor } from '../../shared/gameplay/pixelArt';
+import { blockItemMaterial, itemMesh, itemShape, spriteItemMaterial } from './itemMesh';
+import { pixelGeometry, pixelMaterial } from './entities/pixelBox';
 
 /** 휘두르기 애니메이션에서 타격(충돌)이 일어나는 지점 (0~1). 이 순간에 피해가 들어간다 */
 export const IMPACT = 0.5;
 
-const shade = (ny: number, nx: number): number => (ny > 0.5 ? 1 : ny < -0.5 ? 0.55 : Math.abs(nx) > 0.5 ? 0.74 : 0.88);
-
-/** 면 방향에 따라 어둡기가 다른 상자 (조명 없이 입체감을 낸다) */
-function shadedBox(w: number, h: number, d: number, hex: number, x = 0, y = 0, z = 0): THREE.Mesh {
-  const g = new THREE.BoxGeometry(w, h, d);
-  const n = g.attributes.normal;
-  const col = new Float32Array(n.count * 3);
-  const base = new THREE.Color(hex);
-  for (let i = 0; i < n.count; i++) {
-    const k = shade(n.getY(i), n.getX(i));
-    col[i * 3] = base.r * k;
-    col[i * 3 + 1] = base.g * k;
-    col[i * 3 + 2] = base.b * k;
-  }
-  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
-  // 투명 패스(renderOrder 최상위)로 그려 물보다 나중에, 항상 화면 앞에 보이게 한다
-  const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, depthTest: false, transparent: true }));
-  m.position.set(x, y, z);
-  m.renderOrder = 1000;
-  return m;
-}
-
-type Kind = 'hand' | 'shovel' | 'axe' | 'pick' | 'rod' | 'blade' | 'gun' | 'block';
-const WOOD = 0x8a5a2e;
-const STEEL = 0xaab4bc;
-const DARK = 0x5c6670;
 const SKIN = 0xd9a77f;
 
-function buildTool(kind: Kind, hex: number): THREE.Group {
+/** 맨손: 도트 질감의 팔과 주먹 */
+function buildHand(): THREE.Group {
   const g = new THREE.Group();
-  switch (kind) {
-    case 'shovel':
-      g.add(shadedBox(0.05, 0.6, 0.05, WOOD, 0, 0.3, 0));
-      g.add(shadedBox(0.2, 0.26, 0.035, STEEL, 0, 0.66, 0));
-      g.add(shadedBox(0.2, 0.05, 0.05, DARK, 0, 0.55, 0));
-      break;
-    case 'axe':
-      g.add(shadedBox(0.05, 0.62, 0.05, WOOD, 0, 0.31, 0));
-      g.add(shadedBox(0.22, 0.15, 0.05, STEEL, 0.1, 0.56, 0));
-      g.add(shadedBox(0.04, 0.2, 0.05, DARK, 0.22, 0.56, 0));
-      break;
-    case 'pick':
-      g.add(shadedBox(0.05, 0.62, 0.05, WOOD, 0, 0.31, 0));
-      g.add(shadedBox(0.46, 0.06, 0.06, STEEL, 0, 0.6, 0));
-      g.add(shadedBox(0.06, 0.12, 0.06, DARK, -0.23, 0.57, 0));
-      g.add(shadedBox(0.06, 0.12, 0.06, DARK, 0.23, 0.57, 0));
-      break;
-    case 'blade': {
-      g.add(shadedBox(0.045, 0.62, 0.012, 0xc9d1d9, 0, 0.55, 0)); // 칼날
-      g.add(shadedBox(0.045, 0.1, 0.012, 0xe6edf3, 0, 0.88, 0)); // 날끝
-      g.add(shadedBox(0.2, 0.035, 0.05, 0xc9a24a, 0, 0.22, 0)); // 날밑
-      g.add(shadedBox(0.05, 0.2, 0.05, 0x573719, 0, 0.1, 0)); // 손잡이
-      break;
-    }
-    case 'gun': {
-      g.add(shadedBox(0.045, 0.045, 0.34, 0x2e3138, 0, 0.32, -0.12)); // 총신
-      g.add(shadedBox(0.055, 0.1, 0.1, 0x8a5a2e, 0, 0.27, 0.12)); // 개머리
-      g.add(shadedBox(0.05, 0.13, 0.05, 0x8a5a2e, 0, 0.2, 0.06)); // 손잡이
-      g.add(shadedBox(0.04, 0.04, 0.04, 0xc9a24a, 0, 0.36, 0.0)); // 부싯돌
-      break;
-    }
-    case 'rod': {
-      g.add(shadedBox(0.035, 0.5, 0.035, WOOD, 0, 0.25, 0)); // 손잡이 쪽
-      g.add(shadedBox(0.025, 0.5, 0.025, WOOD, 0, 0.74, 0)); // 가는 끝
-      g.add(shadedBox(0.05, 0.08, 0.05, DARK, 0, 0.12, 0.02)); // 릴
-      const tip = new THREE.Object3D();
-      tip.name = 'tip';
-      tip.position.set(0, 1.0, 0);
-      g.add(tip);
-      break;
-    }
-    case 'block':
-      g.add(shadedBox(0.24, 0.24, 0.24, hex, 0, 0.16, 0));
-      break;
-    default: // 맨손: 팔과 주먹
-      g.add(shadedBox(0.09, 0.4, 0.09, SKIN, 0, 0.2, 0));
-      g.add(shadedBox(0.13, 0.13, 0.13, SKIN, 0, 0.45, 0));
+  const mat = (c: number) => {
+    const m = pixelMaterial(c);
+    m.fog = false;
+    m.depthTest = false;
+    m.transparent = true;
+    return m;
+  };
+  const arm = new THREE.Mesh(pixelGeometry(0.1, 0.4, 0.1, 1), mat(SKIN));
+  arm.position.set(0, 0.2, 0);
+  arm.renderOrder = 1000;
+  const fist = new THREE.Mesh(pixelGeometry(0.14, 0.14, 0.14, 1), mat(shadeColor(SKIN, 1.06)));
+  fist.position.set(0, 0.45, 0);
+  fist.renderOrder = 1000;
+  g.add(arm, fist);
+  return g;
+}
+
+/** 손에 든 아이템. 항상 화면 앞에 보이게 깊이 검사를 끈 재질을 쓴다 */
+function buildHeld(id: number, tool: string): THREE.Group {
+  const g = new THREE.Group();
+  const shape = itemShape(id, tool ? 0.66 : 0.3, undefined, 3);
+  const base = shape.block ? blockItemMaterial() : spriteItemMaterial();
+  const mat = base.clone();
+  mat.fog = false;
+  mat.depthTest = false;
+  mat.transparent = true;
+  const mesh = new THREE.Mesh(shape.geo, mat);
+  mesh.renderOrder = 1000;
+  mesh.position.set(tool ? 0.04 : 0, tool ? 0.3 : 0.18, 0);
+  if (tool) mesh.rotation.z = -0.1;
+  g.add(mesh);
+  if (tool === 'rod') {
+    const tip = new THREE.Object3D(); // 낚싯줄이 시작하는 끝
+    tip.name = 'tip';
+    tip.position.set(0.22, 0.56, 0);
+    g.add(tip);
   }
   return g;
 }
@@ -109,26 +77,15 @@ export class ViewModel {
     this.root.visible = false;
   }
 
-  /** 손에 든 아이템(0 = 맨손)에 맞는 모델로 바꾼다 */
+  /** 손에 든 아이템(0 = 맨손)에 맞는 모델로 바꾼다: 블록은 작은 블록, 그 밖의 아이템은 16x16 아이콘을 두께를 줘서 세운 복셀 */
   setHeld(item: number): void {
-    const d = item ? ITEMS[item] : undefined;
-    let kind: Kind = 'hand';
-    let hex = 0xffffff;
-    if (d?.kind === 'tool') kind = d.tool === 'pick' ? 'pick' : (d.tool as Kind);
-    else if (d?.kind === 'material') {
-      kind = 'block';
-      hex = d.hex;
-    }
-    const key = `${kind}:${hex}`;
+    const id = item ? baseOf(item) : 0;
+    const d = id ? ITEMS[id] : undefined;
+    const key = d ? `${id}` : 'hand';
     if (key === this.key) return;
     this.key = key;
-    if (this.current) {
-      this.holder.remove(this.current);
-      this.current.traverse((o) => {
-        if ((o as THREE.Mesh).geometry) (o as THREE.Mesh).geometry.dispose();
-      });
-    }
-    this.current = buildTool(kind, hex);
+    if (this.current) this.holder.remove(this.current);
+    this.current = d ? buildHeld(id, d.kind === 'tool' ? d.tool ?? '' : '') : buildHand();
     this.holder.add(this.current);
   }
 
@@ -250,46 +207,44 @@ export class Particles {
   }
 }
 
-/** 바닥에 떨어진 아이템 더미: 색 입힌 작은 상자가 돌면서 떠 있다 (한 번에 그린다) */
+/**
+ * 바닥에 떨어진 아이템 더미: 블록 아이템은 작은 블록 그대로, 그 밖의 아이템은 16x16 아이콘을 두께를 줘서 세운 복셀로 그린다.
+ * 돌지 않고, 도트 모양이 보이도록 카메라 쪽을 보며(세로축만) 위아래로 아주 살짝 흔들린다. 더미가 클수록 조금 커진다.
+ */
 export class DropsView {
-  private readonly mesh: THREE.InstancedMesh;
-  private readonly m = new THREE.Matrix4();
-  private readonly q = new THREE.Quaternion(); // 회전 없음 (단위 사원수)
-  private readonly pos = new THREE.Vector3();
-  private readonly sc = new THREE.Vector3();
-  private readonly col = new THREE.Color();
+  private readonly meshes = new Map<number, THREE.Mesh>();
+  private readonly root = new THREE.Group();
 
-  constructor(scene: THREE.Scene, private readonly capacity = 640) {
-    const g = new THREE.BoxGeometry(0.26, 0.26, 0.26);
-    const n = g.attributes.normal;
-    const c = new Float32Array(n.count * 3);
-    for (let i = 0; i < n.count; i++) {
-      const k = shade(n.getY(i), n.getX(i));
-      c[i * 3] = c[i * 3 + 1] = c[i * 3 + 2] = k;
-    }
-    g.setAttribute('color', new THREE.BufferAttribute(c, 3));
-    this.mesh = new THREE.InstancedMesh(g, new THREE.MeshBasicMaterial({ vertexColors: true }), capacity);
-    this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    this.mesh.frustumCulled = false;
-    this.mesh.count = 0;
-    scene.add(this.mesh);
+  constructor(
+    scene: THREE.Scene,
+    private readonly camera: THREE.Camera,
+    private readonly capacity = 320,
+  ) {
+    scene.add(this.root);
   }
 
   update(drops: readonly { id: number; item: number; n: number; x: number; y: number; z: number }[], time: number): void {
+    const seen = new Set<number>();
     const n = Math.min(drops.length, this.capacity);
+    const yaw = this.camera.rotation.y;
     for (let i = 0; i < n; i++) {
       const d = drops[i];
-      const def = ITEMS[d.item];
-      // 더미가 클수록 조금 커진다. 돌지 않고 반듯하게 놓여 있고, 위아래로만 아주 살짝 흔들린다
-      const s = 1 + Math.min(0.9, Math.log2(d.n + 1) * 0.28);
-      this.pos.set(d.x, d.y + 0.05 + Math.sin(time * 2.4 + d.id) * 0.03, d.z);
-      this.sc.setScalar(s);
-      this.m.compose(this.pos, this.q, this.sc);
-      this.mesh.setMatrixAt(i, this.m);
-      this.mesh.setColorAt(i, this.col.setHex(def ? def.hex : 0xffffff));
+      seen.add(d.id);
+      let m = this.meshes.get(d.id);
+      if (!m) {
+        m = itemMesh(d.item, 0.34, undefined, 2);
+        this.meshes.set(d.id, m);
+        this.root.add(m);
+      }
+      // 더미가 클수록 조금 커진다
+      m.scale.setScalar(1 + Math.min(0.9, Math.log2(d.n + 1) * 0.28));
+      m.position.set(d.x, d.y + 0.2 + Math.sin(time * 2.4 + d.id) * 0.03, d.z);
+      m.rotation.y = m.userData.block ? 0 : yaw;
     }
-    this.mesh.count = n;
-    this.mesh.instanceMatrix.needsUpdate = true;
-    if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
+    for (const [id, m] of this.meshes) {
+      if (seen.has(id)) continue;
+      this.root.remove(m);
+      this.meshes.delete(id);
+    }
   }
 }
