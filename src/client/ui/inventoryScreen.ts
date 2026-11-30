@@ -25,9 +25,9 @@ import { esc, type InvContext } from './invContext';
 
 const $ = (id: string) => document.getElementById(id) as HTMLElement;
 const TIER_TEXT = ['편안함', '무거움 (이동 -20%)', '아주 무거움 (이동 -50%, 달리기·점프 불가)', '짓눌림 (이동 -75%, 체력이 깎인다)'];
-type Sort = 'cat' | 'name' | 'weight' | 'value' | 'recent';
-const SORT_NAME: Record<Sort, string> = { cat: '분류순', name: '이름순', weight: '무게순', value: '가치순', recent: '최근순' };
-const SORT_NEXT: Record<Sort, Sort> = { cat: 'name', name: 'weight', weight: 'value', value: 'recent', recent: 'cat' };
+type Sort = 'cat' | 'name' | 'weight' | 'recent';
+const SORT_NAME: Record<Sort, string> = { cat: '분류순', name: '이름순', weight: '무게순', recent: '최근순' };
+const SORT_NEXT: Record<Sort, Sort> = { cat: 'name', name: 'weight', weight: 'recent', recent: 'cat' };
 
 /** 브라우저 저장소 (막혀 있어도 화면은 돌아간다) */
 const store = {
@@ -236,13 +236,11 @@ export class InventoryScreen {
     const fav = (k: number) => this.favs.has(baseOf(k));
     const name = (k: number) => ITEMS[baseOf(k)]?.name ?? '';
     const mass = (k: number) => inv.keyMass(k) * this.owned(inv, k);
-    const value = (k: number) => (ITEMS[baseOf(k)]?.value ?? 0) * this.owned(inv, k);
     const order = (a: number, b: number) => {
       if (used(a) !== used(b)) return used(a) ? -1 : 1;
       if (fav(a) !== fav(b)) return fav(a) ? -1 : 1;
       if (this.sort === 'name') return name(a).localeCompare(name(b), 'ko') || a - b;
       if (this.sort === 'weight') return mass(b) - mass(a) || a - b;
-      if (this.sort === 'value') return value(b) - value(a) || a - b;
       if (this.sort === 'recent') return (firstSeen.get(b) ?? 0) - (firstSeen.get(a) ?? 0);
       return SUB_ORDER.indexOf(itemCategory(a)) - SUB_ORDER.indexOf(itemCategory(b)) || baseOf(a) - baseOf(b) || a - b;
     };
