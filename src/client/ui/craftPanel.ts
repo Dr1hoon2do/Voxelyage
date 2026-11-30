@@ -8,7 +8,6 @@ import { RECIPES, type Station } from '../../shared/gameplay/recipes';
 import { ITEM_BIGS, itemSubs, type ItemSub } from '../../shared/gameplay/itemCategories';
 import { itemKey } from '../../shared/gameplay/itemKeys';
 import { matcher } from '../../shared/gameplay/itemSearch';
-import { itemSources } from '../../shared/gameplay/itemSources';
 import { PARTS, PART_SLOTS, PART_SLOT_NAME, TOOL_KINDS, computeToolStats, type PartSlot, type ToolKind, type ToolParts } from '../../shared/gameplay/toolParts';
 import { fmtKg } from './itemInfo';
 import { esc } from './invContext';
@@ -133,7 +132,7 @@ export class CraftPanel {
     }
     // 도구는 부품을 골라 조립한다: 같은 칸에 아이콘만 놓고, 누르면 부품 고르기로 들어간다
     const tools = Object.keys(TOOL_KINDS).map(Number).filter(inSub).map((t) => ({ t, ok: !this.missingParts(ctx, t).length })).filter((e) => !this.only || e.ok);
-    // 검색 중에는 만드는 법이 없는 재료(원재료)도 칸으로 보인다: 눌러서 얻는 곳을 보고, 그 재료를 쓰는 것으로 이어 간다
+    // 검색 중에는 만드는 법이 없는 재료(원재료)도 칸으로 보인다: 눌러서 그 재료를 쓰는 것으로 이어 간다
     const crafted = new Set<number>([...RECIPES.map((r) => r.output[0]), ...Object.keys(TOOL_KINDS).map(Number)]);
     const raws = match && !this.only ? Object.keys(ITEMS).map(Number).filter((i) => ITEMS[i] && !crafted.has(i) && inSub(i)) : [];
     if (this.auto) {
@@ -153,11 +152,9 @@ export class CraftPanel {
     return `${back}<div class="cells">${cells}</div>${detail}`;
   }
 
-  /** 만드는 법이 없는 아이템: 얻는 곳과, 이 아이템을 쓰는 것으로 이어 가는 단추 */
+  /** 만드는 법이 없는 아이템: 이 아이템을 쓰는 것으로 이어 가는 단추만 (얻는 방법은 적지 않는다) */
   private rawDetail(id: number): string {
-    const src = itemSources(id);
-    const lines = src.length ? src.map((s) => `<div class="dnote">${esc(s)}</div>`).join('') : '<div class="dnote">얻는 법이 따로 없다</div>';
-    return `<div class="rdetail"><div class="dhead">${iconImg(id)}<b>${esc(ITEMS[id].name)}</b></div>${lines}<div class="rneed"><button class="mini" data-act="goUse" data-item="${id}">쓰이는 곳</button></div></div>`;
+    return `<div class="rdetail"><div class="dhead">${iconImg(id)}<b>${esc(ITEMS[id].name)}</b></div><div class="rneed"><button class="mini" data-act="goUse" data-item="${id}">쓰이는 곳</button></div></div>`;
   }
 
   /** 고른 레시피: 필요한 재료 칸(가진 수/필요 수), 작업대·도구·시간, 재료 고르기, 만들기 */

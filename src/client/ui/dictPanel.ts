@@ -1,11 +1,11 @@
 /**
- * 사전: 모든 아이템을 격자로 보고, 하나를 고르면 만드는 법, 쓰이는 곳, 얻는 곳을 아이콘으로 보여 준다.
+ * 사전: 모든 아이템을 격자로 보고, 하나를 고르면 만드는 법과 쓰이는 곳을 아이콘으로 보여 준다.
  * 가격과 시세는 상인마다 달라서 여기에도 적지 않는다.
  */
 import { ITEMS } from '../../shared/gameplay/items';
 import { RECIPES, type Recipe } from '../../shared/gameplay/recipes';
 import { ITEM_SUBS, itemSubs, type ItemSub } from '../../shared/gameplay/itemCategories';
-import { itemSources, itemUses } from '../../shared/gameplay/itemSources';
+import { itemUses } from '../../shared/gameplay/itemUses';
 import { matcher } from '../../shared/gameplay/itemSearch';
 import { PARTS, PART_SLOT_NAME, TOOL_KINDS } from '../../shared/gameplay/toolParts';
 import { cellHtml } from './itemCell';
@@ -76,7 +76,6 @@ export class DictPanel {
     const sec = (title: string, body: string) => (body ? `<div class="dsec"><div class="shead"><b>${title}</b></div>${body}</div>` : '');
     const kind = TOOL_KINDS[id];
     const toolMake = kind ? `<div class="dnote">부품을 골라 조립한다: ${kind.required.map((s) => PART_SLOT_NAME[s]).join(', ')} (필수)</div>` : '';
-    const getLines = itemSources(id).filter((s) => !s.startsWith('제작'));
     const useLines = itemUses(id).filter((s) => !s.startsWith('재료'));
     const part = PARTS[id];
     const partNote = part ? `<div class="dnote">도구 부품: ${PART_SLOT_NAME[part.slot]}</div>` : '';
@@ -84,7 +83,6 @@ export class DictPanel {
     const rows = (list: Recipe[]) => uniq(list).slice(0, 12).map((r) => this.recipeRow(r, id)).join('');
     return `<div class="rdetail"><div class="dhead">${iconImg(id)}<b>${esc(d.name)}</b></div>` +
       sec('만드는 법', toolMake + rows(makes)) +
-      sec('얻는 곳', lines(getLines)) +
       sec('재료로 쓰이는 곳', rows(usedIn)) +
       sec('그 밖의 쓰임', partNote + lines(useLines)) +
       '</div>';
