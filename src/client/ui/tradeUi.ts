@@ -1,9 +1,9 @@
 /** 거래 창: 상인의 물건(사기)과 내 물건(팔기), 내 금화 */
 import { ITEMS } from '../../shared/gameplay/items';
+import { iconImg } from './itemIconUi';
 import type { TradeQuote } from '../../shared/systems/trade';
 
 const $ = (id: string) => document.getElementById(id) as HTMLElement;
-const hex = (n: number) => `#${n.toString(16).padStart(6, '0')}`;
 
 export interface TradeHandlers {
   /** 사기: 아이템 id, 개수 → 결과 문구 */
@@ -43,7 +43,7 @@ export class TradeUi {
       .map((w) => {
         const d = ITEMS[w.item];
         const can = w.stock > 0 && q.coins >= w.price;
-        return `<div class="irow"><i style="background:${hex(d.hex)}"></i>
+        return `<div class="irow">${iconImg(w.item)}
           <span class="nm">${d.name} <small>재고 ${w.stock}</small></span>
           <span class="ms">${w.price}냥</span>
           <button class="mini" data-act="buy" data-item="${w.item}" data-n="1" ${can ? '' : 'disabled'}>사기</button>
@@ -53,8 +53,7 @@ export class TradeUi {
       .join('');
     const sells = q.sellable
       .map((s) => {
-        const d = ITEMS[s.key];
-        return `<div class="irow"><i style="background:${hex(d.hex)}"></i>
+        return `<div class="irow">${iconImg(s.key)}
           <span class="nm">${s.label} <b>×${s.n}</b></span>
           <span class="ms">${s.price > 0 ? `${s.price}냥` : '—'}</span>
           <button class="mini" data-act="sell" data-item="${s.key}" data-n="1" ${s.price > 0 ? '' : 'disabled'}>팔기</button>

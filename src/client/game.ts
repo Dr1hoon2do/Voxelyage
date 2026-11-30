@@ -27,6 +27,7 @@ import { PhysicsDebugView } from './render/physicsDebug';
 import { ChunkManager } from './render/chunkManager';
 import { LodTerrain } from './render/lodTerrain';
 import { GameRenderer } from './render/renderer';
+import { toolIconOpts } from './ui/itemIconUi';
 import { DropsView, Particles, ViewModel } from './render/effects';
 import { ExplosionEffects } from './render/explosionFx';
 import { Hud } from './ui/hud';
@@ -943,7 +944,8 @@ export class Game implements InputHost {
     const vm = this.viewModel;
     vm.setVisible(playing && !p.mounted && !p.rope && !p.oar);
     if (!playing || !this.sim) return;
-    vm.setHeld(this.sim.inventoryOf(p).held);
+    const held = this.sim.inventoryOf(p).held;
+    vm.setHeld(held, toolIconOpts(this.sim, held));
     vm.update(this.swing.progress(), Math.min(1, Math.hypot(p.vx, p.vz) / 5), now / 1000);
   }
 }

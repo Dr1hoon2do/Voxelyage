@@ -55,10 +55,10 @@ export class HudPresenter {
     const two = inv.twoHandSlot();
     const hour = inv.clock?.hourStamp ?? null;
     const info = (key: number) => {
-      if (key <= 0) return { name: '', hex: 0, amount: '', bar: null as number | null };
+      if (key <= 0) return { name: '', hex: 0, item: 0, amount: '', bar: null as number | null };
       const d = ITEMS[key];
       const ml = inv.store.get(key)?.fluid?.ml;
-      return { name: shortLabel(key, hour), hex: d.hex, amount: ml && ml >= 1 ? `${Math.round(ml)}ml` : inv.count(key) > 1 || isWeightUnit(key) ? formatAmount(key, inv.count(key)) : '', bar: inv.store.durabilityRatio(key) };
+      return { name: shortLabel(key, hour), hex: d.hex, item: key, amount: ml && ml >= 1 ? `${Math.round(ml)}ml` : inv.count(key) > 1 || isWeightUnit(key) ? formatAmount(key, inv.count(key)) : '', bar: inv.store.durabilityRatio(key) };
     };
     // 화면에는 등에 건 도구 칸만 둔다 (손에 든 것은 가방 화면에서 바꾼다)
     const slots: { slot: 'left' | 'right' | 'back'; label: string }[] = [{ slot: 'back', label: '등' }];
@@ -80,7 +80,7 @@ export class HudPresenter {
       return;
     }
     const inv = sim.inventoryOf(p);
-    const list = sim.dropSystem.nearby(p).map(({ drop }) => ({ id: drop.id, name: ITEMS[drop.item]?.name ?? '아이템', amount: formatAmount(drop.item, drop.n), hex: ITEMS[drop.item]?.hex ?? 0x888888 }));
+    const list = sim.dropSystem.nearby(p).map(({ drop }) => ({ id: drop.id, item: drop.item, name: ITEMS[drop.item]?.name ?? '아이템', amount: formatAmount(drop.item, drop.n), hex: ITEMS[drop.item]?.hex ?? 0x888888 }));
     void inv;
     this.hud.setPickList(list);
     this.hud.setPick('', _touch);

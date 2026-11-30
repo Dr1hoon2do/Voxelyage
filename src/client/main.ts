@@ -1,3 +1,5 @@
+import { installPixelTheme } from './ui/pixelTheme';
+installPixelTheme();
 import { Game } from './game';
 
 const game = new Game();

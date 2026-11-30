@@ -1,0 +1,189 @@
+/**
+ * 도트 UI 테마: 한글 도트 글꼴(갈무리 11), 제한된 색, 모서리가 계단 모양인 패널과 단추, 도트 아이콘의 상태 막대.
+ * index.html 의 기본 스타일 위에 덧씌우는 스타일을 한 번 설치한다 (installPixelTheme).
+ * 글꼴은 11 도트 단위라서 글자 크기는 11px 와 그 배수만 쓴다 (다른 크기는 번져 보인다).
+ */
+import { Item } from '../../shared/gameplay/content/itemIds';
+import { itemIcon } from '../../shared/gameplay/itemIcons';
+import { ICON, Sprite } from '../../shared/gameplay/pixelArt';
+import { GALMURI11, GALMURI11_BOLD } from './fontData';
+
+const OUT = 0x1b1a22;
+
+/** 문자 그림(범위 안 한 글자 = 한 도트)을 16x16 스프라이트로 */
+function fromRows(rows: string[], legend: Record<string, number>): Sprite {
+  const s = new Sprite();
+  const oy = Math.floor((ICON - rows.length) / 2), ox = Math.floor((ICON - rows[0].length) / 2);
+  rows.forEach((row, y) => [...row].forEach((ch, x) => ch !== '.' && legend[ch] !== undefined && s.set(ox + x, oy + y, legend[ch])));
+  return s;
+}
+
+const HEART = fromRows(
+  [
+    '..XXX..XXX..',
+    '.XRRRXXRRRX.',
+    'XRWWRRRRRRRX',
+    'XRWRRRRRRRRX',
+    'XRRRRRRRRRDX',
+    '.XRRRRRRRDX.',
+    '..XRRRRRDX..',
+    '...XRRRDX...',
+    '....XRDX....',
+    '.....XX.....',
+  ],
+  { X: OUT, R: 0xd8404a, W: 0xff9aa0, D: 0x9a2a34 },
+);
+const BOLT = fromRows(
+  [
+    '....XXXXX..',
+    '...XYYYYX..',
+    '..XYYYYX...',
+    '.XYYYYYYX..',
+    '.XXXXYYYX..',
+    '....XYYX...',
+    '...XYYX....',
+    '...XYX.....',
+    '...XX......',
+  ],
+  { X: OUT, Y: 0xb8e44a },
+);
+const DROP = fromRows(
+  [
+    '.....XX.....',
+    '....XCCX....',
+    '...XCCCCX...',
+    '..XCWCCCCX..',
+    '.XCWCCCCCCX.',
+    '.XCCCCCCCCX.',
+    '.XCCCCCCDDX.',
+    '..XCCCCDDX..',
+    '...XXXXXX...',
+  ],
+  { X: OUT, C: 0x4fb4e8, W: 0xc8f0ff, D: 0x2a78b8 },
+);
+const BUBBLE = fromRows(
+  [
+    '...XXXX...',
+    '..XCCCCX..',
+    '.XCWCCCCX.',
+    '.XCWCCCCX.',
+    '.XCCCCCCX.',
+    '.XCCCCCCX.',
+    '..XCCCCX..',
+    '...XXXX...',
+  ],
+  { X: OUT, C: 0x8ad0f0, W: 0xe8faff },
+);
+
+function url(s: Sprite): string {
+  const c = document.createElement('canvas');
+  c.width = c.height = ICON;
+  c.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(s.data), ICON, ICON), 0, 0);
+  return c.toDataURL();
+}
+
+const CSS = `
+:root {
+  --ink: #171a23; --panel: #262d3c; --panel2: #1f2430; --line: #0c0e14; --hi: #4a5774; --lo: #181c27;
+  --accent: #5cb8cc; --accent-dim: #3e8696; --gold: #e0b64e;
+  --text: #ece6d4; --mist: #9ba6bb; --good: #8cc664; --bad: #d8553e;
+  --btn: #3a455e; --btn-hi: #5a6a8c; --btn-lo: #232a3b;
+}
+*, *::before, *::after { font-family: 'Galmuri11', 'Noto Sans KR', sans-serif !important; font-size: 11px !important; -webkit-font-smoothing: none; font-smooth: never; text-rendering: optimizeSpeed; }
+body { background: var(--ink); line-height: 1.55; }
+b, strong { font-weight: 700; }
+.ic { width: 32px; height: 32px; image-rendering: pixelated; flex: none; display: block; }
+.ic.empty { border: 2px dashed #3a4258; box-sizing: border-box; }
+
+/* 계단 모서리 패널 */
+.panel, .isec, #ctxBox, .inv2 .stats, #slotsR .slot, #pickList button, #crewBar .cb, .inv2 .ir, .inv2 .iacts, .btn, .mini, .chip, .tbtn, #pickHint, .field input, .srow select {
+  border: 2px solid var(--line) !important; border-radius: 0 !important;
+  clip-path: polygon(0 2px, 2px 2px, 2px 0, calc(100% - 2px) 0, calc(100% - 2px) 2px, 100% 2px, 100% calc(100% - 2px), calc(100% - 2px) calc(100% - 2px), calc(100% - 2px) 100%, 2px 100%, 2px calc(100% - 2px), 0 calc(100% - 2px));
+}
+.panel, .isec, #ctxBox, .inv2 .stats, #slotsR .slot, #pickHint { background: var(--panel); box-shadow: inset 2px 2px 0 var(--hi), inset -2px -2px 0 var(--lo); }
+.inv2 .ir { background: var(--panel2); box-shadow: inset 2px 2px 0 #343c52, inset -2px -2px 0 #161a24; min-height: 44px; }
+.inv2 .ir.open, .inv2 .ir.sel { border-color: var(--accent) !important; }
+.inv2 .iacts { background: var(--panel2); box-shadow: inset 0 -2px 0 var(--lo); border-top: 0 !important; }
+.field input, .srow select { background: #11141c; color: var(--text); box-shadow: inset 2px 2px 0 #06070b; }
+.field input:focus { border-color: var(--accent) !important; }
+
+/* 단추 */
+.btn, .mini, .chip, .tbtn, #crewBar .cb, #pickList button {
+  background: var(--btn); color: var(--text); box-shadow: inset 2px 2px 0 var(--btn-hi), inset -2px -2px 0 var(--btn-lo); font-weight: 700;
+}
+.btn:not(.ghost) { background: var(--accent); color: #0b1a22; box-shadow: inset 2px 2px 0 #9ae6f4, inset -2px -2px 0 #2c7f90; }
+.btn:not(.ghost):hover { background: #74c9dc; }
+.btn.ghost { background: var(--btn); }
+.btn:hover, .mini:hover, .chip:hover, .tbtn:hover { background: #46537a; border-color: var(--line) !important; }
+.btn:active, .mini:active, .chip:active, .tbtn:active { box-shadow: inset 2px 2px 0 var(--btn-lo), inset -2px -2px 0 var(--btn-hi); }
+.mini.on, .chip.on, .tbtn.on, #crewBar .cb.on { background: var(--accent); color: #0b1a22; border-color: var(--line) !important; box-shadow: inset 2px 2px 0 #9ae6f4, inset -2px -2px 0 #2c7f90; }
+.mini.put { color: var(--accent); }
+.chip.st { color: var(--accent); } .chip.st.on { color: #0b1a22; }
+.chip em { background: var(--bad); border-radius: 0; }
+.tbtn { border-radius: 0 !important; }
+.btn:disabled, .mini:disabled, .mini[disabled] { opacity: .45; }
+.mini.warn { color: #f0a090; }
+#crewBar .cb kbd, .keys kbd { color: var(--gold); }
+.card h1 { font-size: 44px !important; line-height: 1.15; } .card h1 em { color: var(--accent); font-size: 44px !important; }
+.card h2 { font-size: 22px !important; }
+.keys { border-top: 2px solid var(--lo); }
+#screen { background: radial-gradient(ellipse at 50% 30%, rgba(30,44,66,.86), rgba(10,14,22,.97)); }
+#screen.invmode { background: rgba(12,15,22,.95); }
+.srow { border-bottom: 2px solid #1d2230; }
+.srow label b, #setBody h3 { color: var(--accent); }
+
+/* 목록 줄: 아이콘이 크고 이름은 두 줄까지 보인다 */
+.inv2 .ir, .irow { gap: 10px; }
+.inv2 .ir .nm b { white-space: normal; overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; text-overflow: clip; }
+.inv2 .ir .qty { font-weight: 700; color: var(--gold); }
+.inv2 .ir .wt { color: var(--mist); }
+.irow { border-top: 2px solid #1d2230; padding: 6px 0; }
+.irow .nm { flex: 1 1 120px; overflow-wrap: anywhere; }
+.irow .ms { color: var(--gold); width: 56px; }
+.inv2 .grp { color: var(--accent); }
+.inv2 .tag { border-radius: 0; background: var(--accent); color: #0b1a22; }
+.inv2 .tag.opt { background: #46537a; color: var(--text); }
+.inv2 .need.ok { color: var(--good); } .inv2 .need.no { color: var(--bad); }
+
+/* 상태 막대: 칸으로 나뉜 도트 막대와 도트 아이콘 */
+.bar, .wbar, .track, .inv2 .sbar, .inv2 .ir .dur { background: #11141c; border: 2px solid var(--line); box-sizing: border-box; }
+.bar { height: 10px; } .wbar { height: 12px; }
+.bar i { background: var(--accent) !important; }
+.vbar { height: 16px; background: #11141c; border: 2px solid var(--line); box-sizing: border-box; }
+.vbar::before { content: ''; position: absolute; left: 1px; top: 50%; width: 16px; height: 16px; margin-top: -9px; background: var(--ic) center / 16px 16px no-repeat; image-rendering: pixelated; z-index: 2; }
+.vbar span { left: 20px !important; top: -1px !important; z-index: 1; text-shadow: 1px 1px 0 #000 !important; }
+.vbar i::after { content: ''; position: absolute; inset: 0; background: repeating-linear-gradient(90deg, transparent 0 5px, rgba(0,0,0,.38) 5px 6px); }
+.vbar.hp i { background: #d8404a !important; } .vbar.st i { background: #a9d43a !important; } .vbar.st.tired i { background: #7f8f4a !important; }
+.vbar.hg i.back { background: #c06a2a !important; } .vbar.hg i.front { background: #e0b43c !important; }
+.vbar.th i.back { background: #2a62b8 !important; } .vbar.th i.front { background: #6cc8f0 !important; }
+.vbar.br i { background: #8ad0f0 !important; }
+.vbar.hp { --ic: var(--ic-hp); } .vbar.st { --ic: var(--ic-st); } .vbar.hg { --ic: var(--ic-hg); } .vbar.th { --ic: var(--ic-th); } .vbar.br { --ic: var(--ic-br); }
+.inv2 .sbar i { background: var(--accent); }
+
+/* 오른쪽 칸과 바닥 아이템 목록 */
+#slotsR .slot { width: 76px; height: 70px; padding: 4px; align-items: center; justify-content: flex-start; gap: 2px; }
+#slotsR .slot .ic { margin-top: 2px; }
+#slotsR .slot span { max-width: 100%; text-align: center; white-space: normal; line-height: 1.2; display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
+#slotsR .slot small { z-index: 1; }
+#slotsR .slot.on { border-color: var(--accent) !important; }
+#pickList button { gap: 8px; padding: 4px 8px; }
+#pickList button .ic { width: 24px; height: 24px; }
+body.touch .slot .ic { width: 24px; height: 24px; }
+.toast { border-left-width: 4px; }
+#target { background: #0c0e14; border: 2px solid #3a4258; }
+#crewBar .cb { min-width: 136px; }
+`;
+
+/** 글꼴을 등록하고 스타일을 덧씌운다 (한 번만) */
+export function installPixelTheme(): void {
+  if (document.getElementById('pixelTheme')) return;
+  const style = document.createElement('style');
+  style.id = 'pixelTheme';
+  const face = (name: string, weight: string, data: string) => `@font-face { font-family: '${name}'; font-weight: ${weight}; src: url(data:font/woff2;base64,${data}) format('woff2'); font-display: block; }`;
+  style.textContent =
+    face('Galmuri11', '400', GALMURI11) +
+    face('Galmuri11', '700', GALMURI11_BOLD) +
+    `:root { --ic-hp: url(${url(HEART)}); --ic-st: url(${url(BOLT)}); --ic-hg: url(${url(itemIcon(Item.CookedMeat))}); --ic-th: url(${url(DROP)}); --ic-br: url(${url(BUBBLE)}); }` +
+    CSS;
+  document.head.appendChild(style);
+}

@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { ITEMS } from '../../shared/gameplay/items';
 import { baseOf } from '../../shared/gameplay/batch';
+import type { IconOpts } from '../../shared/gameplay/content/icons';
 import { shadeColor } from '../../shared/gameplay/pixelArt';
 import { blockItemMaterial, itemMesh, itemShape, spriteItemMaterial } from './itemMesh';
 import { pixelGeometry, pixelMaterial } from './entities/pixelBox';
@@ -35,9 +36,9 @@ function buildHand(): THREE.Group {
 }
 
 /** 손에 든 아이템. 항상 화면 앞에 보이게 깊이 검사를 끈 재질을 쓴다 */
-function buildHeld(id: number, tool: string): THREE.Group {
+function buildHeld(id: number, tool: string, opts?: IconOpts): THREE.Group {
   const g = new THREE.Group();
-  const shape = itemShape(id, tool ? 0.66 : 0.3, undefined, 3);
+  const shape = itemShape(id, tool ? 0.66 : 0.3, opts, 3);
   const base = shape.block ? blockItemMaterial() : spriteItemMaterial();
   const mat = base.clone();
   mat.fog = false;
@@ -78,14 +79,14 @@ export class ViewModel {
   }
 
   /** 손에 든 아이템(0 = 맨손)에 맞는 모델로 바꾼다: 블록은 작은 블록, 그 밖의 아이템은 16x16 아이콘을 두께를 줘서 세운 복셀 */
-  setHeld(item: number): void {
+  setHeld(item: number, opts?: IconOpts): void {
     const id = item ? baseOf(item) : 0;
     const d = id ? ITEMS[id] : undefined;
-    const key = d ? `${id}` : 'hand';
+    const key = d ? `${id}:${opts ? `${opts.head}:${opts.handle}:${opts.lash}` : ''}` : 'hand';
     if (key === this.key) return;
     this.key = key;
     if (this.current) this.holder.remove(this.current);
-    this.current = d ? buildHeld(id, d.kind === 'tool' ? d.tool ?? '' : '') : buildHand();
+    this.current = d ? buildHeld(id, d.kind === 'tool' ? d.tool ?? '' : '', opts) : buildHand();
     this.holder.add(this.current);
   }
 

@@ -13,7 +13,8 @@ import { CraftPanel } from './craftPanel';
 import { enableDragScroll } from './dragScroll';
 import { StationPanel, nearbyStations, type StationEntry } from './stationPanel';
 import { ITEM_CATS } from '../../shared/gameplay/itemCategories';
-import { CAT_NAME, fmtKg, hexOf, itemCat, itemTooltip, type ItemCat } from './itemInfo';
+import { CAT_NAME, fmtKg, itemCat, itemTooltip, type ItemCat } from './itemInfo';
+import { iconImg, toolIconOpts } from './itemIconUi';
 import { esc, type InvContext } from './invContext';
 
 const $ = (id: string) => document.getElementById(id) as HTMLElement;
@@ -156,7 +157,6 @@ export class InventoryScreen {
   private itemRow(ctx: InvContext, key: number, n: number, hour: number | null): string {
     const { sim, player } = ctx;
     const inv = sim.inventoryOf(player);
-    const d = ITEMS[baseOf(key)];
     const slot = inv.slotOf(key);
     const inst = isInstanceKey(key) ? sim.items.get(key) : undefined;
     const dur = inst && inst.maxDurability > 0 ? Math.max(0, inst.durability / inst.maxDurability) : null;
@@ -165,7 +165,7 @@ export class InventoryScreen {
     const label = inv.labelOf(key, hour).replace(/ \(내구 \d+%\)$/, '');
     const open = this.open_ === String(key);
     const acts = open ? `<div class="iacts">${this.actions(ctx, key, n)}</div>` : '';
-    return `<div class="ir ${open ? 'open' : ''}" data-act="row" data-key="${key}" title="${esc(itemTooltip(sim, key, n))}"><i style="background:${hexOf(d.hex)}"></i><div class="nm"><b>${esc(label)}</b>${tag}</div>${qty}<div class="wt">${fmtKg(inv.keyMass(key) * n)} kg</div></div>${acts}`;
+    return `<div class="ir ${open ? 'open' : ''}" data-act="row" data-key="${key}" title="${esc(itemTooltip(sim, key, n))}">${iconImg(key, toolIconOpts(sim, key))}<div class="nm"><b>${esc(label)}</b>${tag}</div>${qty}<div class="wt">${fmtKg(inv.keyMass(key) * n)} kg</div></div>${acts}`;
   }
 
   private actions(ctx: InvContext, key: number, n: number): string {
@@ -227,8 +227,7 @@ export class InventoryScreen {
     const inv = sim.inventoryOf(player);
     const hour = inv.clock?.hourStamp ?? null;
     const rows = list.slice(0, 40).map(({ drop, dist }) => {
-      const d = ITEMS[baseOf(drop.item)];
-      return `<div class="ir" title="${esc(itemTooltip(sim, drop.item, drop.n))}"><i style="background:${hexOf(d.hex)}"></i><div class="nm"><b>${esc(inv.labelOf(drop.item, hour))}</b><small>${dist.toFixed(1)}m</small></div><div class="qty">${formatAmount(drop.item, drop.n)}</div><div class="wt">${fmtKg(inv.keyMass(drop.item) * drop.n)} kg</div><button class="mini" data-act="pick" data-drop="${drop.id}">줍기</button></div>`;
+      return `<div class="ir" title="${esc(itemTooltip(sim, drop.item, drop.n))}">${iconImg(drop.item)}<div class="nm"><b>${esc(inv.labelOf(drop.item, hour))}</b><small>${dist.toFixed(1)}m</small></div><div class="qty">${formatAmount(drop.item, drop.n)}</div><div class="wt">${fmtKg(inv.keyMass(drop.item) * drop.n)} kg</div><button class="mini" data-act="pick" data-drop="${drop.id}">줍기</button></div>`;
     });
     return `<div class="ir"><button class="mini" data-act="pickAll">전부 줍기</button><small>무게 한도까지만 든다</small></div>${rows.join('')}`;
   }

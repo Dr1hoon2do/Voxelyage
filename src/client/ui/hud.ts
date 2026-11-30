@@ -1,4 +1,5 @@
 /** HUD: 상태 패널, 선박 패널, 핫바(손에 들 수 있는 것), 토스트, 채굴 진행 */
+import { iconImg } from './itemIconUi';
 
 const $ = (id: string) => document.getElementById(id) as HTMLElement;
 const COMPASS = ['북', '북동', '동', '남동', '남', '남서', '서', '북서'];
@@ -55,14 +56,14 @@ export class Hud {
   ) {}
 
   /** 오른쪽 세로 3칸 (왼손, 오른손, 등). 누르면 그 칸을 쓴다 */
-  setSlots(entries: { slot: 'left' | 'right' | 'back'; label: string; name: string; hex: number; amount: string; bar: number | null; on: boolean; two: boolean }[]): void {
+  setSlots(entries: { slot: 'left' | 'right' | 'back'; label: string; name: string; hex: number; item: number; amount: string; bar: number | null; on: boolean; two: boolean }[]): void {
     const box = this.el.slotsR;
     box.textContent = '';
     entries.forEach((e) => {
       const s = document.createElement('div');
       s.className = 'slot' + (e.on ? ' on' : '') + (e.two ? ' two' : '');
       const dur = e.bar === null ? '' : `<em class="dur${e.bar < 0.25 ? ' low' : ''}"><b style="width:${Math.round(e.bar * 100)}%"></b></em>`;
-      s.innerHTML = `<small>${e.label}</small><i style="background:${e.name ? '#' + e.hex.toString(16).padStart(6, '0') : 'transparent'}"></i><span>${e.name || '비었음'}${e.amount ? ` ${e.amount}` : ''}</span>${dur}`;
+      s.innerHTML = `<small>${e.label}</small>${e.name ? iconImg(e.item) : '<i class="ic empty"></i>'}<span>${e.name || '비었음'}${e.amount ? ` ${e.amount}` : ''}</span>${dur}`;
       s.addEventListener('pointerdown', (ev) => {
         ev.preventDefault();
         this.onSlot(e.slot);
@@ -72,7 +73,7 @@ export class Hud {
   }
 
   /** 가까이 떨어진 아이템 목록 (눌러서 줍는다). 비면 숨긴다 */
-  setPickList(items: { id: number; name: string; amount: string; hex: number }[]): void {
+  setPickList(items: { id: number; item: number; name: string; amount: string; hex: number }[]): void {
     const sig = items.map((i) => `${i.id}:${i.amount}`).join(',');
     if (sig === this.pickSig) return;
     this.pickSig = sig;
@@ -82,7 +83,7 @@ export class Hud {
     for (const it of items.slice(0, 4)) {
       const b = document.createElement('button');
       b.type = 'button';
-      b.innerHTML = `<i style="background:#${it.hex.toString(16).padStart(6, '0')}"></i><span>${it.name}</span><small>${it.amount}</small>`;
+      b.innerHTML = `${iconImg(it.item)}<span>${it.name}</span><small>${it.amount}</small>`;
       b.addEventListener('pointerdown', (ev) => {
         ev.preventDefault();
         this.onPick(it.id);

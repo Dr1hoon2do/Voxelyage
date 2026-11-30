@@ -1,9 +1,9 @@
 /** 가방 화면의 작업대 칸: 가까이(약 2m)에 있는 화덕, 증류기, 물통 같은 블록의 상태, 동작, 안에 든 것, 가방에서 넣을 것 */
-import { ITEMS } from '../../shared/gameplay/items';
 import { formatAmount, isWeightUnit } from '../../shared/gameplay/units';
 import { targetToRef } from '../../shared/protocol';
 import type { Place } from '../../shared/systems/blockStates';
-import { hexOf, fmtKg } from './itemInfo';
+import { fmtKg } from './itemInfo';
+import { iconImg } from './itemIconUi';
 import { esc, type InvContext } from './invContext';
 
 export interface StationEntry {
@@ -48,10 +48,9 @@ export class StationPanel {
     const top = (view.status ? `<div class="cstatus">${esc(view.status)}</div>` : '') +
       (view.actions.length ? `<div class="cacts">${view.actions.map((a) => `<button class="mini" data-act="stDo" data-do="${a.id}" ${a.why ? 'disabled' : ''}>${a.label}</button>${a.why ? `<small class="why">${esc(a.why)}</small>` : ''}`).join('')}</div>` : '');
     const row = (it: { key: number; label: string; n: number }, slot: string, act: 'stPut' | 'stTake') => {
-      const d = ITEMS[it.key];
       const step = STEP(it.key);
       const stepText = step === 1 ? '1' : formatAmount(it.key, step);
-      return `<div class="ir"><i style="background:${hexOf(d.hex)}"></i><div class="nm"><b>${esc(it.label)}</b></div><div class="qty">${formatAmount(it.key, it.n)}</div><div class="wt">${fmtKg(ctx.sim.inventoryOf(ctx.player).keyMass(it.key) * it.n)} kg</div><button class="mini" data-act="${act}" data-slot="${slot}" data-item="${it.key}" data-n="${step}">${act === 'stPut' ? '넣기' : '꺼내기'} ${stepText}</button><button class="mini" data-act="${act}" data-slot="${slot}" data-item="${it.key}" data-n="all" ${it.n > step ? '' : 'disabled'}>전부</button></div>`;
+      return `<div class="ir">${iconImg(it.key)}<div class="nm"><b>${esc(it.label)}</b></div><div class="qty">${formatAmount(it.key, it.n)}</div><div class="wt">${fmtKg(ctx.sim.inventoryOf(ctx.player).keyMass(it.key) * it.n)} kg</div><button class="mini" data-act="${act}" data-slot="${slot}" data-item="${it.key}" data-n="${step}">${act === 'stPut' ? '넣기' : '꺼내기'} ${stepText}</button><button class="mini" data-act="${act}" data-slot="${slot}" data-item="${it.key}" data-n="all" ${it.n > step ? '' : 'disabled'}>전부</button></div>`;
     };
     const slots = view.slots
       .map((s) => {

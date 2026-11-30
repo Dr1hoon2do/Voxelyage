@@ -7,7 +7,8 @@ import { ITEMS } from '../../shared/gameplay/items';
 import { RECIPES, type Station } from '../../shared/gameplay/recipes';
 import { RECIPE_CATEGORIES } from '../../shared/gameplay/content/recipes';
 import { PARTS, PART_SLOTS, PART_SLOT_NAME, TOOL_KINDS, computeToolStats, type PartSlot, type ToolKind, type ToolParts } from '../../shared/gameplay/toolParts';
-import { fmtKg, hexOf } from './itemInfo';
+import { fmtKg } from './itemInfo';
+import { iconImg } from './itemIconUi';
 import type { InvContext } from './invContext';
 
 const STATION_NAME: Record<string, string> = { stove: '화덕', forge: '대장간' };
@@ -102,7 +103,7 @@ export class CraftPanel {
     const st = r.station !== 'hand' ? `<span class="need ok">${STATION_NAME[r.station] ?? r.station} 근처</span>` : '';
     const opts = members ? `<div class="opts">${members.map((m) => `<button class="chip sm ${m.id === r.id ? 'on' : ''} ${sim.canCraftNow(player, m).ok ? '' : 'dim'}" data-act="recipePick" data-group="${r.group!.id}" data-recipe="${m.id}">${m.group!.label}</button>`).join('')}</div>` : '';
     const title = members ? `${r.group!.name} <small>${r.group!.label}</small>` : r.name;
-    return `<div class="ir recipe"><i style="background:${hexOf(ITEMS[oi].hex)}"></i><div class="nm"><b>${title}</b><small>${ins}${tool}${st}</small>${opts}</div><div class="wt">${fmtKg(ITEMS[oi].mass * on)} kg</div><button class="mini" data-act="craft" data-recipe="${r.id}" ${c.ok ? '' : 'disabled'} title="${c.text}">만들기</button></div>`;
+    return `<div class="ir recipe">${iconImg(oi)}<div class="nm"><b>${title}</b><small>${ins}${tool}${st}</small>${opts}</div><div class="wt">${fmtKg(ITEMS[oi].mass * on)} kg</div><button class="mini" data-act="craft" data-recipe="${r.id}" ${c.ok ? '' : 'disabled'} title="${c.text}">만들기</button></div>`;
   }
 
   /** 1단계: 만들 도구를 고른다 */
@@ -113,7 +114,7 @@ export class CraftPanel {
         const kind = TOOL_KINDS[t];
         const missing = kind.required.filter((slot) => !Object.keys(PARTS).some((i) => PARTS[Number(i)].slot === slot && ctx.sim.poolCount(ctx.player, Number(i)) > 0));
         const state = missing.length ? `<small class="need no">${missing.map((s) => PART_SLOT_NAME[s]).join(', ')} 재료가 없다</small>` : '<small class="need ok">만들 수 있다</small>';
-        return `<div class="ir ${missing.length ? 'dim' : ''}" data-act="toolPick" data-tool="${t}"><i style="background:${hexOf(ITEMS[t].hex)}"></i><div class="nm"><b>${ITEMS[t].name}</b><small>${(ITEMS[t].hands ?? 1) === 2 ? '양손' : '한손'} · 필수 부품: ${kind.required.map((s) => PART_SLOT_NAME[s]).join(', ')}</small>${state}</div></div>`;
+        return `<div class="ir ${missing.length ? 'dim' : ''}" data-act="toolPick" data-tool="${t}">${iconImg(t)}<div class="nm"><b>${ITEMS[t].name}</b><small>${(ITEMS[t].hands ?? 1) === 2 ? '양손' : '한손'} · 필수 부품: ${kind.required.map((s) => PART_SLOT_NAME[s]).join(', ')}</small>${state}</div></div>`;
       });
     return `<div class="sub">만들 도구를 고르세요</div>${rows.join('')}`;
   }
@@ -147,11 +148,11 @@ export class CraftPanel {
       const options = owned(slot);
       const open = this.openSlot === slot;
       const label = cur !== undefined ? `${ITEMS[cur].name}<small>${contrib(slot, cur, kind)}</small>` : options.length ? '<small>선택 안 함</small>' : `<small class="need ${required ? 'no' : ''}">가진 재료가 없다</small>`;
-      const head = `<div class="ir part ${open ? 'open' : ''}" data-act="partOpen" data-slot="${slot}"><i style="background:${cur !== undefined ? hexOf(ITEMS[cur].hex) : 'transparent'}"></i><div class="nm"><b>${PART_SLOT_NAME[slot]} <em class="tag ${required ? '' : 'opt'}">${required ? '필수' : '선택'}</em></b>${label}</div><div class="wt">${open ? '접기' : '바꾸기'}</div></div>`;
+      const head = `<div class="ir part ${open ? 'open' : ''}" data-act="partOpen" data-slot="${slot}">${cur !== undefined ? iconImg(cur) : '<i class="ic empty"></i>'}<div class="nm"><b>${PART_SLOT_NAME[slot]} <em class="tag ${required ? '' : 'opt'}">${required ? '필수' : '선택'}</em></b>${label}</div><div class="wt">${open ? '접기' : '바꾸기'}</div></div>`;
       if (!open) return head;
       const choices = [
         ...(required ? [] : [`<div class="ir choice ${cur === undefined ? 'sel' : ''}" data-act="partSet" data-slot="${slot}" data-item="0"><div class="nm"><b>쓰지 않음</b></div></div>`]),
-        ...options.map((o) => `<div class="ir choice ${o === cur ? 'sel' : ''}" data-act="partSet" data-slot="${slot}" data-item="${o}"><i style="background:${hexOf(ITEMS[o].hex)}"></i><div class="nm"><b>${ITEMS[o].name} <small>${ctx.sim.poolCount(ctx.player, o)}개 있음</small></b><small>${contrib(slot, o, kind)}</small></div></div>`),
+        ...options.map((o) => `<div class="ir choice ${o === cur ? 'sel' : ''}" data-act="partSet" data-slot="${slot}" data-item="${o}">${iconImg(o)}<div class="nm"><b>${ITEMS[o].name} <small>${ctx.sim.poolCount(ctx.player, o)}개 있음</small></b><small>${contrib(slot, o, kind)}</small></div></div>`),
       ];
       return head + (choices.length ? choices.join('') : '<div class="iempty">가진 재료가 없다</div>');
     }).join('');
