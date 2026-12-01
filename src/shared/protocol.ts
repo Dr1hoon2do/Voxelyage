@@ -141,7 +141,7 @@ export function applyCommand(sim: Sim, p: PlayerState, c: ClientCommand): Comman
       const can = sim.canCraftNow(p, r);
       if (!can.ok) return { ok: false, text: can.text };
       const res = sim.craft(p, r);
-      if (res.ok) return { ok: true, text: `${r.name}: ${ITEMS[r.output[0]].name} ${r.output[1]}개` };
+      if (res.ok) return { ok: true, text: `${ITEMS[r.output[0]].name} ${r.output[1]}개` };
       return { ok: false, text: res.reason === 'full' ? '더는 들 수 없다 (최대 무게)' : res.reason === 'station' ? '제작대 가까이에서만 만들 수 있다' : res.reason === 'tool' ? '도구가 필요하다' : '재료가 모자라다' };
     }
     case 'hotbar':

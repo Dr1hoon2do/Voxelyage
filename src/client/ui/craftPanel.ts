@@ -9,7 +9,6 @@ import { ITEM_BIGS, itemSubs, type ItemSub } from '../../shared/gameplay/itemCat
 import { itemKey } from '../../shared/gameplay/itemKeys';
 import { matcher } from '../../shared/gameplay/itemSearch';
 import { PARTS, PART_SLOTS, PART_SLOT_NAME, TOOL_KINDS, computeToolStats, type PartSlot, type ToolKind, type ToolParts } from '../../shared/gameplay/toolParts';
-import { fmtKg } from './itemInfo';
 import { esc } from './invContext';
 import { iconImg } from './itemIconUi';
 import { cellHtml } from './itemCell';
@@ -167,8 +166,7 @@ export class CraftPanel {
     const st = r.station !== 'hand' ? `<span class="need ${sim.stationsNear(player).includes(r.station) ? 'ok' : 'no'}">${STATION_NAME[r.station] ?? r.station} 근처</span>` : '';
     const opts = members ? `<div class="opts">${members.map((m) => `<button class="chip sm ${m.id === r.id ? 'on' : ''} ${sim.canCraftNow(player, m).ok ? '' : 'dim'}" data-act="recipePick" data-group="${r.group!.id}" data-recipe="${m.id}">${m.group!.label}</button>`).join('')}</div>` : '';
     const [oi, on] = r.output;
-    const title = members ? `${r.group!.name}` : r.name;
-    return `<div class="rdetail"><div class="dhead">${iconImg(oi)}<b>${title}</b><small>${ITEMS[oi].name} ×${on} · ${fmtKg(ITEMS[oi].mass * on)} kg</small></div><div class="cells rin">${ins}</div><div class="rneed">${st}${tool}</div>${opts}<div class="rneed"><button class="mini" data-act="goIng" data-item="${oi}">재료</button><button class="mini" data-act="goUse" data-item="${oi}">용도</button></div><button class="btn" data-act="craft" data-recipe="${r.id}" ${c.ok ? '' : 'disabled'} title="${c.text}">${c.ok ? '만들기' : c.text || '만들 수 없다'}</button></div>`;
+    return `<div class="rdetail"><div class="dhead">${iconImg(oi)}<b>${ITEMS[oi].name}</b><small>×${on}</small></div><div class="cells rin">${ins}</div><div class="rneed">${st}${tool}</div>${opts}<div class="rneed"><button class="mini" data-act="goIng" data-item="${oi}">재료</button><button class="mini" data-act="goUse" data-item="${oi}">용도</button></div><button class="btn" data-act="craft" data-recipe="${r.id}" ${c.ok ? '' : 'disabled'} title="${c.text}">${c.ok ? '만들기' : c.text || '만들 수 없다'}</button></div>`;
   }
 
   /** 도구를 만들 때 가진 재료가 없는 필수 부품 칸 */
