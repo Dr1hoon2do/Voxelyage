@@ -1,0 +1,242 @@
+/**
+ * GameHost — 시뮬레이션을 돌리는 쪽(방장). 접속자(Link)를 받아 닉네임과 비밀번호를 확인하고,
+ * 매 틱 접속자들의 입력을 모아 sim.tick 에 넘기고, 몇 틱마다 상태를 보낸다.
+ * 방장 자신도 가상 연결(loopbackPair)로 같은 길을 써서 접속한다 (단일 플레이 = 접속자가 방장뿐인 방).
+ */
+import { TICK_DT } from '../core/constants';
+import { emptyInput, type PlayerInput, type PlayerState } from '../player';
+import type { Sim } from '../sim';
+import type { Ship } from '../ships/ship';
+import { isInstanceKey } from '../gameplay/itemInstances';
+import { makeProof, randomHex, validNick } from './auth';
+import { decode, encode } from './codec';
+import type { Link } from './link';
+import { NET_VERSION, type ClientMsg, type HostMsg, type NetShip, type RoomRules, type StateMsg } from './messages';
+
+/** 계정: 닉네임, 소금, 비밀번호 검증값, 그 계정의 플레이어 id */
+export interface Account {
+  nick: string;
+  salt: string;
+  verifier: string;
+  playerId: number;
+}
+
+interface Session {
+  link: Link;
+  nick: string;
+  stage: 'hello' | 'auth' | 'play';
+  nonce: string;
+  salt: string;
+  account: Account | null;
+  isNew: boolean;
+  queue: PlayerInput[];
+  last: PlayerInput;
+  look: { yaw: number; pitch: number };
+  knownShips: Set<number>;
+  invJson: string;
+}
+
+export interface HostOptions {
+  /** 게임 빌드 식별자: 다르면 접속을 막는다 */
+  build: string;
+  rules?: RoomRules;
+  accounts?: Account[];
+  /** 몇 틱마다 상태를 보내나 (기본 3: 초당 20번) */
+  sendEvery?: number;
+}
+
+const MAX_QUEUE = 6;
+
+export class GameHost {
+  readonly accounts = new Map<string, Account>();
+  readonly rules: RoomRules;
+  private readonly sessions = new Set<Session>();
+  private readonly pendingBlocks: StateMsg['blocks'] = [];
+  private readonly watchedShips = new Set<Ship>();
+  private tick = 0;
+  private readonly sendEvery: number;
+  private readonly build: string;
+
+  constructor(readonly sim: Sim, opts: HostOptions) {
+    this.build = opts.build;
+    this.rules = opts.rules ?? { maxPlayers: 4, pvp: false };
+    this.sendEvery = opts.sendEvery ?? 3;
+    for (const a of opts.accounts ?? []) this.accounts.set(a.nick, a);
+    sim.world.watchers.push((x, y, z, id) => this.pendingBlocks.push({ s: 0, x, y, z, id }));
+  }
+
+  /** 지금 접속 중인 닉네임들 */
+  online(): string[] {
+    return [...this.sessions].filter((s) => s.stage === 'play').map((s) => s.nick);
+  }
+
+  /** 저장할 계정 목록 */
+  accountList(): Account[] {
+    return [...this.accounts.values()];
+  }
+
+  /** 접속자 한 명을 받는다 */
+  accept(link: Link): void {
+    const s: Session = { link, nick: '', stage: 'hello', nonce: '', salt: '', account: null, isNew: false, queue: [], last: emptyInput(), look: { yaw: 0, pitch: 0 }, knownShips: new Set(), invJson: '' };
+    this.sessions.add(s);
+    link.onMessage = (text) => {
+      let msg: ClientMsg;
+      try {
+        msg = decode<ClientMsg>(text);
+      } catch {
+        return;
+      }
+      void this.onMsg(s, msg);
+    };
+    link.onClose = () => this.sessions.delete(s);
+  }
+
+  private send(s: Session, m: HostMsg): void {
+    s.link.send(encode(m));
+  }
+
+  private reject(s: Session, reason: Extract<HostMsg, { t: 'reject' }>['reason']): void {
+    this.send(s, { t: 'reject', reason });
+    s.link.close();
+    this.sessions.delete(s);
+  }
+
+  private playerOf(s: Session): PlayerState | undefined {
+    return s.account ? this.sim.players.find((p) => p.id === s.account!.playerId) : undefined;
+  }
+
+  private async onMsg(s: Session, m: ClientMsg): Promise<void> {
+    if (m.t === 'hello' && s.stage === 'hello') {
+      if (m.net !== NET_VERSION || m.build !== this.build) return this.reject(s, 'version');
+      if (!validNick(m.nick)) return this.reject(s, 'nick');
+      if ([...this.sessions].some((o) => o !== s && o.stage !== 'hello' && o.nick === m.nick)) return this.reject(s, 'online');
+      const acct = this.accounts.get(m.nick);
+      if (!acct && this.accounts.size >= this.rules.maxPlayers) return this.reject(s, 'full');
+      if (acct && [...this.sessions].filter((o) => o.stage === 'play').length >= this.rules.maxPlayers) return this.reject(s, 'full');
+      s.nick = m.nick;
+      s.account = acct ?? null;
+      s.isNew = !acct;
+      s.nonce = randomHex(16);
+      s.salt = acct ? acct.salt : randomHex(16);
+      s.stage = 'auth';
+      this.send(s, { t: 'challenge', salt: s.salt, nonce: s.nonce, isNew: !acct, rules: this.rules });
+      return;
+    }
+    if (m.t === 'auth' && s.stage === 'auth') {
+      let acct = s.account;
+      if (s.isNew) {
+        if (!m.verifier || !/^[0-9a-f]{64}$/.test(m.verifier)) return this.reject(s, 'protocol');
+        if (this.accounts.has(s.nick)) return this.reject(s, 'online');
+        // 새 계정: 접속자가 보낸 검증값으로 만든 응답이 맞아야 만든다 (소금은 호스트가 정해 준 값)
+        if ((await makeProof(m.verifier, s.nonce)) !== m.proof) return this.reject(s, 'password');
+        const p = this.sim.spawnPlayer();
+        acct = { nick: s.nick, salt: s.salt, verifier: m.verifier, playerId: p.id };
+        this.accounts.set(s.nick, acct);
+        s.account = acct;
+      } else if (!acct || (await makeProof(acct.verifier, s.nonce)) !== m.proof) return this.reject(s, 'password');
+      s.stage = 'play';
+      this.send(s, { t: 'welcome', playerId: acct.playerId, snapshot: this.sim.snapshot(), chunks: this.sim.world.modifiedChunks(), rules: this.rules });
+      return;
+    }
+    if (s.stage !== 'play') return;
+    if (m.t === 'input') {
+      s.queue.push(m.input);
+      if (s.queue.length > MAX_QUEUE) s.queue.shift();
+      s.look = { yaw: m.yaw, pitch: m.pitch };
+      return;
+    }
+    if (m.t === 'cmd') {
+      const p = this.playerOf(s);
+      if (!p) return;
+      const result = this.sim.apply(p, m.cmd);
+      this.send(s, { t: 'cmdResult', id: m.id, result });
+    }
+  }
+
+  /** 한 틱 진행: 입력을 모아 시뮬레이션을 돌리고 때가 되면 상태를 보낸다 */
+  step(): void {
+    const inputs: PlayerInput[] = [];
+    const byPlayer = new Map<number, Session>();
+    for (const s of this.sessions) if (s.stage === 'play' && s.account) byPlayer.set(s.account.playerId, s);
+    for (const p of this.sim.players) {
+      const s = byPlayer.get(p.id);
+      if (!s) {
+        inputs.push(emptyInput());
+        continue;
+      }
+      p.yaw = s.look.yaw;
+      p.pitch = s.look.pitch;
+      const next = s.queue.shift();
+      if (next) s.last = next;
+      else s.last = { ...s.last, toggleFly: false, dismount: false }; // 한 번만 먹는 입력은 되풀이하지 않는다
+      inputs.push(s.last);
+    }
+    this.sim.tick(TICK_DT, inputs);
+    this.tick++;
+    if (this.tick % this.sendEvery === 0) this.broadcast(byPlayer);
+  }
+
+  private watchShips(): void {
+    for (const ship of this.sim.ships) {
+      if (this.watchedShips.has(ship)) continue;
+      this.watchedShips.add(ship);
+      ship.body.watchers.push((x, y, z, id) => this.pendingBlocks.push({ s: ship.id, x, y, z, id }));
+    }
+  }
+
+  private netShip(s: Ship): NetShip {
+    return {
+      id: s.id,
+      pos: [s.x, s.y, s.z],
+      q: [s.q.x, s.q.y, s.q.z, s.q.w],
+      v: [s.vx, s.vy, s.vz],
+      w: [s.wx, s.wy, s.wz],
+      steer: s.steer,
+      sg: s.sailGroups.map((g) => ({ c: [g.cells[0], g.cells[1], g.cells[2]] as [number, number, number], set: g.set, trim: g.trim })),
+    };
+  }
+
+  private broadcast(byPlayer: Map<number, Session>): void {
+    const sim = this.sim;
+    this.watchShips();
+    const blocks = this.pendingBlocks.splice(0);
+    const notes = sim.events.drain();
+    const held: Record<number, number> = {};
+    for (const p of sim.players) held[p.id] = sim.inventoryOf(p).held;
+    const base = {
+      t: 'state' as const,
+      tick: this.tick,
+      time: sim.time,
+      players: sim.players,
+      held,
+      ships: sim.ships.map((s) => this.netShip(s)),
+      entities: sim.entities.snapshot().entities,
+      nextEntityId: sim.entities.nextId,
+      drops: sim.drops.filter((d) => !d.ship).map((d) => ({ id: d.id, item: d.item, n: d.n, x: d.x, y: d.y, z: d.z, age: d.age })),
+      anchors: sim.anchorSystem.snapshot(),
+      blocks,
+    };
+    for (const [pid, s] of byPlayer) {
+      const shipsFull = sim.ships.filter((sh) => !s.knownShips.has(sh.id)).map((sh) => sh.serialize());
+      for (const sh of shipsFull) s.knownShips.add(sh.id);
+      const live = new Set(sim.ships.map((sh) => sh.id));
+      for (const id of s.knownShips) if (!live.has(id)) s.knownShips.delete(id);
+      const msg: StateMsg = { ...base, shipsFull, notes: notes.filter((n) => n.player === 0 || n.player === pid) };
+      const p = sim.players.find((q) => q.id === pid);
+      if (p) {
+        const inv = sim.inventoryOf(p);
+        const snap = inv.snapshot();
+        const json = JSON.stringify(snap);
+        if (json !== s.invJson) {
+          s.invJson = json;
+          msg.inv = snap;
+          const keys = new Set<number>();
+          for (const k of inv.allKeys()) if (isInstanceKey(k)) keys.add(k);
+          for (const d of sim.drops) if (isInstanceKey(d.item)) keys.add(d.item);
+          msg.items = sim.items.snapshot(keys);
+        }
+      }
+      this.send(s, msg);
+    }
+  }
+}

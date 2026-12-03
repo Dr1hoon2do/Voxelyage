@@ -411,6 +411,13 @@ export class Sim implements PlayerContext {
     return this.setupCoastStart(site);
   }
 
+  /** 이미 있는 세계에 새 플레이어를 들인다 (멀티플레이 접속): 시작 자리에서 맨손으로 시작한다 */
+  spawnPlayer(): PlayerState {
+    const site = this.gen.startSite();
+    if (!site) return this.setupNewGame().player;
+    return this.setupCoastStart(site);
+  }
+
   /** 월드 생성 v2: 대륙 해안의 시작 자리에 서서 시작한다 (배 없이) */
   private setupCoastStart(site: { x: number; z: number }): PlayerState {
     const h = this.gen.surfaceAt(site.x, site.z);

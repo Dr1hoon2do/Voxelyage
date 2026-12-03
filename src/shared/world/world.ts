@@ -64,6 +64,8 @@ export class World {
   /** 플레이어가 놓은 자연물 블록('x,y,z'): 송진처럼 자연 생성에서만 나오는 드랍을 막는 표시. 블록이 바뀌면 지워진다 */
   readonly placed = new Set<string>();
   onBlockChange: ((x: number, y: number, z: number, oldId: number, newId: number) => void) | null = null;
+  /** 블록이 바뀔 때마다 알림을 받는 곳 (멀티플레이 호스트가 바뀐 블록을 접속자에게 전한다) */
+  readonly watchers: ((x: number, y: number, z: number, newId: number) => void)[] = [];
 
   private readonly gen: ((cx: number, cy: number, cz: number) => Uint8Array) | undefined;
   private readonly auto: boolean;
@@ -164,6 +166,7 @@ export class World {
           for (let dx = -1; dx <= 1; dx++) add(dx, dy, dz);
     }
     this.onBlockChange?.(x, y, z, old, id);
+    for (const w of this.watchers) w(x, y, z, id);
     return true;
   }
 
@@ -238,6 +241,13 @@ export class World {
     if (c.damage) this.savedDamage.set(c.k, c.damage);
     if (c.modified) this.saved.set(c.k, c.data);
     this.chunks.delete(c.k);
+  }
+
+  /** 바뀐 적이 있는 모든 청크 (내려 둔 것 포함). 새로 접속한 사람에게 지금 지형을 맞춰 줄 때 쓴다 */
+  modifiedChunks(): [number, Uint8Array][] {
+    const m = new Map(this.saved);
+    for (const c of this.chunks.values()) if (c.modified) m.set(c.k, c.data);
+    return [...m];
   }
 
   loadSaved(entries: Iterable<[number, Uint8Array]>): void {

@@ -1,0 +1,71 @@
+/**
+ * 멀티플레이 메시지. 호스트(방장 브라우저)가 시뮬레이션을 돌리고, 접속자는 입력과 명령만 보내고 상태를 받는다.
+ * 모든 값은 JSON(codec.ts)으로 직렬화된다.
+ */
+import type { PlayerInput, PlayerState } from '../player';
+import type { ClientCommand, CommandResult } from '../protocol';
+import type { SimSnapshot } from '../sim';
+import type { ShipSnapshot } from '../ships/ship';
+import type { EntitySnapshot } from '../entity/entity';
+import type { DropSnapshot } from '../gameplay/drops';
+import type { AnchorSnapshot } from '../ships/anchors';
+import type { ItemInstanceSnapshot } from '../gameplay/itemInstances';
+import type { Inventory } from '../gameplay/items';
+import type { SimNote } from '../systems/events';
+
+/** 메시지 형식이 바뀌면 올린다. 다르면 접속을 막고 새로 고침을 안내한다 */
+export const NET_VERSION = 1;
+
+/** 방 설정: 세계를 만들 때 정한다 */
+export interface RoomRules {
+  maxPlayers: number;
+  pvp: boolean;
+}
+
+/* ---------- 접속자 → 호스트 ---------- */
+export type ClientMsg =
+  | { t: 'hello'; net: number; build: string; nick: string }
+  /** verifier 는 새 계정일 때만 (비밀번호로 만든 검증값) */
+  | { t: 'auth'; proof: string; verifier?: string }
+  | { t: 'input'; input: PlayerInput; yaw: number; pitch: number }
+  | { t: 'cmd'; id: number; cmd: ClientCommand };
+
+/* ---------- 호스트 → 접속자 ---------- */
+export interface NetShip {
+  id: number;
+  pos: number[];
+  q: number[];
+  v: number[];
+  w: number[];
+  steer: number;
+  sg: { c: [number, number, number]; set: number; trim: number }[];
+}
+
+export interface StateMsg {
+  t: 'state';
+  tick: number;
+  time: number;
+  players: PlayerState[];
+  /** 플레이어 id -> 손에 든 아이템 키 (남이 든 것을 그릴 때 쓴다) */
+  held: Record<number, number>;
+  ships: NetShip[];
+  /** 접속자가 아직 모르는 선박의 전체 (새로 생긴 배) */
+  shipsFull: ShipSnapshot[];
+  entities: EntitySnapshot[];
+  nextEntityId: number;
+  drops: DropSnapshot[];
+  anchors: AnchorSnapshot[];
+  /** 바뀐 블록: ship 0 이 월드, 아니면 그 배의 칸 */
+  blocks: { s: number; x: number; y: number; z: number; id: number }[];
+  /** 내 인벤토리와 개별 아이템 (바뀌었을 때만) */
+  inv?: ReturnType<Inventory['snapshot']>;
+  items?: ItemInstanceSnapshot[];
+  notes: SimNote[];
+}
+
+export type HostMsg =
+  | { t: 'challenge'; salt: string; nonce: string; isNew: boolean; rules: RoomRules }
+  | { t: 'welcome'; playerId: number; snapshot: SimSnapshot; chunks: [number, Uint8Array][]; rules: RoomRules }
+  | { t: 'reject'; reason: 'version' | 'nick' | 'full' | 'online' | 'password' | 'protocol' }
+  | { t: 'cmdResult'; id: number; result: CommandResult }
+  | StateMsg;
