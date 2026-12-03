@@ -34,6 +34,8 @@ interface Session {
   look: { yaw: number; pitch: number };
   knownShips: Set<number>;
   invJson: string;
+  /** 입력이 안 온 연속 틱 수 */
+  idle: number;
 }
 
 export interface HostOptions {
@@ -46,6 +48,8 @@ export interface HostOptions {
 }
 
 const MAX_QUEUE = 6;
+/** 이만큼(틱) 입력이 없으면 입력을 비운다 */
+const IDLE_TICKS = 12;
 
 export class GameHost {
   readonly accounts = new Map<string, Account>();
@@ -54,6 +58,8 @@ export class GameHost {
   private readonly pendingBlocks: StateMsg['blocks'] = [];
   private readonly watchedShips = new Set<Ship>();
   private tick = 0;
+  private localNick = '';
+  private localId = 0;
   private readonly sendEvery: number;
   private readonly build: string;
 
@@ -65,9 +71,24 @@ export class GameHost {
     sim.world.watchers.push((x, y, z, id) => this.pendingBlocks.push({ s: 0, x, y, z, id }));
   }
 
-  /** 지금 접속 중인 닉네임들 */
+  /** 방장 자신의 플레이어를 닉네임에 묶는다 (이 계정으로는 다른 사람이 접속할 수 없다: 검증값이 없다) */
+  bindLocal(nick: string, playerId: number): void {
+    this.localNick = nick;
+    this.localId = playerId;
+    this.accounts.set(nick, { nick, salt: '', verifier: '', playerId });
+  }
+
+  /** 지금 접속 중인 닉네임들 (방장 제외) */
   online(): string[] {
     return [...this.sessions].filter((s) => s.stage === 'play').map((s) => s.nick);
+  }
+
+  /** 접속 중인 플레이어 id -> 닉네임 (방장 포함) */
+  names(): Record<number, string> {
+    const out: Record<number, string> = {};
+    if (this.localId) out[this.localId] = this.localNick;
+    for (const s of this.sessions) if (s.stage === 'play' && s.account) out[s.account.playerId] = s.nick;
+    return out;
   }
 
   /** 저장할 계정 목록 */
@@ -77,7 +98,7 @@ export class GameHost {
 
   /** 접속자 한 명을 받는다 */
   accept(link: Link): void {
-    const s: Session = { link, nick: '', stage: 'hello', nonce: '', salt: '', account: null, isNew: false, queue: [], last: emptyInput(), look: { yaw: 0, pitch: 0 }, knownShips: new Set(), invJson: '' };
+    const s: Session = { link, nick: '', stage: 'hello', nonce: '', salt: '', account: null, isNew: false, queue: [], last: emptyInput(), look: { yaw: 0, pitch: 0 }, knownShips: new Set(), invJson: '', idle: 0 };
     this.sessions.add(s);
     link.onMessage = (text) => {
       let msg: ClientMsg;
@@ -133,9 +154,9 @@ export class GameHost {
         acct = { nick: s.nick, salt: s.salt, verifier: m.verifier, playerId: p.id };
         this.accounts.set(s.nick, acct);
         s.account = acct;
-      } else if (!acct || (await makeProof(acct.verifier, s.nonce)) !== m.proof) return this.reject(s, 'password');
+      } else if (!acct || !acct.verifier || (await makeProof(acct.verifier, s.nonce)) !== m.proof) return this.reject(s, 'password');
       s.stage = 'play';
-      this.send(s, { t: 'welcome', playerId: acct.playerId, snapshot: this.sim.snapshot(), chunks: this.sim.world.modifiedChunks(), rules: this.rules });
+      this.send(s, { t: 'welcome', playerId: acct.playerId, snapshot: this.sim.snapshot(), chunks: this.sim.world.modifiedChunks(), rules: this.rules, names: this.names() });
       return;
     }
     if (s.stage !== 'play') return;
@@ -154,20 +175,23 @@ export class GameHost {
   }
 
   /** 한 틱 진행: 입력을 모아 시뮬레이션을 돌리고 때가 되면 상태를 보낸다 */
-  step(): void {
+  step(local?: ReadonlyMap<number, PlayerInput>): void {
     const inputs: PlayerInput[] = [];
     const byPlayer = new Map<number, Session>();
     for (const s of this.sessions) if (s.stage === 'play' && s.account) byPlayer.set(s.account.playerId, s);
     for (const p of this.sim.players) {
       const s = byPlayer.get(p.id);
       if (!s) {
-        inputs.push(emptyInput());
+        inputs.push(local?.get(p.id) ?? emptyInput()); // 방장 자신의 입력은 화면이 직접 넘긴다
         continue;
       }
       p.yaw = s.look.yaw;
       p.pitch = s.look.pitch;
       const next = s.queue.shift();
-      if (next) s.last = next;
+      if (next) {
+        s.last = next;
+        s.idle = 0;
+      } else if (++s.idle > IDLE_TICKS) s.last = emptyInput(); // 한참 입력이 없으면(탭이 멈추거나 끊김) 서 있게 한다
       else s.last = { ...s.last, toggleFly: false, dismount: false }; // 한 번만 먹는 입력은 되풀이하지 않는다
       inputs.push(s.last);
     }
@@ -208,6 +232,7 @@ export class GameHost {
       tick: this.tick,
       time: sim.time,
       players: sim.players,
+      names: this.names(),
       held,
       ships: sim.ships.map((s) => this.netShip(s)),
       entities: sim.entities.snapshot().entities,

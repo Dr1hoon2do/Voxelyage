@@ -46,6 +46,8 @@ export interface StateMsg {
   tick: number;
   time: number;
   players: PlayerState[];
+  /** 지금 접속해 있는 플레이어 id -> 닉네임 (방장 포함). 화면은 이 사람들만 그린다 */
+  names: Record<number, string>;
   /** 플레이어 id -> 손에 든 아이템 키 (남이 든 것을 그릴 때 쓴다) */
   held: Record<number, number>;
   ships: NetShip[];
@@ -65,7 +67,7 @@ export interface StateMsg {
 
 export type HostMsg =
   | { t: 'challenge'; salt: string; nonce: string; isNew: boolean; rules: RoomRules }
-  | { t: 'welcome'; playerId: number; snapshot: SimSnapshot; chunks: [number, Uint8Array][]; rules: RoomRules }
+  | { t: 'welcome'; playerId: number; snapshot: SimSnapshot; chunks: [number, Uint8Array][]; rules: RoomRules; names: Record<number, string> }
   | { t: 'reject'; reason: 'version' | 'nick' | 'full' | 'online' | 'password' | 'protocol' }
   | { t: 'cmdResult'; id: number; result: CommandResult }
   | StateMsg;

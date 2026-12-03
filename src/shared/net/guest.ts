@@ -37,6 +37,8 @@ export class GameGuest {
   readonly rules: RoomRules;
   /** 플레이어 id -> 손에 든 아이템 */
   readonly held = new Map<number, number>();
+  /** 지금 접속 중인 플레이어 id -> 닉네임 */
+  names = new Map<number, string>();
   /** 호스트가 보낸 소식(토스트 거리) */
   onNotes: ((notes: SimNote[]) => void) | null = null;
   onClose: (() => void) | null = null;
@@ -44,8 +46,9 @@ export class GameGuest {
   private nextCmd = 1;
   private readonly waiting = new Map<number, (r: CommandResult) => void>();
 
-  private constructor(private readonly link: Link, sim: Sim, readonly playerId: number, rules: RoomRules) {
+  private constructor(private readonly link: Link, sim: Sim, readonly playerId: number, rules: RoomRules, names: Record<number, string>) {
     this.sim = sim;
+    this.names = new Map(Object.entries(names).map(([k, v]) => [Number(k), v]));
     this.rules = rules;
     this.me = sim.players.find((p) => p.id === playerId)!;
     link.onMessage = (t) => this.onMsg(decode<HostMsg>(t));
@@ -71,7 +74,7 @@ export class GameGuest {
         } else if (m.t === 'welcome') {
           const sim = Sim.restore(m.snapshot, { autoGenerate: true });
           sim.world.loadSaved(m.chunks);
-          resolve(new GameGuest(link, sim, m.playerId, m.rules));
+          resolve(new GameGuest(link, sim, m.playerId, m.rules, m.names));
         }
       };
       send({ t: 'hello', net: NET_VERSION, build: o.build, nick: o.nick });
@@ -114,6 +117,7 @@ export class GameGuest {
       else sim.players.push({ ...np });
     }
     this.me = sim.players.find((p) => p.id === this.playerId) ?? this.me;
+    this.names = new Map(Object.entries(m.names).map(([k, v]) => [Number(k), v]));
     this.held.clear();
     for (const k of Object.keys(m.held)) this.held.set(Number(k), m.held[Number(k)]);
     // 선박: 새 배는 통째로, 있던 배는 움직임만, 없어진 배는 지운다

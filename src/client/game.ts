@@ -32,6 +32,10 @@ import { DropsView, Particles, ViewModel } from './render/effects';
 import { ExplosionEffects } from './render/explosionFx';
 import { Hud } from './ui/hud';
 import { HudPresenter } from './ui/hudPresenter';
+import { GameHost } from '../shared/net/host';
+import { GameGuest, JoinFailed } from '../shared/net/guest';
+import { PlayerViews } from './render/playerViews';
+import { answerOffer, createOffer } from './net/rtc';
 import { InventoryScreen } from './ui/inventoryScreen';
 import { enableDragScroll } from './ui/dragScroll';
 import type { InvContext } from './ui/invContext';
@@ -50,6 +54,16 @@ export { seedFromText };
 type State = 'menu' | 'loading' | 'ready' | 'playing' | 'paused' | 'inv' | 'trade' | 'dead';
 
 const $ = (id: string) => document.getElementById(id) as HTMLElement;
+
+const JOIN_ERROR: Record<string, string> = {
+  version: '방장과 게임 버전이 다르다. 페이지를 새로 고침하세요',
+  nick: '닉네임은 1~16자의 글자, 숫자, 밑줄만 된다',
+  full: '방이 가득 찼다',
+  online: '이미 접속 중인 닉네임이다',
+  password: '비밀번호가 맞지 않다',
+  protocol: '접속하지 못했다',
+  closed: '연결이 끊겼다',
+};
 
 export class Game implements InputHost {
   readonly canvas = $('c') as HTMLCanvasElement;
@@ -86,6 +100,12 @@ export class Game implements InputHost {
   private balanceView: BalanceView | null = null;
   private fishingView: FishingView | null = null;
   private entityViews: EntityViews | null = null;
+  private playerViews: PlayerViews | null = null;
+  /** 멀티플레이: 방장(내 세계에 친구를 받는다) 또는 접속자(남의 세계에 들어간다) */
+  private host: GameHost | null = null;
+  private guest: GameGuest | null = null;
+  private netBack: 'scrTitle' | 'scrPause' = 'scrTitle';
+  private offer: { code: string; accept(answer: string): Promise<import('../shared/net/link').Link> } | null = null;
   private atmosphere: Atmosphere | null = null;
   private gotoMarker: GotoMarker | null = null;
   private readonly tradeUi: TradeUi;
@@ -270,9 +290,17 @@ export class Game implements InputHost {
   pickDrop(id: number): void {
     const sim = this.sim, p = this.player;
     if (!sim || !p || this.state !== 'playing') return;
+    if (this.guest) {
+      void this.guest.command({ type: 'pickup', drop: id });
+      return;
+    }
     const r = sim.apply(p, { type: 'pickup', drop: id });
     if (!r.ok && r.text) this.hud.toast(r.text, 'warn');
     this.presenter.invalidateHotbar();
+  }
+  /** 접속자가 아직 못 하는 행동 */
+  private guestBusy(): void {
+    this.hud.toast('접속자는 아직 이동, 가방, 제작만 할 수 있다', 'warn');
   }
   toast(text: string, kind = ''): void {
     this.hud.toast(text, kind);
@@ -285,6 +313,7 @@ export class Game implements InputHost {
   place(): void {
     const sim = this.sim, p = this.player, t = this.target;
     if (!sim || !p || this.state !== 'playing') return;
+    if (this.guest) return this.guestBusy();
     // 낚싯대를 들고 있으면 던지기·건지기
     if (sim.useRod(p, this.dir.x, this.dir.y, this.dir.z)) return;
     // 등록된 상호작용(조타륜 등)이 먼저 반응한다. 없으면 (음식을 들었으면 먹기) 블록 놓기
@@ -363,6 +392,10 @@ export class Game implements InputHost {
       sim,
       player: p,
       cmd: (c) => {
+        if (this.guest) {
+          void this.guest.command(c); // 결과는 호스트가 정하고, 바뀐 가방은 곧 상태로 돌아온다
+          return { ok: true };
+        }
         const r = sim.apply(p, c);
         this.presenter.invalidateHotbar();
         return r;
@@ -475,6 +508,105 @@ export class Game implements InputHost {
     on('btnSettingsBack', () => this.screens.closeSettings());
     on('btnDiag', () => this.showDiagnostics());
     on('btnDiagClose', () => this.screens.show('scrPause'));
+    this.wireNet(on);
+  }
+
+  /* ---------------- 멀티플레이 화면 ---------------- */
+  private nickname(): string {
+    try {
+      return localStorage.getItem('vox.nick') || '방장';
+    } catch {
+      return '방장';
+    }
+  }
+
+  private wireNet(on: (id: string, f: () => void) => void): void {
+    const val = (id: string) => ($(id) as HTMLInputElement | HTMLTextAreaElement).value;
+    const set = (id: string, v: string) => (($(id) as HTMLInputElement | HTMLTextAreaElement).value = v);
+    const msg = (t: string) => ($('netMsg').textContent = t);
+    const open = (mode: 'host' | 'guest', back: 'scrTitle' | 'scrPause') => {
+      this.netBack = back;
+      $('netTitle').textContent = mode === 'host' ? '친구 초대' : '친구 방 접속';
+      $('netHost').hidden = mode !== 'host';
+      $('netGuest').hidden = mode !== 'guest';
+      msg('');
+      if (mode === 'guest') set('netNick', this.nickname() === '방장' ? '' : this.nickname());
+      this.screens.show('scrNet');
+      this.refreshOnline();
+    };
+    on('btnJoin', () => open('guest', 'scrTitle'));
+    on('btnHostMenu', () => open('host', 'scrPause'));
+    on('btnNetBack', () => this.screens.show(this.netBack));
+    const copy = (id: string) => () => void navigator.clipboard?.writeText(val(id)).then(() => msg('복사했다'), () => msg('복사하지 못했다: 직접 선택해서 복사하세요'));
+    on('btnNetCopyOffer', copy('netOffer'));
+    on('btnNetCopyAnswer', copy('netAnswerOut'));
+    // 방장: 방 코드를 만들고, 친구의 답 코드를 받아 연결한다
+    on('btnNetOffer', () => {
+      msg('만드는 중…');
+      void createOffer().then(
+        (o) => {
+          this.offer = o;
+          set('netOffer', o.code);
+          msg('방 코드를 친구에게 보내고, 친구가 돌려준 답 코드를 아래에 붙여 넣으세요');
+        },
+        () => msg('방 코드를 만들지 못했다'),
+      );
+    });
+    on('btnNetConnect', () => {
+      const o = this.offer, h = this.host;
+      if (!o || !h) return msg('먼저 방 코드를 만드세요');
+      msg('연결하는 중…');
+      void o.accept(val('netAnswerIn')).then(
+        (link) => {
+          h.accept(link);
+          this.offer = null;
+          set('netOffer', '');
+          set('netAnswerIn', '');
+          msg('연결했다. 친구가 닉네임과 비밀번호를 확인하면 들어온다');
+        },
+        () => msg('연결하지 못했다. 코드를 다시 확인하세요'),
+      );
+    });
+    // 접속자: 방 코드로 답 코드를 만들고, 방장이 연결하면 입장한다
+    on('btnNetAnswer', () => {
+      const nick = val('netNick').trim(), pass = val('netPass');
+      if (!nick || !pass) return msg('닉네임과 비밀번호를 입력하세요');
+      try {
+        localStorage.setItem('vox.nick', nick);
+      } catch {
+        /* 저장 못 해도 괜찮다 */
+      }
+      msg('답 코드를 만드는 중…');
+      void answerOffer(val('netOfferIn')).then(
+        async (r) => {
+          set('netAnswerOut', r.code);
+          msg('답 코드를 방장에게 보내세요. 방장이 연결하면 자동으로 들어갑니다');
+          try {
+            const link = await r.link;
+            msg('접속하는 중…');
+            const guest = await GameGuest.join(link, { nick, password: pass, build: __BUILD__ });
+            guest.onClose = () => {
+              if (this.guest !== guest) return;
+              this.hud.toast('방장과 연결이 끊겼다', 'bad');
+              void this.saveQuit();
+            };
+            this.state = 'menu';
+            this.begin(guest.sim, guest.me, guest);
+          } catch (e) {
+            msg(e instanceof JoinFailed ? JOIN_ERROR[e.reason] : '연결하지 못했다');
+          }
+        },
+        () => msg('방 코드를 확인하세요'),
+      );
+    });
+    setInterval(() => this.refreshOnline(), 1000);
+  }
+
+  private refreshOnline(): void {
+    const el = $('netOnline');
+    if (!this.host || $('scrNet').hidden) return;
+    const names = Object.values(this.host.names());
+    el.textContent = names.length ? `접속 중: ${names.join(', ')}` : '';
   }
 
   private async boot(): Promise<void> {
@@ -512,8 +644,13 @@ export class Game implements InputHost {
     this.begin(sim, player);
   }
 
-  private begin(sim: Sim, player: PlayerState): void {
+  private begin(sim: Sim, player: PlayerState, guest?: GameGuest): void {
     this.teardown();
+    this.guest = guest ?? null;
+    if (!guest) {
+      this.host = new GameHost(sim, { build: __BUILD__, sendEvery: 2 });
+      this.host.bindLocal(this.nickname(), player.id);
+    }
     document.body.classList.toggle('creative', sim.creative);
     this.sim = sim;
     this.player = player;
@@ -528,6 +665,7 @@ export class Game implements InputHost {
     this.balanceView = new BalanceView(this.gl.scene);
     this.fishingView = new FishingView(this.gl.scene);
     this.entityViews = new EntityViews(this.gl.scene);
+    this.playerViews = new PlayerViews(this.gl.scene);
     this.atmosphere = new Atmosphere(this.gl);
     this.gotoMarker = new GotoMarker(this.gl.scene);
     this.balanceView.setEnabled(this.settings.get<boolean>('balanceView'));
@@ -554,6 +692,11 @@ export class Game implements InputHost {
     this.fishingView = null;
     this.entityViews?.dispose();
     this.entityViews = null;
+    this.playerViews?.dispose();
+    this.playerViews = null;
+    this.guest?.leave();
+    this.guest = null;
+    this.host = null;
     this.atmosphere?.dispose();
     this.atmosphere = null;
     this.gotoMarker?.dispose();
@@ -657,6 +800,7 @@ export class Game implements InputHost {
   /** 현재 세계를 IndexedDB 에 저장 */
   async flush(): Promise<void> {
     const sim = this.sim;
+    if (this.guest) return; // 접속자는 저장하지 않는다 (세계는 방장이 저장한다)
     if (!sim || (this.state !== 'playing' && this.state !== 'paused' && this.state !== 'inv' && this.state !== 'trade' && this.state !== 'dead')) return;
     await this.store.save(sim.snapshot(), sim.world.takeDirty(), sim.world.takeDamageDirty());
   }
@@ -694,7 +838,9 @@ export class Game implements InputHost {
     if (playing && p.dead) this.enterDead(sim, p);
 
     // 가방·상자·거래 창을 열어도 게임은 멈추지 않는다 (멈추는 것은 일시정지 메뉴뿐)
-    if (playing || this.state === 'dead' || this.state === 'inv' || this.state === 'trade') this.stepSim(sim, dt);
+    // 친구가 접속해 있으면 일시정지 메뉴에서도 세계는 흐른다 (방장이 멈추면 모두가 멈춘다)
+    const shared = this.state === 'paused' && (!!this.guest || (!!this.host && this.host.online().length > 0));
+    if (playing || shared || this.state === 'dead' || this.state === 'inv' || this.state === 'trade') this.stepSim(sim, dt);
     if (this.touchMode) this.touch.setStickVisible(playing);
     if (playing && this.touchMode) {
       this.touch.poll();
@@ -735,7 +881,8 @@ export class Game implements InputHost {
 
     if (playing) {
       this.aim(dt, sim);
-      this.swing.update(dt, sim, p, this.target, this.eye, this.dir);
+      if (this.guest) this.swing.cancel(); // 접속자의 채굴과 공격은 아직 호스트로 보내지 않는다
+      else this.swing.update(dt, sim, p, this.target, this.eye, this.dir);
     } else this.swing.cancel();
     if (playing) this.tickDrinking(dt);
     this.updateViewModel(now, p, playing);
@@ -746,6 +893,7 @@ export class Game implements InputHost {
     for (const n of sim.events.drain()) if (!n.player || n.player === p.id) this.hud.toast(n.text, n.kind === 'bad' ? 'warn' : n.kind);
     this.fishingView?.update(sim, p, this.viewModel, this.fx);
     this.entityViews?.update(sim, now / 1000);
+    this.playerViews?.update(sim.players, this.guest ? this.guest.names : new Map(Object.entries(this.host?.names() ?? {}).map(([k, v]) => [Number(k), v])), p.id, sim, now / 1000);
     this.atmosphere?.update(sim, now / 1000, wet);
     this.gotoMarker?.update(sim, p, now / 1000);
     // 맞은 뒤 잠시 화면이 붉게 번쩍인다
@@ -766,7 +914,10 @@ export class Game implements InputHost {
     this.acc += dt;
     let steps = 0;
     while (this.acc >= TICK_DT && steps < 5) {
-      sim.tick(TICK_DT, [this.sampleInput()]);
+      const input = this.sampleInput();
+      if (this.guest) this.guest.sendInput(input, this.player!.yaw, this.player!.pitch); // 접속자는 입력만 보낸다
+      else if (this.host) this.host.step(new Map([[this.player!.id, input]]));
+      else sim.tick(TICK_DT, [input]);
       this.acc -= TICK_DT;
       steps++;
     }
@@ -850,6 +1001,7 @@ export class Game implements InputHost {
 
   /** 선원에게 지시한다 (키 V·X·C·G·B 또는 화면 단추) */
   crewCommand(kind: 'sails' | 'anchor' | 'row' | 'goto' | 'halt' | 'fire'): void {
+    if (this.guest) return this.guestBusy();
     const sim = this.sim, p = this.player;
     if (!sim || !p || this.state !== 'playing') return;
     const ship = sim.crew.shipOf(p);
@@ -900,6 +1052,7 @@ export class Game implements InputHost {
   eat(): void {
     const sim = this.sim, p = this.player;
     if (!sim || !p || this.state !== 'playing') return;
+    if (this.guest) return this.guestBusy();
     const inv = sim.inventoryOf(p);
     const held = inv.held;
     if (held && ITEMS[held]?.food) {
@@ -923,6 +1076,7 @@ export class Game implements InputHost {
   throwHeld(): void {
     const sim = this.sim, p = this.player;
     if (!sim || !p || this.state !== 'playing') return;
+    if (this.guest) return this.guestBusy();
     const r = sim.apply(p, { type: 'throw', dir: [this.dir.x, this.dir.y, this.dir.z] });
     if (r.text) this.hud.toast(r.text, 'warn');
     this.presenter.invalidateHotbar();
@@ -949,6 +1103,7 @@ export class Game implements InputHost {
 
   /** 상호작용 키(E): 가장 가까운 바닥 아이템 하나를 줍는다 */
   private collect(): void {
+    if (this.guest) return this.guestBusy();
     const sim = this.sim, p = this.player;
     if (!sim || !p || this.state !== 'playing') return;
     const d = sim.nearestDrop(p);

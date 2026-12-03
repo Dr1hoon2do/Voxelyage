@@ -55,8 +55,8 @@ export class HumanoidModel implements EntityModel {
   private work = 0;
   private workPhase = 0;
 
-  constructor(e: Entity) {
-    const look: CrewLook = (e instanceof Npc ? NPC_KINDS[e.kind]?.look : e instanceof CrewMember ? e.look : undefined) ?? { skin: 0xd9a37a, shirt: 0x888888, pants: 0x444444 };
+  constructor(e: Entity, lookOverride?: CrewLook) {
+    const look: CrewLook = lookOverride ?? (e instanceof Npc ? NPC_KINDS[e.kind]?.look : e instanceof CrewMember ? e.look : undefined) ?? { skin: 0xd9a37a, shirt: 0x888888, pants: 0x444444 };
     this.seed = e.id;
     const body = this.body;
     body.scale.setScalar(S);
