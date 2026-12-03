@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Sim } from '../src/shared/sim';
+import { Item } from '../src/shared/gameplay/items';
 import { Block } from '../src/shared/world/blocks';
 import { emptyInput } from '../src/shared/player';
 import { GameHost } from '../src/shared/net/host';
@@ -161,5 +162,117 @@ describe('멀티플레이: 상태 동기화', () => {
     sim.events.push(0, '모두');
     await pump(host, 2);
     expect(got.sort()).toEqual(['a:내 것', 'a:모두', 'b:모두']);
+  });
+});
+
+describe('멀티플레이: 접속자의 행동', () => {
+  const idle = { moveX: 0, moveZ: 0, jump: false, down: false, sprint: false, toggleFly: false, dismount: false };
+
+  async function creativeRoom() {
+    const sim = new Sim(1337, { autoGenerate: true, genVersion: 3, creative: true });
+    const host = new GameHost(sim, { build: BUILD, sendEvery: 1 });
+    const g = await join(host, '철수');
+    await pump(host, 3);
+    return { sim, host, g };
+  }
+
+  it('접속자가 보낸 채굴(swing)이 호스트 월드를 바꾸고 접속자 월드에 돌아온다', async () => {
+    const { sim, host, g } = await creativeRoom();
+    const p = sim.players[0];
+    const bx = Math.floor(p.x), by = Math.floor(p.y) - 1, bz = Math.floor(p.z);
+    const id = sim.world.getBlock(bx, by, bz);
+    expect(id).not.toBe(Block.Air);
+    sim.world.ensureChunk(bx >> 4, by >> 4, bz >> 4);
+    g.sim.world.ensureChunk(bx >> 4, by >> 4, bz >> 4);
+    const r = g.command({ type: 'swing', target: { kind: 'world', id, x: bx, y: by, z: bz, nx: 0, ny: 1, nz: 0, dist: 1 } });
+    await later();
+    await pump(host, 3);
+    expect((await r).ok).toBe(true);
+    expect(sim.world.getBlock(bx, by, bz)).toBe(Block.Air);
+    expect(g.sim.world.getBlock(bx, by, bz)).toBe(Block.Air);
+  });
+
+  it('너무 먼 곳을 겨눈 명령은 호스트가 거절한다', async () => {
+    const { sim, host, g } = await creativeRoom();
+    const p = sim.players[0];
+    const x = Math.floor(p.x) + 40, y = Math.floor(p.y) - 1, z = Math.floor(p.z);
+    sim.world.ensureChunk(x >> 4, y >> 4, z >> 4);
+    const r = g.command({ type: 'swing', target: { kind: 'world', id: Block.Stone, x, y, z, nx: 0, ny: 1, nz: 0, dist: 1 } });
+    await later();
+    await pump(host, 2);
+    expect(await r).toMatchObject({ ok: false, text: '너무 멀다' });
+  });
+
+  it('호스트의 순간 효과와 내용물 있는 블록의 상태가 접속자에게 전해진다', async () => {
+    const { sim, host, g } = await creativeRoom();
+    g.sim.effects.drain();
+    sim.effects.push('explosion', 1, 2, 3, 4);
+    sim.world.setState(5, 60, 5, { slots: { cargo: { 3: 7 } } } as never);
+    await pump(host, 2);
+    expect(g.sim.effects.drain().some((f) => f.kind === 'explosion' && f.size === 4)).toBe(true);
+    expect(g.sim.world.stateAt(5, 60, 5)).toBeDefined();
+    sim.world.states.delete('5,60,5');
+    await pump(host, 2);
+    expect(g.sim.world.stateAt(5, 60, 5)).toBeUndefined();
+    void idle;
+  });
+
+  it('PvP 방의 접속자끼리는 서로 공격할 수 있다', async () => {
+    const sim = new Sim(1337, { autoGenerate: true, genVersion: 3, room: { maxPlayers: 4, pvp: true } });
+    const host = new GameHost(sim, { build: BUILD, rules: sim.room, sendEvery: 1 });
+    const a = await join(host, 'a');
+    const b = await join(host, 'b');
+    await pump(host, 3);
+    const pa = sim.players.find((p) => p.id === a.playerId)!, pb = sim.players.find((p) => p.id === b.playerId)!;
+    pb.x = pa.x; pb.z = pa.z - 1.5; pb.y = pa.y;
+    a.sendInput(idle, 0, 0);
+    await pump(host, 2);
+    const hp = pb.health;
+    const r = a.command({ type: 'attack', dir: [0, 0, -1] });
+    await later();
+    await pump(host, 2);
+    expect((await r).ok).toBe(true);
+    expect(pb.health).toBeLessThan(hp);
+  });
+});
+
+describe('멀티플레이: 저장과 재접속', () => {
+  it('나간 사람의 캐릭터는 세계에서 빠지고, 저장했다가 다시 열어도 같은 닉네임으로 이어진다', async () => {
+    const sim = new Sim(1337, { autoGenerate: true, genVersion: 3, room: { maxPlayers: 3, pvp: true } });
+    const me = sim.startNewGame();
+    const host = new GameHost(sim, { build: BUILD, rules: sim.room, sendEvery: 1 });
+    host.bindLocal('방장', me.id);
+    const g = await join(host, '철수');
+    const id = g.playerId;
+    sim.inventoryOf(sim.players.find((p) => p.id === id)!).add(Item.Stone, 2);
+    const at = { ...sim.players.find((p) => p.id === id)! };
+    g.leave();
+    await later();
+    expect(sim.players.map((p) => p.id)).toEqual([me.id]); // 세계에서는 빠졌다 (맞지도 않는다)
+    // 저장하고 새 세계로 불러온다
+    const snap = JSON.parse(JSON.stringify(host.saveSnapshot()));
+    expect(snap.accounts.map((a: { nick: string }) => a.nick)).toEqual(['철수']); // 방장의 계정은 저장하지 않는다
+    expect(snap.hostPlayer).toBe(me.id);
+    const sim2 = Sim.restore(snap, { autoGenerate: true });
+    expect(sim2.room).toEqual({ maxPlayers: 3, pvp: true });
+    const host2 = new GameHost(sim2, { build: BUILD, rules: sim2.room, accounts: sim2.savedAccounts, sendEvery: 1 });
+    host2.adoptSaved(me.id);
+    host2.bindLocal('방장', me.id);
+    expect(sim2.players.map((p) => p.id)).toEqual([me.id]);
+    const g2 = await join(host2, '철수');
+    expect(g2.playerId).toBe(id);
+    expect(g2.me.x).toBeCloseTo(at.x, 5);
+    expect(sim2.inventoryOf(g2.me).count(Item.Stone)).toBe(2);
+    // 새 사람은 나간 사람의 id 를 다시 받지 않는다
+    const g3 = await join(host2, '영희');
+    expect(new Set([me.id, id, g3.playerId]).size).toBe(3);
+  });
+
+  it('방장의 닉네임으로는 다른 사람이 접속할 수 없다', async () => {
+    const sim = new Sim(1337, { autoGenerate: true, genVersion: 3 });
+    const me = sim.startNewGame();
+    const host = new GameHost(sim, { build: BUILD, sendEvery: 1 });
+    host.bindLocal('방장', me.id);
+    await expect(join(host, '방장', 'anything')).rejects.toMatchObject({ reason: 'password' });
   });
 });

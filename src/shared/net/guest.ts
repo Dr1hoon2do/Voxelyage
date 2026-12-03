@@ -166,6 +166,9 @@ export class GameGuest {
       inv.clock = sim.clock;
       sim.inventories.set(this.playerId, inv);
     }
+    if (m.states) sim.blockStates.restoreWorld(m.states);
+    for (const ss of m.shipStates ?? []) sim.ships.find((sh) => sh.id === ss.id)?.applyStates(ss.states);
+    for (const f of m.fx) sim.effects.push(f.kind, f.x, f.y, f.z, f.size);
     if (m.notes.length) this.onNotes?.(m.notes);
   }
 }

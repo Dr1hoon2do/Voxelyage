@@ -124,7 +124,8 @@ export class CombatSystem {
       const t = rayCylinder(ox, oy, oz, dx, dy, dz, w.x, w.y, w.z, e.width / 2, e.height, len);
       if (t !== null) consider({ kind: 'entity', x: ox + dx * t, y: oy + dy * t, z: oz + dz * t, dist: t, entity: e });
     }
-    if (!isAlly(o.team, 'player')) {
+    // 플레이어끼리는 PvP 방에서만 맞는다 (쏜 사람 자신은 제외)
+    if (!isAlly(o.team, 'player') || sim.room.pvp) {
       for (const p of sim.players) {
         if (p.dead || p.id === o.ignorePlayer) continue;
         const t = rayCylinder(ox, oy, oz, dx, dy, dz, p.x, p.y, p.z, PLAYER_R, PLAYER_H, len);
@@ -196,6 +197,13 @@ export class CombatSystem {
       const killed = h.entity.takeDamage(base * (strong ? 1 : 0.5), this.sim, 'player', p.id);
       if (!killed) h.entity.knockback(dx, dz, spear ? 1.4 : tool.cls === 'axe' || tool.cls === 'pick' ? 1.2 : tool.cls === 'blade' ? 0.8 : 1);
       if (spear && tool.instance) this.sim.mining.wearTool(p, tool.instance, base);
+      this.sim.effects.push('hit', h.x, h.y, h.z, 1);
+      return { ok: true, hit: true };
+    }
+    if (h && h.kind === 'player') {
+      const dmg = base * (strong ? 1 : 0.5);
+      this.sim.vitals.damage(h.player, dmg, '다른 플레이어');
+      this.sim.events.push(h.player.id, `맞았다 (체력 -${Math.ceil(dmg)})`, 'bad');
       this.sim.effects.push('hit', h.x, h.y, h.z, 1);
       return { ok: true, hit: true };
     }
@@ -346,9 +354,9 @@ export class CombatSystem {
       const d = Math.hypot(w.x - x, w.y + e.height / 2 - y, w.z - z);
       if (d < reach) e.takeDamage(damage * (1 - d / reach), sim, team, byPlayer);
     }
-    if (!isAlly(team, 'player')) {
+    if (!isAlly(team, 'player') || sim.room.pvp) {
       for (const p of sim.players) {
-        if (p.dead) continue;
+        if (p.dead || (team === 'player' && p.id === byPlayer)) continue; // 자기 폭발에는 다치지 않는다
         const d = Math.hypot(p.x - x, p.y + 0.9 - y, p.z - z);
         if (d < reach) {
           const dmg = damage * (1 - d / reach);

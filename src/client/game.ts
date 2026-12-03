@@ -35,7 +35,9 @@ import { HudPresenter } from './ui/hudPresenter';
 import { GameHost } from '../shared/net/host';
 import { GameGuest, JoinFailed } from '../shared/net/guest';
 import { PlayerViews } from './render/playerViews';
+import type { RoomRules } from '../shared/room';
 import { answerOffer, createOffer } from './net/rtc';
+import { targetToRef, type ClientCommand } from '../shared/protocol';
 import { InventoryScreen } from './ui/inventoryScreen';
 import { enableDragScroll } from './ui/dragScroll';
 import type { InvContext } from './ui/invContext';
@@ -117,6 +119,9 @@ export class Game implements InputHost {
   private acc = 0;
   private last = performance.now();
   private target: Target | null = null;
+  private drinkAcc = 0;
+  /** 접속자 카메라의 부드러운 위치 */
+  private guestView: { x: number; y: number; z: number } | null = null;
   private hasSave = false;
   private readonly dir = new THREE.Vector3();
   private readonly eye = new THREE.Vector3();
@@ -129,11 +134,11 @@ export class Game implements InputHost {
     this.presenter = new HudPresenter(this.hud);
     this.invScreen = new InventoryScreen(() => this.closeInventory());
     this.tradeUi = new TradeUi({
-      buy: (item, n) => this.tradeAct(() => this.sim!.buyFrom(this.player!, this.tradeNpc, item, n)),
-      sell: (key, n) => this.tradeAct(() => this.sim!.sellTo(this.player!, this.tradeNpc, key, n)),
-      hire: () => this.tradeAct(() => this.sim!.hireFromMerchant(this.player!, this.tradeNpc)),
-      accept: (id) => this.tradeAct(() => this.sim!.acceptQuest(this.player!, this.tradeNpc, id)),
-      turnIn: () => this.tradeAct(() => this.sim!.turnInQuests(this.player!, this.tradeNpc)),
+      buy: (item, n) => this.tradeAct(() => this.sim!.buyFrom(this.player!, this.tradeNpc, item, n), { type: 'buy', npc: this.tradeNpc, item, n }),
+      sell: (key, n) => this.tradeAct(() => this.sim!.sellTo(this.player!, this.tradeNpc, key, n), { type: 'sell', npc: this.tradeNpc, key, n }),
+      hire: () => this.tradeAct(() => this.sim!.hireFromMerchant(this.player!, this.tradeNpc), { type: 'hire', npc: this.tradeNpc }),
+      accept: (id) => this.tradeAct(() => this.sim!.acceptQuest(this.player!, this.tradeNpc, id), { type: 'quest', action: 'accept', npc: this.tradeNpc, id }),
+      turnIn: () => this.tradeAct(() => this.sim!.turnInQuests(this.player!, this.tradeNpc), { type: 'quest', action: 'turnin', npc: this.tradeNpc }),
       close: () => this.closeTrade(),
     });
     this.viewModel = new ViewModel(this.gl.camera);
@@ -298,9 +303,14 @@ export class Game implements InputHost {
     if (!r.ok && r.text) this.hud.toast(r.text, 'warn');
     this.presenter.invalidateHotbar();
   }
-  /** 접속자가 아직 못 하는 행동 */
-  private guestBusy(): void {
-    this.hud.toast('접속자는 아직 이동, 가방, 제작만 할 수 있다', 'warn');
+  /** 명령 하나를 실행하고 결과를 알린다: 접속자는 호스트에 보내고, 방장은 바로 실행한다 */
+  private act(cmd: ClientCommand, local: () => { ok: boolean; text?: string }): void {
+    const show = (r: { ok: boolean; text?: string }) => {
+      if (r.text) this.hud.toast(r.text, r.ok ? 'good' : 'warn');
+      this.presenter.invalidateHotbar();
+    };
+    if (this.guest) void this.guest.command(cmd).then(show);
+    else show(local());
   }
   toast(text: string, kind = ''): void {
     this.hud.toast(text, kind);
@@ -309,11 +319,68 @@ export class Game implements InputHost {
     this.controls.dismount = true;
   }
 
+  /** 접속자의 놓기·사용: 호스트가 정하고 결과가 돌아오면 화면 반응을 낸다 */
+  private async placeGuest(): Promise<void> {
+    const g = this.guest, sim = this.sim, p = this.player, t = this.target;
+    if (!g || !sim || !p) return;
+    const inv = sim.inventoryOf(p);
+    const dir: [number, number, number] = [this.dir.x, this.dir.y, this.dir.z];
+    const key = inv.heldKey();
+    if (key && ITEMS[baseOf(key)]?.tool === 'rod') {
+      void g.command({ type: 'rod', dir });
+      return;
+    }
+    const onHandle = !!t && useKind(t.id) === 'cart';
+    if (t && (!this.controls.sneak || (!!p.cart && onHandle))) {
+      const r = await g.command({ type: 'use', target: targetToRef(t) });
+      if (r.type) {
+        this.handleUse({ type: r.type, text: r.text, ok: r.ok, data: r.data }, t);
+        return;
+      }
+    }
+    if (inv.held && ITEMS[inv.held].food) {
+      this.eat();
+      return;
+    }
+    const drinkSpot = !key && !!sim.thirst.waterAhead(p, ...dir);
+    if (drinkSpot || (key && ITEMS[baseOf(key)]?.fluidCap)) {
+      this.eat();
+      if (this.drinking) setTimeout(() => this.stopDrinking(), 1500);
+      return;
+    }
+    if (inv.held === Item.TreasureMap) {
+      this.act({ type: 'readMap' }, () => ({ ok: false }));
+      return;
+    }
+    if (!t) return;
+    const r = await g.command({ type: 'place', target: targetToRef(t) });
+    if (!r.ok && r.text) this.hud.toast(r.text, 'warn');
+  }
+
+  /** 사용(상호작용) 결과에 맞는 화면 반응: 조타륜, 거래, 상자 열기, 안내 */
+  private handleUse(use: { type?: string; text?: string; ok: boolean; data?: number }, t: Target | null): void {
+    const sim = this.sim, p = this.player;
+    if (!sim || !p) return;
+    if (use.type === 'dismount') this.controls.dismount = true;
+    else if (use.type === 'trade') this.openTrade(use.data!);
+    else if (use.type === 'container') this.openInventory(stationId(sim.blockStates.groupOf(BlockStateSystem.place(t!))[0]));
+    else {
+      this.hud.toast(use.text ?? '', use.ok ? 'good' : 'warn');
+      if (use.type === 'carted') this.hud.toast(this.touchMode ? '걸어 다니면 수레가 따라온다 (놓기 버튼으로 놓기)' : '걸어 다니면 수레가 따라온다 (E 또는 우클릭으로 놓기)');
+      if (use.type === 'mounted') this.hud.toast(this.touchMode ? '왼쪽 스틱: 좌·우 = 조타륜 (방향타 블록이 있어야 듣는다)' : 'A·D 조타륜 / E 내리기');
+      if (use.type === 'oared') this.hud.toast(this.touchMode ? '왼쪽 스틱 위·아래 = 젓기 (아래 = 거꾸로)' : 'W 젓기 / S 거꾸로 젓기 / E 노 놓기');
+      if (use.type === 'roped') {
+        const halyard = p.ropeKind === 'halyard';
+        this.hud.toast(halyard ? (this.touchMode ? '왼쪽 스틱 위·아래 = 돛 올리고 내리기' : 'W 돛 올리기 / S 내리기 / E 줄 놓기') : this.touchMode ? '왼쪽 스틱 좌·우 = 돛 각도' : 'A·D 돛 각도 / E 줄 놓기');
+      }
+    }
+  }
+
   /** 조준한 곳에 블록을 놓는다. 조타륜·돛이면 잡거나(배 위) 배로 조립(땅 위) */
   place(): void {
     const sim = this.sim, p = this.player, t = this.target;
     if (!sim || !p || this.state !== 'playing') return;
-    if (this.guest) return this.guestBusy();
+    if (this.guest) return void this.placeGuest();
     // 낚싯대를 들고 있으면 던지기·건지기
     if (sim.useRod(p, this.dir.x, this.dir.y, this.dir.z)) return;
     // 등록된 상호작용(조타륜 등)이 먼저 반응한다. 없으면 (음식을 들었으면 먹기) 블록 놓기
@@ -321,19 +388,7 @@ export class Game implements InputHost {
     const onHandle = !!t && useKind(t.id) === 'cart'; // 수레 손잡이를 가리키고 있나
     const use = t && (!this.controls.sneak || (!!p.cart && onHandle)) ? sim.use(p, t) : null;
     if (use) {
-      if (use.type === 'dismount') this.controls.dismount = true;
-      else if (use.type === 'trade') this.openTrade(use.data!);
-      else if (use.type === 'container') this.openInventory(stationId(sim.blockStates.groupOf(BlockStateSystem.place(t!))[0]));
-      else {
-        this.hud.toast(use.text, use.ok ? 'good' : 'warn');
-        if (use.type === 'carted') this.hud.toast(this.touchMode ? '걸어 다니면 수레가 따라온다 (놓기 버튼으로 놓기)' : '걸어 다니면 수레가 따라온다 (E 또는 우클릭으로 놓기)');
-        if (use.type === 'mounted') this.hud.toast(this.touchMode ? '왼쪽 스틱: 좌·우 = 조타륜 (방향타 블록이 있어야 듣는다)' : 'A·D 조타륜 / E 내리기');
-        if (use.type === 'oared') this.hud.toast(this.touchMode ? '왼쪽 스틱 위·아래 = 젓기 (아래 = 거꾸로)' : 'W 젓기 / S 거꾸로 젓기 / E 노 놓기');
-        if (use.type === 'roped') {
-          const halyard = p.ropeKind === 'halyard';
-          this.hud.toast(halyard ? (this.touchMode ? '왼쪽 스틱 위·아래 = 돛 올리고 내리기' : 'W 돛 올리기 / S 내리기 / E 줄 놓기') : this.touchMode ? '왼쪽 스틱 좌·우 = 돛 각도' : 'A·D 돛 각도 / E 줄 놓기');
-        }
-      }
+      this.handleUse(use, t);
       return;
     }
     const inv = sim.inventoryOf(p);
@@ -426,7 +481,8 @@ export class Game implements InputHost {
   private respawn(): void {
     const sim = this.sim, p = this.player;
     if (!sim || !p || this.state !== 'dead') return;
-    sim.respawn(p);
+    if (this.guest) void this.guest.command({ type: 'respawn' });
+    else sim.respawn(p);
     if (!this.touchMode) this.kb.lock();
     this.state = 'playing';
     this.last = performance.now();
@@ -452,12 +508,15 @@ export class Game implements InputHost {
     this.screens.show(null);
     this.presenter.invalidateHotbar();
   }
-  private tradeAct(f: () => { ok: boolean; text: string }): void {
+  private tradeAct(f: () => { ok: boolean; text: string }, cmd: ClientCommand): void {
     const sim = this.sim, p = this.player;
     if (!sim || !p) return;
-    const r = f();
-    this.tradeUi.render(sim.tradeQuote(p, this.tradeNpc), r.text);
-    if (!r.ok) this.hud.toast(r.text, 'warn');
+    const show = (r: { ok: boolean; text?: string }) => {
+      this.tradeUi.render(sim.tradeQuote(p, this.tradeNpc), r.text ?? '');
+      if (!r.ok && r.text) this.hud.toast(r.text, 'warn');
+    };
+    if (this.guest) void this.guest.command(cmd).then((r) => setTimeout(() => show(r), 150)); // 바뀐 가방과 재고가 상태로 돌아올 시간을 준다
+    else show(f());
   }
 
   private closeInventory(): void {
@@ -492,7 +551,16 @@ export class Game implements InputHost {
     on('btnHow', () => this.screens.show('scrHow'));
     on('btnHowBack', () => this.screens.show('scrTitle'));
     on('btnNewBack', () => this.screens.show('scrTitle'));
-    on('btnNewGo', () => void this.newGame(seedFromText(($('inSeed') as HTMLInputElement).value), this.newMode === 'creative'));
+    on('btnNewGo', () => void this.newGame(seedFromText(($('inSeed') as HTMLInputElement).value), this.newMode === 'creative', { maxPlayers: this.newMax, pvp: this.newPvp }));
+    const pick = (row: string, key: string, set: (v: number) => void) =>
+      $(row).addEventListener('click', (e) => {
+        const b = (e.target as HTMLElement).closest(`[data-${key}]`) as HTMLElement | null;
+        if (!b) return;
+        set(Number(b.dataset[key]));
+        for (const c of $(row).querySelectorAll('.chip')) c.classList.toggle('on', c === b);
+      });
+    pick('pvpRow', 'pvp', (v) => (this.newPvp = v === 1));
+    pick('maxRow', 'max', (v) => (this.newMax = v));
     $('modeRow').addEventListener('click', (e) => {
       const b = (e.target as HTMLElement).closest('[data-mode]') as HTMLElement | null;
       if (!b) return;
@@ -619,11 +687,14 @@ export class Game implements InputHost {
 
   /** 새 세계 화면에서 고른 모드 */
   private newMode: 'survival' | 'creative' = 'survival';
+  /** 새 세계 화면에서 고른 방 설정 */
+  private newPvp = false;
+  private newMax = 4;
 
-  private async newGame(seed: number, creative = false): Promise<void> {
+  private async newGame(seed: number, creative = false, room?: RoomRules): Promise<void> {
     await this.store.clear();
     this.hasSave = false;
-    const sim = new Sim(seed, { genVersion: LATEST_GEN_VERSION, creative });
+    const sim = new Sim(seed, { genVersion: LATEST_GEN_VERSION, creative, room });
     const player = sim.startNewGame();
     this.begin(sim, player);
   }
@@ -640,15 +711,19 @@ export class Game implements InputHost {
     }
     sim.world.loadSaved(saved.chunks);
     sim.world.loadSavedDamage(saved.damage);
-    const player = sim.players[0] ?? sim.startNewGame();
+    const player = sim.players.find((p) => p.id === saved.snapshot.hostPlayer) ?? sim.players[0] ?? sim.startNewGame();
     this.begin(sim, player);
   }
 
   private begin(sim: Sim, player: PlayerState, guest?: GameGuest): void {
     this.teardown();
     this.guest = guest ?? null;
+    this.guestView = null;
+    this.swing.remote = guest ? (c) => void guest.command(c) : null;
+    if (guest) guest.onNotes = (notes) => { for (const n of notes) this.hud.toast(n.text, n.kind === 'bad' ? 'warn' : n.kind); };
     if (!guest) {
-      this.host = new GameHost(sim, { build: __BUILD__, sendEvery: 2 });
+      this.host = new GameHost(sim, { build: __BUILD__, sendEvery: 2, rules: sim.room, accounts: sim.savedAccounts });
+      this.host.adoptSaved(player.id); // 저장된 친구들은 접속하기 전까지 세계에서 빠져 있다
       this.host.bindLocal(this.nickname(), player.id);
     }
     document.body.classList.toggle('creative', sim.creative);
@@ -802,7 +877,7 @@ export class Game implements InputHost {
     const sim = this.sim;
     if (this.guest) return; // 접속자는 저장하지 않는다 (세계는 방장이 저장한다)
     if (!sim || (this.state !== 'playing' && this.state !== 'paused' && this.state !== 'inv' && this.state !== 'trade' && this.state !== 'dead')) return;
-    await this.store.save(sim.snapshot(), sim.world.takeDirty(), sim.world.takeDamageDirty());
+    await this.store.save(this.host ? this.host.saveSnapshot() : sim.snapshot(), sim.world.takeDirty(), sim.world.takeDamageDirty());
   }
 
   /* ---------------- 루프 ---------------- */
@@ -855,9 +930,25 @@ export class Game implements InputHost {
     this.checkAnomaly(sim);
 
     // 카메라 (보간)
-    const ex = p.px + (p.x - p.px) * alpha;
-    const ey = p.py + (p.y - p.py) * alpha + CONFIG.player.eye;
-    const ez = p.pz + (p.z - p.pz) * alpha;
+    let ex: number, ey: number, ez: number;
+    if (this.guest) {
+      // 접속자: 호스트가 보낸 위치는 몇 틱마다 한 번 오므로, 카메라는 그 위치를 부드럽게 따라간다 (멀어지면 바로 맞춘다)
+      const g = this.guestView;
+      if (!g || Math.hypot(p.x - g.x, p.y - g.y, p.z - g.z) > 4) this.guestView = { x: p.x, y: p.y, z: p.z };
+      else {
+        const k = 1 - Math.exp(-dt * 22);
+        g.x += (p.x - g.x) * k;
+        g.y += (p.y - g.y) * k;
+        g.z += (p.z - g.z) * k;
+      }
+      ex = this.guestView!.x;
+      ey = this.guestView!.y + CONFIG.player.eye;
+      ez = this.guestView!.z;
+    } else {
+      ex = p.px + (p.x - p.px) * alpha;
+      ey = p.py + (p.y - p.py) * alpha + CONFIG.player.eye;
+      ez = p.pz + (p.z - p.pz) * alpha;
+    }
     this.shake *= Math.exp(-dt * 5);
     const sh = this.shake > 0.003 ? this.shake : 0;
     this.gl.placeCamera(ex, ey, ez, p.yaw + (Math.random() - 0.5) * sh, p.pitch + this.swing.kick + (Math.random() - 0.5) * sh, this.controls.sprint && playing);
@@ -881,8 +972,7 @@ export class Game implements InputHost {
 
     if (playing) {
       this.aim(dt, sim);
-      if (this.guest) this.swing.cancel(); // 접속자의 채굴과 공격은 아직 호스트로 보내지 않는다
-      else this.swing.update(dt, sim, p, this.target, this.eye, this.dir);
+      this.swing.update(dt, sim, p, this.target, this.eye, this.dir);
     } else this.swing.cancel();
     if (playing) this.tickDrinking(dt);
     this.updateViewModel(now, p, playing);
@@ -1001,7 +1091,6 @@ export class Game implements InputHost {
 
   /** 선원에게 지시한다 (키 V·X·C·G·B 또는 화면 단추) */
   crewCommand(kind: 'sails' | 'anchor' | 'row' | 'goto' | 'halt' | 'fire'): void {
-    if (this.guest) return this.guestBusy();
     const sim = this.sim, p = this.player;
     if (!sim || !p || this.state !== 'playing') return;
     const ship = sim.crew.shipOf(p);
@@ -1026,6 +1115,12 @@ export class Game implements InputHost {
         cmd = { type: 'goto', x: g.x, z: g.z };
         break;
       }
+    }
+    if (this.guest) {
+      void this.guest.command({ type: 'crew', command: cmd }).then((r) => {
+        if (!r.ok && r.text) this.hud.toast(r.text, 'warn');
+      });
+      return;
     }
     const r = sim.commandCrew(p, cmd);
     if (!r.ok) this.hud.toast(r.text, 'warn');
@@ -1052,21 +1147,16 @@ export class Game implements InputHost {
   eat(): void {
     const sim = this.sim, p = this.player;
     if (!sim || !p || this.state !== 'playing') return;
-    if (this.guest) return this.guestBusy();
     const inv = sim.inventoryOf(p);
     const held = inv.held;
     if (held && ITEMS[held]?.food) {
-      const r = sim.eat(p);
-      this.hud.toast(r.text, r.ok ? 'good' : 'warn');
-      this.presenter.invalidateHotbar();
+      this.act({ type: 'eat' }, () => sim.eat(p));
       return;
     }
     const d: [number, number, number] = [this.dir.x, this.dir.y, this.dir.z];
     const key = inv.heldKey();
     if (key && ITEMS[baseOf(key)]?.fluidCap && !sim.items.get(key)?.fluid && sim.thirst.waterAhead(p, ...d)) {
-      const r = sim.fillHeld(p, d);
-      if (r.text) this.hud.toast(r.text, r.ok ? 'good' : 'warn');
-      this.presenter.invalidateHotbar();
+      this.act({ type: 'fill', dir: d }, () => sim.fillHeld(p, d));
       return;
     }
     this.drinking = true;
@@ -1076,10 +1166,8 @@ export class Game implements InputHost {
   throwHeld(): void {
     const sim = this.sim, p = this.player;
     if (!sim || !p || this.state !== 'playing') return;
-    if (this.guest) return this.guestBusy();
-    const r = sim.apply(p, { type: 'throw', dir: [this.dir.x, this.dir.y, this.dir.z] });
-    if (r.text) this.hud.toast(r.text, 'warn');
-    this.presenter.invalidateHotbar();
+    const cmd: ClientCommand = { type: 'throw', dir: [this.dir.x, this.dir.y, this.dir.z] };
+    this.act(cmd, () => sim.apply(p, cmd));
   }
 
   /** 마시기 멈춤 (R 키를 뗐다) */
@@ -1090,6 +1178,19 @@ export class Game implements InputHost {
   private tickDrinking(dt: number): void {
     const sim = this.sim, p = this.player;
     if (!this.drinking || !sim || !p) return;
+    if (this.guest) {
+      // 접속자: 0.25초마다 모아서 호스트에 보낸다
+      this.drinkAcc += dt;
+      if (this.drinkAcc < 0.25) return;
+      const seconds = this.drinkAcc;
+      this.drinkAcc = 0;
+      void this.guest.command({ type: 'drink', dir: [this.dir.x, this.dir.y, this.dir.z], seconds }).then((r) => {
+        if (!r.ok) this.drinking = false;
+        else if (r.text) this.drinking = false;
+        if (r.text) this.hud.toast(r.text, 'warn');
+      });
+      return;
+    }
     const r = sim.drink(p, [this.dir.x, this.dir.y, this.dir.z], dt);
     if (!r.ok) {
       this.drinking = false;
@@ -1103,7 +1204,6 @@ export class Game implements InputHost {
 
   /** 상호작용 키(E): 가장 가까운 바닥 아이템 하나를 줍는다 */
   private collect(): void {
-    if (this.guest) return this.guestBusy();
     const sim = this.sim, p = this.player;
     if (!sim || !p || this.state !== 'playing') return;
     const d = sim.nearestDrop(p);

@@ -948,6 +948,20 @@ export class Ship {
   }
 
   /* ---------------- 저장 ---------------- */
+  /** 내용물 있는 블록의 상태 (로컬 칸 좌표) */
+  snapshotStates(): BlockStateSnapshot[] {
+    return [...this.body.states].map(([k, state]) => {
+      const [x, y, z] = k.split(',').map(Number);
+      return { x, y, z, state: structuredClone(state) };
+    });
+  }
+
+  /** 내용물 있는 블록의 상태를 통째로 맞춘다 (멀티플레이 접속자) */
+  applyStates(list: readonly BlockStateSnapshot[]): void {
+    this.body.states.clear();
+    for (const st of list) this.body.setState(st.x, st.y, st.z, structuredClone(st.state));
+  }
+
   serialize(): ShipSnapshot {
     const chunks: [number, Uint8Array][] = [];
     const damage: [number, Float32Array][] = [];

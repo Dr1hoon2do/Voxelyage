@@ -13,9 +13,13 @@ export interface SimFx {
 
 export class SimEffects {
   private queue: SimFx[] = [];
+  /** 효과가 생길 때마다 알림을 받는 곳 (멀티플레이 호스트가 접속자에게 전한다) */
+  readonly watchers: ((f: SimFx) => void)[] = [];
 
   push(kind: SimFx['kind'], x: number, y: number, z: number, size = 1): void {
-    this.queue.push({ kind, x, y, z, size });
+    const f = { kind, x, y, z, size };
+    for (const w of this.watchers) w(f);
+    this.queue.push(f);
     if (this.queue.length > 128) this.queue.shift();
   }
 

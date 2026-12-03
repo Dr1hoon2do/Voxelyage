@@ -7,6 +7,8 @@ import type { FacingId } from './world/blockmodels';
 import { CONFIG } from './core/config';
 import { SEA_LEVEL } from './core/constants';
 import { hash2 } from './core/noise';
+import { DEFAULT_ROOM, type RoomRules } from './room';
+import type { Account } from './net/host';
 import {
   createPlayer,
   emptyInput,
@@ -104,6 +106,12 @@ export interface SimSnapshot {
   genVersion?: number;
   /** 크리에이티브 모드 세계인가 */
   creative?: boolean;
+  /** 방 설정 (최대 인원, PvP) */
+  room?: RoomRules;
+  /** 멀티플레이: 계정(닉네임, 소금, 검증값, 플레이어 id), 방장의 플레이어 id, 다음 플레이어 id */
+  accounts?: Account[];
+  hostPlayer?: number;
+  nextPlayerId?: number;
   items?: ItemInstanceSnapshot[];
   /** 월드의 내용물 있는 블록 상태 (배 위의 것은 배 저장에 들어 있다) */
   blockStates?: BlockStateSnapshot[];
@@ -125,6 +133,9 @@ export interface SimSnapshot {
   harbors?: string[];
 }
 
+/** 접속한 플레이어가 시작하는 곳: 시작 자리에서 이 거리(m) 안 */
+export const SPAWN_RADIUS = 30;
+
 export class Sim implements PlayerContext {
   /** 월드 생성기 (규칙 버전은 gen.version, 저장에 기록된다) */
   readonly gen: WorldGenerator;
@@ -135,6 +146,10 @@ export class Sim implements PlayerContext {
   readonly water: WaterFill;
   ships: Ship[] = [];
   players: PlayerState[] = [];
+  /** 저장에서 불러온 계정 목록 (멀티플레이 호스트가 이어받는다) */
+  savedAccounts: Account[] = [];
+  /** 다음에 만들 플레이어의 id (나간 사람의 id 를 다시 쓰지 않는다) */
+  nextPlayerId = 1;
   readonly inventories = new Map<number, Inventory>();
   /** 개별 아이템(도구, 물통)의 데이터. 인벤토리는 이 저장소를 함께 쓴다 */
   readonly items = new ItemStore();
@@ -152,6 +167,8 @@ export class Sim implements PlayerContext {
   windAngleOverride: number | null = null;
   /** 크리에이티브 모드: 체력·기력·허기·갈증·무게 제한이 없고, 블록은 한 번에 캐지고, 놓아도 아이템이 줄지 않는다 (저장된다) */
   creative = false;
+  /** 방 설정: 세계를 만들 때 정한다 (최대 인원, 플레이어끼리 공격 가능 여부) */
+  room: RoomRules = { ...DEFAULT_ROOM };
   /** 크리에이티브에서 고른 날씨 (null = 자연 그대로). 저장하지 않는다 */
   weatherOverride: 'clear' | 'cloudy' | 'rain' | 'storm' | null = null;
   /** 시스템들: 구현은 systems/ 아래에 있고, 여기서는 연결만 한다 */
@@ -196,9 +213,10 @@ export class Sim implements PlayerContext {
 
   constructor(
     readonly seed: number,
-    opts: { autoGenerate?: boolean; generate?: (cx: number, cy: number, cz: number) => Uint8Array; genVersion?: number; creative?: boolean } = {},
+    opts: { autoGenerate?: boolean; generate?: (cx: number, cy: number, cz: number) => Uint8Array; genVersion?: number; creative?: boolean; room?: RoomRules } = {},
   ) {
     this.creative = !!opts.creative;
+    if (opts.room) this.room = { ...opts.room };
     this.gen = createWorldGen(seed, opts.genVersion ?? 1);
     this.world = new World({
       generate: opts.generate ?? ((cx, cy, cz) => this.gen.generate(cx, cy, cz)),
@@ -254,9 +272,15 @@ export class Sim implements PlayerContext {
   }
 
   addPlayer(x = 0, y = 0, z = 0): PlayerState {
-    const p = createPlayer(this.players.length + 1, x, y, z);
+    const p = createPlayer(this.nextPlayerId++, x, y, z);
     this.players.push(p);
     return p;
+  }
+
+  /** 플레이어를 세계에서 뺀다 (접속 종료). 인벤토리는 그대로 남는다 */
+  removePlayer(p: PlayerState): void {
+    this.players = this.players.filter((q) => q !== p);
+    this.physics.players.release(p);
   }
 
   /** 플레이어의 인벤토리 (없으면 빈 것을 만든다) */
@@ -411,11 +435,23 @@ export class Sim implements PlayerContext {
     return this.setupCoastStart(site);
   }
 
-  /** 이미 있는 세계에 새 플레이어를 들인다 (멀티플레이 접속): 시작 자리에서 맨손으로 시작한다 */
+  /** 이미 있는 세계에 새 플레이어를 들인다 (멀티플레이 접속): 시작 자리에서 반경 30 m 안의 뭍에서 맨손으로 시작한다 */
   spawnPlayer(): PlayerState {
     const site = this.gen.startSite();
     if (!site) return this.setupNewGame().player;
-    return this.setupCoastStart(site);
+    const n = this.players.length;
+    let at = site;
+    for (let i = 0; i < 24; i++) {
+      // 결정적 난수: 접속 순서마다 다른 자리
+      const a = hash2(n, i, this.seed + 91) * Math.PI * 2;
+      const r = Math.sqrt(hash2(n, i, this.seed + 92)) * SPAWN_RADIUS;
+      const x = Math.floor(site.x + Math.cos(a) * r), z = Math.floor(site.z + Math.sin(a) * r);
+      if (this.gen.surfaceAt(x, z) >= SEA_LEVEL + 1) {
+        at = { x, z };
+        break;
+      }
+    }
+    return this.setupCoastStart(at);
   }
 
   /** 월드 생성 v2: 대륙 해안의 시작 자리에 서서 시작한다 (배 없이) */
@@ -753,6 +789,8 @@ export class Sim implements PlayerContext {
       inventories: [...this.inventories].map(([id, inv]) => [id, inv.snapshot()]),
       genVersion: this.gen.version,
       creative: this.creative || undefined,
+      room: { ...this.room },
+      nextPlayerId: this.nextPlayerId,
       items: this.items.snapshot(this.referencedItemKeys()),
       blockStates: this.blockStates.snapshotWorld(),
       placed: [...this.world.placed],
@@ -769,11 +807,13 @@ export class Sim implements PlayerContext {
 
   static restore(raw: SimSnapshot, opts: { autoGenerate?: boolean; generate?: (cx: number, cy: number, cz: number) => Uint8Array } = {}): Sim {
     const s = migrateSnapshot<SimSnapshot>(raw); // 오래된 저장은 최신 형식으로 올린다 (더 새 저장이면 오류)
-    const sim = new Sim(s.seed, { ...opts, genVersion: s.genVersion ?? 1, creative: !!s.creative });
+    const sim = new Sim(s.seed, { ...opts, genVersion: s.genVersion ?? 1, creative: !!s.creative, room: s.room });
     sim.time = s.time;
     sim.nextShipId = s.nextShipId;
     sim.ships = s.ships.map((x) => Ship.deserialize(x));
     sim.players = s.players.map((p) => ({ ...p }));
+    sim.savedAccounts = s.accounts ?? [];
+    sim.nextPlayerId = Math.max(s.nextPlayerId ?? 1, ...sim.players.map((p) => p.id + 1));
     sim.items.restore(s.items ?? []);
     sim.blockStates.restoreWorld(s.blockStates);
     for (const k of s.placed ?? []) sim.world.placed.add(k);

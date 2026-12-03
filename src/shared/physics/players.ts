@@ -121,6 +121,15 @@ export class PlayerController {
     return this.recs.get(p);
   }
 
+  /** 플레이어가 세계에서 빠질 때(접속 종료): 몸(강체)을 치운다 */
+  release(p: PlayerState): void {
+    const rec = this.recs.get(p);
+    if (!rec) return;
+    this.core.registry.delete(rec.collider.handle);
+    this.core.world.removeRigidBody(rec.body);
+    this.recs.delete(p);
+  }
+
   /* ---------------- 한 틱: 계획 ---------------- */
   /** 상태 점검, 바닥·물 판정, 이번 틱에 줄 힘을 정한다. 실제 적용은 applyForces. */
   plan(ctx: PlayerContext, p: PlayerState, input: PlayerInput, dt: number): void {

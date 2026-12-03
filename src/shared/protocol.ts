@@ -5,6 +5,7 @@
  * 서버는 sim.apply(player, command) 한 곳에서 받아 검증·실행하고, 결과는 상태(스냅샷)와 소식(events/effects)으로 돌려준다.
  * 모든 명령은 JSON 으로 직렬화되는 값만 가진다 (대상은 블록 좌표와 배·엔티티 id).
  */
+import { CONFIG } from './core/config';
 import { ITEMS } from './gameplay/items';
 import { BlockStateSystem } from './systems/blockStates';
 import type { Recipe } from './gameplay/recipes';
@@ -91,6 +92,23 @@ export interface CommandResult {
   text?: string;
   /** 명령별 결과 종류 (use 의 type 등) */
   type?: string;
+  /** 부가 값 (use 의 data: 거래할 NPC id 등) */
+  data?: number;
+}
+
+/** 조준 대상이 플레이어에게서 너무 먼가 (접속자가 보낸 값을 서버가 믿지 않는다). 여유를 두어 지연으로 인한 오차는 허용한다 */
+function tooFar(sim: Sim, p: PlayerState, t: Target): boolean {
+  let x = t.x + 0.5, y = t.y + 0.5, z = t.z + 0.5;
+  if (t.kind === 'ship' && t.ship) {
+    const w = t.ship.localToWorld(x, y, z, { x: 0, y: 0, z: 0 });
+    x = w.x; y = w.y; z = w.z;
+  } else if (t.kind === 'entity') {
+    const e = t.entity !== undefined ? sim.entities.get(t.entity) : undefined;
+    if (!e) return true;
+    const w = e.worldPos(sim);
+    x = w.x; y = w.y; z = w.z;
+  }
+  return Math.hypot(x - p.x, y - (p.y + CONFIG.player.eye), z - p.z) > CONFIG.player.reach + 3;
 }
 
 /** 명령 하나를 실행한다. 모르는 명령·잘못된 값은 ok:false 로 거절한다 (서버가 클라이언트를 믿지 않는다) */
@@ -99,15 +117,18 @@ export function applyCommand(sim: Sim, p: PlayerState, c: ClientCommand): Comman
   switch (c.type) {
     case 'use': {
       const t = refToTarget(sim, c.target);
+      if (t && tooFar(sim, p, t)) return { ok: false, text: '너무 멀다' };
       const r = t ? sim.use(p, t) : null;
-      return r ? { ok: r.ok, text: r.text, type: r.type } : { ok: false };
+      return r ? { ok: r.ok, text: r.text, type: r.type, data: r.data } : { ok: false };
     }
     case 'place': {
       const t = refToTarget(sim, c.target);
+      if (t && tooFar(sim, p, t)) return { ok: false, text: '너무 멀다' };
       return t ? { ok: sim.placeHeld(p, t) === 'ok' } : { ok: false };
     }
     case 'swing': {
       const t = refToTarget(sim, c.target);
+      if (t && tooFar(sim, p, t)) return { ok: false, text: '너무 멀다' };
       return t ? { ok: sim.swingHit(p, t).ok } : { ok: false };
     }
     case 'attack': {

@@ -5,7 +5,7 @@
  */
 import { TICK_DT } from '../core/constants';
 import { emptyInput, type PlayerInput, type PlayerState } from '../player';
-import type { Sim } from '../sim';
+import type { Sim, SimSnapshot } from '../sim';
 import type { Ship } from '../ships/ship';
 import { isInstanceKey } from '../gameplay/itemInstances';
 import { makeProof, randomHex, validNick } from './auth';
@@ -34,6 +34,8 @@ interface Session {
   look: { yaw: number; pitch: number };
   knownShips: Set<number>;
   invJson: string;
+  statesJson: string;
+  shipStatesJson: Map<number, string>;
   /** 입력이 안 온 연속 틱 수 */
   idle: number;
 }
@@ -56,8 +58,11 @@ export class GameHost {
   readonly rules: RoomRules;
   private readonly sessions = new Set<Session>();
   private readonly pendingBlocks: StateMsg['blocks'] = [];
+  private pendingFx: StateMsg['fx'] = [];
   private readonly watchedShips = new Set<Ship>();
   private tick = 0;
+  /** 접속하지 않은 사람의 캐릭터: 세계에서는 빠져 있고(보이지도 맞지도 않는다) 저장에는 들어간다 */
+  private readonly parked = new Map<number, PlayerState>();
   private localNick = '';
   private localId = 0;
   private readonly sendEvery: number;
@@ -69,6 +74,7 @@ export class GameHost {
     this.sendEvery = opts.sendEvery ?? 3;
     for (const a of opts.accounts ?? []) this.accounts.set(a.nick, a);
     sim.world.watchers.push((x, y, z, id) => this.pendingBlocks.push({ s: 0, x, y, z, id }));
+    sim.effects.watchers.push((f) => this.pendingFx.push(f));
   }
 
   /** 방장 자신의 플레이어를 닉네임에 묶는다 (이 계정으로는 다른 사람이 접속할 수 없다: 검증값이 없다) */
@@ -93,12 +99,12 @@ export class GameHost {
 
   /** 저장할 계정 목록 */
   accountList(): Account[] {
-    return [...this.accounts.values()];
+    return [...this.accounts.values()].filter((a) => a.verifier); // 방장 자신의 계정(검증값 없음)은 저장하지 않는다: 열 때마다 다시 묶는다
   }
 
   /** 접속자 한 명을 받는다 */
   accept(link: Link): void {
-    const s: Session = { link, nick: '', stage: 'hello', nonce: '', salt: '', account: null, isNew: false, queue: [], last: emptyInput(), look: { yaw: 0, pitch: 0 }, knownShips: new Set(), invJson: '', idle: 0 };
+    const s: Session = { link, nick: '', stage: 'hello', nonce: '', salt: '', account: null, isNew: false, queue: [], last: emptyInput(), look: { yaw: 0, pitch: 0 }, knownShips: new Set(), invJson: '', statesJson: '', shipStatesJson: new Map(), idle: 0 };
     this.sessions.add(s);
     link.onMessage = (text) => {
       let msg: ClientMsg;
@@ -109,7 +115,35 @@ export class GameHost {
       }
       void this.onMsg(s, msg);
     };
-    link.onClose = () => this.sessions.delete(s);
+    link.onClose = () => this.end(s);
+  }
+
+  /** 접속자 한 명이 나갔다: 캐릭터를 세계에서 뺀다 */
+  private end(s: Session): void {
+    this.sessions.delete(s);
+    if (s.stage !== 'play' || !s.account) return;
+    const p = this.sim.players.find((q) => q.id === s.account!.playerId);
+    if (!p || p.id === this.localId) return;
+    this.parked.set(p.id, p);
+    this.sim.removePlayer(p);
+  }
+
+  /** 저장에서 불러온 세계: 방장 말고는 모두 접속하지 않은 사람이다 */
+  adoptSaved(localId: number): void {
+    for (const p of [...this.sim.players]) {
+      if (p.id === localId) continue;
+      this.parked.set(p.id, p);
+      this.sim.removePlayer(p);
+    }
+  }
+
+  /** 접속하지 않은 사람 포함, 저장할 세계 스냅샷 (계정과 방장의 플레이어 id 포함) */
+  saveSnapshot(): SimSnapshot {
+    const snap = this.sim.snapshot();
+    snap.players = [...snap.players, ...[...this.parked.values()].map((p) => ({ ...p }))];
+    snap.accounts = this.accountList();
+    snap.hostPlayer = this.localId || undefined;
+    return snap;
   }
 
   private send(s: Session, m: HostMsg): void {
@@ -155,6 +189,11 @@ export class GameHost {
         this.accounts.set(s.nick, acct);
         s.account = acct;
       } else if (!acct || !acct.verifier || (await makeProof(acct.verifier, s.nonce)) !== m.proof) return this.reject(s, 'password');
+      const back = this.parked.get(acct.playerId);
+      if (back) {
+        this.parked.delete(back.id);
+        this.sim.players.push(back); // 나갔던 자리에서 이어진다
+      }
       s.stage = 'play';
       this.send(s, { t: 'welcome', playerId: acct.playerId, snapshot: this.sim.snapshot(), chunks: this.sim.world.modifiedChunks(), rules: this.rules, names: this.names() });
       return;
@@ -225,6 +264,11 @@ export class GameHost {
     this.watchShips();
     const blocks = this.pendingBlocks.splice(0);
     const notes = sim.events.drain();
+    const fx = this.pendingFx;
+    this.pendingFx = [];
+    const worldStates = sim.blockStates.snapshotWorld();
+    const worldStatesJson = JSON.stringify(worldStates);
+    const shipStates = sim.ships.map((sh) => ({ id: sh.id, states: sh.snapshotStates() }));
     const held: Record<number, number> = {};
     for (const p of sim.players) held[p.id] = sim.inventoryOf(p).held;
     const base = {
@@ -246,7 +290,18 @@ export class GameHost {
       for (const sh of shipsFull) s.knownShips.add(sh.id);
       const live = new Set(sim.ships.map((sh) => sh.id));
       for (const id of s.knownShips) if (!live.has(id)) s.knownShips.delete(id);
-      const msg: StateMsg = { ...base, shipsFull, notes: notes.filter((n) => n.player === 0 || n.player === pid) };
+      const msg: StateMsg = { ...base, shipsFull, fx, notes: notes.filter((n) => n.player === 0 || n.player === pid) };
+      if (worldStatesJson !== s.statesJson) {
+        s.statesJson = worldStatesJson;
+        msg.states = worldStates;
+      }
+      for (const ss of shipStates) {
+        if (!s.knownShips.has(ss.id)) continue;
+        const j = JSON.stringify(ss.states);
+        if (s.shipStatesJson.get(ss.id) === j) continue;
+        s.shipStatesJson.set(ss.id, j);
+        (msg.shipStates ??= []).push(ss);
+      }
       const p = sim.players.find((q) => q.id === pid);
       if (p) {
         const inv = sim.inventoryOf(p);

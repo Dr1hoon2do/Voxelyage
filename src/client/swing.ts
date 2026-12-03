@@ -8,6 +8,7 @@ import { BLOCK_INFO } from '../shared/world/blocks';
 import { MATERIAL, SWING_TIME } from '../shared/world/materials';
 import type { PlayerState } from '../shared/player';
 import type { Sim, Target } from '../shared/sim';
+import { targetToRef, type ClientCommand } from '../shared/protocol';
 import { IMPACT, type Particles } from './render/effects';
 import type { Controls } from './input/input';
 
@@ -19,6 +20,8 @@ export class SwingController {
   /** 타격 순간의 반응: 조준 상자 번쩍임(0~1)과 화면이 살짝 숙는 정도(rad) */
   hitFlash = 0;
   kick = 0;
+  /** 접속자: 공격과 채굴을 호스트로 보내는 곳 (있으면 로컬 시뮬레이션을 직접 건드리지 않는다). 결과는 호스트가 정하고 화면 반응은 맞았다고 보고 낸다 */
+  remote: ((c: ClientCommand) => void) | null = null;
 
   constructor(private readonly controls: Controls, private readonly fx: Particles) {}
 
@@ -47,8 +50,10 @@ export class SwingController {
     if (weapon?.def.kind === 'ranged') {
       this.state = null;
       if (edge) {
-        const r = sim.attack(p, dir.x, dir.y, dir.z);
-        if (r.ok) this.kick = -0.035;
+        if (this.remote) {
+          this.remote({ type: 'attack', dir: [dir.x, dir.y, dir.z] });
+          this.kick = -0.035;
+        } else if (sim.attack(p, dir.x, dir.y, dir.z).ok) this.kick = -0.035;
       }
       return;
     }
@@ -70,6 +75,12 @@ export class SwingController {
     // 전투: 칼 같은 무기를 들었거나 생명체를 조준했으면 공격이다 (블록 캐기 대신)
     const weapon = sim.combat.weaponOf(p);
     if (weapon?.def.kind === 'melee' || t?.kind === 'entity') {
+      if (this.remote) {
+        this.remote({ type: 'attack', dir: [d.x, d.y, d.z] });
+        this.kick = -0.03;
+        this.hitFlash = 1;
+        return;
+      }
       const r = sim.attack(p, d.x, d.y, d.z);
       if (r.ok) this.kick = r.hit ? -0.03 : -0.008;
       if (r.hit || t?.kind === 'entity' || weapon?.def.kind === 'melee') {
@@ -83,6 +94,13 @@ export class SwingController {
       return;
     }
     const color = BLOCK_INFO[t.id].hex;
+    if (this.remote) {
+      this.remote({ type: 'swing', target: targetToRef(t) });
+      this.fx.burst(eye.x + d.x * t.dist, eye.y + d.y * t.dist, eye.z + d.z * t.dist, color, -d.x, -d.y, -d.z, 6);
+      this.hitFlash = 1;
+      this.kick = -0.014;
+      return;
+    }
     const r = sim.swingHit(p, t);
     if (!r.ok) return;
     this.fx.burst(eye.x + d.x * t.dist, eye.y + d.y * t.dist, eye.z + d.z * t.dist, color, -d.x, -d.y, -d.z, r.broken ? 12 : 6);

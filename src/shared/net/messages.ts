@@ -12,15 +12,14 @@ import type { AnchorSnapshot } from '../ships/anchors';
 import type { ItemInstanceSnapshot } from '../gameplay/itemInstances';
 import type { Inventory } from '../gameplay/items';
 import type { SimNote } from '../systems/events';
+import type { RoomRules } from '../room';
+import type { SimFx } from '../systems/effects';
+import type { BlockStateSnapshot } from '../world/blockStates';
 
 /** 메시지 형식이 바뀌면 올린다. 다르면 접속을 막고 새로 고침을 안내한다 */
 export const NET_VERSION = 1;
 
-/** 방 설정: 세계를 만들 때 정한다 */
-export interface RoomRules {
-  maxPlayers: number;
-  pvp: boolean;
-}
+export type { RoomRules };
 
 /* ---------- 접속자 → 호스트 ---------- */
 export type ClientMsg =
@@ -63,6 +62,12 @@ export interface StateMsg {
   inv?: ReturnType<Inventory['snapshot']>;
   items?: ItemInstanceSnapshot[];
   notes: SimNote[];
+  /** 순간 효과(폭발, 총구 불꽃, 타격 …) */
+  fx: SimFx[];
+  /** 월드의 내용물 있는 블록(화덕, 보관함)의 상태: 바뀌었을 때만 */
+  states?: BlockStateSnapshot[];
+  /** 배 위의 내용물 있는 블록의 상태: 바뀐 배만 */
+  shipStates?: { id: number; states: BlockStateSnapshot[] }[];
 }
 
 export type HostMsg =
