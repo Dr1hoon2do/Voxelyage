@@ -12,6 +12,14 @@ npm test        # 시뮬레이션 테스트 (물, 선박 물리, 선박 위 걷�
 npm run build   # 타입체크 + 프로덕션 빌드
 ```
 
+## 배포
+
+`main` 에 올리면 GitHub Actions(`.github/workflows/pages.yml`)가 빌드해서 GitHub Pages 로 배포한다. 저장소 Settings > Pages 의 Source 는 "GitHub Actions" 여야 한다 (브랜치 배포로 두면 소스가 그대로 올라가 게임이 뜨지 않는다).
+
+## 멀티플레이
+
+방장 브라우저가 서버 역할을 하고, 친구는 WebRTC 로 직접 붙는다 (방 코드를 주고받는다). 일시정지 메뉴의 "친구 초대", 제목 화면의 "친구 방 접속". 자세한 구조는 `docs/CRAFTING_SPEC.txt` 의 xix.
+
 PC: `WASD` 이동 · `Space` 점프/수영 · `Shift` 달리기 · `C` 아래로 · 좌클릭 캐기 · 우클릭 놓기/조타륜/돛 줄 · `1~8`/휠 블록 · `E` 내리기 · `F` 비행
 모바일: 왼쪽 화면 이동 스틱 · 오른쪽 화면 시점 스틱 · `캐기`(끌면 시점) · `놓기` · `점프`(조타륜에선 `내리기`)
 
