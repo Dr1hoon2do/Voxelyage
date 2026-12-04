@@ -126,7 +126,7 @@ export class Hud {
   setCrewBar(crew: number, sailsUp: boolean, anchored: boolean, rowing: boolean, goto: boolean, firing = false): void {
     this.el.crewBar.classList.toggle('show', crew > 0);
     if (crew <= 0) return;
-    this.el.crewInfo.textContent = `선원 ${crew}명${goto ? ' · 이동 중' : ''}`;
+    this.el.crewInfo.textContent = `선원 ${crew}명${goto ? ' · 이동 중' : ''} ${this.el.crewBar.classList.contains('collapsed') ? '▼' : '▲'}`;
     (this.el.cbSails.lastElementChild as HTMLElement).textContent = sailsUp ? '돛 접어라' : '돛 펴라';
     (this.el.cbAnchor.lastElementChild as HTMLElement).textContent = anchored ? '닻 올려라' : '닻 내려라';
     (this.el.cbRow.lastElementChild as HTMLElement).textContent = rowing ? '노 멈춰라' : '노 저어라';

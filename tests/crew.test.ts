@@ -204,3 +204,22 @@ describe('저장', () => {
     expect(back.crew.ordersOf(ship.id).goto).toEqual({ x: 10, z: -200 });
   });
 });
+
+describe('목적지 표시', () => {
+  it('다른 곳을 찍으면 이전 목적지가 바뀌고, 배 위치를 찍으면 지워진다', () => {
+    const { sim, ship, p } = setup();
+    sim.hireCrew(p);
+    sim.commandCrew(p, { type: 'goto', x: ship.x + 100, z: ship.z });
+    sim.commandCrew(p, { type: 'goto', x: ship.x, z: ship.z - 100 });
+    expect(sim.crew.ordersOf(ship.id).goto).toEqual({ x: ship.x, z: ship.z - 100 });
+    sim.commandCrew(p, { type: 'goto', x: ship.x + 2, z: ship.z + 1 });
+    expect(sim.crew.ordersOf(ship.id).goto).toBeNull();
+  });
+
+  it('선원이 없는 배에 남은 목적지는 지워진다', () => {
+    const { sim, ship, step } = setup();
+    sim.crew.ordersOf(ship.id).goto = { x: ship.x + 100, z: ship.z };
+    for (let i = 0; i < 120; i++) step(1 / 60);
+    expect(sim.crew.ordersOf(ship.id).goto).toBeNull();
+  });
+});

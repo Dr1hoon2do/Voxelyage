@@ -10,6 +10,7 @@ export class Screens {
   show(id: string | null): void {
     this.current = id;
     $('screen').hidden = id === null;
+    document.body.classList.toggle('menuopen', id !== null);
     $('screen').classList.toggle('invmode', id === 'scrInv'); // 가방은 뒤의 게임이 비치는 전체 화면 패널
     for (const s of SCREEN_IDS) $(s).hidden = s !== id;
   }

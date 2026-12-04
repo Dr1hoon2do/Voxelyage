@@ -169,6 +169,10 @@ export class Game implements InputHost {
         this.crewCommand(k);
       });
     }
+    $('cbToggle').addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      $('crewBar').classList.toggle('collapsed');
+    });
     this.wireChat();
     window.addEventListener('keydown', (e) => {
       if (e.code === 'KeyI' && !e.repeat && (e.target as HTMLElement | null)?.tagName !== 'INPUT') this.toggleInventory();

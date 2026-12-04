@@ -33,6 +33,9 @@ const CREW_RATE = 0.8; // 선원은 사람(플레이어)의 80% 속도로 줄을
 const ASSIGN_EVERY = 0.8;
 const PLAN_EVERY = 0.25;
 
+/** 배에서 이 거리(m) 안을 가리키면 목적지 취소로 본다 */
+const GOTO_CLEAR = 12;
+
 export class CrewSystem {
   private readonly orders = new Map<number, ShipOrders>();
   private readonly desired = new Map<number, Desired>();
@@ -90,10 +93,17 @@ export class CrewSystem {
       case 'fire_off': o.fire = false; text = '사격 중지!'; break;
       case 'halt': Object.assign(o, newOrders(), { sails: 'furl' as const, team: o.team }); text = '멈춰라! 돛을 접고 대기한다'; break;
       case 'goto':
-        o.goto = { x: cmd.x, z: cmd.z };
-        o.origin = { x: ship.x, z: ship.z };
-        o.sails = 'keep';
-        text = '저곳으로 간다!';
+        // 지금 배 위치를 가리키면 찍어 둔 목적지를 모두 지운다. 다른 곳을 찍으면 이전 목적지는 바뀐다
+        if (Math.hypot(cmd.x - ship.x, cmd.z - ship.z) < GOTO_CLEAR) {
+          o.goto = null;
+          o.origin = null;
+          text = '목적지를 취소한다!';
+        } else {
+          o.goto = { x: cmd.x, z: cmd.z };
+          o.origin = { x: ship.x, z: ship.z };
+          o.sails = 'keep';
+          text = '저곳으로 간다!';
+        }
         break;
     }
     this.sim.events.push(p.id, `선원들: ${text}`, 'good');
@@ -143,6 +153,7 @@ export class CrewSystem {
       }
       const crew = this.crewOf(shipId);
       if (!crew.length) {
+        if (o.team === 'player') o.goto = null; // 선원이 없는 배에 남은 목적지는 나중에 고용한 선원이 따라가지 않게 지운다
         this.desired.delete(shipId);
         continue;
       }

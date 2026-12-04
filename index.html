@@ -53,7 +53,7 @@
       /* 조타 중(터치): 오른쪽 아래 단추들과 인벤토리 단추를 피해 위쪽에 두 줄로 놓는다 */
       body.touch #crewBar { top: max(56px, env(safe-area-inset-top, 0px)); right: 8px; }
       body.touch #crewBar.show { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
-      body.touch #crewBar small { grid-column: 1 / span 2; }
+      body.touch #crewBar #cbToggle { grid-column: 1 / span 2; }
       body.touch #crewBar .cb { min-width: 0; padding: 6px 8px; }
       body.touch #crewBar .cb kbd { display: none; }
       /* 조타륜·노·줄을 잡고 있을 때는 상호작용과 내리기만 남긴다 */
@@ -61,7 +61,9 @@
       #crewBar .cb { background: var(--panel); border: 1px solid var(--line); color: var(--text); font: 600 12px system-ui, sans-serif; padding: 7px 10px; text-align: left; cursor: pointer; min-width: 128px; }
       #crewBar .cb kbd { font: 10px ui-monospace, monospace; color: var(--accent-dim); margin-right: 6px; }
       #crewBar .cb.on { border-color: var(--accent); }
-      #crewBar small { color: var(--mist); font-size: 11px; }
+      #crewBar #cbToggle { text-align: center; }
+      #crewBar.collapsed .cb:not(#cbToggle) { display: none; }
+      body.menuopen #crewBar { display: none !important; }
       #hurt { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse at center, rgba(160,10,20,0), rgba(160,10,20,.75)); opacity: 0; }
       #wind { display: flex; align-items: center; gap: 8px; }
       #windArrow { width: 0; height: 0; border-left: 7px solid transparent; border-right: 7px solid transparent; border-bottom: 18px solid var(--accent); transition: transform .12s linear; }
@@ -270,7 +272,7 @@
     <div id="app">
       <canvas id="c"></canvas>
       <div id="crewBar">
-        <small id="crewInfo"></small>
+        <button class="cb" id="cbToggle" type="button"><span id="crewInfo"></span></button>
         <button class="cb" id="cbSails" type="button"><kbd>V</kbd><span>돛</span></button>
         <button class="cb" id="cbAnchor" type="button"><kbd>X</kbd><span>닻</span></button>
         <button class="cb" id="cbRow" type="button"><kbd>C</kbd><span>노</span></button>
