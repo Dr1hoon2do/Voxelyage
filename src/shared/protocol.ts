@@ -13,6 +13,7 @@ import { RECIPES } from './gameplay/recipes';
 import type { PlayerState } from './player';
 import type { Ship } from './ships/ship';
 import type { CrewCommand } from './systems/crew';
+import type { HitClaim } from './systems/combat';
 import type { Sim, Target } from './sim';
 
 /** 조준한 대상: Target 에서 객체 참조를 id 로 바꾼 직렬화 가능한 모양 */
@@ -36,7 +37,7 @@ export type ClientCommand =
   | { type: 'use'; target: TargetRef }
   | { type: 'place'; target: TargetRef }
   | { type: 'swing'; target: TargetRef }
-  | { type: 'attack'; dir: [number, number, number] }
+  | { type: 'attack'; dir: [number, number, number]; hit?: HitClaim }
   | { type: 'eat' }
   | { type: 'drink'; dir: [number, number, number]; seconds: number }
   | { type: 'fill'; dir: [number, number, number] }
@@ -133,7 +134,7 @@ export function applyCommand(sim: Sim, p: PlayerState, c: ClientCommand): Comman
     }
     case 'attack': {
       const l = Math.hypot(...c.dir) || 1;
-      return { ok: sim.attack(p, c.dir[0] / l, c.dir[1] / l, c.dir[2] / l).ok };
+      return { ok: sim.attack(p, c.dir[0] / l, c.dir[1] / l, c.dir[2] / l, c.hit).ok };
     }
     case 'eat': {
       const r = sim.eat(p);

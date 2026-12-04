@@ -15,6 +15,7 @@ import { emptyInput, inWater, type PlayerInput, type PlayerState } from '../shar
 import { DiagnosticRecorder } from '../shared/diagnostics';
 import { Sim, type Target } from '../shared/sim';
 import { LATEST_GEN_VERSION } from '../shared/world/generators';
+import { BLOCK_BASE, Block } from '../shared/world/blocks';
 import { BlockStateSystem } from '../shared/systems/blockStates';
 import { AnchorViews } from './render/anchorView';
 import { BalanceView } from './render/balanceView';
@@ -355,8 +356,28 @@ export class Game implements InputHost {
       return;
     }
     if (!t) return;
+    const undo = this.previewPlace(t);
     const r = await g.command({ type: 'place', target: targetToRef(t) });
-    if (!r.ok && r.text) this.hud.toast(r.text, 'warn');
+    if (!r.ok) {
+      undo?.(); // 호스트가 거절했으면 미리 놓은 블록을 되돌린다
+      if (r.text) this.hud.toast(r.text, 'warn');
+    }
+  }
+
+  /** 접속자: 호스트의 답을 기다리지 않고 블록을 먼저 놓아 보인다. 되돌리는 함수를 돌려준다 (놓을 수 없는 경우는 null) */
+  private previewPlace(t: Target): (() => void) | null {
+    const sim = this.sim, p = this.player;
+    if (!sim || !p || t.kind !== 'world') return null;
+    const inv = sim.inventoryOf(p);
+    const d = inv.held ? ITEMS[inv.held] : undefined;
+    if (!d || d.kind !== 'material' || d.block === undefined) return null;
+    if (!sim.creative && !inv.has(d.id, d.perBlock!)) return null;
+    const base = BLOCK_BASE[d.block];
+    if (base === Block.CartWheel || base === Block.CartHandle) return null; // 구조물로 조립되는 블록은 호스트가 정한다
+    const cells: [number, number, number][] = [[t.x, t.y, t.z], [t.x + t.nx, t.y + t.ny, t.z + t.nz]];
+    const before = cells.map(([x, y, z]) => sim.world.getBlock(x, y, z));
+    if (!sim.building.placeAt(t, d.block, p)) return null;
+    return () => cells.forEach(([x, y, z], i) => sim.world.setBlock(x, y, z, before[i]));
   }
 
   /** 사용(상호작용) 결과에 맞는 화면 반응: 조타륜, 거래, 상자 열기, 안내 */

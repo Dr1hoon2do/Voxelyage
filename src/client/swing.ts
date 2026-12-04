@@ -3,6 +3,7 @@
  * 버튼을 누르면(또는 누르고 있으면) 한 번 휘두르는 모션이 시작되고, 모션의 타격 지점(IMPACT)에서
  * 그 순간 조준하고 있는 블록에 한 번 내려친다. 빗나가면 헛스윙이다.
  */
+import type { HitClaim } from '../shared/systems/combat';
 import * as THREE from 'three';
 import { BLOCK_INFO } from '../shared/world/blocks';
 import { MATERIAL, SWING_TIME } from '../shared/world/materials';
@@ -76,9 +77,12 @@ export class SwingController {
     const weapon = sim.combat.weaponOf(p);
     if (weapon?.def.kind === 'melee' || t?.kind === 'entity') {
       if (this.remote) {
-        this.remote({ type: 'attack', dir: [d.x, d.y, d.z] });
-        this.kick = -0.03;
-        this.hitFlash = 1;
+        // 맞았는지는 때리는 쪽 화면이 보는 대로 정해 알린다 (호스트는 거리만 확인한다)
+        const h = sim.combat.rayTest(eye.x, eye.y, eye.z, d.x, d.y, d.z, sim.combat.reachOf(p), { team: 'player', ignorePlayer: p.id, water: false });
+        const claim: HitClaim | undefined = h?.kind === 'entity' ? { kind: 'entity', id: h.entity.id } : h?.kind === 'player' ? { kind: 'player', id: h.player.id } : undefined;
+        this.remote({ type: 'attack', dir: [d.x, d.y, d.z], hit: claim });
+        this.kick = claim ? -0.03 : -0.008;
+        if (claim) this.hitFlash = 1;
         return;
       }
       const r = sim.attack(p, d.x, d.y, d.z);
@@ -95,6 +99,7 @@ export class SwingController {
     }
     const color = BLOCK_INFO[t.id].hex;
     if (this.remote) {
+      sim.mining.previewSwing(p, t);
       this.remote({ type: 'swing', target: targetToRef(t) });
       this.fx.burst(eye.x + d.x * t.dist, eye.y + d.y * t.dist, eye.z + d.z * t.dist, color, -d.x, -d.y, -d.z, 6);
       this.hitFlash = 1;

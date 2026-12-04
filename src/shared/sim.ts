@@ -52,7 +52,7 @@ import { StationSystem } from './systems/stations';
 import { VitalsSystem } from './systems/vitals';
 import { WeatherSystem } from './systems/weather';
 import { CrewSystem, type CrewCommand } from './systems/crew';
-import { CombatSystem } from './systems/combat';
+import { CombatSystem, type HitClaim } from './systems/combat';
 import { SeaTraffic, type TrafficSnapshot } from './systems/seaTraffic';
 import { FaunaSystem } from './systems/fauna';
 import { applyCommand, type ClientCommand, type CommandResult } from './protocol';
@@ -619,8 +619,8 @@ export class Sim implements PlayerContext {
   }
 
   /** 공격한다 (시선 방향): 무기·도구로 앞의 생명체를 치거나 총을 쏜다 */
-  attack(p: PlayerState, dx: number, dy: number, dz: number) {
-    return this.combat.attack(p, dx, dy, dz);
+  attack(p: PlayerState, dx: number, dy: number, dz: number, claim?: HitClaim) {
+    return this.combat.attack(p, dx, dy, dz, claim);
   }
 
   /** 선원에게 지시한다 (돛, 닻, 노, 목적지, 정지) */

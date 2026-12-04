@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Sim } from '../src/shared/sim';
 import { Item } from '../src/shared/gameplay/items';
 import { Block } from '../src/shared/world/blocks';
+import { Npc } from '../src/shared/npc/npc';
 import { emptyInput } from '../src/shared/player';
 import { GameHost } from '../src/shared/net/host';
 import { GameGuest, JoinFailed } from '../src/shared/net/guest';
@@ -257,6 +258,33 @@ describe('멀티플레이: 접속자의 행동', () => {
     expect((await r).ok).toBe(true);
     expect(pb.health).toBeLessThan(hp);
   });
+
+  it('접속자가 알려 온 적중은 호스트가 거리만 보고 받아들인다 (너무 멀면 거절)', async () => {
+    const sim = new Sim(1337, { autoGenerate: true, genVersion: 3, room: { maxPlayers: 4, pvp: true } });
+    const host = new GameHost(sim, { build: BUILD, rules: sim.room, sendEvery: 1 });
+    const a = await join(host, 'a');
+    const b = await join(host, 'b');
+    await pump(host, 3);
+    const pa = sim.players.find((p) => p.id === a.playerId)!, pb = sim.players.find((p) => p.id === b.playerId)!;
+    // b 는 a 가 바라보는 방향에서 벗어나 있지만(예측 위치 차이), a 화면에서는 맞았다고 본 상황
+    pb.x = pa.x + 2.6; pb.z = pa.z; pb.y = pa.y;
+    a.sendInput(idle, 0, 0);
+    await pump(host, 2);
+    const hp = pb.health;
+    const r = a.command({ type: 'attack', dir: [0, 0, -1], hit: { kind: 'player', id: b.playerId } });
+    await later();
+    await pump(host, 2);
+    expect((await r).ok).toBe(true);
+    expect(pb.health).toBeLessThan(hp);
+    // 한참 먼 대상을 맞혔다고 우기면 맞지 않는다
+    pb.x = pa.x + 40;
+    const hp2 = pb.health;
+    pa.swingCd = 0;
+    a.command({ type: 'attack', dir: [0, 0, -1], hit: { kind: 'player', id: b.playerId } });
+    await later();
+    await pump(host, 2);
+    expect(pb.health).toBeGreaterThanOrEqual(hp2); // 피해 없음 (체력 회복만)
+  });
 });
 
 describe('멀티플레이: 저장과 재접속', () => {
@@ -362,5 +390,46 @@ describe('멀티플레이: 접속자 화면 보간', () => {
     at(2100, 50); // 순간이동
     g.present(2000 + 90 + 50);
     expect(g.me.x).toBe(50);
+  });
+});
+
+describe('멀티플레이: 가까운 것만, 바뀐 것만 보내기', () => {
+  it('가까운 엔티티만 받고, 멀어지면 지워진다', async () => {
+    const { sim, host } = room();
+    const g = await join(host, '철수');
+    await pump(host, 3);
+    const me = sim.players.find((p) => p.id === g.playerId)!;
+    const near = sim.entities.spawn(new Npc(sim.entities.newId(), 'merchant', '상인', me.x + 10, me.y, me.z, 0));
+    const far = sim.entities.spawn(new Npc(sim.entities.newId(), 'merchant', '먼 상인', me.x + 900, me.y, me.z, 0));
+    await pump(host, 3);
+    const ids = () => g.sim.entities.list.map((e) => e.id);
+    expect(ids()).toContain(near.id);
+    expect(ids()).not.toContain(far.id);
+    far.x = me.x + 20; // 가까워지면 나타난다
+    await pump(host, 3);
+    expect(ids()).toContain(far.id);
+    near.removed = true; // 사라지면 지워진다
+    sim.entities.list = sim.entities.list.filter((e) => e !== near);
+    await pump(host, 3);
+    expect(ids()).not.toContain(near.id);
+  });
+
+  it('달라지지 않은 엔티티는 다시 보내지 않는다', async () => {
+    const { sim, host } = room();
+    const g = await join(host, '철수');
+    await pump(host, 3);
+    const me = sim.players.find((p) => p.id === g.playerId)!;
+    const e = sim.entities.spawn(new Npc(sim.entities.newId(), 'merchant', '상인', me.x + 10, me.y, me.z, 0));
+    e.update = () => undefined; // 가만히 있는 상태로 둔다
+    const sent: number[] = [];
+    const orig = g['applyState' as keyof GameGuest] as unknown as (m: { entities: unknown[] }) => void;
+    (g as unknown as { applyState: (m: { entities: unknown[] }) => void }).applyState = function (m) {
+      sent.push(m.entities.length);
+      return orig.call(g, m);
+    };
+    await pump(host, 6);
+    expect(sent.length).toBeGreaterThan(3);
+    expect(sent[0]).toBe(1); // 처음 한 번
+    expect(sent.slice(1).every((n) => n === 0)).toBe(true);
   });
 });

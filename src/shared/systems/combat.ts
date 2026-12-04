@@ -27,6 +27,12 @@ export type RayTestHit =
   | { kind: 'player'; x: number; y: number; z: number; dist: number; player: PlayerState }
   | { kind: 'water'; x: number; y: number; z: number; dist: number };
 
+/** 접속자가 알려 오는 맞힌 대상 */
+export interface HitClaim {
+  kind: 'entity' | 'player';
+  id: number;
+}
+
 export interface RayOpts {
   /** 쏜 편 (같은 편은 맞지 않는다) */
   team: string;
@@ -177,7 +183,7 @@ export class CombatSystem {
    * 공격한다 (시선 방향 dir): 근접 무기·도구·맨손이면 reach 안의 생명체를 치고, 총이면 발사한다.
    * 쿨다운 중이면 아무 일도 없다.
    */
-  attack(p: PlayerState, dx: number, dy: number, dz: number): { ok: boolean; hit: boolean; text?: string } {
+  attack(p: PlayerState, dx: number, dy: number, dz: number, claim?: HitClaim): { ok: boolean; hit: boolean; text?: string } {
     if (p.dead) return { ok: false, hit: false };
     const w = this.weaponOf(p);
     if (w?.def.kind === 'ranged') return this.fire(p, w.def, dx, dy, dz);
@@ -186,13 +192,13 @@ export class CombatSystem {
     const tool = inv.tool();
     const def = w?.def;
     const spear = baseOf(inv.heldKey()) === Item.Spear;
-    const reach = spear ? 3.2 : (def?.reach ?? 2.2);
+    const reach = this.reachOf(p);
     const base = spear && tool.damage ? tool.damage : def?.damage ?? (tool.cls === 'axe' ? 9 : tool.cls === 'pick' ? 7 : tool.cls === 'shovel' ? 6 : 4);
     // 공격 대기는 휘두르는 시간에 맞춘다 (대기가 더 길면 이어 휘두를 때 두 번에 한 번 거절된다)
     p.swingCd = Math.min(def?.cooldown ?? Infinity, SWING_TIME[tool.cls]) * 0.9;
     const strong = this.sim.vitals.canWork(p);
     this.sim.vitals.spend(p, CONFIG.vitals.swingCost * 1.3);
-    const h = this.rayTest(p.x, p.y + CONFIG.player.eye, p.z, dx, dy, dz, reach, { team: 'player', ignorePlayer: p.id, water: false });
+    const h = (claim && this.claimedHit(p, claim, reach)) ?? this.rayTest(p.x, p.y + CONFIG.player.eye, p.z, dx, dy, dz, reach, { team: 'player', ignorePlayer: p.id, water: false });
     if (h && h.kind === 'entity') {
       const killed = h.entity.takeDamage(base * (strong ? 1 : 0.5), this.sim, 'player', p.id);
       if (!killed) h.entity.knockback(dx, dz, spear ? 1.4 : tool.cls === 'axe' || tool.cls === 'pick' ? 1.2 : tool.cls === 'blade' ? 0.8 : 1);
@@ -208,6 +214,35 @@ export class CombatSystem {
       return { ok: true, hit: true };
     }
     return { ok: true, hit: false };
+  }
+
+  /** 근접 공격이 닿는 거리 (m) */
+  reachOf(p: PlayerState): number {
+    const inv = this.sim.inventoryOf(p);
+    if (baseOf(inv.heldKey()) === Item.Spear) return 3.2;
+    return this.weaponOf(p)?.def.reach ?? 2.2;
+  }
+
+  /**
+   * 접속자가 "이것을 맞혔다"고 알려 온 경우: 때리는 쪽 화면이 본 모습(조금 앞선 위치)이 기준이므로 호스트는 판정을 다시 하지 않고,
+   * 대상이 있고 적대 대상이며 너무 멀지만 않은지만 본다 (거리는 지연을 감안해 여유를 둔다). 받아들일 수 없으면 null.
+   */
+  private claimedHit(p: PlayerState, c: HitClaim, reach: number): RayTestHit | null {
+    const ex = p.x, ey = p.y + CONFIG.player.eye, ez = p.z;
+    const slack = 2.5;
+    if (c.kind === 'entity') {
+      const e = this.sim.entities.get(c.id);
+      if (!(e instanceof LivingEntity) || e.removed || e.dead || isAlly('player', e.team)) return null;
+      const w = e.worldPos(this.sim);
+      const cy = w.y + e.height / 2;
+      const dist = Math.hypot(w.x - ex, cy - ey, w.z - ez);
+      return dist > reach + slack + e.width ? null : { kind: 'entity', x: w.x, y: cy, z: w.z, dist, entity: e };
+    }
+    const q = this.sim.players.find((o) => o.id === c.id);
+    if (!q || q.dead || q.id === p.id || !this.sim.room.pvp) return null;
+    const cy = q.y + PLAYER_H / 2;
+    const dist = Math.hypot(q.x - ex, cy - ey, q.z - ez);
+    return dist > reach + slack + PLAYER_R * 2 ? null : { kind: 'player', x: q.x, y: cy, z: q.z, dist, player: q };
   }
 
   /** 작살을 던진다: 눈에서 dir 로 날아가 처음 맞은 것에 피해를 주고, 맞은 자리(또는 떨어진 자리)에 떨어져 주울 수 있다 */

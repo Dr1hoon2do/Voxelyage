@@ -50,10 +50,16 @@ export interface StateMsg {
   names: Record<number, string>;
   /** 플레이어 id -> 손에 든 아이템 키 (남이 든 것을 그릴 때 쓴다) */
   held: Record<number, number>;
+  /** 움직임이 바뀐 배만 (가까운 배 중에서) */
   ships: NetShip[];
+  /** 가까이 있는 배 전체의 id: 여기 없는 배는 접속자가 지운다 */
+  shipIds: number[];
   /** 접속자가 아직 모르는 선박의 전체 (새로 생긴 배) */
   shipsFull: ShipSnapshot[];
+  /** 가까이 있는 엔티티 중 새로 생기거나 바뀐 것만 */
   entities: EntitySnapshot[];
+  /** 접속자가 갖고 있다가 지워야 하는 엔티티 id (없어졌거나 멀어진 것) */
+  entGone: number[];
   nextEntityId: number;
   drops: DropSnapshot[];
   anchors: AnchorSnapshot[];

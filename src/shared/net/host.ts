@@ -11,6 +11,7 @@ import { isInstanceKey } from '../gameplay/itemInstances';
 import { makeProof, randomHex, validNick } from './auth';
 import { decode, encode } from './codec';
 import type { Link } from './link';
+import type { EntitySnapshot } from '../entity/entity';
 import { NET_VERSION, type ClientMsg, type HostMsg, type NetShip, type RoomRules, type StateMsg } from './messages';
 
 /** 계정: 닉네임, 소금, 비밀번호 검증값, 그 계정의 플레이어 id */
@@ -35,6 +36,10 @@ interface Session {
   last: PlayerInput;
   look: { yaw: number; pitch: number };
   knownShips: Set<number>;
+  /** 이 접속자에게 마지막으로 보낸 엔티티 id -> 내용(JSON) */
+  entJson: Map<number, string>;
+  /** 이 접속자에게 마지막으로 보낸 배 id -> 움직임(JSON) */
+  shipJson: Map<number, string>;
   invJson: string;
   statesJson: string;
   shipStatesJson: Map<number, string>;
@@ -55,6 +60,10 @@ export interface HostOptions {
 }
 
 const MAX_QUEUE = 6;
+/** 이 거리(m, 수평) 안의 것만 보낸다: 엔티티, 바닥 아이템, 배(배 반지름을 더해서) */
+const ENTITY_RANGE = 192;
+const DROP_RANGE = 96;
+const SHIP_RANGE = 480;
 /** 이만큼(틱) 입력이 없으면 입력을 비운다 */
 const IDLE_TICKS = 12;
 
@@ -113,7 +122,7 @@ export class GameHost {
 
   /** 접속자 한 명을 받는다 */
   accept(link: Link): void {
-    const s: Session = { link, nick: '', stage: 'hello', nonce: '', salt: '', account: null, isNew: false, queue: [], acked: -1, last: emptyInput(), look: { yaw: 0, pitch: 0 }, knownShips: new Set(), invJson: '', statesJson: '', shipStatesJson: new Map(), idle: 0 };
+    const s: Session = { link, nick: '', stage: 'hello', nonce: '', salt: '', account: null, isNew: false, queue: [], acked: -1, last: emptyInput(), look: { yaw: 0, pitch: 0 }, knownShips: new Set(), entJson: new Map(), shipJson: new Map(), invJson: '', statesJson: '', shipStatesJson: new Map(), idle: 0 };
     this.sessions.add(s);
     this.send(s, { t: 'info', world: this.worldId, name: this.worldName, rules: this.rules });
     link.onMessage = (text) => {
@@ -282,6 +291,13 @@ export class GameHost {
     const shipStates = sim.ships.map((sh) => ({ id: sh.id, states: sh.snapshotStates() }));
     const held: Record<number, number> = {};
     for (const p of sim.players) held[p.id] = sim.inventoryOf(p).held;
+    const ents = sim.entities.list
+      .filter((e) => e.persistent)
+      .map((e) => {
+        const w = e.worldPos(sim);
+        return { id: e.id, x: w.x, z: w.z, snap: e.snapshot(), json: null as string | null };
+      });
+    const drops = sim.drops.filter((d) => !d.ship);
     const base = {
       t: 'state' as const,
       tick: this.tick,
@@ -289,19 +305,57 @@ export class GameHost {
       players: sim.players,
       names: this.names(),
       held,
-      ships: sim.ships.map((s) => this.netShip(s)),
-      entities: sim.entities.snapshot().entities,
       nextEntityId: sim.entities.nextId,
-      drops: sim.drops.filter((d) => !d.ship).map((d) => ({ id: d.id, item: d.item, n: d.n, x: d.x, y: d.y, z: d.z, age: d.age })),
       anchors: sim.anchorSystem.snapshot(),
       blocks,
     };
     for (const [pid, s] of byPlayer) {
-      const shipsFull = sim.ships.filter((sh) => !s.knownShips.has(sh.id)).map((sh) => sh.serialize());
+      const me = sim.players.find((q) => q.id === pid);
+      const near = (x: number, z: number, r: number) => !me || Math.hypot(x - me.x, z - me.z) < r;
+      // 가까운 배: 처음 보이면 전체를, 그 뒤로는 움직임이 바뀌었을 때만 보낸다
+      const inShips = sim.ships.filter((sh) => near(sh.x, sh.z, SHIP_RANGE + sh.radius));
+      const inIds = new Set(inShips.map((sh) => sh.id));
+      for (const id of [...s.knownShips]) if (!inIds.has(id)) {
+        s.knownShips.delete(id);
+        s.shipJson.delete(id);
+        s.shipStatesJson.delete(id);
+      }
+      const shipsFull = inShips.filter((sh) => !s.knownShips.has(sh.id)).map((sh) => sh.serialize());
       for (const sh of shipsFull) s.knownShips.add(sh.id);
-      const live = new Set(sim.ships.map((sh) => sh.id));
-      for (const id of s.knownShips) if (!live.has(id)) s.knownShips.delete(id);
-      const msg: StateMsg = { ...base, ack: s.acked, shipsFull, fx, notes: notes.filter((n) => n.player === 0 || n.player === pid) };
+      const movedShips: NetShip[] = [];
+      for (const sh of inShips) {
+        const ns = this.netShip(sh);
+        const j = JSON.stringify(ns);
+        if (s.shipJson.get(sh.id) === j) continue;
+        s.shipJson.set(sh.id, j);
+        movedShips.push(ns);
+      }
+      // 가까운 엔티티: 새로 생기거나 바뀐 것만, 사라지거나 멀어진 것은 id 만
+      const changed: EntitySnapshot[] = [];
+      const present = new Set<number>();
+      for (const e of ents) {
+        if (!near(e.x, e.z, ENTITY_RANGE)) continue;
+        present.add(e.id);
+        e.json ??= JSON.stringify(e.snap);
+        if (s.entJson.get(e.id) === e.json) continue;
+        s.entJson.set(e.id, e.json);
+        changed.push(e.snap);
+      }
+      const entGone: number[] = [];
+      for (const id of s.entJson.keys()) if (!present.has(id)) entGone.push(id);
+      for (const id of entGone) s.entJson.delete(id);
+      const msg: StateMsg = {
+        ...base,
+        ack: s.acked,
+        ships: movedShips,
+        shipIds: [...inIds],
+        shipsFull,
+        entities: changed,
+        entGone,
+        drops: drops.filter((d) => near(d.x, d.z, DROP_RANGE)).map((d) => ({ id: d.id, item: d.item, n: d.n, x: d.x, y: d.y, z: d.z, age: d.age })),
+        fx,
+        notes: notes.filter((n) => n.player === 0 || n.player === pid),
+      };
       if (worldStatesJson !== s.statesJson) {
         s.statesJson = worldStatesJson;
         msg.states = worldStates;
@@ -313,9 +367,8 @@ export class GameHost {
         s.shipStatesJson.set(ss.id, j);
         (msg.shipStates ??= []).push(ss);
       }
-      const p = sim.players.find((q) => q.id === pid);
-      if (p) {
-        const inv = sim.inventoryOf(p);
+      if (me) {
+        const inv = sim.inventoryOf(me);
         const snap = inv.snapshot();
         const json = JSON.stringify(snap);
         if (json !== s.invJson) {

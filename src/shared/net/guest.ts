@@ -9,6 +9,7 @@
 import { CONFIG } from '../core/config';
 import { TICK_DT } from '../core/constants';
 import { Sim } from '../sim';
+import type { EntitySnapshot } from '../entity/entity';
 import { Inventory } from '../gameplay/items';
 import { Ship } from '../ships/ship';
 import type { PlayerInput, PlayerState } from '../player';
@@ -76,6 +77,8 @@ export class GameGuest {
   /** 이 서버에서 쓴 비밀번호 검증값 (다음 접속 때 비밀번호 대신 쓰도록 저장한다) */
   verifier = '';
   private readonly poses: Pose[] = [];
+  /** 호스트가 보내 온 엔티티의 마지막 내용 */
+  private readonly entCache = new Map<number, EntitySnapshot>();
   private seq = 0;
   /** 보낸 입력 번호별로, 그 입력까지 계산한 내 예측 위치 */
   private readonly hist: { seq: number; x: number; y: number; z: number }[] = [];
@@ -246,7 +249,7 @@ export class GameGuest {
       sim.ships = sim.ships.filter((s) => s.id !== full.id);
       sim.ships.push(Ship.deserialize(full));
     }
-    const live = new Set(m.ships.map((s) => s.id));
+    const live = new Set(m.shipIds);
     sim.ships = sim.ships.filter((s) => live.has(s.id));
     for (const ns of m.ships) {
       const ship = sim.ships.find((s) => s.id === ns.id);
@@ -278,7 +281,10 @@ export class GameGuest {
       }
     }
     for (const s of touchedShips) s.refresh();
-    sim.entities.restore(m.entities, m.nextEntityId);
+    // 엔티티: 호스트는 가까운 것 중 바뀐 것만 보내므로, 받은 것을 모아 둔 목록에 합쳐서 세계를 다시 맞춘다
+    for (const id of m.entGone) this.entCache.delete(id);
+    for (const e of m.entities) this.entCache.set(e.id, e);
+    sim.entities.restore([...this.entCache.values()], m.nextEntityId);
     sim.drops = m.drops.map((d) => ({ ...d, vx: 0, vy: 0, vz: 0, ship: 0 }));
     sim.anchorSystem.restore(m.anchors);
     if (m.items) sim.items.restore(m.items);

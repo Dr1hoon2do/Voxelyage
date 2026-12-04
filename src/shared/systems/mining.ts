@@ -28,6 +28,22 @@ export class MiningSystem {
     return { ok: true, damage: r.damage, perSwing: r.perSwing, broken: r.broken, blocked: r.blocked };
   }
 
+  /**
+   * 접속자 화면용: 이 타격으로 쌓일 피해를 복제 세계에 미리 보여 준다 (균열과 진행 막대). 부수는 것은 호스트가 하므로 0.95 에서 멈춘다.
+   */
+  previewSwing(p: PlayerState, t: Target): void {
+    if (t.kind === 'entity') return;
+    const body = t.kind === 'ship' ? t.ship!.body : this.sim.world;
+    const id = body.getBlock(t.x, t.y, t.z);
+    if (!MATERIAL[id]) return;
+    const tool = this.sim.inventoryOf(p).tool();
+    const per = this.sim.creative ? 1 : damagePerSwing(id, tool.cls, tool.quality, t.kind === 'ship', tool.damage);
+    if (per <= 0) return;
+    const cur = body.getDamage(t.x, t.y, t.z);
+    const add = Math.min(0.95, cur + per) - cur;
+    if (add > 0) body.addDamage(t.x, t.y, t.z, add);
+  }
+
   /** 연속으로 dt 초 동안 일을 하는 방식 (스윙이 없는 곳에서 쓴다: 테스트, 자동화). 타격 한 번을 휘두르는 시간으로 나눠 비례시킨다 */
   workTarget(p: PlayerState, t: Target, dt: number): { damage: number; rate: number; broken: boolean; blocked: boolean } {
     const tool = this.sim.inventoryOf(p).tool();
