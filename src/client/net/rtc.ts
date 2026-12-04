@@ -33,8 +33,17 @@ function gathered(pc: RTCPeerConnection): Promise<void> {
 function channelLink(dc: RTCDataChannel, pc: RTCPeerConnection): Link {
   const re = new Reassembler();
   let nextId = 1;
+  let handler: ((text: string) => void) | null = null;
+  /** 받는 쪽이 아직 onMessage 를 달기 전에 도착한 메시지 (연결 직후 호스트가 바로 보내는 방 소개를 놓치지 않게) */
+  const early: string[] = [];
   const link: Link = {
-    onMessage: null,
+    get onMessage() {
+      return handler;
+    },
+    set onMessage(f) {
+      handler = f;
+      while (f && early.length) f(early.shift()!);
+    },
     onClose: null,
     send: (text) => {
       if (dc.readyState !== 'open') return;
@@ -48,7 +57,9 @@ function channelLink(dc: RTCDataChannel, pc: RTCPeerConnection): Link {
   };
   dc.onmessage = (e) => {
     const full = re.push(String(e.data));
-    if (full !== null) link.onMessage?.(full);
+    if (full === null) return;
+    if (handler) handler(full);
+    else early.push(full);
   };
   dc.onclose = () => link.onClose?.();
   return link;

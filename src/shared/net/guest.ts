@@ -24,9 +24,18 @@ export class JoinFailed extends Error {
 
 export interface JoinOptions {
   nick: string;
-  password: string;
+  /** 비밀번호 또는 저장해 둔 검증값 (둘 중 하나) */
+  password?: string;
+  verifier?: string;
   build: string;
   kdfIterations?: number;
+}
+
+/** 접속 전에 호스트가 알려 주는 방 소개 */
+export interface RoomInfo {
+  world: string;
+  name: string;
+  rules: RoomRules;
 }
 
 export class GameGuest {
@@ -43,6 +52,8 @@ export class GameGuest {
   onNotes: ((notes: SimNote[]) => void) | null = null;
   onClose: (() => void) | null = null;
   lastTick = 0;
+  /** 이 서버에서 쓴 비밀번호 검증값 (다음 접속 때 비밀번호 대신 쓰도록 저장한다) */
+  verifier = '';
   private nextCmd = 1;
   private readonly waiting = new Map<number, (r: CommandResult) => void>();
 
@@ -59,22 +70,47 @@ export class GameGuest {
     };
   }
 
-  /** 호스트에 접속한다: 인증을 마치고 첫 세계를 받으면 끝난다. 실패하면 JoinFailed */
-  static join(link: Link, o: JoinOptions): Promise<GameGuest> {
+  /** 연결을 열고 호스트의 방 소개를 받는다. 소개를 본 뒤 join 으로 닉네임과 비밀번호를 보낸다 */
+  static open(link: Link): Promise<{ info: RoomInfo; join(o: JoinOptions): Promise<GameGuest> }> {
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new JoinFailed('protocol')), 8000);
+      link.onClose = () => {
+        clearTimeout(timer);
+        reject(new JoinFailed('closed'));
+      };
+      link.onMessage = (text) => {
+        const m = decode<HostMsg>(text);
+        if (m.t !== 'info') return;
+        clearTimeout(timer);
+        resolve({ info: { world: m.world, name: m.name, rules: m.rules }, join: (o) => GameGuest.login(link, o) });
+      };
+    });
+  }
+
+  /** 호스트에 접속한다 (방 소개 확인 없이 한 번에) */
+  static async join(link: Link, o: JoinOptions): Promise<GameGuest> {
+    return (await GameGuest.open(link)).join(o);
+  }
+
+  /** 닉네임과 비밀번호로 인증을 마치고 첫 세계를 받으면 끝난다. 실패하면 JoinFailed */
+  private static login(link: Link, o: JoinOptions): Promise<GameGuest> {
     return new Promise((resolve, reject) => {
       const fail = (r: JoinError) => reject(new JoinFailed(r));
       const send = (m: ClientMsg) => link.send(encode(m));
+      let verifier = '';
       link.onClose = () => fail('closed');
       link.onMessage = async (text) => {
         const m = decode<HostMsg>(text);
         if (m.t === 'reject') return fail(m.reason);
         if (m.t === 'challenge') {
-          const verifier = await makeVerifier(o.password, m.salt, o.kdfIterations);
+          verifier = o.verifier ?? (await makeVerifier(o.password ?? '', m.salt, o.kdfIterations));
           send({ t: 'auth', proof: await makeProof(verifier, m.nonce), verifier: m.isNew ? verifier : undefined });
         } else if (m.t === 'welcome') {
           const sim = Sim.restore(m.snapshot, { autoGenerate: true });
           sim.world.loadSaved(m.chunks);
-          resolve(new GameGuest(link, sim, m.playerId, m.rules, m.names));
+          const g = new GameGuest(link, sim, m.playerId, m.rules, m.names);
+          g.verifier = verifier;
+          resolve(g);
         }
       };
       send({ t: 'hello', net: NET_VERSION, build: o.build, nick: o.nick });

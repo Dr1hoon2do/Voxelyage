@@ -71,6 +71,8 @@ export interface StateMsg {
 }
 
 export type HostMsg =
+  /** 접속하자마자 호스트가 보내는 방 소개: 이 서버(세계)를 알아보는 데 쓴다 */
+  | { t: 'info'; world: string; name: string; rules: RoomRules }
   | { t: 'challenge'; salt: string; nonce: string; isNew: boolean; rules: RoomRules }
   | { t: 'welcome'; playerId: number; snapshot: SimSnapshot; chunks: [number, Uint8Array][]; rules: RoomRules; names: Record<number, string> }
   | { t: 'reject'; reason: 'version' | 'nick' | 'full' | 'online' | 'password' | 'protocol' }

@@ -276,3 +276,35 @@ describe('멀티플레이: 저장과 재접속', () => {
     await expect(join(host, '방장', 'anything')).rejects.toMatchObject({ reason: 'password' });
   });
 });
+
+describe('멀티플레이: 서버 소개와 저장된 계정', () => {
+  it('접속하자마자 호스트가 세계 id 와 이름을 알려 준다', async () => {
+    const sim = new Sim(1337, { autoGenerate: true, genVersion: 3 });
+    const host = new GameHost(sim, { build: BUILD, worldId: 'w-abc', worldName: '우리 세계', sendEvery: 1 });
+    const [a, b] = loopbackPair();
+    host.accept(b);
+    const room = await GameGuest.open(a);
+    expect(room.info).toMatchObject({ world: 'w-abc', name: '우리 세계' });
+    const g = await room.join({ nick: '철수', password: 'pw', build: BUILD, kdfIterations: KDF });
+    expect(g.verifier).toMatch(/^[0-9a-f]{64}$/);
+  });
+
+  it('저장해 둔 검증값으로는 비밀번호 없이 다시 들어가고, 틀린 검증값은 막힌다', async () => {
+    const sim = new Sim(1337, { autoGenerate: true, genVersion: 3 });
+    const host = new GameHost(sim, { build: BUILD, worldId: 'w1', worldName: 'x', sendEvery: 1 });
+    const open = async () => {
+      const [a, b] = loopbackPair();
+      host.accept(b);
+      return GameGuest.open(a);
+    };
+    const first = await (await open()).join({ nick: '철수', password: 'pw', build: BUILD, kdfIterations: KDF });
+    const saved = first.verifier;
+    first.leave();
+    await later();
+    const again = await (await open()).join({ nick: '철수', verifier: saved, build: BUILD });
+    expect(again.playerId).toBe(first.playerId);
+    again.leave();
+    await later();
+    await expect((await open()).join({ nick: '철수', verifier: 'a'.repeat(64), build: BUILD })).rejects.toMatchObject({ reason: 'password' });
+  });
+});

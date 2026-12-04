@@ -43,6 +43,9 @@ interface Session {
 export interface HostOptions {
   /** 게임 빌드 식별자: 다르면 접속을 막는다 */
   build: string;
+  /** 이 세계의 고유 id 와 이름 (접속자가 서버를 알아보고 저장한 계정을 찾는 데 쓴다) */
+  worldId?: string;
+  worldName?: string;
   rules?: RoomRules;
   accounts?: Account[];
   /** 몇 틱마다 상태를 보내나 (기본 3: 초당 20번) */
@@ -67,9 +70,13 @@ export class GameHost {
   private localId = 0;
   private readonly sendEvery: number;
   private readonly build: string;
+  private readonly worldId: string;
+  private readonly worldName: string;
 
   constructor(readonly sim: Sim, opts: HostOptions) {
     this.build = opts.build;
+    this.worldId = opts.worldId ?? '';
+    this.worldName = opts.worldName ?? '';
     this.rules = opts.rules ?? { maxPlayers: 4, pvp: false };
     this.sendEvery = opts.sendEvery ?? 3;
     for (const a of opts.accounts ?? []) this.accounts.set(a.nick, a);
@@ -106,6 +113,7 @@ export class GameHost {
   accept(link: Link): void {
     const s: Session = { link, nick: '', stage: 'hello', nonce: '', salt: '', account: null, isNew: false, queue: [], last: emptyInput(), look: { yaw: 0, pitch: 0 }, knownShips: new Set(), invJson: '', statesJson: '', shipStatesJson: new Map(), idle: 0 };
     this.sessions.add(s);
+    this.send(s, { t: 'info', world: this.worldId, name: this.worldName, rules: this.rules });
     link.onMessage = (text) => {
       let msg: ClientMsg;
       try {

@@ -33,7 +33,8 @@ import { ExplosionEffects } from './render/explosionFx';
 import { Hud } from './ui/hud';
 import { HudPresenter } from './ui/hudPresenter';
 import { GameHost } from '../shared/net/host';
-import { GameGuest, JoinFailed } from '../shared/net/guest';
+import { GameGuest, JoinFailed, type JoinOptions, type RoomInfo } from '../shared/net/guest';
+import { logins } from './storage/servers';
 import { PlayerViews } from './render/playerViews';
 import type { RoomRules } from '../shared/room';
 import { answerOffer, createOffer } from './net/rtc';
@@ -46,7 +47,7 @@ import { Screens } from './ui/screens';
 import { buildSettingsUi } from './ui/settingsScreen';
 import { Controls, KeyboardMouseInput, TouchInput, type InputHost } from './input/input';
 import { Settings, type SettingValue } from './settings/settings';
-import { SaveStore } from './storage/save';
+import { SaveStore, newWorldId, type WorldInfo } from './storage/save';
 import { ShipViews } from './render/shipView';
 import { SwingController } from './swing';
 import { seedFromText } from './util';
@@ -122,7 +123,9 @@ export class Game implements InputHost {
   private drinkAcc = 0;
   /** 접속자 카메라의 부드러운 위치 */
   private guestView: { x: number; y: number; z: number } | null = null;
-  private hasSave = false;
+  /** 지금 하는 세계의 저장 칸 (접속자는 없다) */
+  private worldId: string | null = null;
+  private worlds: WorldInfo[] = [];
   private readonly dir = new THREE.Vector3();
   private readonly eye = new THREE.Vector3();
   private readonly tmp = new THREE.Vector3();
@@ -543,15 +546,15 @@ export class Game implements InputHost {
   /* ---------------- 메뉴 ---------------- */
   private wireMenu(): void {
     const on = (id: string, f: () => void) => $(id).addEventListener('click', f);
-    on('btnContinue', () => void this.continueGame());
-    on('btnNew', () => {
-      $('newWarn').hidden = !this.hasSave;
-      this.screens.show('scrNew');
-    });
+    on('btnContinue', () => void this.continueGame(this.worlds[0]?.id));
+    on('btnWorlds', () => this.showWorlds());
+    on('btnWorldsBack', () => this.screens.show('scrTitle'));
+    on('btnWorldNew', () => this.openNew());
+    on('btnNew', () => this.openNew());
     on('btnHow', () => this.screens.show('scrHow'));
     on('btnHowBack', () => this.screens.show('scrTitle'));
-    on('btnNewBack', () => this.screens.show('scrTitle'));
-    on('btnNewGo', () => void this.newGame(seedFromText(($('inSeed') as HTMLInputElement).value), this.newMode === 'creative', { maxPlayers: this.newMax, pvp: this.newPvp }));
+    on('btnNewBack', () => this.screens.show(this.worlds.length ? 'scrWorlds' : 'scrTitle'));
+    on('btnNewGo', () => void this.newGame(($('inName') as HTMLInputElement).value.trim(), seedFromText(($('inSeed') as HTMLInputElement).value), this.newMode === 'creative', { maxPlayers: this.newMax, pvp: this.newPvp }));
     const pick = (row: string, key: string, set: (v: number) => void) =>
       $(row).addEventListener('click', (e) => {
         const b = (e.target as HTMLElement).closest(`[data-${key}]`) as HTMLElement | null;
@@ -635,37 +638,65 @@ export class Game implements InputHost {
         () => msg('연결하지 못했다. 코드를 다시 확인하세요'),
       );
     });
-    // 접속자: 방 코드로 답 코드를 만들고, 방장이 연결하면 입장한다
+    // 접속자: 방 코드로 답 코드를 만들고, 방장이 연결하면 방 소개를 보고 입장한다 (이 서버에 저장된 계정이 있으면 그걸로)
+    let room: { info: RoomInfo; join(o: JoinOptions): Promise<GameGuest> } | null = null;
+    const enter = async (opts: { nick: string; password?: string; verifier?: string }, fromSaved: boolean) => {
+      if (!room) return;
+      const r = room;
+      msg(`${r.info.name || '친구의 세계'}에 접속하는 중…`);
+      try {
+        const guest = await r.join({ ...opts, build: __BUILD__ });
+        logins.save({ world: r.info.world, name: r.info.name, nick: opts.nick, verifier: guest.verifier });
+        guest.onClose = () => {
+          if (this.guest !== guest) return;
+          this.hud.toast('방장과 연결이 끊겼다', 'bad');
+          void this.saveQuit();
+        };
+        room = null;
+        this.state = 'menu';
+        this.begin(guest.sim, guest.me, guest);
+      } catch (e) {
+        // 저장된 비밀번호가 안 맞으면 직접 입력해서 다시 들어갈 수 있게 한다 (연결은 끊겼으므로 새 방 코드가 필요하다)
+        const reason = e instanceof JoinFailed ? e.reason : 'protocol';
+        msg(fromSaved && reason === 'password' ? '저장된 비밀번호가 맞지 않다. 닉네임과 비밀번호를 입력해서 새 방 코드로 다시 접속하세요' : e instanceof JoinFailed ? JOIN_ERROR[e.reason] : '연결하지 못했다');
+        if (fromSaved && reason === 'password') logins.remove(r.info.world, opts.nick);
+        $('btnNetEnter').hidden = true;
+        room = null;
+      }
+    };
     on('btnNetAnswer', () => {
       const nick = val('netNick').trim(), pass = val('netPass');
-      if (!nick || !pass) return msg('닉네임과 비밀번호를 입력하세요');
-      try {
-        localStorage.setItem('vox.nick', nick);
-      } catch {
-        /* 저장 못 해도 괜찮다 */
-      }
       msg('답 코드를 만드는 중…');
+      set('netAnswerOut', ''); // 이전 접속의 답 코드가 남아 있지 않게
+      $('btnNetEnter').hidden = true;
       void answerOffer(val('netOfferIn')).then(
         async (r) => {
           set('netAnswerOut', r.code);
           msg('답 코드를 방장에게 보내세요. 방장이 연결하면 자동으로 들어갑니다');
           try {
-            const link = await r.link;
-            msg('접속하는 중…');
-            const guest = await GameGuest.join(link, { nick, password: pass, build: __BUILD__ });
-            guest.onClose = () => {
-              if (this.guest !== guest) return;
-              this.hud.toast('방장과 연결이 끊겼다', 'bad');
-              void this.saveQuit();
-            };
-            this.state = 'menu';
-            this.begin(guest.sim, guest.me, guest);
-          } catch (e) {
-            msg(e instanceof JoinFailed ? JOIN_ERROR[e.reason] : '연결하지 못했다');
+            room = await GameGuest.open(await r.link);
+          } catch {
+            msg('연결하지 못했다');
+            return;
+          }
+          const saved = logins.find(room.info.world);
+          if (nick && pass) void enter({ nick, password: pass }, false);
+          else if (saved && !nick) {
+            set('netNick', saved.nick);
+            void enter({ nick: saved.nick, verifier: saved.verifier }, true);
+          } else {
+            msg(`${room.info.name || '친구의 세계'}: 처음 접속하는 서버다. 닉네임과 비밀번호를 입력하고 입장을 누르세요`);
+            $('btnNetEnter').hidden = false;
           }
         },
         () => msg('방 코드를 확인하세요'),
       );
+    });
+    on('btnNetEnter', () => {
+      const nick = val('netNick').trim(), pass = val('netPass');
+      if (!nick || !pass) return msg('닉네임과 비밀번호를 입력하세요');
+      $('btnNetEnter').hidden = true;
+      void enter({ nick, password: pass }, false);
     });
     setInterval(() => this.refreshOnline(), 1000);
   }
@@ -679,10 +710,74 @@ export class Game implements InputHost {
 
   private async boot(): Promise<void> {
     await initPhysics(); // 물리 엔진(WASM) 준비
-    const saved = await this.store.load();
-    this.hasSave = !!saved;
-    ($('btnContinue') as HTMLButtonElement).hidden = !saved;
+    this.worlds = await this.store.list();
+    const last = this.worlds[0];
+    const cont = $('btnContinue') as HTMLButtonElement;
+    cont.hidden = !last;
+    if (last) cont.textContent = `이어서 하기: ${last.name}`;
+    ($('btnWorlds') as HTMLButtonElement).hidden = !this.worlds.length;
     this.screens.show('scrTitle');
+  }
+
+  /** 새 세계 화면: 이름은 "세계 N" 이 미리 들어 있다 */
+  private openNew(): void {
+    ($('inName') as HTMLInputElement).value = `세계 ${this.worlds.length + 1}`;
+    this.screens.show('scrNew');
+  }
+
+  /* ---------------- 세계 목록 ---------------- */
+  private showWorlds(): void {
+    this.renderWorlds();
+    this.screens.show('scrWorlds');
+  }
+
+  private renderWorlds(): void {
+    const box = $('worldList');
+    box.textContent = '';
+    for (const w of this.worlds) {
+      const row = document.createElement('div');
+      row.className = 'wrow';
+      const main = document.createElement('div');
+      main.className = 'wmain';
+      const d = new Date(w.savedAt);
+      main.innerHTML = '<b></b><small></small>';
+      (main.firstChild as HTMLElement).textContent = w.name;
+      (main.lastChild as HTMLElement).textContent = `${w.creative ? '크리에이티브' : '서바이벌'}${w.pvp ? ' · PvP' : ''} · ${d.getMonth() + 1}월 ${d.getDate()}일 ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+      main.addEventListener('click', () => void this.continueGame(w.id));
+      const ren = document.createElement('button');
+      ren.className = 'mini';
+      ren.type = 'button';
+      ren.textContent = '이름';
+      ren.addEventListener('click', () => {
+        const name = (prompt('세계 이름', w.name) ?? '').trim();
+        if (!name) return;
+        void this.store.rename(w.id, name).then(async () => {
+          this.worlds = await this.store.list();
+          this.renderWorlds();
+        });
+      });
+      const del = document.createElement('button');
+      del.className = 'mini warn';
+      del.type = 'button';
+      del.textContent = '삭제';
+      let armed = 0;
+      del.addEventListener('click', () => {
+        // 두 번 눌러야 지워진다 (3초 안에)
+        if (Date.now() - armed > 3000) {
+          armed = Date.now();
+          del.textContent = '정말?';
+          setTimeout(() => (del.textContent = '삭제'), 3000);
+          return;
+        }
+        void this.store.remove(w.id).then(async () => {
+          this.worlds = await this.store.list();
+          if (!this.worlds.length) await this.boot();
+          else this.renderWorlds();
+        });
+      });
+      row.append(main, ren, del);
+      box.append(row);
+    }
   }
 
   /** 새 세계 화면에서 고른 모드 */
@@ -691,17 +786,24 @@ export class Game implements InputHost {
   private newPvp = false;
   private newMax = 4;
 
-  private async newGame(seed: number, creative = false, room?: RoomRules): Promise<void> {
-    await this.store.clear();
-    this.hasSave = false;
+  private async newGame(name: string, seed: number, creative = false, room?: RoomRules): Promise<void> {
     const sim = new Sim(seed, { genVersion: LATEST_GEN_VERSION, creative, room });
+    const id = newWorldId();
+    await this.store.create({ id, name: name || `세계 ${this.worlds.length + 1}`, seed, creative, pvp: !!sim.room.pvp, maxPlayers: sim.room.maxPlayers });
+    this.worlds = await this.store.list(); // 서버 이름을 접속자에게 알리려면 목록에 있어야 한다
     const player = sim.startNewGame();
+    this.worldId = id;
     this.begin(sim, player);
+    await this.store.save(id, sim.snapshot(), [], []); // 만들자마자 한 번 저장해 목록에서 바로 이어 할 수 있게 한다
   }
 
-  private async continueGame(): Promise<void> {
-    const saved = await this.store.load();
-    if (!saved) return;
+  private async continueGame(id?: string): Promise<void> {
+    if (!id) return;
+    const saved = await this.store.load(id);
+    if (!saved) {
+      this.hud.toast('저장을 불러오지 못했습니다', 'bad');
+      return;
+    }
     let sim: Sim;
     try {
       sim = Sim.restore(saved.snapshot);
@@ -712,17 +814,19 @@ export class Game implements InputHost {
     sim.world.loadSaved(saved.chunks);
     sim.world.loadSavedDamage(saved.damage);
     const player = sim.players.find((p) => p.id === saved.snapshot.hostPlayer) ?? sim.players[0] ?? sim.startNewGame();
+    this.worldId = id;
     this.begin(sim, player);
   }
 
   private begin(sim: Sim, player: PlayerState, guest?: GameGuest): void {
     this.teardown();
     this.guest = guest ?? null;
+    if (guest) this.worldId = null;
     this.guestView = null;
     this.swing.remote = guest ? (c) => void guest.command(c) : null;
     if (guest) guest.onNotes = (notes) => { for (const n of notes) this.hud.toast(n.text, n.kind === 'bad' ? 'warn' : n.kind); };
     if (!guest) {
-      this.host = new GameHost(sim, { build: __BUILD__, sendEvery: 2, rules: sim.room, accounts: sim.savedAccounts });
+      this.host = new GameHost(sim, { build: __BUILD__, sendEvery: 2, rules: sim.room, accounts: sim.savedAccounts, worldId: this.worldId ?? '', worldName: this.worlds.find((w) => w.id === this.worldId)?.name ?? '' });
       this.host.adoptSaved(player.id); // 저장된 친구들은 접속하기 전까지 세계에서 빠져 있다
       this.host.bindLocal(this.nickname(), player.id);
     }
@@ -877,7 +981,8 @@ export class Game implements InputHost {
     const sim = this.sim;
     if (this.guest) return; // 접속자는 저장하지 않는다 (세계는 방장이 저장한다)
     if (!sim || (this.state !== 'playing' && this.state !== 'paused' && this.state !== 'inv' && this.state !== 'trade' && this.state !== 'dead')) return;
-    await this.store.save(this.host ? this.host.saveSnapshot() : sim.snapshot(), sim.world.takeDirty(), sim.world.takeDamageDirty());
+    if (!this.worldId) return;
+    await this.store.save(this.worldId, this.host ? this.host.saveSnapshot() : sim.snapshot(), sim.world.takeDirty(), sim.world.takeDamageDirty());
   }
 
   /* ---------------- 루프 ---------------- */
