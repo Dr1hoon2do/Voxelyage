@@ -90,6 +90,8 @@ const CSS = `
   --btn: #3a455e; --btn-hi: #5a6a8c; --btn-lo: #232a3b;
 }
 *, *::before, *::after { font-family: 'Galmuri11', 'Noto Sans KR', sans-serif !important; font-size: 11px !important; -webkit-font-smoothing: none; font-smooth: never; text-rendering: optimizeSpeed; }
+/* 모바일 브라우저는 글자가 16px 보다 작은 입력칸에 초점이 가면 화면을 확대한다 */
+input, textarea, select { font-size: 16px !important; }
 body { background: var(--ink); line-height: 1.55; }
 b, strong { font-weight: 700; }
 .ic { width: 32px; height: 32px; image-rendering: pixelated; flex: none; display: block; }
