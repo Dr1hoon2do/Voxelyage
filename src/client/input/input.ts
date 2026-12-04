@@ -57,7 +57,7 @@ export class Controls {
     return !!(this.keys.Space || this.jumpButton);
   }
   get down(): boolean {
-    return !!(this.keys.KeyC || this.keys.ControlLeft);
+    return !!(this.keys.KeyC || this.keys.ControlLeft || this.sneakToggle);
   }
   get mining(): boolean {
     return this.mouseMine || this.mineButton;
@@ -78,7 +78,7 @@ export interface InputHost {
   eat(): void;
   throwHeld(): void;
   stopDrinking(): void;
-  crewCommand(kind: 'sails' | 'anchor' | 'row' | 'goto' | 'halt' | 'fire'): void;
+  crewCommand(kind: 'sails' | 'anchor' | 'row' | 'goto' | 'halt' | 'fire', hotkey?: boolean): void;
   pause(): void;
   dismount(): void;
   selectSlot(i: number): void;
@@ -106,12 +106,12 @@ export class KeyboardMouseInput {
       if (e.code === 'KeyR' && !e.repeat) game.eat();
       if (e.code === 'KeyQ' && !e.repeat) game.throwHeld();
       if (!e.repeat) {
-        if (e.code === 'KeyV') game.crewCommand('sails');
-        else if (e.code === 'KeyX') game.crewCommand('anchor');
-        else if (e.code === 'KeyC') game.crewCommand('row');
-        else if (e.code === 'KeyG') game.crewCommand('goto');
-        else if (e.code === 'KeyB') game.crewCommand('halt');
-        else if (e.code === 'KeyZ') game.crewCommand('fire');
+        if (e.code === 'KeyV') game.crewCommand('sails', true);
+        else if (e.code === 'KeyX') game.crewCommand('anchor', true);
+        else if (e.code === 'KeyC') game.crewCommand('row', true);
+        else if (e.code === 'KeyG') game.crewCommand('goto', true);
+        else if (e.code === 'KeyB') game.crewCommand('halt', true);
+        else if (e.code === 'KeyZ') game.crewCommand('fire', true);
       }
       if (e.code === 'KeyE' && !e.repeat) {
         c.dismount = true;

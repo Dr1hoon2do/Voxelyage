@@ -1201,10 +1201,11 @@ export class Game implements InputHost {
   }
 
   /** 선원에게 지시한다 (키 V·X·C·G·B 또는 화면 단추) */
-  crewCommand(kind: 'sails' | 'anchor' | 'row' | 'goto' | 'halt' | 'fire'): void {
+  crewCommand(kind: 'sails' | 'anchor' | 'row' | 'goto' | 'halt' | 'fire', hotkey = false): void {
     const sim = this.sim, p = this.player;
     if (!sim || !p || this.state !== 'playing') return;
     const ship = sim.crew.shipOf(p);
+    if (!ship && hotkey) return; // 배 위가 아닐 때의 단축키(C 는 내려가기·웅크리기와 같은 키)는 조용히 넘긴다
     if (!ship || !sim.crew.crewOf(ship.id).length) {
       this.hud.toast(ship ? '이 배에는 선원이 없다. 항구 상인에게서 고용하세요' : '배 위에서 지시해야 한다', 'warn');
       return;

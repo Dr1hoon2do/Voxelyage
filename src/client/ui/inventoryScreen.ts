@@ -65,6 +65,8 @@ export class InventoryScreen {
   /** 가방 목록의 검색어 */
   private invQuery = '';
   private open_: string | null = null; // 눌러서 고른 아이템의 키 (상세 칸에 행동 단추가 뜬다)
+  /** 고른 것이 액션바 칸에서 온 것이면, 다른 칸을 눌러도 덮어쓰지 않고 그 칸을 고른다 */
+  private pickedFromBar = false;
   private inited = false;
   private readonly craft = new CraftPanel();
   private readonly creative = new CreativePanel();
@@ -142,6 +144,7 @@ export class InventoryScreen {
   /** 아이템을 눌러 고른다 (같은 것을 다시 누르면 해제) */
   private select(key: string): void {
     this.open_ = this.open_ === key ? null : key;
+    this.pickedFromBar = false;
     if (this.open_) known.add(baseOf(Number(key)));
   }
 
@@ -361,7 +364,7 @@ export class InventoryScreen {
     const inv = ctx.sim.inventoryOf(ctx.player);
     const cur = i === 'off' ? inv.off : inv.hotbar[Number(i)];
     const pick = this.open_ === null ? 0 : Number(this.open_);
-    const can = pick > 0 && ITEMS[baseOf(pick)]?.kind !== 'container' && this.owned(inv, pick) > 0;
+    const can = !this.pickedFromBar && pick > 0 && ITEMS[baseOf(pick)]?.kind !== 'container' && this.owned(inv, pick) > 0;
     if (can && pick !== cur) {
       const r = i === 'off' ? ctx.cmd({ type: 'offhand', item: pick }) : ctx.cmd({ type: 'hotbar', index: Number(i), item: pick });
       if (!r.ok) ctx.toast('그 칸에 놓을 수 없다', 'warn');
@@ -370,6 +373,7 @@ export class InventoryScreen {
     if (i === 'off') ctx.cmd({ type: 'hand', hand: 'left' });
     else ctx.cmd({ type: 'select', index: Number(i) });
     this.open_ = cur > 0 ? String(cur) : null;
+    this.pickedFromBar = this.open_ !== null;
   }
 
   private onClick(e: MouseEvent): void {
