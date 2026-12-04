@@ -126,6 +126,7 @@ b, strong { font-weight: 700; }
 #crewBar .cb kbd, .keys kbd { color: var(--gold); }
 .card h1 { font-size: 44px !important; line-height: 1.15; } .card h1 em { color: var(--accent); font-size: 44px !important; }
 .card h2 { font-size: 22px !important; }
+#netCode { font-size: 44px !important; letter-spacing: .2em; }
 .keys { border-top: 2px solid var(--lo); }
 #screen { background: radial-gradient(ellipse at 50% 30%, rgba(30,44,66,.86), rgba(10,14,22,.97)); }
 #screen.invmode { background: rgba(12,15,22,.95); }
