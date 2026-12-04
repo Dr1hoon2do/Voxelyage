@@ -315,7 +315,7 @@ export class InventoryScreen {
     const isFav = this.favs.has(baseOf(key));
     const tip = itemTip(sim, key, n).split('\n').slice(1);
     const body = tip.map((l) => `<div>${esc(l)}</div>`).join('');
-    return `<div class="dhead">${iconImg(key, toolIconOpts(sim, key))}<b>${esc(label)}</b><button class="mini ${isFav ? 'on' : ''}" data-act="fav" data-key="${key}">${isFav ? '즐겨찾기 해제' : '즐겨찾기'}</button></div><div class="dtext">${body}</div><div class="iacts">${this.actions(ctx, key, n)}</div>`;
+    return `<div class="dhead">${iconImg(key, toolIconOpts(sim, key))}<b>${esc(label)}</b><button class="mini ${isFav ? 'on' : ''}" data-act="fav" data-key="${key}">${isFav ? '즐겨찾기 해제' : '즐겨찾기'}</button><button class="mini" data-act="closeDetail">닫기</button></div><div class="dtext">${body}</div><div class="iacts">${this.actions(ctx, key, n)}</div>`;
   }
 
   private actions(ctx: InvContext, key: number, n: number): string {
@@ -336,8 +336,6 @@ export class InventoryScreen {
       const idx = inv.bags.findIndex((x) => x.item === d.id);
       if (d.reduction !== undefined) out.push(inv.bags[idx]?.worn ? b('bagOff', '벗기') : b('bagOn', '메기', `data-bag="${idx}"`));
     } else {
-      if (at === null || at === 'off') out.push(b('grip', '오른손에 들기'));
-      if (at !== 'off') out.push(b('offhand', '왼손에 놓기'));
       if (at !== null) out.push(b('unslot', at === 'off' ? '왼손에서 빼기' : `${at + 1}번 칸에서 빼기`, `data-i="${at}"`));
       if (d.food) out.push(b('eat', '먹기'));
     }
@@ -400,16 +398,13 @@ export class InventoryScreen {
     } else if (act === 'view') {
       this.view = this.view === 'grid' ? 'list' : 'grid';
       store.set('view', this.view);
-    } else if (act === 'fav') {
+    } else if (act === 'closeDetail') this.open_ = null;
+    else if (act === 'fav') {
       const b = baseOf(key);
       if (this.favs.has(b)) this.favs.delete(b);
       else this.favs.add(b);
       store.set('favs', JSON.stringify([...this.favs]));
     } else if (act === 'row') this.select(String(key));
-    else if (act === 'grip') {
-      ctx.cmd({ type: 'hand', hand: 'right' });
-      toast(ctx.cmd({ type: 'grip', item: key }));
-    } else if (act === 'offhand') toast(ctx.cmd({ type: 'offhand', item: key }));
     else if (act === 'unslot') {
       if (el.dataset.i === 'off') ctx.cmd({ type: 'offhand', item: 0 });
       else ctx.cmd({ type: 'hotbar', index: Number(el.dataset.i), item: 0 });
