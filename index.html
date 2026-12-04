@@ -48,7 +48,16 @@
       .vbar.th i.back { background: #2f6fd0; } .vbar.th i.front { background: #7fd4f0; }
       .vbar.br { background: #12303f; } .vbar.br i { background: linear-gradient(90deg, #4f9ac0, #9fdcff); }
       #crewBar { position: absolute; right: 12px; top: 120px; display: none; flex-direction: column; gap: 6px; pointer-events: auto; touch-action: none; }
+      #crewBar { z-index: 20; }
       #crewBar.show { display: flex; }
+      /* 조타 중(터치): 오른쪽 아래 단추들과 인벤토리 단추를 피해 위쪽에 두 줄로 놓는다 */
+      body.touch #crewBar { top: max(56px, env(safe-area-inset-top, 0px)); right: 8px; }
+      body.touch #crewBar.show { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+      body.touch #crewBar small { grid-column: 1 / span 2; }
+      body.touch #crewBar .cb { min-width: 0; padding: 6px 8px; }
+      body.touch #crewBar .cb kbd { display: none; }
+      /* 조타륜·노·줄을 잡고 있을 때는 상호작용과 내리기만 남긴다 */
+      body.touch.driving #bMine, body.touch.driving #bSneak, body.touch.driving #bSprint { display: none; }
       #crewBar .cb { background: var(--panel); border: 1px solid var(--line); color: var(--text); font: 600 12px system-ui, sans-serif; padding: 7px 10px; text-align: left; cursor: pointer; min-width: 128px; }
       #crewBar .cb kbd { font: 10px ui-monospace, monospace; color: var(--accent-dim); margin-right: 6px; }
       #crewBar .cb.on { border-color: var(--accent); }
@@ -66,6 +75,9 @@
       /* 메시지 창: 왼쪽 가운데, 바탕은 투명하고 글자가 있는 줄만 검정 바탕에 흰 글씨 */
       #toasts { position: absolute; left: max(12px, env(safe-area-inset-left, 0px)); top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; align-items: flex-start; gap: 3px; width: min(380px, 42vw); background: transparent; pointer-events: none; }
       .toast { background: #000; color: #fff; border-left: 3px solid var(--accent); padding: 4px 10px; font-size: 13px; max-width: 100%; box-sizing: border-box; animation: tin .25s ease-out, tout .6s ease-in 3.4s forwards; }
+      .toast.chat { animation: tin .25s ease-out, tout .6s ease-in 11.4s forwards; border-color: var(--gold, #e6c34a); }
+      #chatBox { position: absolute; left: max(12px, env(safe-area-inset-left, 0px)); bottom: 110px; width: min(420px, 60vw); pointer-events: auto; z-index: 25; padding: 8px 10px; font-size: 14px; }
+      #chatBox[hidden] { display: none; }
       .toast.good { border-color: var(--good); } .toast.warn { border-color: var(--bad); }
       @keyframes tin { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
       @keyframes tout { to { opacity: 0; } }
@@ -115,7 +127,7 @@
       .track { height: 3px; background: #12303f; }
       #loadBar { height: 3px; background: var(--accent); transform-origin: left; transform: scaleX(0); transition: transform .2s; }
 
-      /* 가방 화면 */
+      /* 인벤토리 화면 */
       .isec { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border: 1px solid var(--line); background: rgba(8,24,36,.5); }
       .isec small { color: var(--mist); }
       .isec h3 { margin: 0 0 4px; font-size: 14px; }
@@ -157,7 +169,7 @@
 
       /* 상단 가운데 버튼 줄 */
       #topBtns { position: absolute; left: 50%; top: max(8px, env(safe-area-inset-top, 0px)); transform: translateX(-50%); display: flex; gap: 8px; pointer-events: auto; }
-      /* 가방 버튼: 화면 오른쪽 아래 구석 */
+      /* 인벤토리 버튼: 화면 오른쪽 아래 구석 */
       #btnInv { position: absolute; right: max(8px, env(safe-area-inset-right, 0px)); bottom: max(8px, env(safe-area-inset-bottom, 0px)); width: 58px; height: 46px; border-radius: 10px; font-size: 13px; display: grid; pointer-events: auto; }
       #topBtns .tbtn { width: 56px; height: 38px; border-radius: 10px; font-size: 13px; }
       /* 가까운 바닥 아이템 목록 */
@@ -168,7 +180,7 @@
       #pickList button span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       #pickList button small { color: var(--mist); }
       #bUse, body.touch #bUse.show { display: none !important; }
-      /* 가방 화면: 왼쪽 분류, 오른쪽 목록. 뒤의 게임이 비친다 */
+      /* 인벤토리 화면: 왼쪽 분류, 오른쪽 목록. 뒤의 게임이 비친다 */
       #screen.invmode { background: rgba(4,12,20,.94); padding: 0; place-items: stretch; overflow: hidden; }
       .inv2 { display: flex; gap: 10px; width: 100%; height: 100%; min-height: 0; padding: max(8px, env(safe-area-inset-top, 0px)) max(10px, env(safe-area-inset-right, 0px)) max(8px, env(safe-area-inset-bottom, 0px)) max(10px, env(safe-area-inset-left, 0px)); box-sizing: border-box; }
       .inv2[hidden] { display: none; }
@@ -303,18 +315,20 @@
             <div id="hotbar"></div>
           </div>
         </div>
-        <button class="tbtn" id="btnInv" type="button" aria-label="가방">가방</button>
+        <button class="tbtn" id="btnInv" type="button" aria-label="인벤토리">인벤토리</button>
         <div id="pickList"></div>
         <div id="topBtns">
+          <button class="tbtn" id="btnChat" type="button" aria-label="채팅">채팅</button>
           <button class="tbtn" id="btnPause" type="button" aria-label="메뉴">메뉴</button>
         </div>
-        <button class="tbtn" id="bUse" type="button">줍기<small>아이템</small></button>
+        <input id="chatBox" type="text" maxlength="120" autocomplete="off" hidden>
+        <button class="tbtn" id="bUse" type="button">줍기</button>
         <div id="acts">
-          <button class="tbtn" id="bPlace" type="button">놓기<small>조타륜·블록</small></button>
+          <button class="tbtn" id="bPlace" type="button">상호작용</button>
           <button class="tbtn" id="bJump" type="button">점프</button>
           <button class="tbtn" id="bSneak" type="button">웅크리기</button>
           <button class="tbtn" id="bSprint" type="button">달리기</button>
-          <button class="tbtn" id="bMine" type="button">휘두르기<small>끌면 시점</small></button>
+          <button class="tbtn" id="bMine" type="button">공격</button>
         </div>
       </div>
 
@@ -372,7 +386,7 @@
               <kbd>오른쪽 화면</kbd><span>손가락을 끌면 그만큼 시점이 돈다 (캐기·점프·놓기 버튼을 누른 채 끌어도 돈다)</span>
               <kbd>휘두르기</kbd><span>누를 때마다 한 번 내려친다 · 누르고 있으면 이어서 휘두른다 · 누른 채 끌면 시점도 돈다 · 다른 손가락으로 오른쪽 화면을 끌어도 된다</span>
               <kbd>놓기</kbd><span>가볍게 탭하면 조타륜·돛 줄 잡기 / 재료 놓기 · 누른 채 끌면 시점만 돈다</span>
-              <kbd>가방</kbd><span>소지품과 무게 (오른쪽 위), 위쪽 칩으로 손에 든 것 고르기</span>
+              <kbd>인벤토리</kbd><span>소지품과 무게 (오른쪽 위), 위쪽 칩으로 손에 든 것 고르기</span>
               <kbd>점프</kbd><span>점프 · 수영 중엔 위로 · 조타륜·줄을 잡았을 땐 ‘내리기’</span>
             </div>
             <div class="keys kb" style="margin:12px 0">
@@ -380,7 +394,7 @@
               <kbd>Space · Shift · C</kbd><span>점프/수영 위로 · 달리기 · 아래로</span>
               <kbd>좌클릭 · 우클릭</kbd><span>휘두르기(누르고 있으면 계속) · 블록 놓기 / 조타륜·돛 줄 잡기</span>
               <kbd>1~9 · 휠</kbd><span>손에 든 것 (맨손·도구·재료)</span>
-              <kbd>I</kbd><span>가방 (무게, 배낭 착용, 버리면 앞에 던져짐)</span>
+              <kbd>I</kbd><span>인벤토리 (무게, 배낭 착용, 버리면 앞에 던져짐)</span>
               <kbd>E</kbd><span>바닥의 아이템 줍기 (조타륜을 잡고 있을 땐 내리기)</span>
               <kbd>F</kbd><span>비행 모드</span>
             </div>
@@ -447,13 +461,6 @@
         </div>
 
 
-        <div class="card" id="scrTrade" hidden>
-          <h2 id="tradeTitle">거래</h2>
-          <p><b id="tradeCoins"></b> <span id="tradeNote" style="color:var(--mist)"></span></p>
-          <div id="tradeBody"></div>
-          <div class="stack"><button class="btn" id="btnTradeClose" type="button">닫기</button></div>
-        </div>
-
         <div class="card" id="scrHow" hidden>
           <h2>조작법과 배 만들기</h2>
           <div class="keys">
@@ -462,7 +469,7 @@
             <kbd>배 만들기</kbd><span>판자·통나무·돛·등불·조타륜·방향타·용골·풍향계는 ‘배 블록’입니다. 땅이나 물 위에 이어 붙여 짓고, <b>조타륜</b>을 우클릭하면 이어진 배 블록 전체가 한 척의 배로 조립됩니다. 붙어 있는 돛 블록은 한 장의 돛이 되고, 돛마다 <b>할야드</b>(올리고 내리기)와 <b>시트</b>(각도) 줄이 갑판에 늘어집니다.</span>
             <kbd>배 위에서</kbd><span>배 위에서도 블록을 놓고 캘 수 있습니다. 무거운 블록은 배를 가라앉히고, 선체 속이 빈 공간은 배를 띄웁니다. 너무 높게 지으면 뒤집힙니다.</span>
             <kbd>부수기</kbd><span>블록은 휘두르는 타격이 쌓여서 부서집니다. 한 번 휘두르면 피해가 조금 들어가고(도끼로 통나무 한 칸은 20번, 삽으로 흙 한 칸은 약 90번), 삽으로 흙 한 칸에 약 1분, 곡괭이로 돌 한 칸에 약 3분 20초, 도끼로 통나무 한 칸에 약 10초입니다. 조준하면 필요한 도구와 남은 타격 횟수가 뜹니다. 피해는 블록에 저장되어서 중간에 멈춰도 사라지지 않습니다.</span>
-            <kbd>줍기</kbd><span>블록을 부수면 재료가 바닥에 더미로 떨어집니다. 가까이 가서 <span class="kb">E</span><span class="tc">‘줍기’ 버튼</span>을 누르면 가방에 들어가고, 짐이 모자라면 들어가는 만큼만 줍습니다. 같은 재료는 한 더미로 합쳐지고, 물에서는 떠다니며, 배 위에 떨어지면 배와 함께 움직입니다. 가방에서 ‘버림’을 누르면 앞에 던져집니다.</span>
+            <kbd>줍기</kbd><span>블록을 부수면 재료가 바닥에 더미로 떨어집니다. 가까이 가서 <span class="kb">E</span><span class="tc">‘줍기’ 버튼</span>을 누르면 인벤토리에 들어가고, 짐이 모자라면 들어가는 만큼만 줍습니다. 같은 재료는 한 더미로 합쳐지고, 물에서는 떠다니며, 배 위에 떨어지면 배와 함께 움직입니다. 인벤토리에서 ‘버림’을 누르면 앞에 던져집니다.</span>
             <kbd>짐</kbd><span>모든 재료는 무게가 있습니다. 배낭을 착용하면 안의 무게가 45% 줄어들고, 무거울수록 느려지고 점프가 낮아집니다. 흙이나 돌 한 칸은 개수 2개(약 30~40kg)입니다.</span>
             <kbd>구조물</kbd><span>판자·통나무·돛 같은 구조 블록은 땅에 이어져야 서 있습니다. 판자는 옆으로 3칸까지 내밀 수 있고, 받침을 캐면 위가 통째로 무너져 잔해가 됩니다. 나무도 줄기를 베면 쓰러지고, 떨어지는 충격으로 블록이 상합니다.</span>
             <kbd>물</kbd><span>물은 블록입니다. 수면 아래를 파면 물이 차오르고, 헤엄치다 벽에 붙어 앞으로 가면 기어오릅니다.</span>

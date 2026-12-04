@@ -42,6 +42,8 @@ export interface MaterialInfo {
   bonus?: [number, number, number];
   /** 두 번째 덤 드롭 [아이템, 개수, 확률] */
   bonus2?: [number, number, number];
+  /** 세 번째 덤 드롭 [아이템, 개수, 확률] (잎에서 묘목) */
+  bonus3?: [number, number, number];
   /** 누적 피해 단계마다 나오는 아이템 (블록은 부서질 때까지 남는다) */
   stepDrops?: StepDrop[];
 }
@@ -56,7 +58,7 @@ const M: Record<number, MaterialInfo> = {
   [Block.Stone]: { tag: 'stone', hp: 400, hardness: 20, strength: 2, brittle: 0.8, toughness: legacy(596), yield: [Item.Stone, 2] },
   [Block.Planks]: { tag: 'wood', hp: 100, hardness: 10, strength: 0, brittle: 3, toughness: legacy(20), yield: [Item.Plank, 1] },
   [Block.Log]: { tag: 'wood', hp: 100, hardness: 10, strength: 0, brittle: 1.5, toughness: legacy(30), yield: [Item.Log, 1] },
-  [Block.Leaves]: { tag: 'plant', hp: 4, hardness: 0, strength: 0, brittle: 10, toughness: legacy(4), yield: [Item.Leaves, 1], bonus: [Item.Coconut, 1, 0.04], bonus2: [Item.Branch, 1, 0.1] },
+  [Block.Leaves]: { tag: 'plant', hp: 4, hardness: 0, strength: 0, brittle: 10, toughness: legacy(4), yield: [Item.Leaves, 1], bonus: [Item.Coconut, 1, 0.04], bonus2: [Item.Branch, 1, 0.1], bonus3: [Item.PalmSapling, 1, 0.08] },
   [Block.Sail]: { tag: 'cloth', hp: 6, hardness: 0, strength: 0, brittle: 6, toughness: legacy(4), yield: [Item.Cloth, 1] },
   [Block.Helm]: { tag: 'wood', hp: 100, hardness: 10, strength: 0, brittle: 3, toughness: legacy(22), yield: [Item.Helm, 1] },
   [Block.Rudder]: { tag: 'wood', hp: 100, hardness: 10, strength: 0, brittle: 3, toughness: legacy(20), yield: [Item.Rudder, 1] },
@@ -91,6 +93,9 @@ const M: Record<number, MaterialInfo> = {
   // 난파선 보물 상자: 부수면 금화와 덤이 쏟아진다
   [Block.TreasureChest]: { tag: 'wood', hp: 60, hardness: 5, strength: 0, brittle: 2, toughness: legacy(20), yield: [Item.Coin, 80], bonus: [Item.IronIngot, 2, 0.5], bonus2: [Item.TreasureMap, 1, 0.5] },
   [Block.TallGrass]: { tag: 'plant', hp: 2, hardness: 0, strength: 0, brittle: 10, toughness: legacy(2), yield: [Item.GrassStalk, 1] },
+  [Block.PalmSapling]: { tag: 'plant', hp: 2, hardness: 0, strength: 0, brittle: 10, toughness: legacy(2), yield: [Item.PalmSapling, 1] },
+  [Block.PineSapling]: { tag: 'plant', hp: 2, hardness: 0, strength: 0, brittle: 10, toughness: legacy(2), yield: [Item.PineSapling, 1] },
+  [Block.OakSapling]: { tag: 'plant', hp: 2, hardness: 0, strength: 0, brittle: 10, toughness: legacy(2), yield: [Item.OakSapling, 1] },
   [Block.Nettle]: { tag: 'plant', hp: 2, hardness: 0, strength: 0, brittle: 10, toughness: legacy(2), yield: [Item.Nettle, 1] },
   // 목재 종류 (체력, 경도, 강도): 소나무 120/12/0, 참나무 200/20/2, 대나무 100/10/0. 야자수(기존)는 100/10/0
   [Block.PineLog]: { tag: 'wood', hp: 120, hardness: 12, strength: 0, brittle: 1.5, toughness: legacy(30), yield: [Item.PineLog, 1], stepDrops: [{ step: 0.2, item: Item.Resin, n: 10, natural: true }] },
@@ -99,8 +104,8 @@ const M: Record<number, MaterialInfo> = {
   [Block.OakPlanks]: { tag: 'wood', hp: 200, hardness: 20, strength: 2, brittle: 3, toughness: legacy(20), yield: [Item.OakPlank, 1] },
   [Block.Bamboo]: { tag: 'wood', hp: 100, hardness: 10, strength: 0, brittle: 1.5, toughness: legacy(30), yield: [Item.Bamboo, 1] },
   [Block.BambooPlanks]: { tag: 'wood', hp: 100, hardness: 10, strength: 0, brittle: 3, toughness: legacy(20), yield: [Item.BambooPlank, 1] },
-  [Block.PineLeaves]: { tag: 'plant', hp: 4, hardness: 0, strength: 0, brittle: 10, toughness: legacy(4), yield: [Item.Leaves, 1], bonus: [Item.Fruit, 1, 0.04], bonus2: [Item.Branch, 1, 0.1] },
-  [Block.OakLeaves]: { tag: 'plant', hp: 4, hardness: 0, strength: 0, brittle: 10, toughness: legacy(4), yield: [Item.Leaves, 1], bonus: [Item.Fruit, 1, 0.04], bonus2: [Item.Branch, 1, 0.1] },
+  [Block.PineLeaves]: { tag: 'plant', hp: 4, hardness: 0, strength: 0, brittle: 10, toughness: legacy(4), yield: [Item.PineLeaf, 1], bonus: [Item.Fruit, 1, 0.04], bonus2: [Item.Branch, 1, 0.1], bonus3: [Item.PineSapling, 1, 0.08] },
+  [Block.OakLeaves]: { tag: 'plant', hp: 4, hardness: 0, strength: 0, brittle: 10, toughness: legacy(4), yield: [Item.OakLeaf, 1], bonus: [Item.Fruit, 1, 0.04], bonus2: [Item.Branch, 1, 0.1], bonus3: [Item.OakSapling, 1, 0.08] },
 };
 
 export const MATERIAL: (MaterialInfo | undefined)[] = [];

@@ -21,6 +21,9 @@ export interface SpeciesDef {
   run: number;
   width: number;
   height: number;
+  /** 보이는 몸 크기에 맞춘 맞는 범위 (반지름, 키) */
+  hitR: number;
+  hitH: number;
   /** 공격적인가: 가까이 오면 달려들어 문다 */
   aggressive: boolean;
   bite: number;
@@ -33,9 +36,9 @@ export interface SpeciesDef {
 }
 
 export const SPECIES: Record<Species, SpeciesDef> = {
-  boar: { name: '멧돼지', hp: 45, walk: 1.2, run: 5.2, width: 0.8, height: 0.8, aggressive: true, bite: 9, mass: 90, meat: 3, hide: 1, bone: 2 },
-  chicken: { name: '닭', hp: 6, walk: 0.9, run: 3.6, width: 0.4, height: 0.5, aggressive: false, bite: 0, mass: 3, meat: 1, hide: 0, bone: 1 },
-  cow: { name: '소', hp: 70, walk: 0.9, run: 3.4, width: 1.0, height: 1.3, aggressive: false, bite: 0, mass: 500, meat: 5, hide: 2, bone: 3 },
+  boar: { name: '멧돼지', hp: 45, walk: 1.2, run: 5.2, width: 0.8, height: 0.8, hitR: 0.75, hitH: 0.95, aggressive: true, bite: 9, mass: 90, meat: 3, hide: 1, bone: 2 },
+  chicken: { name: '닭', hp: 6, walk: 0.9, run: 3.6, width: 0.4, height: 0.5, hitR: 0.32, hitH: 0.7, aggressive: false, bite: 0, mass: 3, meat: 1, hide: 0, bone: 1 },
+  cow: { name: '소', hp: 70, walk: 0.9, run: 3.4, width: 1.0, height: 1.3, hitR: 0.85, hitH: 1.6, aggressive: false, bite: 0, mass: 500, meat: 5, hide: 2, bone: 3 },
 };
 
 const wrap = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));
@@ -45,6 +48,13 @@ const BITE_COOLDOWN = 1.3;
 
 export class LandAnimal extends LivingEntity {
   readonly type = 'animal';
+
+  override get hitRadius(): number {
+    return SPECIES[this.species].hitR;
+  }
+  override get hitHeight(): number {
+    return SPECIES[this.species].hitH;
+  }
   private heading: number;
   private think = 0;
   private biteCd = 0;

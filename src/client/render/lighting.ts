@@ -81,4 +81,10 @@ export class SceneLight {
     LIGHT.value.set(this.ambient.r, this.ambient.g, this.ambient.b);
     NIGHT.value = Math.max(0, 1 - d * 1.15);
   }
+
+  /** 장면 전체 빛에 색을 곱한다 (update 다음에 부른다) */
+  tint(c: THREE.Color): void {
+    this.ambient.multiply(c);
+    LIGHT.value.set(this.ambient.r, this.ambient.g, this.ambient.b);
+  }
 }

@@ -29,7 +29,9 @@ export type ClientMsg =
   | { t: 'auth'; proof: string; verifier?: string }
   /** seq: 접속자가 매기는 입력 번호. 호스트가 처리한 마지막 번호를 상태에 실어 돌려준다 */
   | { t: 'input'; input: PlayerInput; yaw: number; pitch: number; seq: number }
-  | { t: 'cmd'; id: number; cmd: ClientCommand };
+  | { t: 'cmd'; id: number; cmd: ClientCommand }
+  /** 채팅: 호스트가 보낸 사람 이름을 붙여 모두에게 돌려준다 */
+  | { t: 'chat'; text: string };
 
 /* ---------- 호스트 → 접속자 ---------- */
 export interface NetShip {
@@ -96,4 +98,5 @@ export type HostMsg =
   | { t: 'welcome'; playerId: number; snapshot: SimSnapshot; chunks: [number, Uint8Array][]; rules: RoomRules; names: Record<number, string> }
   | { t: 'reject'; reason: 'version' | 'nick' | 'full' | 'online' | 'password' | 'protocol' }
   | { t: 'cmdResult'; id: number; result: CommandResult }
+  | { t: 'chat'; from: string; text: string }
   | StateMsg;

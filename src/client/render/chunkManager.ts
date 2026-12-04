@@ -1,5 +1,6 @@
 /**
  * ChunkManager — 플레이어 주변 청크를 생성·메싱·해제한다 (대구멍 강하의 World.stream/plan/pump 와 같은 방식).
+ * 범위는 수평(x, z) 반경으로만 정한다: 높이는 가리지 않고 월드 높이 전체의 기둥을 불러와서, 높은 곳에서 멀리 땅바닥이나 바다 밑바닥이 비어 보이지 않는다.
  * 여섯 이웃이 모두 있어야 경계 면과 AO 를 정확히 그릴 수 있어서, 이웃이 준비된 청크부터 시간 예산 안에서 메싱한다.
  */
 import * as THREE from 'three';
@@ -36,7 +37,6 @@ export class ChunkManager {
   private genQ: Job[] = [];
   private meshQ: Job[] = [];
   private viewH = 4;
-  private viewV = 2;
   private centerKey = '';
   private waterVisible = true;
 
@@ -50,9 +50,8 @@ export class ChunkManager {
     return this.genQ.length + this.meshQ.length;
   }
 
-  setViewDistance(h: number, v: number): void {
+  setViewDistance(h: number): void {
     this.viewH = h;
-    this.viewV = v;
     this.centerKey = '';
   }
 
@@ -64,31 +63,30 @@ export class ChunkManager {
   }
 
   /** 매 프레임: 플레이어가 다른 청크로 넘어가면 계획을 다시 세우고, 주어진 시간만큼 처리 */
-  stream(px: number, py: number, pz: number, budgetMs: number): void {
-    const cx = Math.floor(px) >> 4, cy = Math.floor(py) >> 4, cz = Math.floor(pz) >> 4;
-    const ck = `${cx},${cy},${cz}`;
+  stream(px: number, pz: number, budgetMs: number): void {
+    const cx = Math.floor(px) >> 4, cz = Math.floor(pz) >> 4;
+    const ck = `${cx},${cz}`;
     if (ck !== this.centerKey) {
       this.centerKey = ck;
-      this.plan(cx, cy, cz);
+      this.plan(cx, cz);
     }
     this.remeshTouched(12);
     this.pump(budgetMs);
   }
 
-  private plan(pcx: number, pcy: number, pcz: number): void {
-    const RH = this.viewH, RV = this.viewV;
+  private plan(pcx: number, pcz: number): void {
+    const RH = this.viewH;
     const chunks = this.world.chunks;
     const genQ: Job[] = [], meshQ: Job[] = [];
-    for (let dy = -RV - 1; dy <= RV + 1; dy++)
+    for (let cy = 0; cy < WORLD_HEIGHT_CHUNKS; cy++)
       for (let dz = -RH - 1; dz <= RH + 1; dz++)
         for (let dx = -RH - 1; dx <= RH + 1; dx++) {
-          const cx = pcx + dx, cy = pcy + dy, cz = pcz + dz;
-          if (cy < 0 || cy >= WORLD_HEIGHT_CHUNKS) continue;
+          const cx = pcx + dx, cz = pcz + dz;
           const k = chunkKey(cx, cy, cz);
           const c = chunks.get(k);
-          const d2 = dx * dx + dz * dz + dy * dy * 1.6;
+          const d2 = dx * dx + dz * dz + cy * 0.01;
           if (!c) genQ.push({ cx, cy, cz, k, d2 });
-          if (Math.abs(dx) <= RH && Math.abs(dy) <= RV && Math.abs(dz) <= RH && (!c || !this.entries.has(k))) meshQ.push({ cx, cy, cz, k, d2 });
+          if (Math.abs(dx) <= RH && Math.abs(dz) <= RH && (!c || !this.entries.has(k))) meshQ.push({ cx, cy, cz, k, d2 });
         }
     genQ.sort((a, b) => a.d2 - b.d2);
     meshQ.sort((a, b) => a.d2 - b.d2);
@@ -96,7 +94,7 @@ export class ChunkManager {
     this.meshQ = meshQ;
     // 멀어진 청크는 메모리에서 내린다 (수정된 것은 world.saved 에 보관)
     for (const c of [...chunks.values()]) {
-      if (Math.abs(c.cx - pcx) > RH + 3 || Math.abs(c.cy - pcy) > RV + 3 || Math.abs(c.cz - pcz) > RH + 3) {
+      if (Math.abs(c.cx - pcx) > RH + 3 || Math.abs(c.cz - pcz) > RH + 3) {
         this.dispose(c.k);
         this.world.unload(c);
       }

@@ -78,7 +78,7 @@ export class SwingController {
     if (weapon?.def.kind === 'melee' || t?.kind === 'entity') {
       if (this.remote) {
         // 맞았는지는 때리는 쪽 화면이 보는 대로 정해 알린다 (호스트는 거리만 확인한다)
-        const h = sim.combat.rayTest(eye.x, eye.y, eye.z, d.x, d.y, d.z, sim.combat.reachOf(p), { team: 'player', ignorePlayer: p.id, water: false });
+        const h = sim.combat.meleeTarget(eye.x, eye.y, eye.z, d.x, d.y, d.z, sim.combat.reachOf(p), p.id);
         const claim: HitClaim | undefined = h?.kind === 'entity' ? { kind: 'entity', id: h.entity.id } : h?.kind === 'player' ? { kind: 'player', id: h.player.id } : undefined;
         this.remote({ type: 'attack', dir: [d.x, d.y, d.z], hit: claim });
         this.kick = claim ? -0.03 : -0.008;

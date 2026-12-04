@@ -133,7 +133,6 @@ export const CONFIG = {
   /* ---------- 렌더링 ---------- */
   render: {
     viewRadius: { desktop: 8, touch: 5 }, // 정밀 청크가 그려지는 수평 청크 반경 (그 너머는 먼 지형 LOD: client/render/lodTerrain.ts)
-    viewHeight: { desktop: 2, touch: 2 }, // 수직 청크 반경
     pixelRatio: { desktop: 1.5, touch: 1.25 },
     antialias: { desktop: true, touch: false },
     fov: 72,
@@ -168,6 +167,12 @@ export const CONFIG = {
     tallChance: 0.3, // 한 칸 자란 풀이 살펴볼 때 한 칸 더 자랄 확률 (최대 두 칸)
     scanUp: 8,
     scanDown: 16,
+    /** 묘목이 자라고 흙이 풀밭으로 번지는 것은 가까운 곳만 더 촘촘히 살핀다 */
+    nearSamplesPerSec: 40,
+    nearRadius: 24,
+    saplingChance: 0.15, // 묘목을 살펴볼 때 나무로 자랄 확률
+    spreadChance: 0.12, // 풀밭 가까이(2칸 안)의 노출된 흙이 살펴볼 때 풀밭이 될 확률
+    spreadReach: 2,
   },
   /** 수레 (systems/cart.ts, physics/shipBodies.ts) */
   cart: {

@@ -93,9 +93,18 @@ function rayCylinder(ox: number, oy: number, oz: number, dx: number, dy: number,
   t = c <= 0 ? 0 : (-b - sq) / (2 * a); // 이미 안에 있으면 0
   if (t < 0 || t > maxT) return null;
   const y = oy + dy * t;
-  if (y < cy - 0.05 || y > cy + h + 0.05) return null;
-  return t;
+  if (y >= cy - 0.05 && y <= cy + h + 0.05) return t;
+  // 위에서 내려다보는 경우: 옆면 위로 지나가도 윗면 원판에 닿으면 맞는다
+  if (dy < -1e-6 && oy > cy + h) {
+    const tt = (cy + h - oy) / dy;
+    const px = ox + dx * tt - cx, pz = oz + dz * tt - cz;
+    if (tt >= 0 && tt <= maxT && px * px + pz * pz <= r * r) return tt;
+  }
+  return null;
 }
+
+/** 시선에서 이만큼(rad) 안에 있는 가까운 상대는 겨눈 것으로 본다 */
+const ASSIST_ANGLE = 0.55;
 
 export class CombatSystem {
   private readonly cannons = new Map<string, { loaded: boolean; readyAt: number }>();
@@ -127,7 +136,7 @@ export class CombatSystem {
     for (const e of sim.entities.list) {
       if (!(e instanceof LivingEntity) || e.removed || e.dead || e.id === o.ignoreEntity || isAlly(o.team, e.team)) continue;
       const w = e.worldPos(sim);
-      const t = rayCylinder(ox, oy, oz, dx, dy, dz, w.x, w.y, w.z, e.width / 2, e.height, len);
+      const t = rayCylinder(ox, oy, oz, dx, dy, dz, w.x, w.y, w.z, e.hitRadius, e.hitHeight, len);
       if (t !== null) consider({ kind: 'entity', x: ox + dx * t, y: oy + dy * t, z: oz + dz * t, dist: t, entity: e });
     }
     // 플레이어끼리는 PvP 방에서만 맞는다 (쏜 사람 자신은 제외)
@@ -198,7 +207,7 @@ export class CombatSystem {
     p.swingCd = Math.min(def?.cooldown ?? Infinity, SWING_TIME[tool.cls]) * 0.9;
     const strong = this.sim.vitals.canWork(p);
     this.sim.vitals.spend(p, CONFIG.vitals.swingCost * 1.3);
-    const h = (claim && this.claimedHit(p, claim, reach)) ?? this.rayTest(p.x, p.y + CONFIG.player.eye, p.z, dx, dy, dz, reach, { team: 'player', ignorePlayer: p.id, water: false });
+    const h = (claim && this.claimedHit(p, claim, reach)) ?? this.meleeTarget(p.x, p.y + CONFIG.player.eye, p.z, dx, dy, dz, reach, p.id);
     if (h && h.kind === 'entity') {
       const killed = h.entity.takeDamage(base * (strong ? 1 : 0.5), this.sim, 'player', p.id);
       if (!killed) h.entity.knockback(dx, dz, spear ? 1.4 : tool.cls === 'axe' || tool.cls === 'pick' ? 1.2 : tool.cls === 'blade' ? 0.8 : 1);
@@ -214,6 +223,41 @@ export class CombatSystem {
       return { ok: true, hit: true };
     }
     return { ok: true, hit: false };
+  }
+
+  /**
+   * 근접 공격이 맞는 것: 시선이 정확히 지나가는 것을 먼저, 없으면 가까이 있고 시선 쪽에 있는 생명체
+   * (발치를 보거나 몸통 옆을 스치듯 겨눠도 바로 앞의 상대는 맞는다)
+   */
+  meleeTarget(ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, reach: number, playerId: number): RayTestHit | null {
+    const h = this.rayTest(ox, oy, oz, dx, dy, dz, reach, { team: 'player', ignorePlayer: playerId, water: false });
+    if (h && (h.kind === 'entity' || h.kind === 'player')) return h;
+    let best: RayTestHit | null = null;
+    let bestAng = Math.PI;
+    for (const e of this.sim.entities.list) {
+      if (!(e instanceof LivingEntity) || e.removed || e.dead || isAlly('player', e.team)) continue;
+      const w = e.worldPos(this.sim);
+      const cy = w.y + e.hitHeight / 2;
+      const vx = w.x - ox, vy = cy - oy, vz = w.z - oz;
+      const dist = Math.hypot(vx, vy, vz);
+      if (dist > reach + e.hitRadius) continue;
+      const ang = Math.acos(Math.max(-1, Math.min(1, (vx * dx + vy * dy + vz * dz) / (dist || 1))));
+      const size = Math.atan(Math.hypot(e.hitRadius, e.hitHeight / 2) / (dist || 1)); // 가까울수록 몸이 시야에서 크다
+      if (ang - size < ASSIST_ANGLE && ang < bestAng && !this.blockedBetween(ox, oy, oz, vx / (dist || 1), vy / (dist || 1), vz / (dist || 1), Math.max(0, dist - e.hitRadius))) {
+        bestAng = ang;
+        best = { kind: 'entity', x: w.x, y: cy, z: w.z, dist, entity: e };
+      }
+    }
+    return best ?? h;
+  }
+
+  /** 이 방향으로 len 만큼 가는 선이 지형 블록에 막히는가 (벽 너머의 상대를 치지 못하게) */
+  private blockedBetween(ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, len: number): boolean {
+    if (len <= 0) return false;
+    return !!raycastVoxels((x, y, z) => {
+      const b = this.sim.world.getBlock(x, y, z);
+      return b > 0 && BLOCK_SOLID[b] === 1;
+    }, ox, oy, oz, dx, dy, dz, len);
   }
 
   /** 근접 공격이 닿는 거리 (m) */

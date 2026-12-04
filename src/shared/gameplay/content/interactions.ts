@@ -1,5 +1,7 @@
 import { Item } from '../content/itemIds';
 import { Npc } from '../../npc/npc';
+import { CrewMember } from '../../entity/crewMember';
+import type { LivingEntity } from '../../entity/livingEntity';
 /** 상호작용 정의. 새 '사용'은 defineInteraction 으로 더한다 (우선순위가 큰 것이 먼저). */
 import { useKind } from '../../world/blockmodels';
 import { defineInteraction } from '../interactions';
@@ -93,19 +95,31 @@ defineInteraction({
   },
 });
 
-/** NPC 와 말하기: 상인이면 거래 창을 연다. 클라이언트는 type 'trade' 와 data(NPC id)를 받아 화면을 띄운다 */
+/** 사람과 말하기 (시험용 대사): 상인이면 거래 창을 열고, 그 밖의 NPC·선원은 대사를 채팅으로 돌려준다 */
+const LINES: Record<string, string[]> = {
+  player: ['선장님, 명령만 내리십시오.', '항해는 순조롭습니다.', '돛이든 노든 맡겨 주십시오.'],
+  merchant: ['좋은 항해 되시오. 물건이 필요하면 항구에서 보자고.', '바람이 좋구려.', '우리는 싸울 생각이 없소.'],
+  navy: ['바다의 질서는 우리가 지킨다.', '해적을 보면 알려 주시오.', '항해 중 문제 없소.'],
+  pirate: ['꺼져라, 애송이!', '여기서 뭘 어슬렁대는 거냐.', '목숨이 아깝거든 물러서라.'],
+};
+
 defineInteraction({
   id: 'npcTalk',
   priority: 110,
-  match: (c) => c.target.kind === 'entity' && c.sim.entities.get(c.target.entity!) instanceof Npc,
+  match: (c) => c.target.kind === 'entity' && isTalker(c.sim.entities.get(c.target.entity!)),
   run: (c) => {
-    const npc = c.sim.entities.get(c.target.entity!) as Npc;
-    if (!npc.merchant) return { type: 'talk', text: `${npc.name}: 안녕하신가.`, ok: true };
-    const w = npc.worldPos(c.sim);
+    const e = c.sim.entities.get(c.target.entity!) as LivingEntity;
+    const w = e.worldPos(c.sim);
     if (Math.hypot(w.x - c.player.x, w.z - c.player.z) > 4.5) return { type: 'failed', text: '더 가까이 가야 한다', ok: false };
-    return { type: 'trade', text: `${npc.name} (${npc.def.title})`, ok: true, data: npc.id };
+    if (e instanceof Npc && e.merchant) return { type: 'trade', text: `${e.name} (${e.def.title})`, ok: true, data: e.id };
+    const pool = LINES[e.team] ?? LINES.merchant;
+    return { type: 'talk', text: `${e.name}: ${pool[Math.floor(Math.abs(e.id * 7 + c.sim.time * 0.1)) % pool.length]}`, ok: true };
   },
 });
+
+function isTalker(e: unknown): boolean {
+  return e instanceof Npc || e instanceof CrewMember;
+}
 
 /** 대포: 장전돼 있지 않으면 포탄과 화약을 넣어 장전하고, 장전돼 있으면 보는 쪽으로 쏜다 */
 defineInteraction({

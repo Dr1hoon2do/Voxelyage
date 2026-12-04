@@ -22,6 +22,7 @@ import { hotbarCells } from './hotbarUi';
 import { cellHtml, tipAttr } from './itemCell';
 import { iconImg, toolIconOpts } from './itemIconUi';
 import { esc, type InvContext } from './invContext';
+import type { InteractionTarget } from './interactionTarget';
 
 const $ = (id: string) => document.getElementById(id) as HTMLElement;
 const TIER_TEXT = ['편안함', '무거움 (이동 -20%)', '아주 무거움 (이동 -50%, 달리기·점프 불가)', '짓눌림 (이동 -75%, 체력이 깎인다)'];
@@ -68,6 +69,8 @@ export class InventoryScreen {
   /** 고른 것이 액션바 칸에서 온 것이면, 다른 칸을 눌러도 덮어쓰지 않고 그 칸을 고른다 */
   private pickedFromBar = false;
   private shownOpen: string | null = null;
+  /** 왼쪽에 뜬 대상 상호작용(상인 거래 등). 있으면 왼쪽 칩이 그 분류로 바뀐다 */
+  private target: InteractionTarget | null = null;
   private inited = false;
   private readonly craft = new CraftPanel();
   private readonly creative = new CreativePanel();
@@ -116,8 +119,9 @@ export class InventoryScreen {
   }
 
   /** 화면을 연다. station 을 주면 그 작업대가 왼쪽에 바로 뜬다 */
-  show(ctx: InvContext, stationId?: string): void {
+  show(ctx: InvContext, stationId?: string, target?: InteractionTarget): void {
     this.ctx = ctx;
+    this.target = target ?? null;
     this.openedAt = performance.now();
     this.last = { sum: '', bar: '', left: '', filt: '', list: '', hot: '', detail: '' };
     if (!this.inited) {
@@ -125,8 +129,9 @@ export class InventoryScreen {
       this.inited = true;
       for (const k of ctx.sim.inventoryOf(ctx.player).allKeys()) known.add(baseOf(k));
     }
-    if (stationId) this.left = `st:${stationId}`;
-    else if (this.left.startsWith('st:')) this.left = 'craft';
+    if (target) this.left = `tg:${target.tabs(ctx)[0].id}`;
+    else if (stationId) this.left = `st:${stationId}`;
+    else if (this.left.startsWith('st:') || this.left.startsWith('tg:')) this.left = 'craft';
     this.open_ = null;
     this.render();
     window.clearInterval(this.timer);
@@ -140,6 +145,7 @@ export class InventoryScreen {
     window.clearInterval(this.timer);
     if (this.ctx) for (const k of this.ctx.sim.inventoryOf(this.ctx.player).allKeys()) known.add(baseOf(k)); // 열어 본 아이템은 더는 새것이 아니다
     this.ctx = null;
+    this.target = null;
   }
 
   /** 아이템을 눌러 고른다 (같은 것을 다시 누르면 해제) */
@@ -163,8 +169,10 @@ export class InventoryScreen {
     if (inv.creative) this.put('sum', 'invSummary', `<div class="wline"><span>무게 <b>${fmtKg(w)}</b> kg <small>(제한 없음)</small></span><span class="tier t0">크리에이티브</span></div>`);
     else this.put('sum', 'invSummary', `<div class="wline"><span>무게 <b>${fmtKg(w)}</b> / ${fmtKg(lim)} kg <small>(최대 ${fmtKg(hard)})</small></span><span class="tier t${tier}">${TIER_TEXT[tier]}</span></div><div class="wbar"><i class="t${tier}" style="width:${Math.min(100, (w / hard) * 100)}%"></i>${marks}</div>`);
     // 왼쪽 칩 줄
+    const tabs = this.target?.tabs(ctx) ?? [];
+    if (this.target && !tabs.some((t) => `tg:${t.id}` === this.left)) this.left = `tg:${tabs[0].id}`;
     const ground = sim.dropSystem.nearby(player, 4).length;
-    const chips = [
+    const chips = this.target ? tabs.map((t) => this.chip('ctx', 'left', `tg:${t.id}`, t.label)).join('') : [
       this.chip('ctx', 'left', 'craft', '제작'),
       ...(sim.creative ? [this.chip('ctx', 'left', 'creative', '전체 아이템', 0, 'st')] : []),
       this.chip('ctx', 'left', 'ground', '주변 바닥', ground),
@@ -173,7 +181,8 @@ export class InventoryScreen {
     this.put('bar', 'ctxBar', chips);
     // 왼쪽 본문
     let leftHtml = '';
-    if (this.left === 'creative') leftHtml = this.creative.render(ctx);
+    if (this.target && this.left.startsWith('tg:')) leftHtml = this.target.render(this.left.slice(3), ctx);
+    else if (this.left === 'creative') leftHtml = this.creative.render(ctx);
     else if (this.left === 'ground') leftHtml = this.groundHtml(ctx);
     else if (this.left.startsWith('st:')) leftHtml = this.station.render(this.stations.find((s) => `st:${s.id}` === this.left)!, ctx);
     else leftHtml = this.craft.render(ctx);
@@ -337,6 +346,7 @@ export class InventoryScreen {
         if (n > sl.step) out.push(`<button class="mini put" data-act="stPut" data-slot="${sl.slot}" data-item="${key}" data-n="all">전부 넣기</button>`);
       }
     }
+    if (this.target) out.push(this.target.itemActions(key, ctx));
     const at = inv.slotOf(key);
     if (d.kind === 'container') {
       const idx = inv.bags.findIndex((x) => x.item === d.id);
@@ -424,7 +434,7 @@ export class InventoryScreen {
     else if (act === 'bagOff') ctx.cmd({ type: 'wear', bag: -1 });
     else if (act === 'pick') toast(ctx.cmd({ type: 'pickup', drop: Number(el.dataset.drop) }));
     else if (act === 'pickAll') for (const { drop } of ctx.sim.dropSystem.nearby(ctx.player, 4)) ctx.cmd({ type: 'pickup', drop: drop.id });
-    else if (this.creative.click(act, el, ctx) || this.craft.click(act, el, ctx)) {
+    else if (this.target?.click(act, el, ctx) || this.creative.click(act, el, ctx) || this.craft.click(act, el, ctx)) {
       /* 처리됨 */
     } else {
       const st = this.stations.find((s) => `st:${s.id}` === this.left);

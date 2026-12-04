@@ -3,7 +3,7 @@
  */
 import { CONFIG } from '../core/config';
 import { MATERIAL } from '../world/materials';
-import { BLOCK_BASE, BLOCK_REPLACEABLE, BLOCK_SOLID, Block } from '../world/blocks';
+import { BLOCK_BASE, BLOCK_REPLACEABLE, BLOCK_SOLID, Block, isSaplingBlock, saplingGround } from '../world/blocks';
 import { FACING_VEC, facingFromDir, hasFacing, rotateFacing, withFacing, type FacingId } from '../world/blockmodels';
 import { ITEMS } from '../gameplay/items';
 import { playerOverlapsBox, type PlayerState } from '../player';
@@ -80,6 +80,7 @@ export class BuildingSystem {
       const b = this.sim.world.getBlock(x, y, z);
       if (b !== Block.Air && b !== Block.Water && BLOCK_REPLACEABLE[b] !== 1) return false;
       if (BLOCK_SOLID[id] && playerOverlapsBox(player, x, y, z, x + 1, y + 1, z + 1)) return false;
+      if (isSaplingBlock(id) && !saplingGround(id, this.sim.world.getBlock(x, y - 1, z))) return false;
       const ok = this.sim.world.setBlock(x, y, z, id);
       if (ok && MATERIAL[id]?.stepDrops?.some((d) => d.natural)) this.sim.world.placed.add(`${x},${y},${z}`);
       // 구조 블록은 땅이나 다른 지탱된 구조에 이어져 있어야 놓을 수 있다 (배 위에서는 해당 없음)

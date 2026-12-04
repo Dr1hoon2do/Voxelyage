@@ -176,6 +176,17 @@ function bladesModel(hexes: number[], tall: number, flowers = false, stacks = fa
   return boxes;
 }
 
+/** 묘목: 가는 줄기 하나에 작은 잎 덩이 몇 개 */
+function saplingModel(leaf: number, stem: number): ModelBox[] {
+  return [
+    box(7.4, 0, 7.4, 8.6, 6, 8.6, stem),
+    box(5.5, 5, 6, 10.5, 8, 10, leaf),
+    box(6.5, 8, 6.5, 9.5, 10.5, 9.5, leaf),
+    box(4.5, 3.5, 7, 6.5, 5.5, 9, leaf),
+    box(9.5, 3.5, 7, 11.5, 5.5, 9, leaf),
+  ];
+}
+
 /** 대나무: 굵기 3/16 칸(약 20cm 안쪽)의 가는 초록 줄기에 마디 띠. 칸 한가운데 서 있다 */
 function bambooModel(): ModelBox[] {
   const boxes: ModelBox[] = [box(6.5, 0, 6.5, 9.5, 16, 9.5, 0x7fae3c, 'grain')];
@@ -317,6 +328,9 @@ WOODS.forEach((wd, w) => {
   for (let f = 0; f < 4; f++) BLOCK_MODEL[handleBlockId(w, f)] = rotateModel(handleN, f);
 });
 BLOCK_MODEL[Block.TallGrass] = bladesModel([0x6dbb3a, 0x5aa52e, 0x7bc84a], 9, false, true);
+BLOCK_MODEL[Block.PalmSapling] = saplingModel(0x4a9a34, 0x7a5a3a);
+BLOCK_MODEL[Block.PineSapling] = saplingModel(0x2f6b3a, 0x5a4026);
+BLOCK_MODEL[Block.OakSapling] = saplingModel(0x6a8f2a, 0x4f3b22);
 BLOCK_MODEL[Block.Nettle] = bladesModel([0x3f7a3a, 0x2f6a30, 0x4f8a42], 11, true);
 const HELM_N = helmModel();
 VARIANTS[Block.Helm]!.forEach((id, f) => (BLOCK_MODEL[id] = rotateModel(HELM_N, f)));

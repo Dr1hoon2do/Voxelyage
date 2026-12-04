@@ -9,7 +9,12 @@ defineItem({ id: Item.Sand, name: '모래', mass: 20, kind: 'material', hex: 0xe
 defineItem({ id: Item.Stone, name: '돌', mass: 15, kind: 'material', hex: 0x7d7d80, block: Block.Stone, perBlock: 2, value: 2 });
 defineItem({ id: Item.Plank, name: '판자', mass: 18, kind: 'material', hex: 0xb8854a, block: Block.Planks, perBlock: 1, value: 4 });
 defineItem({ id: Item.Log, name: '통나무', mass: 40, kind: 'material', hex: 0x6b4a2a, block: Block.Log, perBlock: 1, value: 8 });
-defineItem({ id: Item.Leaves, name: '잎', mass: 2, kind: 'material', hex: 0x3f8a2e, block: Block.Leaves, perBlock: 1, value: 1 });
+defineItem({ id: Item.Leaves, name: '야자 잎', mass: 2, kind: 'material', hex: 0x3f8a2e, block: Block.Leaves, perBlock: 1, value: 1 });
+defineItem({ id: Item.PineLeaf, name: '솔잎', mass: 2, kind: 'material', hex: 0x2f6b3a, block: Block.PineLeaves, perBlock: 1, value: 1 });
+defineItem({ id: Item.OakLeaf, name: '참나무 잎', mass: 2, kind: 'material', hex: 0x6a8f2a, block: Block.OakLeaves, perBlock: 1, value: 1 });
+defineItem({ id: Item.PalmSapling, name: '야자 묘목', mass: 0.5, kind: 'material', hex: 0x4a9a34, block: Block.PalmSapling, perBlock: 1, value: 2 });
+defineItem({ id: Item.PineSapling, name: '소나무 묘목', mass: 0.5, kind: 'material', hex: 0x2f6b3a, block: Block.PineSapling, perBlock: 1, value: 2 });
+defineItem({ id: Item.OakSapling, name: '참나무 묘목', mass: 0.5, kind: 'material', hex: 0x6a8f2a, block: Block.OakSapling, perBlock: 1, value: 2 });
 defineItem({ id: Item.Cloth, name: '돛천', mass: 3, kind: 'material', hex: 0xece4cf, block: Block.Sail, perBlock: 1, value: 6 });
 defineItem({ id: Item.Helm, name: '조타륜', mass: 13, kind: 'material', hex: 0x8a5a2e, block: Block.Helm, perBlock: 1, value: 30 });
 defineItem({ id: Item.Rudder, name: '방향타', mass: 14, kind: 'material', hex: 0x6a4a2c, block: Block.Rudder, perBlock: 1, value: 25 });

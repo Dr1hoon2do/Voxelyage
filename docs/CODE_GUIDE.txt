@@ -254,7 +254,7 @@ Voxelyage(복셀리지) 코드 구조 설명서
         f. 클라이언트는 바뀐 청크를 다시 메싱해서 그립니다.
     ii. 상인과 거래하는 경우
         a. 우클릭: 조준 대상이 엔티티(NPC)이면 상호작용 등록소의 npcTalk이 실행됩니다.
-        b. 거래 화면이 열리고 tradeUi가 trade.ts에서 가격표(Quote)를 받아 그립니다.
+        b. 인벤토리 화면이 열리고 왼쪽이 상인 화면이 됩니다(오른쪽은 늘 내 인벤토리). TradePanel(ui/tradePanel.ts)이 trade.ts에서 가격표(Quote)를 받아 의뢰, 선원 고용, 구매, 판매 분류로 그립니다. 대상 상호작용 화면은 InteractionTarget(ui/interactionTarget.ts) 틀을 따르면 같은 자리에 붙습니다.
         c. 사기, 팔기는 sim 위임 메서드로 처리되고 성공하면 인벤토리와 상인 재고가 바뀝니다.
     iii. 선원에게 목적지로 가라고 하는 경우
         a. G 키: game.crewCommand가 조준한 바다 위치를 구해 명령을 보냅니다.

@@ -60,6 +60,10 @@ export const Block = {
   SpiceBush: 128,
   Forge: 129,
   TreasureChest: 130,
+  /** 묘목: 나무 종류마다 하나. 자라면 그 나무가 된다 */
+  PalmSapling: 131,
+  PineSapling: 132,
+  OakSapling: 133,
 } as const;
 
 export interface BlockInfo {
@@ -140,11 +144,15 @@ BLOCK_INFO[Block.Basalt] = { name: '현무암', hex: 0x3a3a42, solid: true, craf
 BLOCK_INFO[Block.Coral] = { name: '산호', hex: 0xe8706a, solid: true, craft: false, mass: 1.4, hardness: 0.3 };
 BLOCK_INFO[Block.SpiceBush] = { name: '향신료 덤불', hex: 0xb0502a, solid: true, craft: false, mass: 0.2, hardness: 0.1 };
 BLOCK_INFO[Block.Forge] = { name: '대장간', hex: 0x4a3f3a, solid: true, craft: true, mass: 1.4, hardness: 0.45 };
+BLOCK_INFO[Block.PalmSapling] = { name: '야자 묘목', hex: 0x4a9a34, solid: false, craft: false, mass: 0.05, hardness: 0 };
+BLOCK_INFO[Block.PineSapling] = { name: '소나무 묘목', hex: 0x2f6b3a, solid: false, craft: false, mass: 0.05, hardness: 0 };
+BLOCK_INFO[Block.OakSapling] = { name: '참나무 묘목', hex: 0x6a8f2a, solid: false, craft: false, mass: 0.05, hardness: 0 };
 BLOCK_INFO[Block.TreasureChest] = { name: '난파선 보물 상자', hex: 0x8a5a1e, solid: true, craft: false, mass: 0.8, hardness: 0.3 };
 
 /** 충돌은 없지만 조준해서 때리거나 주울 수 있는 블록 (식물, 바닥의 부싯돌) */
 export const BLOCK_PICKABLE = new Uint8Array(256);
 BLOCK_PICKABLE[Block.FlintStone] = BLOCK_PICKABLE[Block.TallGrass] = BLOCK_PICKABLE[Block.Nettle] = 1;
+for (const id of [Block.PalmSapling, Block.PineSapling, Block.OakSapling]) BLOCK_PICKABLE[id] = 1;
 /** 그 칸에 블록을 놓으면 대신 놓이는(덮어쓰는) 블록: 식물 */
 export const BLOCK_REPLACEABLE = new Uint8Array(256);
 BLOCK_REPLACEABLE[Block.TallGrass] = BLOCK_REPLACEABLE[Block.Nettle] = 1;
@@ -152,6 +160,12 @@ BLOCK_REPLACEABLE[Block.TallGrass] = BLOCK_REPLACEABLE[Block.Nettle] = 1;
 /** 목재 종류별 통나무 (기존 Log 는 야자수) */
 export const WOOD_LOGS: number[] = [Block.Log, Block.PineLog, Block.OakLog, Block.Bamboo];
 export const WOOD_LEAVES: number[] = [Block.Leaves, Block.PineLeaves, Block.OakLeaves];
+/** 나무 종류별 묘목 (WOOD_LOGS, WOOD_LEAVES 와 같은 순서, 대나무는 묘목이 없다) */
+export const WOOD_SAPLINGS: number[] = [Block.PalmSapling, Block.PineSapling, Block.OakSapling];
+/** 그 묘목이 설 수 있는 땅인가 (야자는 모래도 된다) */
+export const saplingGround = (sapling: number, below: number): boolean =>
+  below === Block.Grass || below === Block.Dirt || (sapling === Block.PalmSapling && below === Block.Sand);
+export const isSaplingBlock = (id: number): boolean => id === Block.PalmSapling || id === Block.PineSapling || id === Block.OakSapling;
 
 const LOG_FLAG = new Uint8Array(256);
 for (const id of WOOD_LOGS) LOG_FLAG[id] = 1;

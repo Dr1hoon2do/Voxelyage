@@ -88,7 +88,7 @@ export class Hud {
     if (items.length > 4) {
       const m = document.createElement('small');
       m.style.color = 'var(--mist)';
-      m.textContent = `외 ${items.length - 4}개 (가방의 주변 바닥)`;
+      m.textContent = `외 ${items.length - 4}개 (인벤토리의 주변 바닥)`;
       box.appendChild(m);
     }
   }
@@ -154,8 +154,8 @@ export class Hud {
     t.className = 'toast ' + kind;
     t.textContent = text;
     this.el.toasts.appendChild(t);
-    while (this.el.toasts.children.length > 3) this.el.toasts.firstElementChild?.remove();
-    setTimeout(() => t.remove(), 4100);
+    while (this.el.toasts.children.length > (kind === 'chat' ? 6 : 3)) this.el.toasts.firstElementChild?.remove();
+    setTimeout(() => t.remove(), kind === 'chat' ? 12100 : 4100);
   }
 
   setCoordsVisible(on: boolean): void {
@@ -202,5 +202,6 @@ export class Hud {
     if (b.dataset.mode === mode) return;
     b.dataset.mode = mode;
     b.textContent = mounted ? '내리기' : '점프';
+    document.body.classList.toggle('driving', mounted);
   }
 }

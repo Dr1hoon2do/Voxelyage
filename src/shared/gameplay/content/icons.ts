@@ -25,6 +25,12 @@ function handleDiag(s: Sprite, c: number, x0 = 2, y0 = 14, x1 = 11, y1 = 5): voi
   s.line(x0 + 1, y0, x1 + 1, y1, sh(c, 0.82));
 }
 
+/** 묘목 아이콘: 줄기 하나에 잎 덩이 */
+function sapling(s: Sprite, leaf: number, stem: number): void {
+  s.line(8, 14, 8, 8, stem).line(9, 14, 9, 9, sh(stem, 0.8));
+  s.ellipse(8, 7, 4, 3, leaf).ellipse(7, 6, 2, 1, sh(leaf, 1.25)).ellipse(5, 10, 2, 1, leaf).ellipse(11, 10, 2, 1, leaf);
+}
+
 const PAINT: Record<number, Painter> = {
   [Item.Axe](s, o) {
     const head = o.head ?? 0x6a6a72, h = o.handle ?? WOOD;
@@ -95,6 +101,15 @@ const PAINT: Record<number, Painter> = {
   },
   [Item.Rotten](s) {
     s.ellipse(8, 9, 5, 4, 0x4a5a2a).ellipse(7, 8, 3, 2, 0x5f7234).pts(0x2a3818, [9, 10], [11, 9], [6, 11]).pts(0x9aa84a, [5, 8], [10, 7]);
+  },
+  [Item.PalmSapling](s) {
+    sapling(s, 0x4a9a34, 0x7a5a3a);
+  },
+  [Item.PineSapling](s) {
+    sapling(s, 0x2f6b3a, 0x5a4026);
+  },
+  [Item.OakSapling](s) {
+    sapling(s, 0x6a8f2a, 0x4f3b22);
   },
   [Item.Fruit](s) {
     s.disc(8, 9, 4, 0xd9533f).disc(7, 8, 2, 0xe8705a).pts(0xa83a2a, [10, 11], [9, 12], [6, 12]).line(8, 4, 9, 2, 0x5a4026).rect(9, 3, 3, 2, 0x4a9a34);

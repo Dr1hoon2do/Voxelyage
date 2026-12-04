@@ -527,3 +527,24 @@ describe('멀티플레이: 배 위에서 걷기', () => {
     expect(worst).toBeLessThan(0.4);
   });
 });
+
+describe('멀티플레이: 채팅', () => {
+  it('접속자의 채팅은 호스트와 모든 접속자에게, 호스트의 채팅은 모든 접속자에게 닉네임과 함께 간다', async () => {
+    const { host } = room();
+    const a = await join(host, '철수');
+    const b = await join(host, '영희');
+    const got: string[] = [];
+    const hostGot: string[] = [];
+    a.onChat = (f, t) => got.push(`a:${f}:${t}`);
+    b.onChat = (f, t) => got.push(`b:${f}:${t}`);
+    host.onChat = (f, t) => hostGot.push(`${f}:${t}`);
+    host.bindLocal('방장', 1);
+    a.say('  안녕  ');
+    await pump(host, 2);
+    host.say(null, '어서 와');
+    host.say(null, '   ');
+    await pump(host, 2);
+    expect(got).toEqual(expect.arrayContaining(['a:철수:안녕', 'b:철수:안녕', 'a:방장:어서 와', 'b:방장:어서 와']));
+    expect(hostGot).toEqual(['철수:안녕', '방장:어서 와']);
+  });
+});

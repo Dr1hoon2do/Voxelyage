@@ -24,7 +24,7 @@ import { Ship } from '../ships/ship';
 import { buildSloop } from '../ships/shipBuilder';
 import { stationsOf } from '../ships/shipStations';
 import type { Sim } from '../sim';
-import { SEA_BIOMES, seaBiomeAt, type SeaBiomeId } from '../world/seaBiomes';
+import { SEA_BIOMES, seaBiomeAt } from '../world/seaBiomes';
 import { NAVY_NAMES, NEUTRAL_RATE, SAIL_TINT, SPAWN_FREQ, crewCount, crewRanged, gunTierOf, pickSize, shipLoot, type FleetTeam } from './seaFleet';
 
 export type TrafficKind = 'merchant' | 'pirate' | 'navy';
@@ -71,7 +71,6 @@ export class SeaTraffic {
   /** 사용자 지정 월드 생성기를 쓰는 시험에서는 끈다 (직접 spawn 으로 부른다) */
   auto = true;
   private readonly recs = new Map<number, Rec>();
-  private readonly biomeOf = new Map<number, SeaBiomeId>();
   private spawnT = 4;
   private thinkT = 0;
   private seq = 0;
@@ -101,23 +100,10 @@ export class SeaTraffic {
     if (this.thinkT <= 0) {
       this.thinkT = THINK_EVERY;
       this.think();
-      this.announceBiomes();
     }
     if (this.spawnT <= 0) {
       this.spawnT = SPAWN_EVERY;
       if (this.auto) this.maybeSpawn();
-    }
-  }
-
-  /** 플레이어가 다른 바이옴으로 들어서면 알려 준다 */
-  private announceBiomes(): void {
-    const sim = this.sim;
-    for (const p of sim.players) {
-      if (p.dead) continue;
-      const b = seaBiomeAt(sim.seed, p.x, p.z);
-      const prev = this.biomeOf.get(p.id);
-      this.biomeOf.set(p.id, b);
-      if (prev && prev !== b) sim.events.push(p.id, `${SEA_BIOMES[b].name}에 들어섰다`, SEA_BIOMES[b].danger === 2 ? 'bad' : 'good');
     }
   }
 

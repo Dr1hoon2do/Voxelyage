@@ -73,6 +73,8 @@ export class GameGuest {
   names = new Map<number, string>();
   /** 호스트가 보낸 소식(토스트 거리) */
   onNotes: ((notes: SimNote[]) => void) | null = null;
+  /** 채팅 한 줄이 왔다 (내가 보낸 것도 호스트를 거쳐 돌아온다) */
+  onChat: ((from: string, text: string) => void) | null = null;
   onClose: (() => void) | null = null;
   lastTick = 0;
   /** 이 서버에서 쓴 비밀번호 검증값 (다음 접속 때 비밀번호 대신 쓰도록 저장한다) */
@@ -263,6 +265,11 @@ export class GameGuest {
     });
   }
 
+  /** 채팅 한 줄을 보낸다 */
+  say(text: string): void {
+    this.link.send(encode({ t: 'chat', text } satisfies ClientMsg));
+  }
+
   leave(): void {
     this.link.close();
   }
@@ -271,7 +278,8 @@ export class GameGuest {
     if (m.t === 'cmdResult') {
       this.waiting.get(m.id)?.(m.result);
       this.waiting.delete(m.id);
-    } else if (m.t === 'state') this.applyState(m);
+    } else if (m.t === 'chat') this.onChat?.(m.from, m.text);
+    else if (m.t === 'state') this.applyState(m);
   }
 
   private applyState(m: StateMsg): void {

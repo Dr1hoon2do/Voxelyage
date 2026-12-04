@@ -52,6 +52,14 @@ export abstract class Entity {
   width = 0.6;
   height = 1.8;
 
+  /** 공격이 맞는 범위(반지름, 키): 몸 상자보다 조금 넉넉해서 스치듯 빗나가지 않는다 */
+  get hitRadius(): number {
+    return this.width / 2 + 0.15;
+  }
+  get hitHeight(): number {
+    return this.height + 0.1;
+  }
+
   constructor(
     public id: number,
     public x: number,

@@ -62,6 +62,7 @@ export interface HostOptions {
   sendEvery?: number;
 }
 
+const CHAT_MAX = 120;
 const MAX_QUEUE = 6;
 /** 이 거리(m, 수평) 안의 것만 보낸다: 엔티티, 바닥 아이템, 배(배 반지름을 더해서) */
 const ENTITY_RANGE = 192;
@@ -99,6 +100,18 @@ export class GameHost {
   }
 
   /** 방장 자신의 플레이어를 닉네임에 묶는다 (이 계정으로는 다른 사람이 접속할 수 없다: 검증값이 없다) */
+  /** 채팅을 받은 쪽(방장 화면)이 글을 보여 주는 곳 */
+  onChat: ((from: string, text: string) => void) | null = null;
+
+  /** 채팅 한 줄: 접속 중인 모두에게 보내고 방장 화면에도 보인다. 방장이 말할 때는 from 을 안 주면 방장 닉네임 */
+  say(from: string | null, text: string): void {
+    const t = text.trim().slice(0, CHAT_MAX);
+    if (!t) return;
+    const name = from ?? this.localNick;
+    for (const s of this.sessions) if (s.stage === 'play') this.send(s, { t: 'chat', from: name, text: t });
+    this.onChat?.(name, t);
+  }
+
   bindLocal(nick: string, playerId: number): void {
     this.localNick = nick;
     this.localId = playerId;
@@ -224,6 +237,10 @@ export class GameHost {
     if (m.t === 'input') {
       s.queue.push({ input: m.input, yaw: m.yaw, pitch: m.pitch, seq: m.seq });
       if (s.queue.length > MAX_QUEUE) s.queue.shift();
+      return;
+    }
+    if (m.t === 'chat') {
+      this.say(s.nick, m.text);
       return;
     }
     if (m.t === 'cmd') {

@@ -23,6 +23,8 @@ const noBamboo = (wd: WoodDef): boolean => wd.key === 'bamboo';
 defineRecipe({ id: 'grass_rope', name: '풀 로프 꼬기', station: 'hand', inputs: [[Item.GrassStalk, 3]], output: [Item.GrassRope, 1], group: { id: 'rope', name: '로프 꼬기', label: '풀' } });
 defineRecipe({ id: 'nettle_rope', name: '쐐기풀 로프 꼬기', station: 'hand', inputs: [[Item.Nettle, 3]], output: [Item.NettleRope, 1], group: { id: 'rope', name: '로프 꼬기', label: '쐐기풀' } });
 defineRecipe({ id: 'cloth', name: '돛천 짜기', station: 'hand', inputs: [[Item.Leaves, 10]], output: [Item.Cloth, 1] });
+defineRecipe({ id: 'cloth_pine', name: '돛천 짜기', station: 'hand', inputs: [[Item.PineLeaf, 10]], output: [Item.Cloth, 1] });
+defineRecipe({ id: 'cloth_oak', name: '돛천 짜기', station: 'hand', inputs: [[Item.OakLeaf, 10]], output: [Item.Cloth, 1] });
 
 /* ---------- 그릇과 가방 ---------- */
 defineRecipe({ id: 'canteen', name: '대나무 물통 만들기', station: 'hand', needTool: 'blade', inputs: [[Item.Bamboo, 1], [Item.GrassRope, 1]], output: [Item.BambooCanteen, 1] });

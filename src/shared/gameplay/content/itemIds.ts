@@ -98,5 +98,11 @@ export const Item = {
   Fur: 142,
   Forge: 143,
   CuredMeat: 144,
+  /** 나무 종류별 잎과 묘목 (기존 Leaves 는 야자수 잎) */
+  PineLeaf: 150,
+  OakLeaf: 151,
+  PalmSapling: 152,
+  PineSapling: 153,
+  OakSapling: 154,
 } as const;
 
