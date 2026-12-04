@@ -1,3 +1,4 @@
+import type { OrdersSnapshot } from '../ships/shipOrders';
 /**
  * 멀티플레이 메시지. 호스트(방장 브라우저)가 시뮬레이션을 돌리고, 접속자는 입력과 명령만 보내고 상태를 받는다.
  * 모든 값은 JSON(codec.ts)으로 직렬화된다.
@@ -38,6 +39,9 @@ export interface NetShip {
   v: number[];
   w: number[];
   steer: number;
+  /** 노 젓는 명령, 바퀴 회전각 (화면용) */
+  oc: number[];
+  ws: number[];
   sg: { c: [number, number, number]; set: number; trim: number }[];
 }
 
@@ -54,6 +58,12 @@ export interface StateMsg {
   ships: NetShip[];
   /** 가까이 있는 배 전체의 id: 여기 없는 배는 접속자가 지운다 */
   shipIds: number[];
+  /** 장전된 대포 (바뀌었을 때만) */
+  cannons?: string[];
+  /** 크리에이티브 날씨 고정 (바뀌었을 때만, 자동이면 null) */
+  weather?: 'clear' | 'cloudy' | 'rain' | 'storm' | null;
+  /** 가까운 배의 선원 지침 (바뀐 것만) */
+  orders?: OrdersSnapshot[];
   /** 접속자가 아직 모르는 선박의 전체 (새로 생긴 배) */
   shipsFull: ShipSnapshot[];
   /** 가까이 있는 엔티티 중 새로 생기거나 바뀐 것만 */

@@ -8,7 +8,8 @@ import { Item } from '../gameplay/content/itemIds';
 import { ITEMS } from '../gameplay/items';
 import type { Sim } from '../sim';
 import { seaBiomeAt } from '../world/seaBiomes';
-import type { EntityContext } from './entity';
+import type { EntityContext, EntitySnapshot } from './entity';
+import { defineEntityType } from './entityRegistry';
 import { LivingEntity } from './livingEntity';
 
 export type Species = 'boar' | 'chicken' | 'cow';
@@ -59,6 +60,18 @@ export class LandAnimal extends LivingEntity {
     this.team = 'wild';
     this.persistent = false;
     this.heading = hash2(id, 9, seed) * Math.PI * 2;
+  }
+
+  snapshot(): EntitySnapshot {
+    return { ...super.snapshot(), species: this.species };
+  }
+
+  /** 접속자 화면용: 호스트가 보낸 모습으로 되살린다 */
+  static from(s: EntitySnapshot, sim: Sim): LandAnimal {
+    const a = new LandAnimal(s.id, s.x, s.y, s.z, (s.species as Species) in SPECIES ? (s.species as Species) : 'cow', sim.seed);
+    a.yaw = s.yaw;
+    a.restoreLiving(s);
+    return a;
   }
 
   /** 죽으면 고기를 남긴다. 칼이 있으면 가죽과 뼈도 얻고, 북쪽 침엽 해역에서는 모피도 얻는다 */
@@ -136,3 +149,5 @@ export class LandAnimal extends LivingEntity {
     ctx.body.step(this, dt, -Math.sin(this.yaw) * sp, -Math.cos(this.yaw) * sp);
   }
 }
+
+defineEntityType('animal', (s, sim) => LandAnimal.from(s, sim));

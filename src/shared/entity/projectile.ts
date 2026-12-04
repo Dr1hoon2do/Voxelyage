@@ -3,7 +3,7 @@
  * 한 틱을 잘게 나눠 전진하면서 지난 선분을 CombatSystem.rayTest 로 검사해 처음 맞는 것에 onHit 를 부른다.
  * 하위 클래스는 속도·중력·수명과 맞았을 때 일을 정한다.
  */
-import { Entity, type EntityContext } from './entity';
+import { Entity, type EntityContext, type EntitySnapshot } from './entity';
 import type { RayTestHit } from '../systems/combat';
 
 export abstract class Projectile extends Entity {
@@ -32,6 +32,10 @@ export abstract class Projectile extends Entity {
     this.pickable = false;
     this.width = 0.1;
     this.height = 0.1;
+  }
+
+  snapshot(): EntitySnapshot {
+    return { ...super.snapshot(), team: this.team };
   }
 
   /** 중력 (m/s²)과 수명 (초) */

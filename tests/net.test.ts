@@ -2,6 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { Sim } from '../src/shared/sim';
 import { Item } from '../src/shared/gameplay/items';
 import { Block } from '../src/shared/world/blocks';
+import { Fish } from '../src/shared/entity/fish';
+import { LandAnimal } from '../src/shared/entity/landAnimal';
+import { FishingBobber } from '../src/shared/entity/fishingBobber';
+import { Ship } from '../src/shared/ships/ship';
 import { Npc } from '../src/shared/npc/npc';
 import { emptyInput } from '../src/shared/player';
 import { GameHost } from '../src/shared/net/host';
@@ -431,5 +435,48 @@ describe('멀티플레이: 가까운 것만, 바뀐 것만 보내기', () => {
     expect(sent.length).toBeGreaterThan(3);
     expect(sent[0]).toBe(1); // 처음 한 번
     expect(sent.slice(1).every((n) => n === 0)).toBe(true);
+  });
+});
+
+describe('멀티플레이: 저장하지 않는 엔티티도 접속자에게 보인다', () => {
+  it('물고기, 동물, 낚시찌가 종류와 값 그대로 전해진다', async () => {
+    const { sim, host } = room();
+    const g = await join(host, '철수');
+    await pump(host, 3);
+    const me = sim.players.find((p) => p.id === g.playerId)!;
+    const fish = sim.entities.spawn(new Fish(sim.entities.newId(), me.x + 5, me.y, me.z, 3, sim.seed));
+    const cow = sim.entities.spawn(new LandAnimal(sim.entities.newId(), me.x + 6, me.y, me.z, 'cow', sim.seed));
+    const bob = sim.entities.spawn(new FishingBobber(sim.entities.newId(), g.playerId, me.x + 2, me.y, me.z, 0, 0, 0, 5));
+    bob.state = 'bite';
+    bob.update = () => undefined; // 가만히 둔다 (뭍에서는 곧 사라진다)
+    await pump(host, 3);
+    const find = (id: number) => g.sim.entities.list.find((e) => e.id === id);
+    const f = find(fish.id) as Fish | undefined;
+    expect(f?.type).toBe('fish');
+    expect(f?.size).toBeCloseTo(fish.size, 6);
+    expect((find(cow.id) as LandAnimal | undefined)?.species).toBe('cow');
+    expect((find(bob.id) as FishingBobber | undefined)?.state).toBe('bite');
+    expect(g.sim.fishing.castOf(g.me)?.id).toBe(bob.id); // 자기 찌를 찾을 수 있다
+  });
+});
+
+describe('멀티플레이: 선원 지침, 대포 장전, 날씨 고정', () => {
+  it('접속자에게 선원 지침과 장전된 대포와 날씨 고정이 전해진다', async () => {
+    const { sim, host } = room();
+    const g = await join(host, '철수');
+    await pump(host, 3);
+    const me = sim.players.find((p) => p.id === g.playerId)!;
+    const ship = new Ship(sim.nextShipId++);
+    ship.body.setBlock(0, 0, 0, Block.Planks);
+    ship.refresh();
+    ship.placeAt(me.x + 5, me.y, me.z);
+    sim.ships.push(ship);
+    sim.crew.ordersOf(ship.id).sails = 'full';
+    sim.combat.loadCannon(ship.id, 1, 2, 3);
+    sim.weatherOverride = 'storm';
+    await pump(host, 4);
+    expect(g.sim.crew.ordersOf(ship.id).sails).toBe('full');
+    expect(g.sim.combat.loadedCannons()).toContain(`${ship.id}:1,2,3`);
+    expect(g.sim.weatherOverride).toBe('storm');
   });
 });

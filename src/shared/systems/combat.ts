@@ -304,6 +304,16 @@ export class CombatSystem {
     return `${t.kind === 'ship' ? t.ship!.id : 0}:${t.x},${t.y},${t.z}`;
   }
 
+  loadedCannons(): string[] {
+    return [...this.cannons].filter(([, c]) => c.loaded).map(([k]) => k);
+  }
+
+  /** 접속자: 호스트가 알려 준 장전 상태로 맞춘다 */
+  setLoadedCannons(keys: readonly string[]): void {
+    this.cannons.clear();
+    for (const k of keys) this.cannons.set(k, { loaded: true, readyAt: 0 });
+  }
+
   cannonLoaded(t: Target): boolean {
     return this.cannons.get(this.cannonKey(t))?.loaded ?? false;
   }

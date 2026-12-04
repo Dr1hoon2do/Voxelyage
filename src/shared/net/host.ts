@@ -40,6 +40,9 @@ interface Session {
   entJson: Map<number, string>;
   /** 이 접속자에게 마지막으로 보낸 배 id -> 움직임(JSON) */
   shipJson: Map<number, string>;
+  ordersJson: Map<number, string>;
+  cannonsJson: string;
+  weatherJson: string;
   invJson: string;
   statesJson: string;
   shipStatesJson: Map<number, string>;
@@ -122,7 +125,7 @@ export class GameHost {
 
   /** 접속자 한 명을 받는다 */
   accept(link: Link): void {
-    const s: Session = { link, nick: '', stage: 'hello', nonce: '', salt: '', account: null, isNew: false, queue: [], acked: -1, last: emptyInput(), look: { yaw: 0, pitch: 0 }, knownShips: new Set(), entJson: new Map(), shipJson: new Map(), invJson: '', statesJson: '', shipStatesJson: new Map(), idle: 0 };
+    const s: Session = { link, nick: '', stage: 'hello', nonce: '', salt: '', account: null, isNew: false, queue: [], acked: -1, last: emptyInput(), look: { yaw: 0, pitch: 0 }, knownShips: new Set(), entJson: new Map(), shipJson: new Map(), ordersJson: new Map(), cannonsJson: '', weatherJson: '', invJson: '', statesJson: '', shipStatesJson: new Map(), idle: 0 };
     this.sessions.add(s);
     this.send(s, { t: 'info', world: this.worldId, name: this.worldName, rules: this.rules });
     link.onMessage = (text) => {
@@ -275,6 +278,8 @@ export class GameHost {
       v: [s.vx, s.vy, s.vz],
       w: [s.wx, s.wy, s.wz],
       steer: s.steer,
+      oc: [...s.oarCmd],
+      ws: [...s.wheelSpin],
       sg: s.sailGroups.map((g) => ({ c: [g.cells[0], g.cells[1], g.cells[2]] as [number, number, number], set: g.set, trim: g.trim })),
     };
   }
@@ -286,16 +291,19 @@ export class GameHost {
     const notes = sim.events.drain();
     const fx = this.pendingFx;
     this.pendingFx = [];
+    const orderList = sim.crew.snapshot();
+    const cannonsJson = JSON.stringify(sim.combat.loadedCannons());
+    const weatherJson = JSON.stringify(sim.weatherOverride);
     const worldStates = sim.blockStates.snapshotWorld();
     const worldStatesJson = JSON.stringify(worldStates);
     const shipStates = sim.ships.map((sh) => ({ id: sh.id, states: sh.snapshotStates() }));
     const held: Record<number, number> = {};
     for (const p of sim.players) held[p.id] = sim.inventoryOf(p).held;
     const ents = sim.entities.list
-      .filter((e) => e.persistent)
+      .filter((e) => !e.removed)
       .map((e) => {
         const w = e.worldPos(sim);
-        return { id: e.id, x: w.x, z: w.z, snap: e.snapshot(), json: null as string | null };
+        return { id: e.id, x: w.x, z: w.z, snap: sim.entities.netSnapshot(e), json: null as string | null };
       });
     const drops = sim.drops.filter((d) => !d.ship);
     const base = {
@@ -330,6 +338,14 @@ export class GameHost {
         s.shipJson.set(sh.id, j);
         movedShips.push(ns);
       }
+      for (const id of [...s.ordersJson.keys()]) if (!inIds.has(id)) s.ordersJson.delete(id);
+      const orders = orderList.filter((o) => {
+        if (!inIds.has(o.ship)) return false;
+        const j = JSON.stringify(o);
+        if (s.ordersJson.get(o.ship) === j) return false;
+        s.ordersJson.set(o.ship, j);
+        return true;
+      });
       // 가까운 엔티티: 새로 생기거나 바뀐 것만, 사라지거나 멀어진 것은 id 만
       const changed: EntitySnapshot[] = [];
       const present = new Set<number>();
@@ -349,6 +365,7 @@ export class GameHost {
         ack: s.acked,
         ships: movedShips,
         shipIds: [...inIds],
+        orders,
         shipsFull,
         entities: changed,
         entGone,
@@ -356,6 +373,14 @@ export class GameHost {
         fx,
         notes: notes.filter((n) => n.player === 0 || n.player === pid),
       };
+      if (cannonsJson !== s.cannonsJson) {
+        s.cannonsJson = cannonsJson;
+        msg.cannons = JSON.parse(cannonsJson);
+      }
+      if (weatherJson !== s.weatherJson) {
+        s.weatherJson = weatherJson;
+        msg.weather = sim.weatherOverride;
+      }
       if (worldStatesJson !== s.statesJson) {
         s.statesJson = worldStatesJson;
         msg.states = worldStates;

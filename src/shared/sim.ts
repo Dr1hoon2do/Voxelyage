@@ -243,7 +243,7 @@ export class Sim implements PlayerContext {
   }
 
   /** 엔티티의 충돌 몸을 맞추기 위한 현재 월드 위치들 (찌처럼 몸이 없는 것은 뺀다) */
-  private entityPoses(): { id: number; x: number; y: number; z: number; width: number; height: number }[] {
+  entityPoses(): { id: number; x: number; y: number; z: number; width: number; height: number }[] {
     const out = [];
     for (const e of this.entities.list) {
       if (!e.solid) continue;

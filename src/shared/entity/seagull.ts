@@ -4,7 +4,9 @@
  */
 import { SEA_LEVEL } from '../core/constants';
 import { hash2 } from '../core/noise';
-import type { EntityContext } from './entity';
+import type { Sim } from '../sim';
+import type { EntityContext, EntitySnapshot } from './entity';
+import { defineEntityType } from './entityRegistry';
 import { LivingEntity } from './livingEntity';
 
 const wrap = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));
@@ -27,6 +29,14 @@ export class Seagull extends LivingEntity {
     this.team = 'wild';
     this.persistent = false;
     this.solid = false;
+  }
+
+  /** 접속자 화면용: 호스트가 보낸 모습으로 되살린다 */
+  static from(s: EntitySnapshot, _sim: Sim): Seagull {
+    const g = new Seagull(s.id, s.x, s.y, s.z);
+    g.yaw = s.yaw;
+    g.restoreLiving(s);
+    return g;
   }
 
   update(dt: number, ctx: EntityContext): void {
@@ -64,3 +74,5 @@ export class Seagull extends LivingEntity {
     this.vz = -Math.cos(this.yaw) * speed;
   }
 }
+
+defineEntityType('seagull', (s, sim) => Seagull.from(s, sim));

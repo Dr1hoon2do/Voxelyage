@@ -177,7 +177,7 @@ export class GameGuest {
     p.mass = CONFIG.player.bodyMass + (inv ? inv.totalMass() : 0);
     for (const sh of sim.ships) sh.pinned = true;
     const w = sim.wind();
-    sim.physics.step(sim.ships, TICK_DT, { world: sim.world, windX: w.x, windZ: w.z, windSpeed: sim.windSpeed() }, sim, [{ p, input: sim.vitals.filterInput(p, input) }]);
+    sim.physics.step(sim.ships, TICK_DT, { world: sim.world, windX: w.x, windZ: w.z, windSpeed: sim.windSpeed() }, sim, [{ p, input: sim.vitals.filterInput(p, input) }], [], [], sim.entityPoses());
   }
 
   /** 호스트가 처리한 입력 번호의 위치와 내 예측을 비교해 어긋난 만큼 맞춘다 */
@@ -260,6 +260,8 @@ export class GameGuest {
       [ship.vx, ship.vy, ship.vz] = ns.v as [number, number, number];
       [ship.wx, ship.wy, ship.wz] = ns.w as [number, number, number];
       ship.steer = ns.steer;
+      ship.oarCmd.set(ns.oc.slice(0, ship.oarCmd.length));
+      ship.wheelSpin.set(ns.ws.slice(0, ship.wheelSpin.length));
       for (const sg of ns.sg) {
         const g = ship.sailGroupAt(sg.c[0], sg.c[1], sg.c[2]);
         if (g) {
@@ -284,7 +286,7 @@ export class GameGuest {
     // 엔티티: 호스트는 가까운 것 중 바뀐 것만 보내므로, 받은 것을 모아 둔 목록에 합쳐서 세계를 다시 맞춘다
     for (const id of m.entGone) this.entCache.delete(id);
     for (const e of m.entities) this.entCache.set(e.id, e);
-    sim.entities.restore([...this.entCache.values()], m.nextEntityId);
+    sim.entities.restoreNet([...this.entCache.values()], m.nextEntityId);
     sim.drops = m.drops.map((d) => ({ ...d, vx: 0, vy: 0, vz: 0, ship: 0 }));
     sim.anchorSystem.restore(m.anchors);
     if (m.items) sim.items.restore(m.items);
@@ -294,6 +296,9 @@ export class GameGuest {
       sim.inventories.set(this.playerId, inv);
     }
     if (m.states) sim.blockStates.restoreWorld(m.states);
+    if (m.cannons) sim.combat.setLoadedCannons(m.cannons);
+    if (m.weather !== undefined) sim.weatherOverride = m.weather;
+    if (m.orders?.length) sim.crew.apply(m.orders);
     for (const ss of m.shipStates ?? []) sim.ships.find((sh) => sh.id === ss.id)?.applyStates(ss.states);
     for (const f of m.fx) sim.effects.push(f.kind, f.x, f.y, f.z, f.size);
     if (m.notes.length) this.onNotes?.(m.notes);

@@ -9,7 +9,8 @@
 import { BLOCK_SOLID, Block } from '../world/blocks';
 import { SEA_LEVEL } from '../core/constants';
 import { ITEMS } from '../gameplay/items';
-import { Entity, type EntityContext } from './entity';
+import { Entity, type EntityContext, type EntitySnapshot } from './entity';
+import { defineEntityType } from './entityRegistry';
 import type { Fish } from './fish';
 
 export type BobberState = 'flying' | 'waiting' | 'bite';
@@ -52,6 +53,19 @@ export class FishingBobber extends Entity {
     this.persistent = false;
     this.solid = false;
     this.pickable = false;
+  }
+
+  snapshot(): EntitySnapshot {
+    return { ...super.snapshot(), owner: this.owner, state: this.state, splashes: this.splashes, biteAt: this.biteAt };
+  }
+
+  /** 접속자 화면용: 호스트가 보낸 모습으로 되살린다 */
+  static from(s: EntitySnapshot): FishingBobber {
+    const b = new FishingBobber(s.id, Number(s.owner ?? 0), s.x, s.y, s.z, 0, 0, 0, Number(s.biteAt ?? 0));
+    b.state = (s.state as BobberState) ?? 'flying';
+    b.splashes = Number(s.splashes ?? 0);
+    b.yaw = s.yaw;
+    return b;
   }
 
   update(dt: number, ctx: EntityContext): void {
@@ -117,3 +131,5 @@ export class FishingBobber extends Entity {
     }
   }
 }
+
+defineEntityType('bobber', (s) => FishingBobber.from(s));

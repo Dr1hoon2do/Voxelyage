@@ -8,7 +8,8 @@ import { SEA_LEVEL } from '../core/constants';
 import { hash2 } from '../core/noise';
 import { Item } from '../gameplay/content/itemIds';
 import type { Sim } from '../sim';
-import type { EntityContext } from './entity';
+import type { EntityContext, EntitySnapshot } from './entity';
+import { defineEntityType } from './entityRegistry';
 import { LivingEntity } from './livingEntity';
 
 const wrap = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));
@@ -48,6 +49,19 @@ export class Fish extends LivingEntity {
 
   private water(sim: Sim, x: number, y: number, z: number): boolean {
     return sim.world.getBlock(Math.floor(x), Math.floor(y), Math.floor(z)) === Block.Water;
+  }
+
+  snapshot(): EntitySnapshot {
+    return { ...super.snapshot(), school: this.school, lure: this.lure };
+  }
+
+  /** 접속자 화면용: 호스트가 보낸 모습으로 되살린다 (행동은 호스트가 한다) */
+  static from(s: EntitySnapshot, sim: Sim): Fish {
+    const f = new Fish(s.id, s.x, s.y, s.z, Number(s.school ?? 0), sim.seed);
+    f.yaw = s.yaw;
+    f.lure = Number(s.lure ?? 0);
+    f.restoreLiving(s);
+    return f;
   }
 
   update(dt: number, ctx: EntityContext): void {
@@ -109,3 +123,5 @@ export class Fish extends LivingEntity {
     this.vz = -Math.cos(this.heading) * speed;
   }
 }
+
+defineEntityType('fish', (s, sim) => Fish.from(s, sim));

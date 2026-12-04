@@ -316,6 +316,18 @@ export class CrewSystem {
     return [...this.orders].map(([ship, o]) => ({ ship, sails: o.sails, rowing: o.rowing, goto: o.goto, team: o.team, fire: o.fire }));
   }
 
+  /** 접속자: 호스트가 보낸 지침을 그 배에만 덮어쓴다 */
+  apply(list: readonly OrdersSnapshot[]): void {
+    for (const s of list) {
+      const o = this.ordersOf(s.ship);
+      o.sails = s.sails;
+      o.rowing = s.rowing;
+      o.goto = s.goto;
+      o.team = s.team ?? 'player';
+      o.fire = !!s.fire;
+    }
+  }
+
   restore(list: OrdersSnapshot[] | undefined): void {
     this.orders.clear();
     for (const s of list ?? []) {

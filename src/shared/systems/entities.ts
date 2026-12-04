@@ -76,6 +76,30 @@ export class EntitySystem {
     return { entities: this.list.filter((e) => e.persistent).map((e) => e.snapshot()), nextId: this.nextId };
   }
 
+  /**
+   * 접속자에게 보낼 모습: 저장하지 않는 엔티티(동물, 물고기, 발사체 …)도 모두 포함하고, 몸짓에 필요한 움직임 값을 더한다.
+   */
+  netSnapshot(e: Entity): EntitySnapshot {
+    return { ...e.snapshot(), vx: e.vx, vy: e.vy, vz: e.vz, speed: e.speed, headYaw: e.headYaw, action: e.action };
+  }
+
+  /** 호스트가 보낸 모습들로 세계의 엔티티를 다시 만든다 (접속자용) */
+  restoreNet(entities: EntitySnapshot[], nextId: number): void {
+    this.list = [];
+    for (const s of entities) {
+      const e = restoreEntity(s, this.sim);
+      if (!e) continue;
+      e.vx = Number(s.vx ?? 0);
+      e.vy = Number(s.vy ?? 0);
+      e.vz = Number(s.vz ?? 0);
+      e.speed = Number(s.speed ?? 0);
+      e.headYaw = Number(s.headYaw ?? 0);
+      e.action = String(s.action ?? 'none');
+      this.list.push(e);
+    }
+    this.nextId = nextId;
+  }
+
   restore(entities: EntitySnapshot[] | undefined, nextId: number | undefined): void {
     this.list = [];
     for (const s of entities ?? []) {
