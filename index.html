@@ -87,8 +87,8 @@
       .btn:disabled { opacity: .4; cursor: default; }
       #netCode { font: 700 44px/1.2 monospace; letter-spacing: .25em; text-align: center; color: var(--accent); user-select: text; -webkit-user-select: text; min-height: 1.2em; }
       #netRoom { text-transform: uppercase; letter-spacing: .2em; }
-      #scrNet > div { display: flex; flex-direction: column; gap: 8px; } #scrNet > div[hidden] { display: none; }
-      #netMsg { color: var(--mist); min-height: 1.4em; }
+      #scrNet > div, #netGuest { display: flex; flex-direction: column; gap: 8px; } #scrNet > div[hidden] { display: none; }
+      #netMsg, #joinMsg { color: var(--mist); min-height: 1.4em; }
       #worldList { display: flex; flex-direction: column; gap: 6px; max-height: 52vh; overflow-y: auto; touch-action: pan-y; }
       .wrow { display: flex; align-items: center; gap: 8px; padding: 8px 10px; background: var(--panel); border: 1px solid var(--line); }
       .wrow .wmain { flex: 1; min-width: 0; cursor: pointer; display: flex; flex-direction: column; gap: 2px; }
@@ -323,10 +323,7 @@
           <h1>Voxel<em>yage</em></h1>
           <p>블록으로 배를 짓고, 섬과 섬 사이 바다를 항해하세요. 배는 하나의 물체처럼 물에 뜨고, 바람을 받아 나아갑니다.</p>
           <div class="stack">
-            <button class="btn" id="btnContinue" type="button">이어서 항해하기</button>
-            <button class="btn" id="btnWorlds" type="button">세계 목록</button>
-            <button class="btn" id="btnNew" type="button">새 세계</button>
-            <button class="btn" id="btnJoin" type="button">친구 방 접속</button>
+            <button class="btn" id="btnPlay" type="button">게임 플레이</button>
             <button class="btn ghost" id="btnHow" type="button">조작법</button>
             <button class="btn ghost" id="btnSettings" type="button">설정</button>
           </div>
@@ -337,6 +334,17 @@
           <div id="worldList"></div>
           <div class="stack">
             <button class="btn" id="btnWorldNew" type="button">새 세계</button>
+          </div>
+          <h2>친구 방 접속</h2>
+          <div id="netGuest">
+            <label class="field" for="netRoom"><span>방 코드</span><input id="netRoom" type="text" maxlength="8" autocomplete="off" autocapitalize="characters" spellcheck="false" /></label>
+            <label class="field" for="netNick"><span>닉네임</span><input id="netNick" type="text" maxlength="16" autocomplete="off" /></label>
+            <label class="field" for="netPass"><span>비밀번호</span><input id="netPass" type="password" autocomplete="off" /></label>
+            <button class="btn" id="btnNetJoin" type="button">접속</button>
+            <button class="btn" id="btnNetEnter" type="button" hidden>입장</button>
+          </div>
+          <div id="joinMsg"></div>
+          <div class="stack">
             <button class="btn ghost" id="btnWorldsBack" type="button">뒤로</button>
           </div>
         </div>
@@ -397,13 +405,6 @@
             <div id="netCode"></div>
             <button class="mini" id="btnNetCopyCode" type="button">복사</button>
             <div id="netOnline"></div>
-          </div>
-          <div id="netGuest" hidden>
-            <label class="field" for="netRoom"><span>방 코드</span><input id="netRoom" type="text" maxlength="8" autocomplete="off" autocapitalize="characters" spellcheck="false" /></label>
-            <label class="field" for="netNick"><span>닉네임</span><input id="netNick" type="text" maxlength="16" autocomplete="off" /></label>
-            <label class="field" for="netPass"><span>비밀번호</span><input id="netPass" type="password" autocomplete="off" /></label>
-            <button class="btn" id="btnNetJoin" type="button">접속</button>
-            <button class="btn" id="btnNetEnter" type="button" hidden>입장</button>
           </div>
           <div id="netMsg"></div>
           <div class="stack"><button class="btn ghost" id="btnNetBack" type="button">돌아가기</button></div>

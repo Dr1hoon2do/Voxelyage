@@ -107,8 +107,7 @@ export class Game implements InputHost {
   /** 멀티플레이: 방장(내 세계에 친구를 받는다) 또는 접속자(남의 세계에 들어간다) */
   private host: GameHost | null = null;
   private guest: GameGuest | null = null;
-  private netBack: 'scrTitle' | 'scrPause' = 'scrTitle';
-  /** 방장이 열어 둔 방 (친구가 5글자 코드로 붙는다) */
+    /** 방장이 열어 둔 방 (친구가 5글자 코드로 붙는다) */
   private room: Room | null = null;
   private atmosphere: Atmosphere | null = null;
   private gotoMarker: GotoMarker | null = null;
@@ -547,14 +546,12 @@ export class Game implements InputHost {
   /* ---------------- 메뉴 ---------------- */
   private wireMenu(): void {
     const on = (id: string, f: () => void) => $(id).addEventListener('click', f);
-    on('btnContinue', () => void this.continueGame(this.worlds[0]?.id));
-    on('btnWorlds', () => this.showWorlds());
+    on('btnPlay', () => this.showWorlds());
     on('btnWorldsBack', () => this.screens.show('scrTitle'));
     on('btnWorldNew', () => this.openNew());
-    on('btnNew', () => this.openNew());
     on('btnHow', () => this.screens.show('scrHow'));
     on('btnHowBack', () => this.screens.show('scrTitle'));
-    on('btnNewBack', () => this.screens.show(this.worlds.length ? 'scrWorlds' : 'scrTitle'));
+    on('btnNewBack', () => this.screens.show('scrWorlds'));
     on('btnNewGo', () => void this.newGame(($('inName') as HTMLInputElement).value.trim(), seedFromText(($('inSeed') as HTMLInputElement).value), this.newMode === 'creative', { maxPlayers: this.newMax, pvp: this.newPvp }));
     const pick = (row: string, key: string, set: (v: number) => void) =>
       $(row).addEventListener('click', (e) => {
@@ -584,6 +581,9 @@ export class Game implements InputHost {
   }
 
   /* ---------------- 멀티플레이 화면 ---------------- */
+  /** 친구 방 접속 칸을 처음 상태로 되돌린다 (wireNet 이 채운다) */
+  private resetJoin: () => void = () => undefined;
+
   private nickname(): string {
     try {
       return localStorage.getItem('vox.nick') || '방장';
@@ -595,23 +595,22 @@ export class Game implements InputHost {
   private wireNet(on: (id: string, f: () => void) => void): void {
     const val = (id: string) => ($(id) as HTMLInputElement).value;
     const set = (id: string, v: string) => (($(id) as HTMLInputElement).value = v);
-    const msg = (t: string) => ($('netMsg').textContent = t);
-    const open = (mode: 'host' | 'guest', back: 'scrTitle' | 'scrPause') => {
-      this.netBack = back;
-      $('netTitle').textContent = mode === 'host' ? '친구 초대' : '친구 방 접속';
-      $('netHost').hidden = mode !== 'host';
-      $('netGuest').hidden = mode !== 'guest';
+    const msg = (t: string) => ($('joinMsg').textContent = t);
+    const hostMsg = (t: string) => ($('netMsg').textContent = t);
+    this.resetJoin = () => {
       msg('');
       $('btnNetEnter').hidden = true;
-      if (mode === 'guest') set('netNick', this.nickname() === '방장' ? '' : this.nickname());
-      this.screens.show('scrNet');
-      if (mode === 'host') void this.ensureRoom(msg);
-      this.refreshOnline();
+      set('netNick', this.nickname() === '방장' ? '' : this.nickname());
     };
-    on('btnJoin', () => open('guest', 'scrTitle'));
-    on('btnHostMenu', () => open('host', 'scrPause'));
-    on('btnNetBack', () => this.screens.show(this.netBack));
-    on('btnNetCopyCode', () => void navigator.clipboard?.writeText($('netCode').textContent ?? '').then(() => msg('복사했다'), () => msg('복사하지 못했다')));
+    on('btnHostMenu', () => {
+      $('netTitle').textContent = '친구 초대';
+      hostMsg('');
+      this.screens.show('scrNet');
+      void this.ensureRoom(hostMsg);
+      this.refreshOnline();
+    });
+    on('btnNetBack', () => this.screens.show('scrPause'));
+    on('btnNetCopyCode', () => void navigator.clipboard?.writeText($('netCode').textContent ?? '').then(() => hostMsg('복사했다'), () => hostMsg('복사하지 못했다')));
 
     // 접속자: 방 코드로 붙어 방 소개를 보고 입장한다 (이 서버에 저장된 계정이 있으면 그걸로)
     let room: { info: RoomInfo; join(o: JoinOptions): Promise<GameGuest> } | null = null;
@@ -708,11 +707,6 @@ export class Game implements InputHost {
   private async boot(): Promise<void> {
     await initPhysics(); // 물리 엔진(WASM) 준비
     this.worlds = await this.store.list();
-    const last = this.worlds[0];
-    const cont = $('btnContinue') as HTMLButtonElement;
-    cont.hidden = !last;
-    if (last) cont.textContent = `이어서 하기: ${last.name}`;
-    ($('btnWorlds') as HTMLButtonElement).hidden = !this.worlds.length;
     this.screens.show('scrTitle');
   }
 
@@ -724,6 +718,7 @@ export class Game implements InputHost {
 
   /* ---------------- 세계 목록 ---------------- */
   private showWorlds(): void {
+    this.resetJoin();
     this.renderWorlds();
     this.screens.show('scrWorlds');
   }
@@ -768,8 +763,7 @@ export class Game implements InputHost {
         }
         void this.store.remove(w.id).then(async () => {
           this.worlds = await this.store.list();
-          if (!this.worlds.length) await this.boot();
-          else this.renderWorlds();
+          this.renderWorlds();
         });
       });
       row.append(main, ren, del);
