@@ -29,7 +29,9 @@ interface Session {
   salt: string;
   account: Account | null;
   isNew: boolean;
-  queue: PlayerInput[];
+  queue: { input: PlayerInput; yaw: number; pitch: number; seq: number }[];
+  /** 이번 틱에 처리한 입력 번호 (되풀이한 틱이면 -1) */
+  acked: number;
   last: PlayerInput;
   look: { yaw: number; pitch: number };
   knownShips: Set<number>;
@@ -111,7 +113,7 @@ export class GameHost {
 
   /** 접속자 한 명을 받는다 */
   accept(link: Link): void {
-    const s: Session = { link, nick: '', stage: 'hello', nonce: '', salt: '', account: null, isNew: false, queue: [], last: emptyInput(), look: { yaw: 0, pitch: 0 }, knownShips: new Set(), invJson: '', statesJson: '', shipStatesJson: new Map(), idle: 0 };
+    const s: Session = { link, nick: '', stage: 'hello', nonce: '', salt: '', account: null, isNew: false, queue: [], acked: -1, last: emptyInput(), look: { yaw: 0, pitch: 0 }, knownShips: new Set(), invJson: '', statesJson: '', shipStatesJson: new Map(), idle: 0 };
     this.sessions.add(s);
     this.send(s, { t: 'info', world: this.worldId, name: this.worldName, rules: this.rules });
     link.onMessage = (text) => {
@@ -208,9 +210,8 @@ export class GameHost {
     }
     if (s.stage !== 'play') return;
     if (m.t === 'input') {
-      s.queue.push(m.input);
+      s.queue.push({ input: m.input, yaw: m.yaw, pitch: m.pitch, seq: m.seq });
       if (s.queue.length > MAX_QUEUE) s.queue.shift();
-      s.look = { yaw: m.yaw, pitch: m.pitch };
       return;
     }
     if (m.t === 'cmd') {
@@ -232,14 +233,16 @@ export class GameHost {
         inputs.push(local?.get(p.id) ?? emptyInput()); // 방장 자신의 입력은 화면이 직접 넘긴다
         continue;
       }
-      p.yaw = s.look.yaw;
-      p.pitch = s.look.pitch;
       const next = s.queue.shift();
+      s.acked = next ? next.seq : -1;
       if (next) {
-        s.last = next;
+        s.look = { yaw: next.yaw, pitch: next.pitch };
+        s.last = next.input;
         s.idle = 0;
       } else if (++s.idle > IDLE_TICKS) s.last = emptyInput(); // 한참 입력이 없으면(탭이 멈추거나 끊김) 서 있게 한다
       else s.last = { ...s.last, toggleFly: false, dismount: false }; // 한 번만 먹는 입력은 되풀이하지 않는다
+      p.yaw = s.look.yaw;
+      p.pitch = s.look.pitch;
       inputs.push(s.last);
     }
     this.sim.tick(TICK_DT, inputs);
@@ -298,7 +301,7 @@ export class GameHost {
       for (const sh of shipsFull) s.knownShips.add(sh.id);
       const live = new Set(sim.ships.map((sh) => sh.id));
       for (const id of s.knownShips) if (!live.has(id)) s.knownShips.delete(id);
-      const msg: StateMsg = { ...base, shipsFull, fx, notes: notes.filter((n) => n.player === 0 || n.player === pid) };
+      const msg: StateMsg = { ...base, ack: s.acked, shipsFull, fx, notes: notes.filter((n) => n.player === 0 || n.player === pid) };
       if (worldStatesJson !== s.statesJson) {
         s.statesJson = worldStatesJson;
         msg.states = worldStates;

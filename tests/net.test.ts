@@ -101,7 +101,30 @@ describe('멀티플레이: 상태 동기화', () => {
     await pump(host, 2);
     const hostP = sim.players.find((p) => p.id === g.playerId)!;
     expect(Math.abs(hostP.z - z0)).toBeGreaterThan(0.5);
-    expect(g.me.z).toBeCloseTo(hostP.z, 5);
+    // 접속자는 자기 이동을 먼저 계산하므로 호스트보다 앞서 있되, 호스트 결과와 크게 어긋나지 않는다
+    expect(g.predicting).toBe(true);
+    expect(Math.abs(g.me.z - hostP.z)).toBeLessThan(1.5);
+  });
+
+  it('예측: 입력을 보내자마자 접속자 화면이 먼저 움직이고, 호스트와 오래 어긋나지 않는다', async () => {
+    const { sim, host } = room();
+    const g = await join(host, '철수');
+    await pump(host, 30); // 땅에 선다
+    const z0 = g.me.z;
+    g.sendInput({ ...emptyInput(), moveZ: 1 }, 0, 0);
+    expect(g.me.z).not.toBe(z0); // 호스트를 거치지 않고 이미 움직였다
+    for (let i = 0; i < 90; i++) {
+      g.sendInput({ ...emptyInput(), moveZ: 1 }, 0, 0);
+      await pump(host);
+    }
+    for (let i = 0; i < 30; i++) {
+      g.sendInput(emptyInput(), 0, 0);
+      await pump(host);
+    }
+    await pump(host, 5);
+    const hostP = sim.players.find((p) => p.id === g.playerId)!;
+    expect(Math.abs(g.me.z - hostP.z)).toBeLessThan(0.3);
+    expect(Math.abs(g.me.x - hostP.x)).toBeLessThan(0.3);
   });
 
   it('두 접속자가 서로를 본다', async () => {

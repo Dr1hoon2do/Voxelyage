@@ -26,7 +26,8 @@ export type ClientMsg =
   | { t: 'hello'; net: number; build: string; nick: string }
   /** verifier 는 새 계정일 때만 (비밀번호로 만든 검증값) */
   | { t: 'auth'; proof: string; verifier?: string }
-  | { t: 'input'; input: PlayerInput; yaw: number; pitch: number }
+  /** seq: 접속자가 매기는 입력 번호. 호스트가 처리한 마지막 번호를 상태에 실어 돌려준다 */
+  | { t: 'input'; input: PlayerInput; yaw: number; pitch: number; seq: number }
   | { t: 'cmd'; id: number; cmd: ClientCommand };
 
 /* ---------- 호스트 → 접속자 ---------- */
@@ -61,6 +62,8 @@ export interface StateMsg {
   /** 내 인벤토리와 개별 아이템 (바뀌었을 때만) */
   inv?: ReturnType<Inventory['snapshot']>;
   items?: ItemInstanceSnapshot[];
+  /** 호스트가 이번에 실제로 처리한 내 마지막 입력 번호 (입력이 비어 되풀이한 틱이면 -1) */
+  ack: number;
   notes: SimNote[];
   /** 순간 효과(폭발, 총구 불꽃, 타격 …) */
   fx: SimFx[];

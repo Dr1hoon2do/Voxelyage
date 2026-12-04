@@ -2,8 +2,12 @@
  * GameGuest — 접속하는 쪽. 호스트가 보낸 상태로 "복제 세계"(Sim)를 맞춰 두고, 화면은 이 복제 세계를 그린다.
  * 복제 세계는 틱을 돌리지 않는다: 위치와 배, 엔티티, 바뀐 블록은 호스트가 보낸 대로 덮어쓴다.
  * 입력과 명령은 호스트로 보낸다.
+ * 내 이동은 이 화면이 먼저 계산한다(예측): 같은 플레이어 물리를 복제 세계에서 직접 돌리고, 호스트가 처리한 결과와 비교해 조금씩 맞춘다.
+ * 배 위에 있거나 조타·돛줄·노·수레를 잡았거나 죽었을 때는 예측하지 않고 호스트가 준 위치를 보간해 쓴다.
  * 상태는 일정한 간격으로 오므로, 화면은 받은 상태를 그대로 쓰지 않고 조금 지난 시각의 모습을 두 상태 사이에서 보간해 그린다 (present).
  */
+import { CONFIG } from '../core/config';
+import { TICK_DT } from '../core/constants';
 import { Sim } from '../sim';
 import { Inventory } from '../gameplay/items';
 import { Ship } from '../ships/ship';
@@ -50,6 +54,10 @@ interface Pose {
 /** 화면은 이만큼(ms) 지난 모습을 그린다: 상태 간격(약 33ms)보다 조금 길어야 늦게 온 상태에도 끊기지 않는다 */
 const RENDER_DELAY = 90;
 const MAX_POSES = 8;
+/** 예측과 호스트 결과가 이만큼(m) 넘게 어긋나면 한 번에 맞추고, 그 안이면 조금씩 맞춘다 */
+const SNAP_DIST = 2.5;
+const NUDGE = 0.2;
+const HIST = 180;
 
 export class GameGuest {
   /** 복제 세계 */
@@ -68,6 +76,11 @@ export class GameGuest {
   /** 이 서버에서 쓴 비밀번호 검증값 (다음 접속 때 비밀번호 대신 쓰도록 저장한다) */
   verifier = '';
   private readonly poses: Pose[] = [];
+  private seq = 0;
+  /** 보낸 입력 번호별로, 그 입력까지 계산한 내 예측 위치 */
+  private readonly hist: { seq: number; x: number; y: number; z: number }[] = [];
+  /** 지금 내 이동을 이 화면에서 먼저 계산하고 있는가 (화면이 카메라를 틱 보간으로 그릴지 정한다) */
+  predicting = false;
   private nextCmd = 1;
   private readonly waiting = new Map<number, (r: CommandResult) => void>();
 
@@ -133,7 +146,54 @@ export class GameGuest {
 
   /** 이번 틱의 입력과 시선을 보낸다 */
   sendInput(input: PlayerInput, yaw: number, pitch: number): void {
-    this.link.send(encode({ t: 'input', input, yaw, pitch } satisfies ClientMsg));
+    const seq = ++this.seq;
+    this.predicting = this.canPredict();
+    if (this.predicting) {
+      this.stepLocal(input);
+      const me = this.me;
+      this.hist.push({ seq, x: me.x, y: me.y, z: me.z });
+      if (this.hist.length > HIST) this.hist.shift();
+    } else this.hist.length = 0;
+    this.link.send(encode({ t: 'input', input, yaw, pitch, seq } satisfies ClientMsg));
+  }
+
+  private canPredict(): boolean {
+    const p = this.me;
+    return !p.dead && !p.mounted && !p.rope && !p.oar && !p.cart && !p.groundShip;
+  }
+
+  /** 복제 세계의 물리를 내 플레이어 하나만 한 틱 돌린다 (배는 호스트가 준 자세에 고정된 발판으로 둔다) */
+  private stepLocal(input: PlayerInput): void {
+    const sim = this.sim, p = this.me;
+    p.px = p.x;
+    p.py = p.y;
+    p.pz = p.z;
+    const inv = sim.inventories.get(p.id);
+    p.speedMul = (inv ? inv.speedMul() : 1) * sim.thirst.debuffMul(p);
+    p.jumpMul = inv ? inv.jumpMul() : 1;
+    p.mass = CONFIG.player.bodyMass + (inv ? inv.totalMass() : 0);
+    for (const sh of sim.ships) sh.pinned = true;
+    const w = sim.wind();
+    sim.physics.step(sim.ships, TICK_DT, { world: sim.world, windX: w.x, windZ: w.z, windSpeed: sim.windSpeed() }, sim, [{ p, input: sim.vitals.filterInput(p, input) }]);
+  }
+
+  /** 호스트가 처리한 입력 번호의 위치와 내 예측을 비교해 어긋난 만큼 맞춘다 */
+  private reconcile(ack: number, host: PlayerState): void {
+    const i = this.hist.findIndex((h) => h.seq === ack);
+    if (i < 0) return;
+    const h = this.hist[i];
+    this.hist.splice(0, i);
+    const ex = host.x - h.x, ey = host.y - h.y, ez = host.z - h.z;
+    const dist = Math.hypot(ex, ey, ez);
+    if (dist < 0.01) return;
+    const f = dist > SNAP_DIST ? 1 : NUDGE;
+    const cx = ex * f, cy = ey * f, cz = ez * f;
+    this.sim.physics.players.shift(this.me, cx, cy, cz);
+    for (const e of this.hist) {
+      e.x += cx;
+      e.y += cy;
+      e.z += cz;
+    }
   }
 
   /** 명령 하나를 보내고 결과를 기다린다 */
@@ -166,11 +226,16 @@ export class GameGuest {
       if (!cur) sim.players.push({ ...np });
       else if (cur.id === this.playerId) {
         // 시선은 내 화면이 정한다: 호스트가 돌려준 (조금 전의) 시선으로 덮으면 화면이 뒤로 끌린다
-        const { yaw, pitch } = cur;
-        Object.assign(cur, np);
-        cur.yaw = yaw;
-        cur.pitch = pitch;
+        // 예측 중에는 이동 관련 값도 내 화면이 정한다 (호스트 결과와의 차이는 아래에서 조금씩 맞춘다)
+        const keep = this.predicting
+          ? { x: cur.x, y: cur.y, z: cur.z, px: cur.px, py: cur.py, pz: cur.pz, vx: cur.vx, vy: cur.vy, vz: cur.vz, onGround: cur.onGround, inWater: cur.inWater, headUnder: cur.headUnder, groundShip: cur.groundShip, wetT: cur.wetT, fly: cur.fly, yaw: cur.yaw, pitch: cur.pitch }
+          : { yaw: cur.yaw, pitch: cur.pitch };
+        Object.assign(cur, np, keep);
       } else Object.assign(cur, np);
+    }
+    if (this.predicting && m.ack >= 0) {
+      const host = m.players.find((q) => q.id === this.playerId);
+      if (host) this.reconcile(m.ack, host);
     }
     this.me = sim.players.find((p) => p.id === this.playerId) ?? this.me;
     this.names = new Map(Object.entries(m.names).map(([k, v]) => [Number(k), v]));
@@ -226,13 +291,13 @@ export class GameGuest {
     for (const ss of m.shipStates ?? []) sim.ships.find((sh) => sh.id === ss.id)?.applyStates(ss.states);
     for (const f of m.fx) sim.effects.push(f.kind, f.x, f.y, f.z, f.size);
     if (m.notes.length) this.onNotes?.(m.notes);
-    this.recordPose();
+    this.recordPose(m.players);
   }
 
-  private recordPose(): void {
+  private recordPose(players: readonly PlayerState[]): void {
     const sim = this.sim;
     const pose: Pose = { t: performance.now(), players: new Map(), ships: new Map(), ents: new Map() };
-    for (const p of sim.players) pose.players.set(p.id, [p.x, p.y, p.z]);
+    for (const p of players) pose.players.set(p.id, [p.x, p.y, p.z]);
     for (const sh of sim.ships) pose.ships.set(sh.id, { p: [sh.x, sh.y, sh.z], q: [sh.q.x, sh.q.y, sh.q.z, sh.q.w] });
     for (const e of sim.entities.list) pose.ents.set(e.id, [e.x, e.y, e.z]);
     this.poses.push(pose);
@@ -253,6 +318,7 @@ export class GameGuest {
     const near = (f: readonly number[], t: readonly number[]) => Math.hypot(f[0] - t[0], f[1] - t[1], f[2] - t[2]) < 8;
     const sim = this.sim;
     for (const p of sim.players) {
+      if (p.id === this.playerId && this.predicting) continue; // 내 몸은 이 화면이 직접 움직이는 중
       const pa = a.players.get(p.id), pb = b.players.get(p.id);
       if (!pb) continue;
       const f = pa && near(pa, pb) ? pa : pb;

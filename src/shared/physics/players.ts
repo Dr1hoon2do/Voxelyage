@@ -117,6 +117,18 @@ export class PlayerController {
 
   constructor(private readonly core: PhysicsCore) {}
 
+  /** 속도를 유지한 채 위치만 조금 옮긴다 (접속자 쪽 예측을 호스트 값에 맞추는 보정) */
+  shift(p: PlayerState, dx: number, dy: number, dz: number): void {
+    p.x += dx;
+    p.y += dy;
+    p.z += dz;
+    const rec = this.recs.get(p);
+    if (!rec) return;
+    const t = rec.body.translation();
+    rec.body.setTranslation({ x: t.x + dx, y: t.y + dy, z: t.z + dz }, true);
+    rec.last = [p.x, p.y, p.z];
+  }
+
   recOf(p: PlayerState): PlayerRec | undefined {
     return this.recs.get(p);
   }

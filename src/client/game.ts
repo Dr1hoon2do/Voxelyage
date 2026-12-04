@@ -1030,9 +1030,10 @@ export class Game implements InputHost {
     if (this.guest) {
       // 접속자: 복제 세계는 틱을 돌리지 않으므로, 받은 상태를 시간에 맞춰 보간한 모습으로 그린다
       this.guest.present(performance.now());
-      ex = p.x;
-      ey = p.y + CONFIG.player.eye;
-      ez = p.z;
+      const a = this.guest.predicting && playing ? alpha : 1; // 내 이동을 직접 계산하는 중이면 호스트처럼 틱 사이를 보간한다
+      ex = p.px + (p.x - p.px) * a;
+      ey = p.py + (p.y - p.py) * a + CONFIG.player.eye;
+      ez = p.pz + (p.z - p.pz) * a;
     } else {
       ex = p.px + (p.x - p.px) * alpha;
       ey = p.py + (p.y - p.py) * alpha + CONFIG.player.eye;
