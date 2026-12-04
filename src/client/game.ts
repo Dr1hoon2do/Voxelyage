@@ -122,7 +122,6 @@ export class Game implements InputHost {
   private target: Target | null = null;
   private drinkAcc = 0;
   /** 접속자 카메라의 부드러운 위치 */
-  private guestView: { x: number; y: number; z: number } | null = null;
   /** 지금 하는 세계의 저장 칸 (접속자는 없다) */
   private worldId: string | null = null;
   private worlds: WorldInfo[] = [];
@@ -813,7 +812,6 @@ export class Game implements InputHost {
     this.teardown();
     this.guest = guest ?? null;
     if (guest) this.worldId = null;
-    this.guestView = null;
     this.swing.remote = guest ? (c) => void guest.command(c) : null;
     if (guest) guest.onNotes = (notes) => { for (const n of notes) this.hud.toast(n.text, n.kind === 'bad' ? 'warn' : n.kind); };
     if (!guest) {
@@ -1030,18 +1028,11 @@ export class Game implements InputHost {
     // 카메라 (보간)
     let ex: number, ey: number, ez: number;
     if (this.guest) {
-      // 접속자: 호스트가 보낸 위치는 몇 틱마다 한 번 오므로, 카메라는 그 위치를 부드럽게 따라간다 (멀어지면 바로 맞춘다)
-      const g = this.guestView;
-      if (!g || Math.hypot(p.x - g.x, p.y - g.y, p.z - g.z) > 4) this.guestView = { x: p.x, y: p.y, z: p.z };
-      else {
-        const k = 1 - Math.exp(-dt * 22);
-        g.x += (p.x - g.x) * k;
-        g.y += (p.y - g.y) * k;
-        g.z += (p.z - g.z) * k;
-      }
-      ex = this.guestView!.x;
-      ey = this.guestView!.y + CONFIG.player.eye;
-      ez = this.guestView!.z;
+      // 접속자: 복제 세계는 틱을 돌리지 않으므로, 받은 상태를 시간에 맞춰 보간한 모습으로 그린다
+      this.guest.present(performance.now());
+      ex = p.x;
+      ey = p.y + CONFIG.player.eye;
+      ez = p.z;
     } else {
       ex = p.px + (p.x - p.px) * alpha;
       ey = p.py + (p.y - p.py) * alpha + CONFIG.player.eye;

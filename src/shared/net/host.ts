@@ -78,7 +78,7 @@ export class GameHost {
     this.worldId = opts.worldId ?? '';
     this.worldName = opts.worldName ?? '';
     this.rules = opts.rules ?? { maxPlayers: 4, pvp: false };
-    this.sendEvery = opts.sendEvery ?? 3;
+    this.sendEvery = opts.sendEvery ?? 2;
     for (const a of opts.accounts ?? []) this.accounts.set(a.nick, a);
     sim.world.watchers.push((x, y, z, id) => this.pendingBlocks.push({ s: 0, x, y, z, id }));
     sim.effects.watchers.push((f) => this.pendingFx.push(f));

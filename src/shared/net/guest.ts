@@ -2,6 +2,7 @@
  * GameGuest — 접속하는 쪽. 호스트가 보낸 상태로 "복제 세계"(Sim)를 맞춰 두고, 화면은 이 복제 세계를 그린다.
  * 복제 세계는 틱을 돌리지 않는다: 위치와 배, 엔티티, 바뀐 블록은 호스트가 보낸 대로 덮어쓴다.
  * 입력과 명령은 호스트로 보낸다.
+ * 상태는 일정한 간격으로 오므로, 화면은 받은 상태를 그대로 쓰지 않고 조금 지난 시각의 모습을 두 상태 사이에서 보간해 그린다 (present).
  */
 import { Sim } from '../sim';
 import { Inventory } from '../gameplay/items';
@@ -38,6 +39,18 @@ export interface RoomInfo {
   rules: RoomRules;
 }
 
+/** 한 번 받은 상태에서 움직이는 것들의 자세 */
+interface Pose {
+  t: number;
+  players: Map<number, [number, number, number]>;
+  ships: Map<number, { p: [number, number, number]; q: [number, number, number, number] }>;
+  ents: Map<number, [number, number, number]>;
+}
+
+/** 화면은 이만큼(ms) 지난 모습을 그린다: 상태 간격(약 33ms)보다 조금 길어야 늦게 온 상태에도 끊기지 않는다 */
+const RENDER_DELAY = 90;
+const MAX_POSES = 8;
+
 export class GameGuest {
   /** 복제 세계 */
   readonly sim: Sim;
@@ -54,6 +67,7 @@ export class GameGuest {
   lastTick = 0;
   /** 이 서버에서 쓴 비밀번호 검증값 (다음 접속 때 비밀번호 대신 쓰도록 저장한다) */
   verifier = '';
+  private readonly poses: Pose[] = [];
   private nextCmd = 1;
   private readonly waiting = new Map<number, (r: CommandResult) => void>();
 
@@ -149,8 +163,14 @@ export class GameGuest {
     // 플레이어: 객체를 그대로 두고 값만 덮어쓴다 (화면이 들고 있는 참조가 유지된다)
     for (const np of m.players) {
       const cur = sim.players.find((p) => p.id === np.id);
-      if (cur) Object.assign(cur, np);
-      else sim.players.push({ ...np });
+      if (!cur) sim.players.push({ ...np });
+      else if (cur.id === this.playerId) {
+        // 시선은 내 화면이 정한다: 호스트가 돌려준 (조금 전의) 시선으로 덮으면 화면이 뒤로 끌린다
+        const { yaw, pitch } = cur;
+        Object.assign(cur, np);
+        cur.yaw = yaw;
+        cur.pitch = pitch;
+      } else Object.assign(cur, np);
     }
     this.me = sim.players.find((p) => p.id === this.playerId) ?? this.me;
     this.names = new Map(Object.entries(m.names).map(([k, v]) => [Number(k), v]));
@@ -206,5 +226,68 @@ export class GameGuest {
     for (const ss of m.shipStates ?? []) sim.ships.find((sh) => sh.id === ss.id)?.applyStates(ss.states);
     for (const f of m.fx) sim.effects.push(f.kind, f.x, f.y, f.z, f.size);
     if (m.notes.length) this.onNotes?.(m.notes);
+    this.recordPose();
+  }
+
+  private recordPose(): void {
+    const sim = this.sim;
+    const pose: Pose = { t: performance.now(), players: new Map(), ships: new Map(), ents: new Map() };
+    for (const p of sim.players) pose.players.set(p.id, [p.x, p.y, p.z]);
+    for (const sh of sim.ships) pose.ships.set(sh.id, { p: [sh.x, sh.y, sh.z], q: [sh.q.x, sh.q.y, sh.q.z, sh.q.w] });
+    for (const e of sim.entities.list) pose.ents.set(e.id, [e.x, e.y, e.z]);
+    this.poses.push(pose);
+    if (this.poses.length > MAX_POSES) this.poses.shift();
+  }
+
+  /** 매 프레임, 그리기 전에: 움직이는 것들을 (지금 - 지연) 시각의 모습으로 맞춘다 */
+  present(nowMs: number): void {
+    const n = this.poses.length;
+    if (n < 2) return;
+    const rt = nowMs - RENDER_DELAY;
+    let i = n - 1;
+    while (i > 0 && this.poses[i - 1].t >= rt) i--; // poses[i-1] 이 rt 이전, poses[i] 가 이후가 되게
+    const a = this.poses[Math.max(0, i - 1)], b = this.poses[i];
+    const k = b === a ? 1 : Math.min(1, Math.max(0, (rt - a.t) / (b.t - a.t)));
+    const lerp = (u: number, v: number) => u + (v - u) * k;
+    // 순간이동(부활 등)처럼 크게 벌어진 것은 사이를 훑지 않고 바로 맞춘다
+    const near = (f: readonly number[], t: readonly number[]) => Math.hypot(f[0] - t[0], f[1] - t[1], f[2] - t[2]) < 8;
+    const sim = this.sim;
+    for (const p of sim.players) {
+      const pa = a.players.get(p.id), pb = b.players.get(p.id);
+      if (!pb) continue;
+      const f = pa && near(pa, pb) ? pa : pb;
+      p.x = lerp(f[0], pb[0]);
+      p.y = lerp(f[1], pb[1]);
+      p.z = lerp(f[2], pb[2]);
+    }
+    for (const sh of sim.ships) {
+      const sb = b.ships.get(sh.id);
+      if (!sb) continue;
+      const sa0 = a.ships.get(sh.id);
+      const sa = sa0 && near(sa0.p, sb.p) ? sa0 : sb;
+      sh.x = lerp(sa.p[0], sb.p[0]);
+      sh.y = lerp(sa.p[1], sb.p[1]);
+      sh.z = lerp(sa.p[2], sb.p[2]);
+      // 회전: 가까운 쪽으로 선형 보간 후 정규화 (한 틱 사이의 작은 각도라서 충분하다)
+      const dot = sa.q[0] * sb.q[0] + sa.q[1] * sb.q[1] + sa.q[2] * sb.q[2] + sa.q[3] * sb.q[3];
+      const sg = dot < 0 ? -1 : 1;
+      let qx = lerp(sa.q[0] * sg, sb.q[0]), qy = lerp(sa.q[1] * sg, sb.q[1]), qz = lerp(sa.q[2] * sg, sb.q[2]), qw = lerp(sa.q[3] * sg, sb.q[3]);
+      const len = Math.hypot(qx, qy, qz, qw) || 1;
+      qx /= len; qy /= len; qz /= len; qw /= len;
+      sh.q.set(qx, qy, qz, qw);
+      sh.updateR();
+      // 화면의 틱 보간이 따로 끼어들지 않도록 직전 자세도 같은 값으로 둔다
+      sh.px = sh.x; sh.py = sh.y; sh.pz = sh.z;
+      sh.pq.copy(sh.q);
+    }
+    for (const e of sim.entities.list) {
+      const eb = b.ents.get(e.id);
+      if (!eb) continue;
+      const ea0 = a.ents.get(e.id);
+      const ea = ea0 && near(ea0, eb) ? ea0 : eb;
+      e.x = lerp(ea[0], eb[0]);
+      e.y = lerp(ea[1], eb[1]);
+      e.z = lerp(ea[2], eb[2]);
+    }
   }
 }

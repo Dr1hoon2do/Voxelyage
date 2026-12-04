@@ -308,3 +308,36 @@ describe('멀티플레이: 서버 소개와 저장된 계정', () => {
     await expect((await open()).join({ nick: '철수', verifier: 'a'.repeat(64), build: BUILD })).rejects.toMatchObject({ reason: 'password' });
   });
 });
+
+describe('멀티플레이: 접속자 화면 보간', () => {
+  it('호스트 상태가 와도 내 시선은 덮이지 않는다', async () => {
+    const { host } = room();
+    const g = await join(host, '철수');
+    g.me.yaw = 1.25;
+    g.me.pitch = -0.4;
+    await pump(host, 3);
+    expect(g.me.yaw).toBe(1.25);
+    expect(g.me.pitch).toBe(-0.4);
+  });
+
+  it('present 는 지난 두 상태 사이를 시간에 맞춰 보간하고, 크게 벌어지면 바로 맞춘다', async () => {
+    const { host } = room();
+    const g = await join(host, '철수');
+    await pump(host, 2); // 오가는 중인 상태가 끝난 뒤에 시작한다
+    const poses = (g as unknown as { poses: { t: number; players: Map<number, [number, number, number]>; ships: Map<number, unknown>; ents: Map<number, unknown> }[] }).poses;
+    poses.length = 0;
+    const id = g.playerId;
+    const at = (t: number, x: number) => poses.push({ t, players: new Map([[id, [x, 0, 0]]]), ships: new Map(), ents: new Map() });
+    at(1000, 0);
+    at(1100, 4);
+    g.present(1000 + 90 + 50);; // 두 상태의 한가운데
+    expect(g.me.x).toBeCloseTo(2, 5);
+    g.present(1000 + 90 + 500); // 최신 상태보다 뒤: 최신 값에 머문다
+    expect(g.me.x).toBeCloseTo(4, 5);
+    poses.length = 0;
+    at(2000, 0);
+    at(2100, 50); // 순간이동
+    g.present(2000 + 90 + 50);
+    expect(g.me.x).toBe(50);
+  });
+});
