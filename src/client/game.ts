@@ -998,6 +998,20 @@ export class Game implements InputHost {
   }
 
   /* ---------------- 루프 ---------------- */
+  private jumpWas = false;
+  private jumpAt = -1e9;
+
+  /** 점프를 빠르게 두 번 누르면 날기를 켜고 끈다 (켜는 것은 크리에이티브에서만) */
+  private jumpDoubleTap(jump: boolean): boolean {
+    const edge = jump && !this.jumpWas;
+    this.jumpWas = jump;
+    if (!edge) return false;
+    const now = performance.now();
+    const twice = now - this.jumpAt < 350;
+    this.jumpAt = twice ? -1e9 : now;
+    return twice && (!!this.player?.fly || !!this.sim?.creative);
+  }
+
   private sampleInput(): PlayerInput {
     const c = this.controls;
     const i = emptyInput();
@@ -1008,7 +1022,7 @@ export class Game implements InputHost {
     i.down = c.down;
     i.sneak = c.sneak;
     i.sprint = c.sprint && !i.sneak;
-    i.toggleFly = c.flyToggle;
+    i.toggleFly = c.flyToggle || this.jumpDoubleTap(c.jump);
     i.dismount = c.dismount;
     c.flyToggle = c.dismount = false;
     if (c.use) {

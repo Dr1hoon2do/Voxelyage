@@ -67,6 +67,7 @@ export class InventoryScreen {
   private open_: string | null = null; // 눌러서 고른 아이템의 키 (상세 칸에 행동 단추가 뜬다)
   /** 고른 것이 액션바 칸에서 온 것이면, 다른 칸을 눌러도 덮어쓰지 않고 그 칸을 고른다 */
   private pickedFromBar = false;
+  private shownOpen: string | null = null;
   private inited = false;
   private readonly craft = new CraftPanel();
   private readonly creative = new CreativePanel();
@@ -192,6 +193,11 @@ export class InventoryScreen {
     this.put('list', 'invList', this.itemsHtml(ctx));
     this.put('hot', 'invHot', this.hotbarHtml(ctx));
     this.put('detail', 'invDetail', this.detailHtml(ctx));
+    // 상세 창이 뜨면 목록이 그만큼 줄어든다: 고른 아이템이 가려지지 않게 목록을 밀어 올린다
+    if (this.open_ !== this.shownOpen) {
+      this.shownOpen = this.open_;
+      if (this.open_) ($('invList').querySelector('[data-act="row"].sel') as HTMLElement | null)?.scrollIntoView({ block: 'nearest' });
+    }
   }
 
   private chip(act: string, key: string, id: string, name: string, badge = 0, cls = ''): string {
