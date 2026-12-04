@@ -37,7 +37,7 @@ import { GameGuest, JoinFailed, type JoinOptions, type RoomInfo } from '../share
 import { logins } from './storage/servers';
 import { PlayerViews } from './render/playerViews';
 import type { RoomRules } from '../shared/room';
-import { answerOffer, createOffer } from './net/rtc';
+import { CODE_LENGTH, JoinRoomFailed, joinRoom, normalizeCode, openRoom, type Room } from './net/room';
 import { targetToRef, type ClientCommand } from '../shared/protocol';
 import { InventoryScreen } from './ui/inventoryScreen';
 import { enableDragScroll } from './ui/dragScroll';
@@ -108,7 +108,8 @@ export class Game implements InputHost {
   private host: GameHost | null = null;
   private guest: GameGuest | null = null;
   private netBack: 'scrTitle' | 'scrPause' = 'scrTitle';
-  private offer: { code: string; accept(answer: string): Promise<import('../shared/net/link').Link> } | null = null;
+  /** 방장이 열어 둔 방 (친구가 5글자 코드로 붙는다) */
+  private room: Room | null = null;
   private atmosphere: Atmosphere | null = null;
   private gotoMarker: GotoMarker | null = null;
   private readonly tradeUi: TradeUi;
@@ -592,8 +593,8 @@ export class Game implements InputHost {
   }
 
   private wireNet(on: (id: string, f: () => void) => void): void {
-    const val = (id: string) => ($(id) as HTMLInputElement | HTMLTextAreaElement).value;
-    const set = (id: string, v: string) => (($(id) as HTMLInputElement | HTMLTextAreaElement).value = v);
+    const val = (id: string) => ($(id) as HTMLInputElement).value;
+    const set = (id: string, v: string) => (($(id) as HTMLInputElement).value = v);
     const msg = (t: string) => ($('netMsg').textContent = t);
     const open = (mode: 'host' | 'guest', back: 'scrTitle' | 'scrPause') => {
       this.netBack = back;
@@ -601,44 +602,18 @@ export class Game implements InputHost {
       $('netHost').hidden = mode !== 'host';
       $('netGuest').hidden = mode !== 'guest';
       msg('');
+      $('btnNetEnter').hidden = true;
       if (mode === 'guest') set('netNick', this.nickname() === '방장' ? '' : this.nickname());
       this.screens.show('scrNet');
+      if (mode === 'host') void this.ensureRoom(msg);
       this.refreshOnline();
     };
     on('btnJoin', () => open('guest', 'scrTitle'));
     on('btnHostMenu', () => open('host', 'scrPause'));
     on('btnNetBack', () => this.screens.show(this.netBack));
-    const copy = (id: string) => () => void navigator.clipboard?.writeText(val(id)).then(() => msg('복사했다'), () => msg('복사하지 못했다: 직접 선택해서 복사하세요'));
-    on('btnNetCopyOffer', copy('netOffer'));
-    on('btnNetCopyAnswer', copy('netAnswerOut'));
-    // 방장: 방 코드를 만들고, 친구의 답 코드를 받아 연결한다
-    on('btnNetOffer', () => {
-      msg('만드는 중…');
-      void createOffer().then(
-        (o) => {
-          this.offer = o;
-          set('netOffer', o.code);
-          msg('방 코드를 친구에게 보내고, 친구가 돌려준 답 코드를 아래에 붙여 넣으세요');
-        },
-        () => msg('방 코드를 만들지 못했다'),
-      );
-    });
-    on('btnNetConnect', () => {
-      const o = this.offer, h = this.host;
-      if (!o || !h) return msg('먼저 방 코드를 만드세요');
-      msg('연결하는 중…');
-      void o.accept(val('netAnswerIn')).then(
-        (link) => {
-          h.accept(link);
-          this.offer = null;
-          set('netOffer', '');
-          set('netAnswerIn', '');
-          msg('연결했다. 친구가 닉네임과 비밀번호를 확인하면 들어온다');
-        },
-        () => msg('연결하지 못했다. 코드를 다시 확인하세요'),
-      );
-    });
-    // 접속자: 방 코드로 답 코드를 만들고, 방장이 연결하면 방 소개를 보고 입장한다 (이 서버에 저장된 계정이 있으면 그걸로)
+    on('btnNetCopyCode', () => void navigator.clipboard?.writeText($('netCode').textContent ?? '').then(() => msg('복사했다'), () => msg('복사하지 못했다')));
+
+    // 접속자: 방 코드로 붙어 방 소개를 보고 입장한다 (이 서버에 저장된 계정이 있으면 그걸로)
     let room: { info: RoomInfo; join(o: JoinOptions): Promise<GameGuest> } | null = null;
     const enter = async (opts: { nick: string; password?: string; verifier?: string }, fromSaved: boolean) => {
       if (!room) return;
@@ -656,25 +631,24 @@ export class Game implements InputHost {
         this.state = 'menu';
         this.begin(guest.sim, guest.me, guest);
       } catch (e) {
-        // 저장된 비밀번호가 안 맞으면 직접 입력해서 다시 들어갈 수 있게 한다 (연결은 끊겼으므로 새 방 코드가 필요하다)
         const reason = e instanceof JoinFailed ? e.reason : 'protocol';
-        msg(fromSaved && reason === 'password' ? '저장된 비밀번호가 맞지 않다. 닉네임과 비밀번호를 입력해서 새 방 코드로 다시 접속하세요' : e instanceof JoinFailed ? JOIN_ERROR[e.reason] : '연결하지 못했다');
+        // 저장된 비밀번호가 안 맞으면 기록을 지우고 직접 입력하게 한다 (연결은 끊겼으므로 다시 접속을 누른다)
+        msg(fromSaved && reason === 'password' ? '저장된 비밀번호가 맞지 않다. 닉네임과 비밀번호를 입력하고 다시 접속하세요' : e instanceof JoinFailed ? JOIN_ERROR[e.reason] : '연결하지 못했다');
         if (fromSaved && reason === 'password') logins.remove(r.info.world, opts.nick);
         $('btnNetEnter').hidden = true;
         room = null;
       }
     };
-    on('btnNetAnswer', () => {
+    on('btnNetJoin', () => {
+      const code = normalizeCode(val('netRoom'));
+      if (code.length !== CODE_LENGTH) return msg(`방 코드는 ${CODE_LENGTH}글자다`);
       const nick = val('netNick').trim(), pass = val('netPass');
-      msg('답 코드를 만드는 중…');
-      set('netAnswerOut', ''); // 이전 접속의 답 코드가 남아 있지 않게
+      msg('방을 찾는 중…');
       $('btnNetEnter').hidden = true;
-      void answerOffer(val('netOfferIn')).then(
-        async (r) => {
-          set('netAnswerOut', r.code);
-          msg('답 코드를 방장에게 보내세요. 방장이 연결하면 자동으로 들어갑니다');
+      void joinRoom(code).then(
+        async (link) => {
           try {
-            room = await GameGuest.open(await r.link);
+            room = await GameGuest.open(link);
           } catch {
             msg('연결하지 못했다');
             return;
@@ -689,7 +663,7 @@ export class Game implements InputHost {
             $('btnNetEnter').hidden = false;
           }
         },
-        () => msg('방 코드를 확인하세요'),
+        (e) => msg(e instanceof JoinRoomFailed && e.reason === 'notfound' ? '그 코드의 방이 없다' : '방 서버에 연결하지 못했다'),
       );
     });
     on('btnNetEnter', () => {
@@ -699,6 +673,29 @@ export class Game implements InputHost {
       void enter({ nick, password: pass }, false);
     });
     setInterval(() => this.refreshOnline(), 1000);
+  }
+
+  /** 방장: 방이 아직 없으면 열고 코드를 보여 준다. 방은 이 세계를 하는 동안 열려 있다 */
+  private async ensureRoom(msg: (t: string) => void): Promise<void> {
+    if (!this.host) return;
+    if (this.room) {
+      $('netCode').textContent = this.room.code;
+      return;
+    }
+    $('netCode').textContent = '';
+    msg('방을 여는 중…');
+    try {
+      const room = await openRoom((link) => this.host?.accept(link));
+      if (!this.host) {
+        room.close();
+        return;
+      }
+      this.room = room;
+      $('netCode').textContent = room.code;
+      msg('친구에게 이 코드를 알려 주세요');
+    } catch {
+      msg('방 서버에 연결하지 못했다. 잠시 뒤에 다시 열어 보세요');
+    }
   }
 
   private refreshOnline(): void {
@@ -875,6 +872,8 @@ export class Game implements InputHost {
     this.playerViews = null;
     this.guest?.leave();
     this.guest = null;
+    this.room?.close();
+    this.room = null;
     this.host = null;
     this.atmosphere?.dispose();
     this.atmosphere = null;
