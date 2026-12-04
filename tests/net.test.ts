@@ -480,3 +480,50 @@ describe('멀티플레이: 선원 지침, 대포 장전, 날씨 고정', () => {
     expect(g.sim.weatherOverride).toBe('storm');
   });
 });
+
+describe('멀티플레이: 배 위에서 걷기', () => {
+  it('움직이는 배 위에서도 접속자 화면이 먼저 움직이고, 배 기준으로 호스트와 어긋나지 않는다', async () => {
+    const gen = () => (_cx: number, cy: number): Uint8Array => {
+      const d = new Uint8Array(4096);
+      for (let ly = 0; ly < 16; ly++)
+        for (let lz = 0; lz < 16; lz++)
+          for (let lx = 0; lx < 16; lx++) {
+            const y = cy * 16 + ly;
+            d[lx + (lz << 4) + (ly << 8)] = y < 20 ? Block.Stone : y < 40 ? Block.Water : 0;
+          }
+      return d;
+    };
+    const sim = new Sim(1, { autoGenerate: true, generate: gen() });
+    const host = new GameHost(sim, { build: BUILD, rules: { maxPlayers: 4, pvp: false }, sendEvery: 2 });
+    const g = await join(host, '철수');
+    const me = sim.players.find((p) => p.id === g.playerId)!;
+    const ship = new Ship(sim.nextShipId++);
+    for (let x = 0; x < 9; x++) for (let z = 0; z < 9; z++) ship.body.setBlock(x, 0, z, Block.Planks);
+    ship.refresh();
+    ship.placeAt(me.x + 80, 39, me.z + 80);
+    ship.vx = 2;
+    ship.wy = 0.15;
+    sim.ships.push(ship);
+    const w = ship.localToWorld(4.5, 1.2, 4.5, { x: 0, y: 0, z: 0 });
+    me.x = w.x; me.y = w.y; me.z = w.z; me.vx = me.vy = me.vz = 0;
+    await pump(host, 40);
+    expect(me.groundShip).toBe(ship.id);
+    const gship = () => g.sim.ships.find((s) => s.id === ship.id)!;
+    const local = (s: Ship, p: { x: number; y: number; z: number }) => s.worldToLocal(p.x, p.y, p.z, { x: 0, y: 0, z: 0 });
+    let worst = 0;
+    const l0 = local(gship(), g.me);
+    for (let i = 0; i < 120; i++) {
+      g.sendInput({ ...emptyInput(), moveZ: 1 }, 0, 0);
+      g.present(performance.now());
+      await pump(host);
+      if (i === 5) expect(g.predicting).toBe(true);
+      if (i > 20) {
+        const a = local(gship(), g.me), b = local(ship, me);
+        worst = Math.max(worst, Math.hypot(a.x - b.x, a.z - b.z));
+      }
+    }
+    const l1 = local(gship(), g.me);
+    expect(Math.hypot(l1.x - l0.x, l1.z - l0.z)).toBeGreaterThan(1); // 배 위를 걸어갔다
+    expect(worst).toBeLessThan(0.4);
+  });
+});

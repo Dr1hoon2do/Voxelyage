@@ -12,6 +12,7 @@ import { Sim } from '../sim';
 import type { EntitySnapshot } from '../entity/entity';
 import { Inventory } from '../gameplay/items';
 import { Ship } from '../ships/ship';
+import type { V3 } from '../core/math3d';
 import type { PlayerInput, PlayerState } from '../player';
 import type { ClientCommand, CommandResult } from '../protocol';
 import type { SimNote } from '../systems/events';
@@ -81,7 +82,7 @@ export class GameGuest {
   private readonly entCache = new Map<number, EntitySnapshot>();
   private seq = 0;
   /** 보낸 입력 번호별로, 그 입력까지 계산한 내 예측 위치 */
-  private readonly hist: { seq: number; x: number; y: number; z: number }[] = [];
+  private readonly hist: { seq: number; x: number; y: number; z: number; ship: number; l: V3 | null }[] = [];
   /** 지금 내 이동을 이 화면에서 먼저 계산하고 있는가 (화면이 카메라를 틱 보간으로 그릴지 정한다) */
   predicting = false;
   private nextCmd = 1;
@@ -154,15 +155,21 @@ export class GameGuest {
     if (this.predicting) {
       this.stepLocal(input);
       const me = this.me;
-      this.hist.push({ seq, x: me.x, y: me.y, z: me.z });
+      this.hist.push({ seq, x: me.x, y: me.y, z: me.z, ship: this.ride?.id ?? 0, l: this.ride ? { ...this.ride.l } : null });
       if (this.hist.length > HIST) this.hist.shift();
-    } else this.hist.length = 0;
+    } else {
+      this.hist.length = 0;
+      this.ride = null;
+    }
     this.link.send(encode({ t: 'input', input, yaw, pitch, seq } satisfies ClientMsg));
   }
 
+  /** 배 위에 있는 동안 내 몸이 붙어 있는 배와 그 배 기준 위치 (배는 화면에 그려지는 자세로 움직이므로, 몸을 배에 붙여 따라가게 한다) */
+  private ride: { id: number; l: V3 } | null = null;
+
   private canPredict(): boolean {
     const p = this.me;
-    return !p.dead && !p.mounted && !p.rope && !p.oar && !p.cart && !p.groundShip;
+    return !p.dead && !p.mounted && !p.rope && !p.oar && !p.cart;
   }
 
   /** 복제 세계의 물리를 내 플레이어 하나만 한 틱 돌린다 (배는 호스트가 준 자세에 고정된 발판으로 둔다) */
@@ -176,8 +183,23 @@ export class GameGuest {
     p.jumpMul = inv ? inv.jumpMul() : 1;
     p.mass = CONFIG.player.bodyMass + (inv ? inv.totalMass() : 0);
     for (const sh of sim.ships) sh.pinned = true;
+    this.present(performance.now()); // 배는 화면에 그려지는 자세로 둔다
+    const ride = this.ride && sim.getShip(this.ride.id);
+    if (ride && this.ride) {
+      const t = ride.localToWorld(this.ride.l.x, this.ride.l.y, this.ride.l.z, { x: 0, y: 0, z: 0 });
+      sim.physics.players.shift(p, t.x - p.x, t.y - p.y, t.z - p.z); // 배가 움직인 만큼 몸도 따라간다
+    }
     const w = sim.wind();
     sim.physics.step(sim.ships, TICK_DT, { world: sim.world, windX: w.x, windZ: w.z, windSpeed: sim.windSpeed() }, sim, [{ p, input: sim.vitals.filterInput(p, input) }], [], [], sim.entityPoses());
+    this.updateRide();
+  }
+
+  /** 걷고 난 뒤: 배 위에 서 있거나 (뛰어올라) 공중에 있으면 그 배에 계속 붙어 있고, 뭍이나 물에 닿으면 떨어진다 */
+  private updateRide(): void {
+    const sim = this.sim, p = this.me;
+    const id = p.groundShip || (this.ride && !p.onGround && !p.inWater && !p.fly ? this.ride.id : 0);
+    const ship = id ? sim.getShip(id) : undefined;
+    this.ride = ship ? { id, l: ship.worldToLocal(p.x, p.y, p.z, { x: 0, y: 0, z: 0 }) } : null;
   }
 
   /** 호스트가 처리한 입력 번호의 위치와 내 예측을 비교해 어긋난 만큼 맞춘다 */
@@ -186,11 +208,44 @@ export class GameGuest {
     if (i < 0) return;
     const h = this.hist[i];
     this.hist.splice(0, i);
-    const ex = host.x - h.x, ey = host.y - h.y, ez = host.z - h.z;
+    // 배 위에서는 배 기준 위치로 비교한다 (배 자세가 호스트와 화면이 달라도 어긋나 보이지 않는다)
+    const ship = h.l && (host.groundShip === h.ship || !host.onGround) ? this.sim.getShip(h.ship) : undefined;
+    let ex: number, ey: number, ez: number;
+    if (ship && h.l) {
+      const hl = ship.worldToLocal(host.x, host.y, host.z, { x: 0, y: 0, z: 0 });
+      ex = hl.x - h.l.x;
+      ey = hl.y - h.l.y;
+      ez = hl.z - h.l.z;
+    } else {
+      ex = host.x - h.x;
+      ey = host.y - h.y;
+      ez = host.z - h.z;
+    }
     const dist = Math.hypot(ex, ey, ez);
     if (dist < 0.01) return;
     const f = dist > SNAP_DIST ? 1 : NUDGE;
     const cx = ex * f, cy = ey * f, cz = ez * f;
+    if (ship) {
+      const d = ship.dirToWorld(cx, cy, cz, { x: 0, y: 0, z: 0 });
+      this.sim.physics.players.shift(this.me, d.x, d.y, d.z);
+      if (this.ride?.id === h.ship) {
+        this.ride.l.x += cx;
+        this.ride.l.y += cy;
+        this.ride.l.z += cz;
+      }
+      for (const e of this.hist) {
+        if (e.l && e.ship === h.ship) {
+          e.l.x += cx;
+          e.l.y += cy;
+          e.l.z += cz;
+        } else {
+          e.x += d.x;
+          e.y += d.y;
+          e.z += d.z;
+        }
+      }
+      return;
+    }
     this.sim.physics.players.shift(this.me, cx, cy, cz);
     for (const e of this.hist) {
       e.x += cx;
@@ -236,10 +291,6 @@ export class GameGuest {
         Object.assign(cur, np, keep);
       } else Object.assign(cur, np);
     }
-    if (this.predicting && m.ack >= 0) {
-      const host = m.players.find((q) => q.id === this.playerId);
-      if (host) this.reconcile(m.ack, host);
-    }
     this.me = sim.players.find((p) => p.id === this.playerId) ?? this.me;
     this.names = new Map(Object.entries(m.names).map(([k, v]) => [Number(k), v]));
     this.held.clear();
@@ -269,6 +320,10 @@ export class GameGuest {
           g.trim = sg.trim;
         }
       }
+    }
+    if (this.predicting && m.ack >= 0) {
+      const host = m.players.find((q) => q.id === this.playerId);
+      if (host) this.reconcile(m.ack, host);
     }
     // 바뀐 블록
     const touchedShips = new Set<Ship>();
@@ -303,6 +358,7 @@ export class GameGuest {
     for (const f of m.fx) sim.effects.push(f.kind, f.x, f.y, f.z, f.size);
     if (m.notes.length) this.onNotes?.(m.notes);
     this.recordPose(m.players);
+    if (this.ride) this.present(performance.now()); // 배는 다시 화면에 그려지는 자세로
   }
 
   private recordPose(players: readonly PlayerState[]): void {
