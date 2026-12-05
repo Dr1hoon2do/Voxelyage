@@ -9,7 +9,8 @@ import { Ship } from '../src/shared/ships/ship';
 import { Npc } from '../src/shared/npc/npc';
 import { emptyInput } from '../src/shared/player';
 import { GameHost } from '../src/shared/net/host';
-import { GameGuest, JoinFailed, NET_TIMEOUT_MS } from '../src/shared/net/guest';
+import { GameGuest, JoinFailed } from '../src/shared/net/guest';
+import { NET_TIMEOUT_MS } from '../src/shared/net/messages';
 import { loopbackPair } from '../src/shared/net/link';
 import { decode, encode } from '../src/shared/net/codec';
 
@@ -563,6 +564,23 @@ describe('멀티플레이: 연결 끊김 감시', () => {
       expect(closed).toBe(0);
       await vi.advanceTimersByTimeAsync(NET_TIMEOUT_MS + 2000);
       expect(closed).toBe(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe('멀티플레이: 방장의 접속자 감시', () => {
+  it('아무것도 안 보내는 접속자는 끊고 캐릭터를 세계에서 뺀다', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      const { host, sim } = room();
+      const g = await join(host, '철수');
+      const id = g.playerId;
+      expect(sim.players.some((p) => p.id === id)).toBe(true);
+      vi.setSystemTime(Date.now() + NET_TIMEOUT_MS + 1000);
+      host.step();
+      expect(sim.players.some((p) => p.id === id)).toBe(false);
     } finally {
       vi.useRealTimers();
     }

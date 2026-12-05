@@ -28,6 +28,7 @@ export type ClientMsg =
   /** verifier 는 새 계정일 때만 (비밀번호로 만든 검증값) */
   | { t: 'auth'; proof: string; verifier?: string }
   /** seq: 접속자가 매기는 입력 번호. 호스트가 처리한 마지막 번호를 상태에 실어 돌려준다 */
+  | { t: 'ping' }
   | { t: 'input'; input: PlayerInput; yaw: number; pitch: number; seq: number }
   | { t: 'cmd'; id: number; cmd: ClientCommand }
   /** 채팅: 호스트가 보낸 사람 이름을 붙여 모두에게 돌려준다 */
@@ -100,3 +101,6 @@ export type HostMsg =
   | { t: 'cmdResult'; id: number; result: CommandResult }
   | { t: 'chat'; from: string; text: string }
   | StateMsg;
+
+/** 상대에게서 이만큼(ms) 아무것도 안 오면 연결이 끊긴 것으로 본다 (접속자와 방장 모두) */
+export const NET_TIMEOUT_MS = 5000;

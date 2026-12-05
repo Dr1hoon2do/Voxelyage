@@ -12,7 +12,7 @@ import { makeProof, randomHex, validNick } from './auth';
 import { decode, encode } from './codec';
 import type { Link } from './link';
 import type { EntitySnapshot } from '../entity/entity';
-import { NET_VERSION, type ClientMsg, type HostMsg, type NetShip, type RoomRules, type StateMsg } from './messages';
+import { NET_TIMEOUT_MS, NET_VERSION, type ClientMsg, type HostMsg, type NetShip, type RoomRules, type StateMsg } from './messages';
 
 /** 계정: 닉네임, 소금, 비밀번호 검증값, 그 계정의 플레이어 id */
 export interface Account {
@@ -48,6 +48,8 @@ interface Session {
   shipStatesJson: Map<number, string>;
   /** 입력이 안 온 연속 틱 수 */
   idle: number;
+  /** 이 접속자에게서 마지막으로 뭔가 온 시각 (ms) */
+  lastRecv: number;
 }
 
 export interface HostOptions {
@@ -138,10 +140,11 @@ export class GameHost {
 
   /** 접속자 한 명을 받는다 */
   accept(link: Link): void {
-    const s: Session = { link, nick: '', stage: 'hello', nonce: '', salt: '', account: null, isNew: false, queue: [], acked: -1, last: emptyInput(), look: { yaw: 0, pitch: 0 }, knownShips: new Set(), entJson: new Map(), shipJson: new Map(), ordersJson: new Map(), cannonsJson: '', weatherJson: '', invJson: '', statesJson: '', shipStatesJson: new Map(), idle: 0 };
+    const s: Session = { link, nick: '', stage: 'hello', nonce: '', salt: '', account: null, isNew: false, queue: [], acked: -1, last: emptyInput(), look: { yaw: 0, pitch: 0 }, knownShips: new Set(), entJson: new Map(), shipJson: new Map(), ordersJson: new Map(), cannonsJson: '', weatherJson: '', invJson: '', statesJson: '', shipStatesJson: new Map(), idle: 0, lastRecv: Date.now() };
     this.sessions.add(s);
     this.send(s, { t: 'info', world: this.worldId, name: this.worldName, rules: this.rules });
     link.onMessage = (text) => {
+      s.lastRecv = Date.now();
       let msg: ClientMsg;
       try {
         msg = decode<ClientMsg>(text);
@@ -253,6 +256,13 @@ export class GameHost {
 
   /** 한 틱 진행: 입력을 모아 시뮬레이션을 돌리고 때가 되면 상태를 보낸다 */
   step(local?: ReadonlyMap<number, PlayerInput>): void {
+    // 통신이 죽은 접속자는 끊는다 (그 캐릭터가 세계에 서 있는 채로 남지 않게)
+    const now = Date.now();
+    for (const s of [...this.sessions])
+      if (s.stage === 'play' && now - s.lastRecv > NET_TIMEOUT_MS) {
+        s.link.close();
+        this.end(s);
+      }
     const inputs: PlayerInput[] = [];
     const byPlayer = new Map<number, Session>();
     for (const s of this.sessions) if (s.stage === 'play' && s.account) byPlayer.set(s.account.playerId, s);

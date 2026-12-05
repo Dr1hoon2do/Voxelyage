@@ -19,7 +19,7 @@ import type { SimNote } from '../systems/events';
 import { makeProof, makeVerifier } from './auth';
 import { decode, encode } from './codec';
 import type { Link } from './link';
-import { NET_VERSION, type ClientMsg, type HostMsg, type RoomRules, type StateMsg } from './messages';
+import { NET_TIMEOUT_MS, NET_VERSION, type ClientMsg, type HostMsg, type RoomRules, type StateMsg } from './messages';
 
 export type JoinError = 'version' | 'nick' | 'full' | 'online' | 'password' | 'protocol' | 'closed';
 
@@ -60,9 +60,6 @@ const MAX_POSES = 8;
 const SNAP_DIST = 2.5;
 const NUDGE = 0.2;
 const HIST = 180;
-
-/** 호스트에서 이만큼(ms) 아무것도 안 오면 연결이 끊긴 것으로 본다 */
-export const NET_TIMEOUT_MS = 6000;
 
 export class GameGuest {
   /** 복제 세계 */
@@ -107,6 +104,7 @@ export class GameGuest {
     };
     // 방장 쪽이 꺼지거나 네트워크가 죽어도 연결 끊김 알림이 안 오는 경우가 있다: 일정 시간 아무것도 안 오면 끊긴 것으로 본다
     this.watchdog = setInterval(() => {
+      this.link.send(encode({ t: 'ping' } satisfies ClientMsg)); // 입력을 안 보내는 동안(메뉴)에도 방장이 살아 있음을 알 수 있게 한다
       if (typeof document !== 'undefined' && document.hidden) this.lastRecv = Date.now(); // 이 탭이 백그라운드로 멈춰 있던 시간은 세지 않는다
       if (Date.now() - this.lastRecv > NET_TIMEOUT_MS) {
         this.link.close();
