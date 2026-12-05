@@ -870,6 +870,7 @@ export class Game implements InputHost {
     player.rope = 0;
     player.oar = 0;
     this.chunks = new ChunkManager(this.gl.scene, sim.world, this.gl.materials);
+    if (!guest) this.chunks.setExtraCenters(() => sim.players.filter((q) => q.id !== player.id));
     this.ships = new ShipViews(this.gl.scene, this.gl.materials);
     this.anchorViews = new AnchorViews(this.gl.scene);
     this.physView = new PhysicsDebugView(this.gl.scene);

@@ -32,11 +32,16 @@ export function toGeometry(m: MeshOut): THREE.BufferGeometry {
   return g;
 }
 
+/** 접속한 사람 둘레로 불러 두는 청크 반경 */
+const KEEP_R = 3;
+
 export class ChunkManager {
   private readonly entries = new Map<number, Entry>();
   private genQ: Job[] = [];
   private meshQ: Job[] = [];
   private viewH = 4;
+  /** 이 화면이 그리지는 않지만 세계를 불러 두어야 하는 자리들 (방장 세계에 접속한 다른 플레이어) */
+  private extra: () => { x: number; z: number }[] = () => [];
   private centerKey = '';
   private waterVisible = true;
 
@@ -48,6 +53,10 @@ export class ChunkManager {
 
   get pending(): number {
     return this.genQ.length + this.meshQ.length;
+  }
+
+  setExtraCenters(f: () => { x: number; z: number }[]): void {
+    this.extra = f;
   }
 
   setViewDistance(h: number): void {
@@ -65,16 +74,17 @@ export class ChunkManager {
   /** 매 프레임: 플레이어가 다른 청크로 넘어가면 계획을 다시 세우고, 주어진 시간만큼 처리 */
   stream(px: number, pz: number, budgetMs: number): void {
     const cx = Math.floor(px) >> 4, cz = Math.floor(pz) >> 4;
-    const ck = `${cx},${cz}`;
+    const others = this.extra().map((o) => ({ cx: Math.floor(o.x) >> 4, cz: Math.floor(o.z) >> 4 }));
+    const ck = `${cx},${cz};${others.map((o) => `${o.cx},${o.cz}`).join(';')}`;
     if (ck !== this.centerKey) {
       this.centerKey = ck;
-      this.plan(cx, cz);
+      this.plan(cx, cz, others);
     }
     this.remeshTouched(12);
     this.pump(budgetMs);
   }
 
-  private plan(pcx: number, pcz: number): void {
+  private plan(pcx: number, pcz: number, others: { cx: number; cz: number }[]): void {
     const RH = this.viewH;
     const chunks = this.world.chunks;
     const genQ: Job[] = [], meshQ: Job[] = [];
@@ -88,13 +98,23 @@ export class ChunkManager {
           if (!c) genQ.push({ cx, cy, cz, k, d2 });
           if (Math.abs(dx) <= RH && Math.abs(dz) <= RH && (!c || !this.entries.has(k))) meshQ.push({ cx, cy, cz, k, d2 });
         }
+    // 접속한 사람 둘레는 그리지 않고 불러만 둔다: 방장 세계의 물리가 그 사람의 발밑을 알아야 한다
+    const queued = new Set(genQ.map((j) => j.k));
+    for (const o of others)
+      for (let cy = 0; cy < WORLD_HEIGHT_CHUNKS; cy++)
+        for (let dz = -KEEP_R; dz <= KEEP_R; dz++)
+          for (let dx = -KEEP_R; dx <= KEEP_R; dx++) {
+            const cx = o.cx + dx, cz = o.cz + dz, k = chunkKey(cx, cy, cz);
+            if (!chunks.has(k) && !queued.has(k) && queued.add(k)) genQ.push({ cx, cy, cz, k, d2: dx * dx + dz * dz - 100 });
+          }
     genQ.sort((a, b) => a.d2 - b.d2);
     meshQ.sort((a, b) => a.d2 - b.d2);
     this.genQ = genQ;
     this.meshQ = meshQ;
     // 멀어진 청크는 메모리에서 내린다 (수정된 것은 world.saved 에 보관)
     for (const c of [...chunks.values()]) {
-      if (Math.abs(c.cx - pcx) > RH + 3 || Math.abs(c.cz - pcz) > RH + 3) {
+      const kept = others.some((o) => Math.abs(c.cx - o.cx) <= KEEP_R + 2 && Math.abs(c.cz - o.cz) <= KEEP_R + 2);
+      if (!kept && (Math.abs(c.cx - pcx) > RH + 3 || Math.abs(c.cz - pcz) > RH + 3)) {
         this.dispose(c.k);
         this.world.unload(c);
       }

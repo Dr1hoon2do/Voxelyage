@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { Sim } from '../src/shared/sim';
 import { Item } from '../src/shared/gameplay/items';
 import { Block } from '../src/shared/world/blocks';
@@ -9,7 +9,7 @@ import { Ship } from '../src/shared/ships/ship';
 import { Npc } from '../src/shared/npc/npc';
 import { emptyInput } from '../src/shared/player';
 import { GameHost } from '../src/shared/net/host';
-import { GameGuest, JoinFailed } from '../src/shared/net/guest';
+import { GameGuest, JoinFailed, NET_TIMEOUT_MS } from '../src/shared/net/guest';
 import { loopbackPair } from '../src/shared/net/link';
 import { decode, encode } from '../src/shared/net/codec';
 
@@ -546,5 +546,25 @@ describe('멀티플레이: 채팅', () => {
     await pump(host, 2);
     expect(got).toEqual(expect.arrayContaining(['a:철수:안녕', 'b:철수:안녕', 'a:방장:어서 와', 'b:방장:어서 와']));
     expect(hostGot).toEqual(['철수:안녕', '방장:어서 와']);
+  });
+});
+
+describe('멀티플레이: 연결 끊김 감시', () => {
+  it('방장에게서 일정 시간 아무것도 안 오면 끊긴 것으로 본다', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] });
+    try {
+      const { host } = room();
+      const g = await join(host, '철수');
+      let closed = 0;
+      g.onClose = () => closed++;
+      await vi.advanceTimersByTimeAsync(NET_TIMEOUT_MS - 2000);
+      await pump(host, 2); // 방장이 상태를 보내면 시간이 다시 센다
+      await vi.advanceTimersByTimeAsync(NET_TIMEOUT_MS - 2000);
+      expect(closed).toBe(0);
+      await vi.advanceTimersByTimeAsync(NET_TIMEOUT_MS + 2000);
+      expect(closed).toBe(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

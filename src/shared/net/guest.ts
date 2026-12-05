@@ -61,6 +61,9 @@ const SNAP_DIST = 2.5;
 const NUDGE = 0.2;
 const HIST = 180;
 
+/** 호스트에서 이만큼(ms) 아무것도 안 오면 연결이 끊긴 것으로 본다 */
+export const NET_TIMEOUT_MS = 6000;
+
 export class GameGuest {
   /** 복제 세계 */
   readonly sim: Sim;
@@ -88,6 +91,9 @@ export class GameGuest {
   /** 지금 내 이동을 이 화면에서 먼저 계산하고 있는가 (화면이 카메라를 틱 보간으로 그릴지 정한다) */
   predicting = false;
   private nextCmd = 1;
+  private lastRecv = Date.now();
+  private watchdog: ReturnType<typeof setInterval> | undefined;
+  private gone = false;
   private readonly waiting = new Map<number, (r: CommandResult) => void>();
 
   private constructor(private readonly link: Link, sim: Sim, readonly playerId: number, rules: RoomRules, names: Record<number, string>) {
@@ -95,12 +101,29 @@ export class GameGuest {
     this.names = new Map(Object.entries(names).map(([k, v]) => [Number(k), v]));
     this.rules = rules;
     this.me = sim.players.find((p) => p.id === playerId)!;
-    link.onMessage = (t) => this.onMsg(decode<HostMsg>(t));
-    link.onClose = () => {
-      for (const w of this.waiting.values()) w({ ok: false, text: '연결이 끊겼다' });
-      this.waiting.clear();
-      this.onClose?.();
+    link.onMessage = (t) => {
+      this.lastRecv = Date.now();
+      this.onMsg(decode<HostMsg>(t));
     };
+    // 방장 쪽이 꺼지거나 네트워크가 죽어도 연결 끊김 알림이 안 오는 경우가 있다: 일정 시간 아무것도 안 오면 끊긴 것으로 본다
+    this.watchdog = setInterval(() => {
+      if (typeof document !== 'undefined' && document.hidden) this.lastRecv = Date.now(); // 이 탭이 백그라운드로 멈춰 있던 시간은 세지 않는다
+      if (Date.now() - this.lastRecv > NET_TIMEOUT_MS) {
+        this.link.close();
+        this.dropped();
+      }
+    }, 1000);
+    link.onClose = () => this.dropped();
+  }
+
+  /** 연결이 끊겼다 (한 번만 알린다) */
+  private dropped(): void {
+    if (this.gone) return;
+    this.gone = true;
+    clearInterval(this.watchdog);
+    for (const w of this.waiting.values()) w({ ok: false, text: '연결이 끊겼다' });
+    this.waiting.clear();
+    this.onClose?.();
   }
 
   /** 연결을 열고 호스트의 방 소개를 받는다. 소개를 본 뒤 join 으로 닉네임과 비밀번호를 보낸다 */
@@ -271,6 +294,8 @@ export class GameGuest {
   }
 
   leave(): void {
+    this.gone = true;
+    clearInterval(this.watchdog);
     this.link.close();
   }
 

@@ -199,6 +199,10 @@ export class TouchInput {
     game.setTouchMode(true);
     this.stick = new TouchStick($('zoneL'), CONFIG.touch.joystickSize, CONFIG.touch.joystickColor);
     this.stick.setMode(this.stickMode);
+    this.stick.onDoubleTap = () => {
+      c.sneakToggle = !c.sneakToggle;
+      $('bSneak').classList.toggle('on', c.sneakToggle);
+    };
     window.addEventListener('blur', () => this.releaseAll());
     window.addEventListener('orientationchange', () => this.releaseAll());
 

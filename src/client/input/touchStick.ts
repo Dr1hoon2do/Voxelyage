@@ -19,6 +19,12 @@ export class TouchStick {
   private readonly alive = new Set<number>();
   private ox = 0;
   private oy = 0;
+  /** 스틱 영역을 두 번 빠르게 탭했다 */
+  onDoubleTap: (() => void) | null = null;
+  private downAt = 0;
+  private downX = 0;
+  private downY = 0;
+  private lastTapAt = 0;
   private readonly base = document.createElement('div');
   private readonly knob = document.createElement('div');
 
@@ -83,6 +89,9 @@ export class TouchStick {
       this.release();
     }
     this.id = e.pointerId;
+    this.downAt = performance.now();
+    this.downX = e.clientX;
+    this.downY = e.clientY;
     if (this.mode === 'follow') {
       this.ox = e.clientX;
       this.oy = e.clientY;
@@ -119,7 +128,17 @@ export class TouchStick {
 
   private up(e: PointerEvent): void {
     this.alive.delete(e.pointerId);
-    if (e.pointerId === this.id) this.release();
+    if (e.pointerId === this.id) {
+      // 짧게 눌렀다 떼면 탭: 두 번 연달아 탭하면 더블 탭
+      const now = performance.now();
+      if (e.type === 'pointerup' && now - this.downAt < 250 && Math.hypot(e.clientX - this.downX, e.clientY - this.downY) < 16) {
+        if (now - this.lastTapAt < 400) {
+          this.lastTapAt = 0;
+          this.onDoubleTap?.();
+        } else this.lastTapAt = now;
+      }
+      this.release();
+    }
   }
 
   /** 스틱을 놓는다: 입력 0, 화면에서 숨김 */
