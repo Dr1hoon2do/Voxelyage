@@ -391,7 +391,7 @@ const HERO_DEFS = {
   vanguard: {
     id: 'vanguard', name: '뱅가드', title: '원거리 딜러 · 소총 사수', model: 'soldier', melee: false, pspeed: 20, proj: [0x9fe0ff, 0xffb0a0],
     base: { hp: 500, hpg: 85, mp: 300, mpg: 40, ad: 50, adg: 3.2, ap: 0, apg: 0, armor: 24, armorg: 3.4, as: 0.7, asg: 0.025, ms: 335, range: 6.4, hr: 1.2 },
-    lw: [3, 1.6, 1.8, 0], buy: ['ad', 'boots', 'as', 'ad', 'hp', 'as', 'armor', 'ad', 'hp', 'armor', 'mp', 'as'],
+    lw: [3, 1.6, 1.8, 0], build: ['dsword', 'bAs', 'recurve', 'rapid', 'l_rage', 'l_vamp', 'chain', 'lastwhisper', 'l_edge', 'giant'],
     passive: {
       name: '집중 사격', ic: '🎯', desc: '기본 공격 시 7초간 공격력 +2% (최대 10중첩, 공격할 때마다 지속시간 갱신)',
       tick(h, dt) { const P = h.pst; if (P.t > 0) { P.t -= dt; if (P.t <= 0) P.n = 0; } h.adMul = 1 + 0.02 * P.n; },
@@ -432,7 +432,7 @@ const HERO_DEFS = {
   beta: {
     id: 'beta', name: '베타', title: '근거리 전사 · 돌격', model: 'xbot', melee: true, pspeed: 0, proj: [0x9fe0ff, 0xffb0a0],
     base: { hp: 600, hpg: 95, mp: 250, mpg: 30, ad: 60, adg: 3.5, ap: 0, apg: 0, armor: 30, armorg: 3.8, as: 0.65, asg: 0.02, ms: 345, range: 2.7, hr: 1.8 },
-    lw: [2, 1.5, 2, 0], buy: ['hp', 'armor', 'ad', 'boots', 'hp', 'armor', 'ad', 'hp', 'as', 'armor', 'ad', 'mp'],
+    lw: [2, 1.5, 2, 0], build: ['dshield', 'bArm', 'dshield2', 'chain', 'l_thorn', 'giant', 'l_guard', 'bruiser', 'l_titan'],
     passive: {
       name: '재생의 의지', ic: '💚', desc: '전투 중 매초 최대 체력의 0.2%(레벨 12에는 0.5%)를 회복한다. 피해를 입을 때마다 회복량이 25%씩 증가 (최대 20중첩, 6초간 피해가 없으면 초기화)',
       tick(h, dt) {
@@ -481,7 +481,7 @@ const HERO_DEFS = {
   harin: {
     id: 'harin', name: '하린', title: '근접 마법사 · 제어·흡수', model: 'girl', melee: true, pspeed: 0, proj: [0xffa8e0, 0xffc08a],
     base: { hp: 590, hpg: 92, mp: 380, mpg: 45, ad: 56, adg: 3.3, ap: 60, apg: 9, armor: 27, armorg: 3.5, as: 0.66, asg: 0.02, ms: 345, range: 2.7, hr: 1.3 },
-    lw: [2, 2, 1.2, 0], buy: ['ad', 'as', 'boots', 'ap', 'hp', 'ap', 'armor', 'as', 'ap', 'hp', 'mp', 'ap'],
+    lw: [2, 2, 1.2, 0], build: ['dring', 'bMag', 'apdring', 'apstaff', 'l_soul', 'giant', 'chain', 'apmana', 'l_wiz', 'l_guard'],
     passive: {
       name: '속삭이는 저주 · 흡혈의 의식', ic: '❄',
       desc: '① 기본 공격이 둔화를 건다(겹마다 둔화량 합산·상한 없음, 맞을 때마다 모든 겹의 지속시간이 처음 시간으로 초기화). ② 적 영웅에게 하드 CC(속박·기절 등)를 넣고 있는 동안 주문력에 비례한 보호막을 계속 얻는다(최대치 = 2.5초 동안 얻는 양). ③ 드레인 영구 스택: 스택 1개당 주문력 +1% (죽어도 유지).',
@@ -598,16 +598,133 @@ function makeStructure(team, kind, x) {
 }
 
 /* ------------------------------ 영웅 ------------------------------ */
-const ITEMS = [
-  { k: 'ad', name: '강철 장검', desc: '공격력 +15', cost: 400, ic: '⚔' },
-  { k: 'ap', name: '마법 지팡이', desc: '주문력 +30', cost: 400, ic: '🔮' },
-  { k: 'armor', name: '수호의 갑옷', desc: '방어력 +20', cost: 380, ic: '🛡' },
-  { k: 'hp', name: '생명의 구슬', desc: '최대 체력 +250', cost: 400, ic: '❤' },
-  { k: 'boots', name: '질풍 장화', desc: '이동 속도 +30', cost: 340, ic: '👢' },
-  { k: 'as', name: '속사 장치', desc: '공격 속도 +20%', cost: 400, ic: '⏩' },
-  { k: 'mp', name: '마나 수정', desc: '최대 마나 +200, 마나 재생↑', cost: 360, ic: '💧' },
-];
-const itemCost = (h, it) => Math.round(it.cost * (1 + 0.28 * (h.items[it.k] || 0)));
+/* ------------------------------ 아이템 (레시피 시스템) ------------------------------
+   tier: start(시작 아이템) / basic(기본) / epic(서사) / legend(전설) / boots1(조잡한 장화) / boots2(장화 업그레이드)
+   cost = 완성품의 총 가격. 구매 시 보유한 하위 재료(재귀)를 소모하고 (cost − 소모 재료 가격)만 지불. 판매가 = floor(70%).
+   stats 키: hp mp ad ap as(분율) armor ms(고정값, 25 = +0.25) hpRegen mpRegen lifesteal omni(모든 피해 흡혈) armorPen(분율) hsp(보호막·회복 효과)
+             slowRes onHit(평타 추가 피해) onHitSlow(평타 둔화율) thorns(피해 반사) apMul(주문력 배율 보너스) oocMs(비전투 이속 비율) lowShield(저체력 보호막) */
+const ITEM_VAL = { hp: 1.7, mp: 0.9, ad: 24, ap: 13, as: 1900, armor: 18, ms: 8, hpRegen: 70, mpRegen: 60, lifesteal: 2800, omni: 3200, armorPen: 3000, hsp: 1500, slowRes: 1000, onHit: 15, onHitSlow: 800, thorns: 2500, apMul: 3000, oocMs: 3000, lowShield: 400 };
+const ITEMS = [];
+(function buildItems() {
+  const M = {};
+  const I = (id, name, ic, tier, from, stats, passive, cost) => {
+    if (cost == null) {
+      let v = 0; for (const k in stats) v += (ITEM_VAL[k] || 0) * stats[k];
+      cost = Math.round(v * 0.85 / 10) * 10;   // 0.85: 골드 수급량에 맞춘 가격 계수
+      const cs = from.reduce((a, f) => a + M[f].cost, 0);
+      if (from.length) cost = Math.max(cost, cs + 40);
+    }
+    const it = { id, name, ic, tier, cost, from, stats, uniq: tier === 'boots1' || tier === 'boots2' ? 'boots' : null, passive: passive || null };
+    M[id] = it; ITEMS.push(it);
+  };
+  // --- 시작 아이템 ---
+  I('dsword', '도란의 검', '🗡', 'start', [], { hp: 70, ad: 8, lifesteal: 0.03 }, null, 350);
+  I('dring', '도란의 반지', '💍', 'start', [], { hp: 60, ap: 15, mpRegen: 1 }, null, 350);
+  I('dshield', '도란의 방패', '🛡', 'start', [], { hp: 100, armor: 6, hpRegen: 1.5 }, null, 350);
+  // --- 기본 ---
+  I('ad1', '롱소드', '⚔', 'basic', [], { ad: 10 });
+  I('as1', '단검', '🔪', 'basic', [], { as: 0.15 });
+  I('hp1', '루비 수정', '🔴', 'basic', [], { hp: 150 });
+  I('ar1', '천 갑옷', '🧥', 'basic', [], { armor: 15 });
+  I('ap1', '증폭의 책', '📖', 'basic', [], { ap: 20 });
+  I('mp1', '사파이어 수정', '💎', 'basic', [], { mp: 200 });
+  I('hr1', '재생의 구슬', '🌿', 'basic', [], { hpRegen: 2 });
+  I('mr1', '마나 구슬', '🔷', 'basic', [], { mpRegen: 1.5 });
+  I('ls1', '흡혈의 낫', '🩸', 'basic', [], { ad: 6, lifesteal: 0.05 });
+  I('hs1', '치유의 보주', '💚', 'basic', [], { ap: 12, hsp: 0.1 });
+  // --- 장화 ---
+  I('boots1', '조잡한 장화', '👢', 'boots1', [], { ms: 25 }, null, 250);
+  I('bArm', '강철 장화', '🥾', 'boots2', ['boots1'], { armor: 22, ms: 25 }, null, 550);
+  I('bMag', '마법사의 신발', '🧙', 'boots2', ['boots1'], { ap: 28, ms: 25 }, null, 600);
+  I('bAs', '광전사의 군화', '⚡', 'boots2', ['boots1'], { as: 0.25, ms: 25 }, null, 650);
+  I('bSwift', '신속의 장화', '💨', 'boots2', ['boots1'], { ms: 45, slowRes: 0.2 }, null, 600);
+  I('bMana', '마나 장화', '🔮', 'boots2', ['boots1'], { mp: 250, mpRegen: 2, ms: 25 }, null, 550);
+  I('bRegen', '회복 장화', '🍃', 'boots2', ['boots1'], { hp: 120, hpRegen: 2.5, ms: 25 }, null, 550);
+  I('bMerc', '수은 장화', '🧪', 'boots2', ['boots1'], { hp: 100, slowRes: 0.4, ms: 25 }, null, 600);
+  // --- 서사 ---
+  I('bfs', '대검', '🗡', 'epic', ['ad1', 'ad1'], { ad: 26 });
+  I('rapid', '속사포', '🔫', 'epic', ['as1', 'as1'], { as: 0.35 });
+  I('recurve', '휘어진 활', '🏹', 'epic', ['as1', 'ad1'], { as: 0.2, ad: 12, onHit: 12 }, '기본 공격 적중 시 추가 피해 12');
+  I('bloodblade', '흡혈검', '🩸', 'epic', ['ls1', 'ad1'], { ad: 20, lifesteal: 0.1 });
+  I('lastwhisper', '속삭임의 단검', '🥷', 'epic', ['ad1', 'ar1'], { ad: 16, armor: 10, armorPen: 0.12 });
+  I('hunter', '사냥꾼의 칼날', '🪓', 'epic', ['ad1', 'as1'], { ad: 18, as: 0.12, ms: 20 });
+  I('bruiser', '투사의 검', '🏴', 'epic', ['dsword', 'ad1'], { ad: 22, hp: 200, lifesteal: 0.05 });
+  I('apstaff', '마법 지팡이', '🔮', 'epic', ['ap1', 'ap1'], { ap: 48 });
+  I('apdring', '지식의 반지', '📿', 'epic', ['dring', 'ap1'], { ap: 42, hp: 140, mpRegen: 1.5 });
+  I('apmana', '마도서', '📚', 'epic', ['ap1', 'mp1'], { ap: 30, mp: 300, mpRegen: 1.5 });
+  I('spirit', '정령의 지팡이', '✨', 'epic', ['hs1', 'ap1'], { ap: 34, hsp: 0.2, hpRegen: 2 });
+  I('giant', '거인의 허리띠', '💪', 'epic', ['hp1', 'hp1'], { hp: 420 });
+  I('chain', '사슬 갑옷', '⛓', 'epic', ['ar1', 'ar1'], { armor: 42 });
+  I('regen', '재생의 갑주', '🌳', 'epic', ['hr1', 'hp1'], { hp: 260, hpRegen: 5 });
+  I('dshield2', '강화 방패', '🔰', 'epic', ['dshield', 'ar1'], { hp: 200, armor: 22, hpRegen: 2.5 });
+  I('frostshard', '서리 송곳니', '❄', 'epic', ['as1', 'hp1'], { as: 0.2, hp: 180, onHitSlow: 0.2 }, '기본 공격 적중 시 1.2초간 적의 이동 속도 20% 감소');
+  I('tear', '마력의 눈물', '💧', 'epic', ['mp1', 'mr1'], { mp: 450, mpRegen: 3.5 });
+  // --- 전설 ---
+  I('l_rage', '폭풍의 총', '⛈', 'legend', ['rapid', 'recurve'], { as: 0.55, ad: 14, onHit: 20 }, '기본 공격 적중 시 추가 피해 20');
+  I('l_edge', '파멸의 대검', '☠', 'legend', ['bfs', 'lastwhisper'], { ad: 48, armor: 10, armorPen: 0.3 }, '약점 노출: 대상 방어력의 30%를 무시하고 피해를 줍니다');
+  I('l_vamp', '피의 갈망', '🧛', 'legend', ['bloodblade', 'bfs'], { ad: 42, hp: 150, lifesteal: 0.18 }, '체력이 50% 이하이면 생명력 흡수 효과가 2배가 됩니다');
+  I('l_wiz', '파멸의 마법봉', '🪄', 'legend', ['apstaff', 'apmana'], { ap: 80, mp: 350, mpRegen: 2, apMul: 0.2 }, '주문력이 추가로 20% 증가합니다');
+  I('l_soul', '영혼 약탈자', '👻', 'legend', ['apstaff', 'apdring'], { ap: 70, hp: 300, omni: 0.12 }, '모든 피해(스킬 포함)의 12%를 체력으로 회복합니다 (미니언 대상은 1/3)');
+  I('l_guard', '수호 천사', '😇', 'legend', ['chain', 'giant'], { armor: 45, hp: 450, lowShield: 1 }, '체력이 30% 이하가 되면 보호막(200 + 최대 체력의 12%)을 얻습니다 (재사용 60초)');
+  I('l_thorn', '가시 갑옷', '🌵', 'legend', ['chain', 'dshield2'], { armor: 60, hp: 350, hpRegen: 3, thorns: 0.2 }, '피격 시 받은 피해의 20%를 공격자에게 되돌려줍니다');
+  I('l_titan', '거인 학살자', '🦣', 'legend', ['bruiser', 'giant'], { ad: 38, hp: 520, lifesteal: 0.05, oocMs: 0.1 }, '5초 동안 전투하지 않으면 이동 속도가 10% 증가합니다');
+  I('l_frost', '서리여왕의 활', '🥶', 'legend', ['frostshard', 'rapid'], { as: 0.45, ad: 16, hp: 250, onHitSlow: 0.3 }, '기본 공격 적중 시 1.2초간 적의 이동 속도 30% 감소');
+  I('l_font', '생명의 샘', '⛲', 'legend', ['apstaff', 'regen'], { ap: 60, hp: 380, hpRegen: 5, hsp: 0.3 }, '보호막·회복 효과가 추가로 30% 증가합니다');
+})();
+const ITEM = {}; ITEMS.forEach((it) => { ITEM[it.id] = it; });
+const itemUpgrades = (id) => ITEMS.filter((it) => it.from.includes(id)).map((it) => it.id);
+const itemFull = (id) => ({ ...ITEM[id], fullCost: ITEM[id].cost });
+const sellValue = (id) => Math.floor(0.7 * ITEM[id].cost);
+function itemDesc(id) {
+  const it = ITEM[id], s = it.stats, L = [], pc = (v) => Math.round(v * 100) + '%', n1 = (v) => (Math.round(v * 10) / 10);
+  const boots = it.uniq === 'boots';
+  if (s.ad) L.push('공격력 +' + s.ad); if (s.ap) L.push('주문력 +' + s.ap); if (s.as) L.push('공격 속도 +' + pc(s.as));
+  if (s.hp) L.push('최대 체력 +' + s.hp); if (s.armor) L.push('방어력 +' + s.armor); if (s.mp) L.push('최대 마나 +' + s.mp);
+  if (s.hpRegen) L.push('체력 재생 +' + n1(s.hpRegen)); if (s.mpRegen) L.push('마나 재생 +' + n1(s.mpRegen));
+  if (s.lifesteal) L.push('생명력 흡수 +' + pc(s.lifesteal)); if (s.omni) L.push('모든 피해 흡혈 +' + pc(s.omni));
+  if (s.armorPen) L.push('방어 관통 +' + pc(s.armorPen)); if (s.hsp) L.push('보호막·회복 효과 +' + pc(s.hsp)); if (s.slowRes) L.push('둔화 저항 +' + pc(s.slowRes));
+  if (s.ms && !boots) L.push('이동 속도 +' + s.ms);
+  if (it.passive) L.push('고유 효과 : ' + it.passive);
+  if (boots) L.push('중복 불가 : 이동속도 +' + s.ms);
+  return L;
+}
+const INV_MAX = 6;
+/** 레시피 소모 시뮬레이션: pool(보유 id 배열 복사본)에서 id의 재료를 재귀적으로 소모하고 소모한 id 목록을 돌려준다 */
+function recipeConsume(id, pool) {
+  const used = [];
+  for (const c of ITEM[id].from) { const i = pool.indexOf(c); if (i >= 0) { pool.splice(i, 1); used.push(c); } else used.push(...recipeConsume(c, pool)); }
+  return used;
+}
+function buyQuote(h, id) {
+  const it = ITEM[id]; if (!it) return { price: 0, consumes: [], slotsAfter: h.inv.length, ok: false, reason: '알 수 없는 아이템' };
+  const consumes = recipeConsume(id, h.inv.slice());
+  const price = Math.max(0, it.cost - consumes.reduce((a, c) => a + ITEM[c].cost, 0));
+  const slotsAfter = h.inv.length - consumes.length + 1;
+  let ok = true, reason = '';
+  if (slotsAfter > INV_MAX) { ok = false; reason = '인벤토리가 가득 찼습니다'; } else if (h.gold < price) { ok = false; reason = '골드 부족'; }
+  return { price, consumes, slotsAfter, ok, reason };
+}
+function buyItem(h, id) {
+  const q = buyQuote(h, id); if (!q.ok) return false;
+  for (const c of q.consumes) h.inv.splice(h.inv.indexOf(c), 1);
+  h.gold -= q.price; h.inv.push(id); recalc(h); return true;
+}
+function sellItem(h, i) {
+  const id = h.inv[i]; if (id === undefined) return false;
+  h.inv.splice(i, 1); h.gold += sellValue(id); recalc(h); return true;
+}
+const START_BY_HERO = { vanguard: ['dsword', 'dshield', 'dring'], beta: ['dshield', 'dsword', 'dring'], harin: ['dring', 'dshield', 'dsword'] };
+const startItemsFor = (h) => (START_BY_HERO[h.defKey] || START_BY_HERO.vanguard).slice();
+/** 인벤토리 합산 (장화 이동속도는 가장 높은 하나만) */
+function invSum(inv) {
+  const S = { hp: 0, mp: 0, ad: 0, ap: 0, as: 0, armor: 0, ms: 0, hpRegen: 0, mpRegen: 0, lifesteal: 0, omni: 0, armorPen: 0, hsp: 0, slowRes: 0, onHit: 0, onHitSlow: 0, thorns: 0, apMul: 0, oocMs: 0, lowShield: 0 };
+  let bootMs = 0;
+  for (const id of inv) {
+    const it = ITEM[id]; if (!it) continue;
+    for (const k in it.stats) { if (k === 'ms' && it.uniq === 'boots') bootMs = Math.max(bootMs, it.stats.ms); else S[k] += it.stats[k]; }
+  }
+  S.ms += bootMs; return S;
+}
 const xpNeed = (lv) => 110 + 70 * lv;
 const MAX_LV = 12;
 const R_LEVELS = [4, 8, 12];
@@ -626,25 +743,28 @@ function learnSkill(h, i) {
   burst(h.x, 1.6, h.z, 0xffe27a, 8, 3, 0.5); return true;
 }
 function recalc(h) {
-  const L = h.level - 1, it = h.items, om = h.maxhp || 0, omp = h.maxmp || 0, B = h.def.base;
-  h.maxhp = Math.round(B.hp + B.hpg * L) + 250 * (it.hp || 0);
-  h.maxmp = Math.round(B.mp + B.mpg * L) + 200 * (it.mp || 0);
-  h.ad = B.ad + B.adg * L + 15 * (it.ad || 0);
-  h.ap = (B.ap + B.apg * L + 30 * (it.ap || 0)) * (1 + 0.01 * (h.drainN || 0));
-  h.armor = B.armor + B.armorg * L + 20 * (it.armor || 0);
-  h.baseMs = B.ms / 100 + 0.3 * (it.boots || 0);
-  h.asBase = B.as * (1 + B.asg * L); h.asItem = 0.2 * (it.as || 0);
+  const L = h.level - 1, S = invSum(h.inv), om = h.maxhp || 0, omp = h.maxmp || 0, B = h.def.base;
+  h.maxhp = Math.round(B.hp + B.hpg * L + S.hp);
+  h.maxmp = Math.round(B.mp + B.mpg * L + S.mp);
+  h.ad = B.ad + B.adg * L + S.ad;
+  h.ap = (B.ap + B.apg * L + S.ap) * (1 + S.apMul) * (1 + 0.01 * (h.drainN || 0));
+  h.armor = B.armor + B.armorg * L + S.armor;
+  h.baseMs = B.ms / 100 + S.ms / 100;
+  h.asBase = B.as * (1 + B.asg * L); h.asItem = S.as;
   h.as = Math.min(2.5, h.asBase * (1 + h.asItem));
-  h.hpRegen = B.hr + 0.3 * L; h.mpRegen = 2.2 + 0.25 * L + 1.2 * (it.mp || 0);
+  h.hpRegen = B.hr + 0.3 * L + S.hpRegen; h.mpRegen = 2.2 + 0.25 * L + S.mpRegen;
   h.range = B.range;
-  if (om) h.hp += h.maxhp - om; else h.hp = h.maxhp;
-  if (omp) h.mp += h.maxmp - omp; else h.mp = h.maxmp;
+  // ITEM-HOOK: 고유 효과 값 (damage / msMul / applySlow / gainShield에서 읽음)
+  h.ls = S.lifesteal; h.omni = S.omni; h.armorPen = Math.min(0.6, S.armorPen); h.onHit = S.onHit; h.onHitSlow = S.onHitSlow; h.thorns = S.thorns;
+  h.oocMs = S.oocMs; h.hsp = S.hsp; h.slowRes = Math.min(0.6, S.slowRes); h.lowShield = S.lowShield;
+  if (om) h.hp = Math.max(1, Math.min(h.maxhp, h.hp + h.maxhp - om)); else h.hp = h.maxhp;
+  if (omp) h.mp = Math.max(0, Math.min(h.maxmp, h.mp + h.maxmp - omp)); else h.mp = h.maxmp;
 }
 function makeHero(team, defKey, isPlayer, idx, n, rig) {
   const def = HERO_DEFS[defKey] || HERO_DEFS.vanguard;
   const spawnZ = n > 1 ? (idx - (n - 1) / 2) * 3 : 0;
   const h = mkUnit({
-    type: 'hero', team, def, defKey, isPlayer, level: 1, sp: 1, rank: [0, 0, 0, 0], cdMax: [1, 1, 1, 1], xp: 0, gold: 400, kills: 0, deaths: 0, cs: 0, items: {}, r: 0.7, h: 2.25,
+    type: 'hero', team, def, defKey, isPlayer, level: 1, sp: 1, rank: [0, 0, 0, 0], cdMax: [1, 1, 1, 1], xp: 0, gold: 400, kills: 0, deaths: 0, cs: 0, inv: [], r: 0.7, h: 2.25,
     x: baseX(team) + teamDir(team) * 7, z: spawnZ, cd: [0, 0, 0, 0], respawn: 0, rig, obj: rig.grp, in: { mx: 0, mz: 0, atk: false, prefer: null },
     recall: null, dash: null, goldEarned: 0, aimT: 0, name: def.name, missile: null, pst: { n: 0, t: 0, last: -9 },
   });
@@ -659,7 +779,8 @@ function makeHero(team, defKey, isPlayer, idx, n, rig) {
   aura.position.y = 1.1; rig.grp.add(aura); h.aura = aura;
   scene.add(rig.grp);
   G.units.push(h); G.heroes.push(h);
-  if (!isPlayer) h.bot = { state: 'lane', t: 0, think: 0, dodgeT: 0, dodgeDir: [0, 0], buyIdx: 0, lastRecall: -99, skillT: 0, lane: rnd(-1.5, 1.5) };
+  if (!isPlayer) h.bot = { state: 'lane', t: 0, think: 0, dodgeT: 0, dodgeDir: [0, 0], buyIdx: 0, queue: [], adaptN: 0, lastRecall: -99, skillT: 0, lane: rnd(-1.5, 1.5) };
+  if (!isPlayer) botBuy(h);   // 봇은 시작 골드로 시작 아이템을 즉시 구매
   return h;
 }
 
@@ -696,10 +817,16 @@ function popText(src, tgt, amount, crit) {
 function damage(src, tgt, raw, opt = {}) {
   if (tgt.dead || tgt.protected) return 0;
   if (tgt.type === 'hero' && src && src.type !== 'hero') tgt.lastMinHitT = G.t;   // 미니언·포탑에게 맞은 시각 (봇의 대응 판단용)
-  let d = opt.pure ? raw : raw * 100 / (100 + Math.max(0, tgt.armor));
+  if (statBasic && src && src.onHit && !opt.thorn) raw += src.onHit;   // ITEM-HOOK: 평타 추가 피해
+  let d = opt.pure ? raw : raw * 100 / (100 + Math.max(0, tgt.armor * (src && src.armorPen ? 1 - src.armorPen : 1)));   // ITEM-HOOK: 방어 관통
   if (tgt.drT > 0) d *= 1 - tgt.dr;
   if (tgt.shield > 0) { const a = Math.min(tgt.shield, d); tgt.shield -= a; d -= a; if (d <= 0.001) { if (a > 1 && (src && src.type === 'hero' || tgt.type === 'hero')) floater(tgt.x, tgt.h + 0.3, tgt.z, '방어', '#c9e8ff', false); return 0; } }   // 보호막이 전부 막은 피해는 피해로 취급하지 않음
   tgt.hp -= d; tgt.lastDmgT = G.t; if (src) src.lastDealT = G.t;
+  // ITEM-HOOK: 흡혈(평타 생명력 흡수 + 모든 피해 흡혈) / 슬로우 / 반사 / 저체력 보호막
+  if (src && src.type === 'hero' && d > 0 && !opt.thorn && (src.ls || src.omni)) { const lsx = src.hp < src.maxhp * 0.5 && src.ls > 0.15 ? 2 : 1; src.hp = Math.min(src.maxhp, src.hp + d * ((statBasic ? src.ls * lsx : 0) + src.omni) * (tgt.type === 'hero' || tgt.structure ? 1 : 0.33)); }
+  if (statBasic && src && src.onHitSlow && tgt.hp > 0) applySlow(tgt, src.onHitSlow, 1.2, src);
+  if (tgt.thorns && src && !src.structure && !src.dead && d > 0 && !opt.thorn) damage(tgt, src, d * tgt.thorns, { pure: true, thorn: true });
+  if (tgt.lowShield && tgt.hp > 0 && tgt.hp < tgt.maxhp * 0.3 && G.t >= (tgt.lowShieldCd || 0)) { tgt.lowShieldCd = G.t + 60; tgt.shield += 200 + 0.12 * tgt.maxhp; tgt.shieldT = Math.max(tgt.shieldT, 3); }
   if (src && src.rootBy === tgt && d > 0) { src.rootT = 0; src.rootBy = null; if (tgt.hold === src) tgt.hold = null; }           // 하린 Q: 속박 대상이 하린에게 피해를 주면 해제
   if (tgt.type === 'hero') { cancelRecall(tgt); if (src && src.type === 'hero') { tgt.lastHeroHitT = G.t; } if (src && tgt.def.passive.onHurt) tgt.def.passive.onHurt(tgt, src, d); }
   if (src && src.type === 'hero' && tgt.type === 'hero') { src.towerAggro = G.t + 3.2; src.drawT = G.t + 2.2; src.drawTeam = tgt.team; }   // 영웅을 때리면 피해자 팀 미니언이 그 영웅을 노린다(어그로)
@@ -780,8 +907,8 @@ function faceTo(u, dx, dz) { u.faceT = Math.atan2(dx, dz); }
 /* ---- 상태 이상 / 버프 ---- */
 const isRooted = (u) => u.rootT > 0 || u.rootPerm || !!u.hold;
 const slowSum = (u) => { let s = 0; for (const e of u.slows) s += e.amt; return s; };   // 둔화는 합산(상한 없음, 이동속도는 0 아래로 내려가지 않음)
-const msMul = (u) => { let b = 0; for (const e of u.msb) b += e.amt; return (1 + b) * Math.max(0, 1 - slowSum(u)); };
-function applySlow(u, amt, t, src) { if (u.structure || u.dead) return; if (u.slows.length < 12) u.slows.push({ amt, t, src }); }
+const msMul = (u) => { let b = 0; for (const e of u.msb) b += e.amt; if (u.oocMs && G.t - Math.max(u.lastDmgT || -99, u.lastDealT || -99) > 5) b += u.oocMs; /* ITEM-HOOK */ return (1 + b) * Math.max(0, 1 - slowSum(u)); };
+function applySlow(u, amt, t, src) { if (u.structure || u.dead) return; if (u.slowRes) amt *= 1 - u.slowRes; /* ITEM-HOOK */ if (u.slows.length < 12) u.slows.push({ amt, t, src }); }
 function applyRoot(u, t, by, thr, src) { if (u.structure || u.dead) return; u.rootT = Math.max(u.rootT, t); if (by) u.rootBy = by; if (src || by) u.ccSrc = src || by; if (thr) u.rootThr = Math.max(u.rootThr, thr); if (u.type === 'hero') u.dash = null; }
 function applyStun(u, t, air, src) { if (u.structure || u.dead) return; u.stunT = Math.max(u.stunT, t); if (src) u.ccSrc = src; if (air) u.airDur = u.stunT; if (u.type === 'hero') { u.aw = null; u.cast = null; u.dash = null; u.rec = null; } cancelRecall(u); }
 function clearStatus(u) { u.slows.length = 0; u.msb.length = 0; u.rootT = 0; u.rootPerm = false; u.rootBy = null; u.rootThr = 0; u.hold = null; u.stunT = 0; u.airDur = 0; u.airY = 0; u.pull = null; u.dr = 0; u.drT = 0; u.asbT = 0; u.shield = 0; u.shieldT = 0; u.eT = 0; u.drain = null; u.ccSrc = null; if (u.pst) { u.pst.n = 0; u.pst.t = 0; } }
@@ -827,7 +954,7 @@ function explode(owner, x, z, radius, dmg, opt = {}) {
 const healRatio = (h) => 0.35 + h.ap / 600;   // E 지속 중 보호막 획득량 대비 추가 체력 회복 비율
 const drainDmg = (h) => rk([60, 100, 140, 180, 220], h.rank[1] || 1) + 0.6 * h.ap + rk([40, 60, 80, 100, 120], h.rank[1] || 1) + 0.4 * h.ap;
 const drainEst = (h, t) => drainDmg(h) * 100 / (100 + Math.max(0, t.armor));
-function gainShield(h, amt) { if (h.eT > 0) h.hp = Math.min(h.maxhp, h.hp + amt * healRatio(h)); h.shield += amt; h.shieldT = Math.max(h.shieldT, 3); }
+function gainShield(h, amt) { if (h.hsp) amt *= 1 + h.hsp; /* ITEM-HOOK */ if (h.eT > 0) h.hp = Math.min(h.maxhp, h.hp + amt * healRatio(h)); h.shield += amt; h.shieldT = Math.max(h.shieldT, 3); }
 function addDrain(h, n) { h.drainN += n; recalc(h); floater(h.x, h.h + 1.2, h.z, '드레인 +' + n + ' (' + h.drainN + ')', '#ff7aa0', true); burst(h.x, 1.4, h.z, 0xff7aa0, 12, 4, 0.6); }
 function updateDrain(h, dt) {
   const d = h.drain; if (!d) return;
@@ -1169,18 +1296,40 @@ function botPickSkill(h) {
   h.def.lw.forEach((w, i) => { if (w > 0 && canLearn(h, i)) { const sc = h.rank[i] / w; if (sc < bs) { bs = sc; best = i; } } });
   return best;
 }
+/** 봇 쇼핑: h.def.build(아이템 id 순서)를 차례로 구매. 목표가 비싸면 재료(구성품)를 먼저 사고, 인벤토리가 가득 차면 가치가 가장 낮은 아이템을 판다 */
+function botPlan(h) {
+  const b = h.bot, path = h.def.build;
+  let id;
+  for (let g = 0; g < 40; g++) {
+    id = b.queue.length ? b.queue[0] : path[b.buyIdx];
+    if (id === undefined) return null;
+    const have = h.inv.includes(id) || (ITEM[id].tier === 'boots2' && h.inv.some((x) => ITEM[x].tier === 'boots2'));
+    if (!have) break;
+    if (b.queue.length) b.queue.shift(); else b.buyIdx++;
+  }
+  const q = buyQuote(h, id);
+  if (q.price <= h.gold) return { id, adv: true };
+  const pool = h.inv.slice(), missing = [];
+  for (const c of ITEM[id].from) { const i = pool.indexOf(c); if (i >= 0) pool.splice(i, 1); else missing.push(c); }
+  missing.sort((x, y) => ITEM[y].cost - ITEM[x].cost);
+  for (const c of missing) { const cq = buyQuote(h, c); if (h.inv.length < INV_MAX - 1 && cq.price >= 100 && cq.price <= h.gold) return { id: c, adv: false }; }
+  return null;
+}
 function botBuy(h) {
-  const list = h.def.buy;
-  for (let guard = 0; guard < 4; guard++) {
-    let key = list[h.bot.buyIdx % list.length], it = ITEMS.find((i) => i.k === key);
-    // 자주 죽고 있으면(킬보다 데스가 2 이상 많음) 빌드 순서를 건너뛰고 생존 아이템(체력/방어)을 먼저 산다
-    if (h.deaths > h.kills + 1 && (h.items.hp || 0) + (h.items.armor || 0) < 4 && key !== 'hp' && key !== 'armor') {
-      const alt = ITEMS.find((i) => i.k === ((h.items.hp || 0) <= (h.items.armor || 0) ? 'hp' : 'armor'));
-      if (h.gold >= itemCost(h, alt)) { h.gold -= itemCost(h, alt); h.items[alt.k] = (h.items[alt.k] || 0) + 1; recalc(h); continue; }
+  const b = h.bot; if (!b) return;
+  // 자주 죽으면(킬보다 데스가 2 이상 많음) 방어 아이템을 우선 끼워 넣는다 (최대 2회)
+  if (h.deaths > h.kills + 1 && b.adaptN < 2 && G.t > 200) { b.queue.unshift(['chain', 'giant'][b.adaptN]); b.adaptN++; }
+  for (let guard = 0; guard < 8; guard++) {
+    const plan = botPlan(h); if (!plan) return;
+    let q = buyQuote(h, plan.id);
+    if (q.price > h.gold) return;
+    if (q.slotsAfter > INV_MAX) {   // 가득 참 → 소모되지 않는 아이템 중 가장 싼 것을 판매
+      let bi = -1; h.inv.forEach((x, i) => { if (!q.consumes.includes(x) && (bi < 0 || ITEM[x].cost < ITEM[h.inv[bi]].cost)) bi = i; });
+      if (bi < 0) return;
+      sellItem(h, bi); q = buyQuote(h, plan.id); if (!q.ok) return;
     }
-    if ((h.items[key] || 0) >= 3) { h.bot.buyIdx++; continue; }
-    const c = itemCost(h, it);
-    if (h.gold >= c) { h.gold -= c; h.items[key] = (h.items[key] || 0) + 1; h.bot.buyIdx++; recalc(h); } else break;
+    if (!buyItem(h, plan.id)) return;
+    if (plan.adv) { if (b.queue.length) b.queue.shift(); else b.buyIdx++; }
   }
 }
 /* ================= 행동 트리 (Behavior Tree) 코어 =================
@@ -1711,8 +1860,7 @@ const survPrep = Act((s) => {
   s.needHeal = hpP < 0.7 || s.mpP < 0.3;
   s.siegeQ = laneSieged(h.team);
   s.sieged = !!s.siegeQ && hpP > 0.45 && !(s.has && s.lethal);     // 우리 구조물이 공략받는 중 → 회복보다 방어
-  const it = ITEMS.find((i) => i.k === h.def.buy[B.buyIdx % h.def.buy.length]);
-  s.canBuy = !!it && h.gold >= itemCost(h, it);
+  s.canBuy = !!botPlan(h);   // 다음 빌드 아이템(또는 그 재료)을 살 수 있다
 });
 // (1) 상점: 분수 안에서 구매하며 회복. 웨이브 공략/푸시 창이면 일찍 나간다
 const survLeaveEarly = (s) => (s.sieged && s.hpP > 0.6 && s.mpP > 0.3) || (s.foeDownT > 6 && s.hpP > 0.7 && s.mpP > 0.4) || (!!s.siegeQ && s.siegeQ.type === 'nexus' && s.hpP > 0.5);
@@ -1946,15 +2094,21 @@ function playerInput() {
 }
 
 /* ------------------------------ 상점/메뉴 ------------------------------ */
-function renderShop() {
+function renderShop() {   // UI-SHIM: 임시 상점 (UI 엔지니어의 버전이 이 함수를 대체한다)
   const h = G.player; if (!h) return;
   $('shopgold').textContent = '● ' + Math.floor(h.gold);
   const el = $('items'); el.innerHTML = '';
+  h.inv.forEach((id, i) => {
+    const d = document.createElement('div'); d.className = 'item';
+    d.innerHTML = `<div class="n">${ITEM[id].ic} ${ITEM[id].name}</div><div class="d">판매 클릭</div><div class="c">+${sellValue(id)}</div>`;
+    d.onclick = () => { if (sellItem(h, i)) { SND.buy(); renderShop(); } };
+    el.appendChild(d);
+  });
   ITEMS.forEach((it) => {
-    const own = h.items[it.k] || 0, c = itemCost(h, it), ok = h.gold >= c && own < 3;
-    const d = document.createElement('div'); d.className = 'item' + (ok ? '' : ' no');
-    d.innerHTML = `<div class="n">${it.ic} ${it.name} <span style="opacity:.7;font-weight:600">(${own}/3)</span></div><div class="d">${it.desc}</div><div class="c">● ${own >= 3 ? '최대' : c}</div>`;
-    d.onclick = () => { if (ok) { h.gold -= c; h.items[it.k] = own + 1; recalc(h); SND.buy(); renderShop(); } };
+    const q = buyQuote(h, it.id);
+    const d = document.createElement('div'); d.className = 'item' + (q.ok ? '' : ' no');
+    d.innerHTML = `<div class="n">${it.ic} ${it.name}</div><div class="d">${itemDesc(it.id).join('<br>')}</div><div class="c">● ${q.ok ? q.price : q.reason + ' (' + q.price + ')'}</div>`;
+    d.onclick = () => { if (buyItem(h, it.id)) { SND.buy(); renderShop(); } };
     el.appendChild(d);
   });
 }
@@ -2176,7 +2330,7 @@ async function boot() {
   await Promise.all([loadModel('soldier', soldierBin), loadModel('xbot', xbotBin)]);
   const touch = matchMedia('(pointer:coarse)').matches; Q.level = touch ? 1 : 2; applyQuality();
   requestAnimationFrame(frame);
-  window.__aos = { update, endGame, HERO_DEFS, G, newGame, stepSim, castSkill, startRecall, DIFF, skS, scene, camera, renderer, THREE, MODELS, makeRig, syncVisual, updateCamera, buildHeroRig, learnSkill };
+  window.__aos = { update, endGame, HERO_DEFS, G, newGame, stepSim, castSkill, startRecall, DIFF, skS, scene, camera, renderer, THREE, MODELS, makeRig, syncVisual, updateCamera, buildHeroRig, learnSkill, ITEMS, ITEM, itemUpgrades, itemDesc, itemFull, buyQuote, buyItem, sellItem, sellValue, startItemsFor, recalc, botBuy, botPlan };
   const qs = new URLSearchParams(location.search);
   if (qs.has('auto')) { G.diff = +(qs.get('d') ?? 1); await newGame({ blue: [{ def: qs.get('a') || 'vanguard' }], red: [{ def: qs.get('b') || 'beta' }], diff: G.diff, auto: true }); return; }
   // 메뉴
