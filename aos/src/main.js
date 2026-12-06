@@ -695,6 +695,7 @@ function popText(src, tgt, amount, crit) {
 }
 function damage(src, tgt, raw, opt = {}) {
   if (tgt.dead || tgt.protected) return 0;
+  if (tgt.type === 'hero' && src && src.type !== 'hero') tgt.lastMinHitT = G.t;   // 미니언·포탑에게 맞은 시각 (봇의 대응 판단용)
   let d = opt.pure ? raw : raw * 100 / (100 + Math.max(0, tgt.armor));
   if (tgt.drT > 0) d *= 1 - tgt.dr;
   if (tgt.shield > 0) { const a = Math.min(tgt.shield, d); tgt.shield -= a; d -= a; if (d <= 0.001) { if (a > 1 && (src && src.type === 'hero' || tgt.type === 'hero')) floater(tgt.x, tgt.h + 0.3, tgt.z, '방어', '#c9e8ff', false); return 0; } }   // 보호막이 전부 막은 피해는 피해로 취급하지 않음
@@ -1219,7 +1220,7 @@ function botSense(h, foe, fd, hpP) {
     S.foeSafe = !towerThreat(foe.x, foe.z, h.team, 0.8) && !S.underTower;
     S.foeRanged = !foe.def.melee;
     S.inFoeRange = fd < foe.range + 0.8;
-    S.foeBeyondWave = front === null ? (G.t > 30) : (foe.x - front) * dir > 3.5;   // 적이 우리 웨이브 앞쪽 깊숙이 있음 → 쫓아가면 적 웨이브에 노출
+    S.foeBeyondWave = front === null ? (G.t > 30) : (foe.x - front) * dir > 5.5;   // 적이 우리 웨이브 앞쪽 깊숙이 있음 → 쫓아가면 적 웨이브에 노출
     S.odds = engageOdds(h, foe);
     S.foeReady = 0; for (let i = 0; i < 4; i++) if (foe.rank[i] > 0 && foe.cd[i] <= 0.5 && foe.mp >= skMana(foe, i)) S.foeReady++;   // 적의 사용 가능한 스킬 수 (상대 쿨타임 추적)
     if (B.pReady !== undefined && S.foeReady < B.pReady) B.foeCastT = G.t;                                                       // 적이 스킬을 방금 썼다 → 그 직후가 파고들 틈
@@ -1232,12 +1233,14 @@ function botSense(h, foe, fd, hpP) {
   // 주변 위협 평가: 지점 (x,z)에서 3초간 적 미니언·포탑에게 받을 예상 피해
   S.danger = (x, z) => {
     let dps = 0;
-    for (const u of G.units) { if (u.dead || u.team === h.team || u.type !== 'minion') continue; const dd = Math.hypot(u.x - x, u.z - z), rr = u.range + 1.0, w = dd < rr ? 1 : dd < rr + 5 ? 0.7 : 0; if (w) dps += w * u.dmg * u.as * 100 / (100 + Math.max(0, h.armor)); }   // 곧 도착할 미니언(진행 중)도 위험에 반영
+    for (const u of G.units) { if (u.dead || u.team === h.team || u.type !== 'minion') continue; const dd = Math.hypot(u.x - x, u.z - z), rr = u.range + 1.0, w = dd < rr ? 1 : dd < rr + 4 ? 0.4 : 0; if (w) dps += w * u.dmg * u.as * 100 / (100 + Math.max(0, h.armor)); }   // 곧 도착할 미니언(진행 중)도 위험에 반영
     if (towerThreat(x, z, h.team, 0.3)) dps += 110;
     return dps * 3;
   };
   S.hpAbs = h.hp + h.shield;
   S.dangerHere = S.danger(h.x, h.z);
+  S.retaliate = G.t - (h.lastHeroHitT || -99) < 2.5;                      // 최근 적 영웅에게 맞았다
+  S.minHeat = !S.retaliate && G.t - (h.lastMinHitT || -99) < 1.5;           // 미니언/포탑에게만 맞고 있다
   S.abort = !has || (S.underTower && hpP < 0.5) || S.dangerHere > S.hpAbs * 0.55;        // 위급하면 의지를 끊는다 (타워 밑 + 저체력)
   return S;
 }
@@ -1283,6 +1286,7 @@ const botMoveTree = Sel(
         if (!(poked && !(s.hpP > 0.85 && s.ready))) { s.tx = px; s.tz = pz; }
       } else { s.tx = h.x; s.tz = h.z; }
     }
+    if (s.minHeat && s.dangerHere > s.hpAbs * (s.melee ? 0.5 : 0.2) && s.B.mode !== 'engage' && !s.underTower) { s.tx = h.x - s.dir * 4; s.tz = s.B.lane * 0.4; }   // 미니언에게 맞는 중이면 뒤로 빠져 어그로를 푼다
     if (s.enN >= s.alN + 2 && !s.pushStance && !s.underTower) { s.tx = h.x - s.dir * 5; s.tz = s.B.lane * 0.4; }
   }),
 );
@@ -1290,7 +1294,8 @@ const botMoveTree = Sel(
 const botAttackTree = Sel(
   // 적 영웅 견제 (막타 가능하면 막타 우선)
   Seq(Cond((s) => s.has && s.fd - s.foe.r * 0.6 <= s.h.range && !towerThreat(s.h.x, s.h.z, s.h.team, 0.3)
-      && (s.fp < s.hpP + 0.25 || s.B.hr || s.B.mode === 'engage') && !(s.LH.kill && s.fp > 0.3 && !(s.foe.atkCd > 0.3 || dist(s.foe, s.LH.kill) < s.foe.range + 1))),   // 적이 막타를 먹으러 접근하면 미니언 대신 적을 견제
+      && (s.retaliate || (!s.minHeat && s.dangerHere < s.hpAbs * (s.melee ? 0.35 : 0.15) && (s.fp < s.hpP + 0.25 || s.B.hr || s.B.mode === 'engage')))
+      && (s.retaliate || !(s.LH.kill && s.fp > 0.3 && !(s.foe.atkCd > 0.3 || dist(s.foe, s.LH.kill) < s.foe.range + 1)))),   // 영웅에게 맞으면 반격이 최우선 / 미니언에게 맞는 중엔 영웅 견제로 어그로를 더 끌지 않는다   // 적이 막타를 먹으러 접근하면 미니언 대신 적을 견제
     Act((s) => { s.h.in.atk = true; s.h.in.prefer = s.foe; })),
   Seq(Cond((s) => s.LH.kill), Act((s) => { s.h.in.atk = true; s.h.in.prefer = s.LH.kill; })),
   // 근접은 막타 대기가 불가능 → 웨이브 정리 / 원거리는 라인을 밀 때나 아군이 없을 때만
