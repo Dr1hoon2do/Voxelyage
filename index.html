@@ -44,8 +44,7 @@
       #hotMain { display: flex; flex-direction: column; gap: 4px; }
       #vitals { display: flex; flex-direction: column; gap: 4px; pointer-events: none; }
       #hotbar, #hotOff { display: flex; gap: 3px; pointer-events: auto; touch-action: none; }
-      #stWrap { width: 12px; height: 44px; flex: none; }
-      #stWrap i { transform-origin: bottom !important; }
+      .vrow { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
       .vbar { height: 12px; background: #0e1a22; position: relative; overflow: hidden; border: 1px solid rgba(0,0,0,.6); }
       .vbar i { position: absolute; inset: 0; transform-origin: left; }
       .vbar span { position: absolute; left: 5px; top: 0; font-size: 9px; line-height: 12px; color: rgba(255,255,255,.85); text-shadow: 0 0 2px #000; pointer-events: none; }
@@ -309,11 +308,13 @@
           <div id="hotMain">
             <div id="vitals" aria-label="플레이어 상태">
               <div class="vbar br" id="brWrap" title="숨" hidden><i id="brBar"></i><span>숨</span></div>
-              <div class="vbar hp" title="체력"><i id="hpBar"></i><span>체력</span></div>
+              <div class="vrow">
+                <div class="vbar hp" title="체력"><i id="hpBar"></i><span>체력</span></div>
+                <div class="vbar st" id="stWrap" title="기력"><i id="stBar"></i><span>기력</span></div>
+              </div>
             </div>
             <div id="hotbar"></div>
           </div>
-          <div class="vbar st" id="stWrap" title="기력"><i id="stBar"></i></div>
         </div>
         <button class="tbtn" id="btnInv" type="button" aria-label="인벤토리">인벤토리</button>
         <button class="tbtn" id="btnCrew" type="button" aria-label="선원 지시" hidden>지시</button>

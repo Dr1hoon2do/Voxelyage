@@ -101,7 +101,7 @@ export class Hud {
   /** 체력·기력·숨 막대 (모두 0~1). 숨은 물속에서만 보인다 */
   setVitals(hp: number, stamina: number, breath: number, tired: boolean, underwater: boolean): void {
     this.el.hp.style.transform = `scaleX(${Math.max(0, Math.min(1, hp))})`;
-    this.el.st.style.transform = `scaleY(${Math.max(0, Math.min(1, stamina))})`;
+    this.el.st.style.transform = `scaleX(${Math.max(0, Math.min(1, stamina))})`;
     this.el.stWrap.classList.toggle('tired', tired);
     this.el.brWrap.hidden = !(underwater || breath < 0.999);
     this.el.br.style.transform = `scaleX(${Math.max(0, Math.min(1, breath))})`;

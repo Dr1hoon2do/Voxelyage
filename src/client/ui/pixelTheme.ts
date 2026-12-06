@@ -168,7 +168,7 @@ b, strong { font-weight: 700; }
 #pickList button { gap: 8px; padding: 4px 8px; }
 #pickList button .ic { width: 24px; height: 24px; }
 .toast { border-left-width: 4px; }
-body.creative #vitals, body.creative #stWrap { display: none; }
+body.creative #vitals { display: none; }
 /* 칸: 오른쪽 위 무게, 장비 중 초록 줄, 액션바 번호 */
 .cell .w { position: absolute; right: 3px; top: 2px; color: #cfd6e8; text-shadow: 1px 1px 0 #000; font-style: normal; text-decoration: none; line-height: 1; pointer-events: none; }
 .cell.eq::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: #4cd964; pointer-events: none; }
@@ -184,8 +184,6 @@ body.creative #vitals, body.creative #stWrap { display: none; }
 #invHot .cells.off { flex: none; width: 46px; } #invHot .cells.off .cell { width: 100%; max-width: none; flex: none; }
 /* 게임 화면 아래: 액션바 8칸과 왼손 칸 */
 #bottomHud .cell { width: 44px; min-width: 0; background: color-mix(in srgb, var(--panel2) 50%, transparent); }
-#stWrap::before, #stWrap span, #stWrap i::after { display: none; }
-#stWrap { height: 48px; } body.touch #stWrap { height: 42px; }
 body.touch #bottomHud .cell { width: 38px; }
 #bottomHud .cell .ic { width: 32px; height: 32px; } body.touch #bottomHud .cell .ic { width: 28px; height: 28px; }
 #hotbar, #hotOff { padding: 0; }
