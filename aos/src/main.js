@@ -1210,6 +1210,85 @@ const Mode = (name, enter, keep, minT, cool, act) => (s) => {
   if ((B.cd[name] || 0) <= G.t && enter(s)) { B.mode = name; B.modeT = G.t; s.ran = name; act(s); return RUN; }
   return FAIL;
 };
+/* ------------------------------ 영웅별 행동 트리 ------------------------------
+   HERO_DEFS[k].tree = { override, skills, push, escape }  (각각 (s)=>OK|FAIL|RUN)
+   읽는 블랙보드: s.h s.B s.dir s.foe s.fd s.fp s.has s.hpP s.hpAbs s.danger s.underTower s.pushStance
+                  s.roll s.dx s.dz s.ang s.missileLive  /  쓰는 필드: s.ignoreFoe (Harin 오버라이드) */
+const NEVER = () => FAIL;
+// 스킬 k를 쓸 수 있고 조건 cond(s)가 참이면 시전한다. args(s) → [dx,dz,power,...] (없으면 인자 없이 시전)
+const CastIf = (k, cond, args, after) => (s) => {
+  if (!canCast(s.h, k) || (cond && !cond(s))) return FAIL;
+  castSkill(s.h, k, ...(args ? args(s) : [])); if (after) after(s); return OK;
+};
+const AIM = (pw) => (s) => [s.dx, s.dz, pw === undefined ? 1 : typeof pw === 'function' ? pw(s) : pw];
+const BACK = (pw) => (s) => [-s.dx, -s.dz, pw === undefined ? 1 : pw];
+HERO_DEFS.vanguard.tree = {
+  override: NEVER,
+  skills: Sel(
+    // 날아가는 미사일: 적 영웅이 폭발 범위에 들면 재시전으로 기폭 (매 틱 실행)
+    Seq(Cond((s) => s.missileLive), Run((s) => {
+      const m = s.h.missile; for (const e of G.heroes) if (e.team !== s.h.team && !e.dead && Math.hypot(e.x - m.x, e.z - m.z) < 2.7) { castSkill(s.h, 3, null, null, null); break; }
+      return OK; })),
+    Par(
+      Sel(
+        CastIf(3, (s) => s.roll && s.fd < 16 && (s.fp < 0.65 || s.foe.hp < 380), AIM(1)),                      // Execute/Poke: 미사일
+        CastIf(1, (s) => s.roll && s.fd < 9.5, AIM((s) => Math.min(1, s.fd / 8)))),                           // 유탄
+      CastIf(0, (s) => s.roll && s.fd < s.h.range + 1),                                                       // 공속 버프
+      CastIf(2, (s) => s.roll && s.fd < 3.2, BACK(1)))),                                                     // 근접 허용 시 뒤로 도약
+  push: NEVER,
+  escape: CastIf(2, null, (s) => [s.dir, -s.h.z * 0.1, 1]),
+};
+HERO_DEFS.beta.tree = {
+  override: NEVER,
+  skills: Par(
+    Sel(
+      CastIf(3, (s) => s.roll && s.fd < 9.5 && s.fp < 0.75, AIM(1)),                                          // R: 끌어당김
+      CastIf(0, (s) => s.roll && s.fd > 3.4 && s.fd < 7, AIM(1))),                                            // 돌진 진입
+    CastIf(2, (s) => s.roll && s.fd < 3.4, AIM(1)),                                                          // E: 근접 타격
+    CastIf(1, (s) => s.roll && G.t - s.h.lastHeroHitT < 1.2 && s.fd < 5)),                                   // W: 맞는 중 방어
+  push: NEVER,
+  escape: CastIf(1),
+};
+{
+  const held = (s) => s.h.hold === s.foe, ccd = (s) => isRooted(s.foe) || s.foe.stunT > 0;
+  const dangerAt = (s) => s.danger(s.foe.x, s.foe.z);
+  const safeQ = (s) => dangerAt(s) < s.hpAbs * 0.3 && !s.underTower;      // Q는 하린도 묶이므로 미니언·포탑 한복판에선 쓰지 않는다
+  const execThr = (s) => (s.h.rank[3] ? rk([0.3, 0.35, 0.4], s.h.rank[3]) : 0);
+  // 영구 결박한 적을 일부러 살려 두고 W로 드레인 스택을 쌓는다: 'w'(붙어서 흡수) / 'minions'(결박된 적은 무시하고 라인 관리) / null
+  const stance = (s) => {
+    const h = s.h, foe = s.foe, pf = s.has && foe.rootPerm && foe.ccSrc === h ? foe : null; if (!pf) return null;
+    if (h.drainN >= 25 || s.hpP < 0.4 || towerThreat(h.x, h.z, h.team, 0.4) || towerThreat(pf.x, pf.z, h.team, 0.4)) return null;
+    if (h.drain) return 'w';
+    return h.rank[1] > 0 && h.cd[1] < 1.2 && h.mp >= skMana(h, 1) && pf.hp > drainEst(h, pf) * 1.3 ? 'w' : 'minions';
+  };
+  HERO_DEFS.harin.tree = {
+    hasOverride: true,
+    override: Sel(
+      Seq(Cond((s) => stance(s) === 'w'), Run((s) => {
+        const h = s.h, I = h.in, foe = s.foe; I.atk = false; I.prefer = null;
+        if (h.drain) { I.mx = I.mz = 0; return OK; }
+        if (canCast(h, 1) && s.fd < 3.2) { castSkill(h, 1, (foe.x - h.x) / s.fd, (foe.z - h.z) / s.fd, 1); I.mx = I.mz = 0; return OK; }
+        botMove(h, foe.x, foe.z, 2.0); return OK; })),
+      Seq(Cond((s) => stance(s) === 'minions'), Act((s) => { s.ignoreFoe = true; }), Cond(NEVER))),   // 대기 중: 적을 없는 것으로 취급 (FAIL로 일반 트리 계속)
+    skills: Par(
+      CastIf(1, (s) => s.fd < 3.3 && (held(s) || ccd(s) || s.fd < 2.8), AIM(1)),                           // Drain(W): 붙어 있으면 흡수
+      Sel(
+        CastIf(3, (s) => s.roll && s.fd < 8.6 && !s.foe.rootPerm && (s.fp <= execThr(s) + 0.1 || (s.fp < 0.5 && s.fd > 4 && s.hpP > 0.4)), AIM(1)),   // Execute(R)
+        CastIf(0, (s) => (s.roll || s.B.justDashed > G.t) && s.fd < 3.9 && !ccd(s) && !s.h.hold && safeQ(s), AIM(1))),                                // Opener(Q)
+      Sel(
+        CastIf(2, (s) => s.h.hold && s.hpP < 0.85, AIM(0.35)),                                              // Heal(E while holding)
+        CastIf(2, (s) => s.roll && s.fd > 3.5 && s.fd < 8.5 && !s.h.hold && (s.fp < 0.5 || s.B.mode === 'engage') && dangerAt(s) < s.hpAbs * 0.35,
+          AIM((s) => Math.min(1, (s.fd - 1.5) / 5.5)), (s) => { s.B.justDashed = G.t + 0.9; }))),         // Dash-in(E)
+    push: Seq(     // 라인 푸시: 적 웨이브가 뭉쳐 있고 위험이 낮으면 돌진으로 한 번에 휩쓴다
+      Cond((s) => canCast(s.h, 2) && s.pushStance && !s.underTower && !s.h.hold && s.hpP >= 0.6),
+      Cond((s) => { let n = 0; for (const u of G.units) { if (u.dead || u.team === s.h.team || u.type !== 'minion') continue; const rx = (u.x - s.h.x) * s.dir; if (rx > 0.5 && rx < 6 && Math.abs(u.z - s.h.z) < 1.8) n++; }
+        return n >= 3 && s.danger(s.h.x + s.dir * 5, s.h.z) < s.hpAbs * 0.3; }),
+      Act((s) => castSkill(s.h, 2, s.dir, 0, 1))),
+    escape: Sel(
+      Seq(Cond((s) => s.h.hold), Act((s) => castSkill(s.h, 0, null, null, null))),
+      CastIf(2, null, (s) => [-s.dir, 0, 1])),
+  };
+}
 function botSense(h, foe, fd, hpP) {
   const B = h.bot, D = DIFF[G.diff], dir = teamDir(h.team), melee = !!h.def.melee;
   const has = !!foe && !foe.dead;
