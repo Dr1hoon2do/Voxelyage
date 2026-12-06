@@ -543,12 +543,18 @@ const HERO_DEFS = {
       return { mode: ready ? 'w' : 'minions', pf };
     },
     bot(h, c) {
-      const { foe, fd, fp, roll, ang, hpP } = c, dx = Math.sin(ang), dz = Math.cos(ang), thr = h.rank[3] ? rk([0.3, 0.35, 0.4], h.rank[3]) : 0;
-      if (canCast(h, 1) && fd < 3.3 && (h.hold === foe || isRooted(foe) || foe.stunT > 0 || fd < 2.8)) castSkill(h, 1, dx, dz, 1);                // 붙어 있으면 흡수
-      if (roll && fd < 8.6 && canCast(h, 3) && fp <= thr + 0.1 && !foe.rootPerm) castSkill(h, 3, dx, dz, 1);                                      // 처형 구간에서만 R
-      else if (roll && fd < 3.9 && canCast(h, 0) && !isRooted(foe) && !h.hold && foe.stunT <= 0) castSkill(h, 0, dx, dz, 1);
-      if (h.hold && hpP < 0.85 && canCast(h, 2)) castSkill(h, 2, dx, dz, 0.35);                                                                                   // 붙잡은 채 E: 얻는 보호막이 체력 회복으로
-      else if (roll && fd > 3.5 && fd < 8.5 && canCast(h, 2) && (fp < 0.5 || h.bot.mode === 'engage') && !h.hold) castSkill(h, 2, dx, dz, Math.min(1, (fd - 1.5) / 5.5));   // 추격 돌진
+      const { foe, fd, fp, roll, ang, hpP, S } = c, dx = Math.sin(ang), dz = Math.cos(ang), thr = h.rank[3] ? rk([0.3, 0.35, 0.4], h.rank[3]) : 0;
+      const held = h.hold === foe, ccd = isRooted(foe) || foe.stunT > 0;
+      const dangerAt = S ? S.danger(foe.x, foe.z) : 0, safeQ = !S || (dangerAt < S.hpAbs * 0.3 && !S.underTower);     // Q는 하린도 묶이므로 미니언·포탑 한복판에선 쓰지 않는다
+      // 1) 붙어 있으면 흡수 (W) — 제압/기절 중이거나 아주 가까울 때
+      if (canCast(h, 1) && fd < 3.3 && (held || ccd || fd < 2.8)) castSkill(h, 1, dx, dz, 1);
+      // 2) R: 처형 구간이거나, 도주하는 저체력 적을 붙잡을 때
+      if (roll && fd < 8.6 && canCast(h, 3) && !foe.rootPerm && (fp <= thr + 0.1 || (fp < 0.5 && fd > 4 && hpP > 0.4))) castSkill(h, 3, dx, dz, 1);
+      // 3) Q: 돌진(E) 직후 또는 사거리 안에서 제압 개시
+      else if ((roll || h.bot.justDashed > G.t) && fd < 3.9 && canCast(h, 0) && !ccd && !h.hold && safeQ) castSkill(h, 0, dx, dz, 1);
+      // 4) E: 붙잡은 채 체력이 깎였으면 회복 효과, 교전 시작/추격이면 돌진으로 간격 좁히기 (돌진 후 Q 연계)
+      if (h.hold && hpP < 0.85 && canCast(h, 2)) castSkill(h, 2, dx, dz, 0.35);
+      else if (roll && fd > 3.5 && fd < 8.5 && canCast(h, 2) && !h.hold && (fp < 0.5 || h.bot.mode === 'engage') && (!S || dangerAt < S.hpAbs * 0.35)) { castSkill(h, 2, dx, dz, Math.min(1, (fd - 1.5) / 5.5)); h.bot.justDashed = G.t + 0.9; }
     },
     pushSkill(h, S) {   // 라인 푸시: 적 웨이브가 뭉쳐 있고 위험이 낮으면 돌진으로 한 번에 휩쓴다
       if (!canCast(h, 2) || !S.pushStance || S.underTower || h.hold || S.hpP < 0.6) return;
@@ -1214,6 +1220,7 @@ function botSense(h, foe, fd, hpP) {
     S.foeRanged = !foe.def.melee;
     S.inFoeRange = fd < foe.range + 0.8;
     S.odds = engageOdds(h, foe);
+    S.foeReady = 0; for (let i = 0; i < 4; i++) if (foe.rank[i] > 0 && foe.cd[i] <= 0.5 && foe.mp >= skMana(foe, i)) S.foeReady++;   // 적의 사용 가능한 스킬 수 (상대 쿨타임 추적)
   }
   // 주변 위협 평가: 지점 (x,z)에서 3초간 적 미니언·포탑에게 받을 예상 피해
   S.danger = (x, z) => {
@@ -1235,7 +1242,7 @@ const botMoveTree = Sel(
   // 2. 교전 (의지): 근접은 CC/돌진이 준비되고 승산이 있을 때, 원거리는 공격성/체력 우위일 때
   Mode('engage',
     (s) => s.has && s.foeSafe && s.danger(s.foe.x, s.foe.z) < s.hpAbs * (s.melee ? 0.25 : 0.35) && (s.melee
-      ? s.fd < 10 && s.hpP > 0.55 && (s.ready || s.fp < 0.5) && (s.odds > 0.9 || s.fp < 0.35)
+      ? s.fd < 10 && s.hpP > 0.55 && (s.ready || s.fp < 0.5) && (s.odds > 0.9 + 0.12 * Math.max(0, s.foeReady - 1) - (s.foeReady === 0 ? 0.3 : 0) || s.fp < 0.35)
       : s.fd < 15 && s.hpP > 0.5 && (s.fp < 0.55 || (s.B.aggr && s.hpP >= s.fp - 0.1))),
     (s) => s.has && s.foeSafe && s.fd < 16 && s.hpP > 0.35 && s.danger(s.foe.x, s.foe.z) < s.hpAbs * 0.45 && s.dangerHere < s.hpAbs * 0.45 && (s.melee ? s.odds > 0.7 || s.h.hold || s.h.drain : s.fp < 0.6 || s.hpP >= s.fp - 0.25),
     1.8, 1.2,
@@ -1361,7 +1368,7 @@ function botUpdate(h, dt) {
     const { fp } = S, roll = Math.random() < D.skillProb;
     const lead = fd / 26 * D.lead, px = foe.x + (foe.vx || 0) * lead, pz = foe.z + (foe.vz || 0) * lead;
     const ang = Math.atan2(px - h.x, pz - h.z) + rnd(-D.aimErr, D.aimErr);
-    if (!towerThreat(h.x, h.z, h.team, 0) || h.def.melee) h.def.bot(h, { foe, fd, fp, roll, ang, hpP });
+    if (!towerThreat(h.x, h.z, h.team, 0) || h.def.melee) h.def.bot(h, { foe, fd, fp, roll, ang, hpP, S });
   }
   if (S.has && h.missile && !h.missile.finished && B.think > 0) h.def.bot(h, { foe, fd, fp: S.fp, roll: true, ang: 0, hpP });
   botAttackTree(S);
