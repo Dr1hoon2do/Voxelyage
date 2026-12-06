@@ -1,5 +1,8 @@
 /** HUD: 상태 패널, 선박 패널, 핫바(손에 들 수 있는 것), 토스트, 채굴 진행 */
 import { iconImg } from './itemIconUi';
+import { CONFIG } from '../../shared/core/config';
+import { needLevel } from '../../shared/systems/needLevel';
+import { CrewWheel, type CrewKind, type CrewWheelState } from './crewWheel';
 
 const $ = (id: string) => document.getElementById(id) as HTMLElement;
 const COMPASS = ['북', '북동', '동', '남동', '남', '남서', '서', '북서'];
@@ -12,17 +15,7 @@ export class Hud {
     stWrap: $('stWrap'),
     br: $('brBar'),
     brWrap: $('brWrap'),
-    hgF: $('hgFront'),
-    hgB: $('hgBack'),
-    thF: $('thFront'),
-    thB: $('thBack'),
     hurt: $('hurt'),
-    crewBar: $('crewBar'),
-    crewInfo: $('crewInfo'),
-    cbSails: $('cbSails'),
-    cbAnchor: $('cbAnchor'),
-    cbRow: $('cbRow'),
-    cbFire: $('cbFire'),
     hdg: $('hdg'),
     pos: $('pos'),
     shipPanel: $('shipPanel'),
@@ -42,7 +35,12 @@ export class Hud {
     pickList: $('pickList'),
     pickHint: $('pickHint'),
     bUse: $('bUse'),
+    needs: $('needs'),
+    btnCrew: $('btnCrew'),
   };
+  readonly crewWheel: CrewWheel;
+  private crew: CrewWheelState | null = null;
+  private readonly needRows: Record<'hg' | 'th', { row: HTMLElement; level: number }> = { hg: this.needRow('hg', '배고픔'), th: this.needRow('th', '갈증') };
   private pickText = '';
   private mineShown = -1;
 
@@ -51,7 +49,9 @@ export class Hud {
   constructor(
     private readonly onSlot: (slot: number | 'off') => void,
     private readonly onPick: (dropId: number) => void,
+    onCrew: (kind: CrewKind) => void,
   ) {
+    this.crewWheel = new CrewWheel(onCrew);
     // 액션바 칸을 누르면 그 칸을 쓴다 (한 곳에서 받는다: 칸 그림이 바뀌어도 눌림이 이어진다)
     this.el.bottomHud.addEventListener('pointerdown', (ev) => {
       const c = (ev.target as HTMLElement).closest('[data-i]') as HTMLElement | null;
@@ -111,28 +111,45 @@ export class Hud {
     this.el.br.style.transform = `scaleX(${Math.max(0, Math.min(1, breath))})`;
   }
 
-  /** 허기·수분 2단 막대 (0~1). 앞 막대 60%, 뒤 막대 40%. 칸이 줄어드는 만큼 채움 */
+  /** 허기·갈증 (0~1): 정상이면 아이콘을 숨기고, 나빠질수록 막대 칸이 찬다 (needLevel) */
   setNeeds(hunger: number, thirst: number): void {
-    // 두 겹: 앞(밝은 색)이 앞 60%를 쓰고, 다 닳은 뒤에야 뒤(진한 색, 나머지 40%)가 닳기 시작한다. 둘 다 같은 자리에 겹쳐 있다
-    const layer = (f: HTMLElement, b: HTMLElement, v: number) => {
-      f.style.transform = `scaleX(${Math.max(0, Math.min(1, (v - 0.4) / 0.6))})`;
-      b.style.transform = `scaleX(${Math.max(0, Math.min(1, v / 0.4))})`;
-    };
-    layer(this.el.hgF, this.el.hgB, hunger);
-    layer(this.el.thF, this.el.thB, thirst);
+    this.showNeed(this.needRows.hg, needLevel(hunger, CONFIG.survival.lowBelow));
+    this.showNeed(this.needRows.th, needLevel(thirst, CONFIG.survival.lowBelow));
   }
 
-  /** 선원 지시 막대: 선원이 있는 배 위에 있을 때만 보인다. 상태에 맞게 단추 이름이 바뀐다 */
+  private needRow(kind: 'hg' | 'th', title: string): { row: HTMLElement; level: number } {
+    const row = document.createElement('div');
+    row.className = `need ${kind}`;
+    row.title = title;
+    row.innerHTML = '<div class="sq"></div><div class="pips"><i></i><i></i><i></i><i></i></div>';
+    this.el.needs.append(row);
+    return { row, level: 0 };
+  }
+
+  private showNeed(n: { row: HTMLElement; level: number }, level: number): void {
+    if (n.level === level) return;
+    n.level = level;
+    n.row.className = `need ${n.row.classList.contains('hg') ? 'hg' : 'th'}${level ? ` show l${level}` : ''}`;
+    [...n.row.querySelectorAll('.pips i')].forEach((el, i) => el.classList.toggle('f', i < level));
+  }
+
+  /** 선원 지시: 선원이 있는 배 위에 있을 때만 지시 버튼(모바일)이 보이고, 열려 있는 도넛의 이름이 상태에 맞게 바뀐다 */
   setCrewBar(crew: number, sailsUp: boolean, anchored: boolean, rowing: boolean, goto: boolean, firing = false): void {
-    this.el.crewBar.classList.toggle('show', crew > 0);
-    if (crew <= 0) return;
-    this.el.crewInfo.textContent = `선원 ${crew}명${goto ? ' · 이동 중' : ''} ${this.el.crewBar.classList.contains('collapsed') ? '▼' : '▲'}`;
-    (this.el.cbSails.lastElementChild as HTMLElement).textContent = sailsUp ? '돛 접어라' : '돛 펴라';
-    (this.el.cbAnchor.lastElementChild as HTMLElement).textContent = anchored ? '닻 올려라' : '닻 내려라';
-    (this.el.cbRow.lastElementChild as HTMLElement).textContent = rowing ? '노 멈춰라' : '노 저어라';
-    this.el.cbRow.classList.toggle('on', rowing);
-    (this.el.cbFire.lastElementChild as HTMLElement).textContent = firing ? '사격 중지' : '대포 사격';
-    this.el.cbFire.classList.toggle('on', firing);
+    this.el.btnCrew.hidden = crew <= 0;
+    this.crew = crew > 0 ? { crew, sailsUp, anchored, rowing, goto, firing } : null;
+    if (!this.crew) this.crewWheel.close();
+    else if (this.crewWheel.isOpen) this.crewWheel.update(this.crew);
+  }
+
+  /** 도넛을 열거나 닫는다. 지시할 선원이 없으면 열지 않고 false */
+  toggleCrewWheel(): boolean {
+    if (this.crewWheel.isOpen) {
+      this.crewWheel.close();
+      return true;
+    }
+    if (!this.crew) return false;
+    this.crewWheel.open(this.crew);
+    return true;
   }
 
   /** 맞았을 때 화면 가장자리가 붉게 번쩍인다 (0~1) */

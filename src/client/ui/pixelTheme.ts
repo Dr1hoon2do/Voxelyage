@@ -98,7 +98,7 @@ b, strong { font-weight: 700; }
 .ic.empty { border: 2px dashed #3a4258; box-sizing: border-box; }
 
 /* 계단 모서리 패널 */
-.panel, .isec, #ctxBox, .inv2 .stats, #pickList button, #crewBar .cb, .inv2 .ir, .inv2 .iacts, .btn, .mini, .chip, .tbtn, #pickHint, .field input, .srow select {
+.panel, .isec, #ctxBox, .inv2 .stats, #pickList button, .inv2 .ir, .inv2 .iacts, .btn, .mini, .chip, .tbtn, #pickHint, .field input, .srow select {
   border: 2px solid var(--line) !important; border-radius: 0 !important;
   clip-path: polygon(0 2px, 2px 2px, 2px 0, calc(100% - 2px) 0, calc(100% - 2px) 2px, 100% 2px, 100% calc(100% - 2px), calc(100% - 2px) calc(100% - 2px), calc(100% - 2px) 100%, 2px 100%, 2px calc(100% - 2px), 0 calc(100% - 2px));
 }
@@ -110,7 +110,7 @@ b, strong { font-weight: 700; }
 .field input:focus { border-color: var(--accent) !important; }
 
 /* 단추 */
-.btn, .mini, .chip, .tbtn, #crewBar .cb, #pickList button {
+.btn, .mini, .chip, .tbtn, #pickList button {
   background: var(--btn); color: var(--text); box-shadow: inset 2px 2px 0 var(--btn-hi), inset -2px -2px 0 var(--btn-lo); font-weight: 700;
 }
 .btn:not(.ghost) { background: var(--accent); color: #0b1a22; box-shadow: inset 2px 2px 0 #9ae6f4, inset -2px -2px 0 #2c7f90; }
@@ -118,17 +118,17 @@ b, strong { font-weight: 700; }
 .btn.ghost { background: var(--btn); }
 .btn:hover, .mini:hover, .chip:hover, .tbtn:hover { background: #46537a; border-color: var(--line) !important; }
 .btn:active, .mini:active, .chip:active, .tbtn:active { box-shadow: inset 2px 2px 0 var(--btn-lo), inset -2px -2px 0 var(--btn-hi); }
-.mini.on, .chip.on, .tbtn.on, #crewBar .cb.on { background: var(--accent); color: #0b1a22; border-color: var(--line) !important; box-shadow: inset 2px 2px 0 #9ae6f4, inset -2px -2px 0 #2c7f90; }
+.mini.on, .chip.on, .tbtn.on.on { background: var(--accent); color: #0b1a22; border-color: var(--line) !important; box-shadow: inset 2px 2px 0 #9ae6f4, inset -2px -2px 0 #2c7f90; }
 .mini.put { color: var(--accent); }
 .chip.st { color: var(--accent); } .chip.st.on { color: #0b1a22; }
 .chip em { background: var(--bad); border-radius: 0; }
 .tbtn { border-radius: 0 !important; }
 /* 게임 중 조작 단추는 뒤의 장면이 비쳐 보이게 반투명 */
-#hud .tbtn, #crewBar .cb, #pickList button { background: color-mix(in srgb, var(--btn) 55%, transparent); }
-#hud .tbtn.on, #crewBar .cb.on { background: color-mix(in srgb, var(--accent) 70%, transparent); }
+#hud .tbtn, #pickList button { background: color-mix(in srgb, var(--btn) 55%, transparent); }
+#hud .tbtn.on.on { background: color-mix(in srgb, var(--accent) 70%, transparent); }
 .btn:disabled, .mini:disabled, .mini[disabled] { opacity: .45; }
 .mini.warn { color: #f0a090; }
-#crewBar .cb kbd, .keys kbd { color: var(--gold); }
+.keys kbd { color: var(--gold); }
 .card h1 { font-size: 44px !important; line-height: 1.15; } .card h1 em { color: var(--accent); font-size: 44px !important; }
 .card h2 { font-size: 22px !important; }
 #netCode { font-size: 44px !important; letter-spacing: .2em; }
@@ -160,17 +160,14 @@ b, strong { font-weight: 700; }
 .vbar span { left: 20px !important; top: -1px !important; z-index: 1; text-shadow: 1px 1px 0 #000 !important; }
 .vbar i::after { content: ''; position: absolute; inset: 0; background: repeating-linear-gradient(90deg, transparent 0 5px, rgba(0,0,0,.38) 5px 6px); }
 .vbar.hp i { background: #d8404a !important; } .vbar.st i { background: #a9d43a !important; } .vbar.st.tired i { background: #7f8f4a !important; }
-.vbar.hg i.back { background: #c06a2a !important; } .vbar.hg i.front { background: #e0b43c !important; }
-.vbar.th i.back { background: #2a62b8 !important; } .vbar.th i.front { background: #6cc8f0 !important; }
 .vbar.br i { background: #8ad0f0 !important; }
-.vbar.hp { --ic: var(--ic-hp); } .vbar.st { --ic: var(--ic-st); } .vbar.hg { --ic: var(--ic-hg); } .vbar.th { --ic: var(--ic-th); } .vbar.br { --ic: var(--ic-br); }
+.vbar.hp { --ic: var(--ic-hp); } .vbar.st { --ic: var(--ic-st); } .vbar.br { --ic: var(--ic-br); }
 .inv2 .sbar i { background: var(--accent); }
 
 /* 오른쪽 칸과 바닥 아이템 목록 */
 #pickList button { gap: 8px; padding: 4px 8px; }
 #pickList button .ic { width: 24px; height: 24px; }
 .toast { border-left-width: 4px; }
-#crewBar .cb { min-width: 136px; } body.touch #crewBar .cb { min-width: 0; }
 body.creative #vitals { display: none; }
 /* 칸: 오른쪽 위 무게, 장비 중 초록 줄, 액션바 번호 */
 .cell .w { position: absolute; right: 3px; top: 2px; color: #cfd6e8; text-shadow: 1px 1px 0 #000; font-style: normal; text-decoration: none; line-height: 1; pointer-events: none; }

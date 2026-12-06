@@ -84,7 +84,10 @@ export interface InputHost {
   eat(): void;
   throwHeld(): void;
   stopDrinking(): void;
-  crewCommand(kind: 'sails' | 'anchor' | 'row' | 'goto' | 'halt' | 'fire', hotkey?: boolean): void;
+  /** 선원 지시 도넛 열기·닫기 */
+  toggleCrewWheel(): void;
+  /** 도넛이 열려 있나 (PC: 이동은 되지만 마우스는 조각을 고르는 데 쓴다) */
+  readonly wheelOpen: boolean;
   pause(): void;
   dismount(): void;
   selectSlot(i: number): void;
@@ -111,14 +114,8 @@ export class KeyboardMouseInput {
       if (e.code === 'KeyF' && !e.repeat) c.flyToggle = true;
       if (e.code === 'KeyR' && !e.repeat) game.eat();
       if (e.code === 'KeyQ' && !e.repeat) game.throwHeld();
-      if (!e.repeat) {
-        if (e.code === 'KeyV') game.crewCommand('sails', true);
-        else if (e.code === 'KeyX') game.crewCommand('anchor', true);
-        else if (e.code === 'KeyC') game.crewCommand('row', true);
-        else if (e.code === 'KeyG') game.crewCommand('goto', true);
-        else if (e.code === 'KeyB') game.crewCommand('halt', true);
-        else if (e.code === 'KeyZ') game.crewCommand('fire', true);
-      }
+      if (e.code === 'KeyV' && !e.repeat) game.toggleCrewWheel();
+      if (e.code === 'Escape' && game.wheelOpen) game.toggleCrewWheel();
       if (e.code === 'KeyE' && !e.repeat) {
         c.dismount = true;
         c.use = true;
@@ -135,7 +132,7 @@ export class KeyboardMouseInput {
       game.turn(-e.movementX * s, -e.movementY * s);
     });
     canvas.addEventListener('mousedown', (e) => {
-      if (!game.isPlaying || game.touchMode) return;
+      if (!game.isPlaying || game.touchMode || game.wheelOpen) return;
       if (e.button === 0) {
         c.mouseMine = true;
         c.attackEdge = true;
@@ -154,7 +151,7 @@ export class KeyboardMouseInput {
     );
     document.addEventListener('pointerlockchange', () => {
       this.locked = document.pointerLockElement === canvas;
-      if (!this.locked && game.isPlaying && !game.touchMode) game.pause();
+      if (!this.locked && game.isPlaying && !game.touchMode && !game.wheelOpen) game.pause();
     });
   }
 

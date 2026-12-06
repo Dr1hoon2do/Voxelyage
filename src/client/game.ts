@@ -133,7 +133,10 @@ export class Game implements InputHost {
   constructor() {
     this.touchMode = TouchInput.isTouchDevice();
     this.gl = new GameRenderer(this.canvas, this.touchMode);
-    this.hud = new Hud((slot) => this.pressSlot(slot), (id) => this.pickDrop(id));
+    this.hud = new Hud((slot) => this.pressSlot(slot), (id) => this.pickDrop(id), (k) => this.crewCommand(k));
+    this.hud.crewWheel.onClose = () => {
+      if (this.state === 'playing' && !this.touchMode) this.kb.lock(); // 도넛을 닫으면 마우스 시점으로 돌아간다
+    };
     this.presenter = new HudPresenter(this.hud);
     this.invScreen = new InventoryScreen(() => this.closeInventory());
     this.viewModel = new ViewModel(this.gl.camera);
@@ -165,15 +168,9 @@ export class Game implements InputHost {
       if (this.state === 'playing') this.pause();
     });
     $('btnRespawn').addEventListener('click', () => this.respawn());
-    for (const [id, k] of [['cbSails', 'sails'], ['cbAnchor', 'anchor'], ['cbRow', 'row'], ['cbFire', 'fire'], ['cbGoto', 'goto'], ['cbHalt', 'halt']] as const) {
-      $(id).addEventListener('pointerdown', (e) => {
-        e.preventDefault();
-        this.crewCommand(k);
-      });
-    }
-    $('cbToggle').addEventListener('pointerdown', (e) => {
+    $('btnCrew').addEventListener('pointerdown', (e) => {
       e.preventDefault();
-      $('crewBar').classList.toggle('collapsed');
+      this.toggleCrewWheel();
     });
     this.wireChat();
     window.addEventListener('keydown', (e) => {
@@ -616,6 +613,7 @@ export class Game implements InputHost {
     this.controls.sneakToggle = false;
     $('bSprint').classList.remove('on');
     this.touch.releaseAll();
+    this.hud.crewWheel.close();
     if (document.pointerLockElement) document.exitPointerLock();
   }
 
@@ -1283,15 +1281,26 @@ export class Game implements InputHost {
   }
 
   /** 선원에게 지시한다 (키 V·X·C·G·B 또는 화면 단추) */
-  crewCommand(kind: 'sails' | 'anchor' | 'row' | 'goto' | 'halt' | 'fire', hotkey = false): void {
+  /** 선원 지시 도넛 열기·닫기 (V). 배 위가 아니면 조용히 넘기고, 선원이 없으면 알려 준다 */
+  toggleCrewWheel(): void {
+    const sim = this.sim, p = this.player;
+    if (!sim || !p || this.state !== 'playing') return;
+    if (this.hud.toggleCrewWheel()) {
+      if (this.hud.crewWheel.isOpen && !this.touchMode && document.pointerLockElement) document.exitPointerLock(); // 마우스로 조각을 고른다
+      return;
+    }
+    const ship = sim.crew.shipOf(p);
+    if (ship) this.hud.toast('이 배에는 선원이 없다. 항구 상인에게서 고용하세요', 'warn');
+  }
+  get wheelOpen(): boolean {
+    return this.hud.crewWheel.isOpen;
+  }
+
+  crewCommand(kind: 'sails' | 'anchor' | 'row' | 'goto' | 'halt' | 'fire'): void {
     const sim = this.sim, p = this.player;
     if (!sim || !p || this.state !== 'playing') return;
     const ship = sim.crew.shipOf(p);
-    if (!ship && hotkey) return; // 배 위가 아닐 때의 단축키(C 는 내려가기·웅크리기와 같은 키)는 조용히 넘긴다
-    if (!ship || !sim.crew.crewOf(ship.id).length) {
-      this.hud.toast(ship ? '이 배에는 선원이 없다. 항구 상인에게서 고용하세요' : '배 위에서 지시해야 한다', 'warn');
-      return;
-    }
+    if (!ship || !sim.crew.crewOf(ship.id).length) return;
     const o = sim.crew.ordersOf(ship.id);
     let cmd: CrewCommand;
     switch (kind) {

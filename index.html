@@ -52,26 +52,9 @@
       .vbar span { position: absolute; left: 5px; top: 0; font-size: 9px; line-height: 12px; color: rgba(255,255,255,.85); text-shadow: 0 0 2px #000; pointer-events: none; }
       .vbar.hp i { background: linear-gradient(90deg, #b8353a, #e0606a); }
       .vbar.st i { background: linear-gradient(90deg, #8fd33f, #c8f46a); } .vbar.st.tired i { background: #7f9a5a; }
-      .vbar.hg i.back { background: #e0872e; } .vbar.hg i.front { background: #e6c441; }
-      .vbar.th i.back { background: #2f6fd0; } .vbar.th i.front { background: #7fd4f0; }
-      .vbar.br { background: #12303f; } .vbar.br i { background: linear-gradient(90deg, #4f9ac0, #9fdcff); }
-      #crewBar { position: absolute; right: 12px; top: 120px; display: none; flex-direction: column; gap: 6px; pointer-events: auto; touch-action: none; }
-      #crewBar { z-index: 20; }
-      #crewBar.show { display: flex; }
-      /* 조타 중(터치): 오른쪽 아래 단추들과 인벤토리 단추를 피해 위쪽에 두 줄로 놓는다 */
-      body.touch #crewBar { top: max(56px, env(safe-area-inset-top, 0px)); right: 8px; }
-      body.touch #crewBar.show { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
-      body.touch #crewBar #cbToggle { grid-column: 1 / span 2; }
-      body.touch #crewBar .cb { min-width: 0; padding: 6px 8px; }
-      body.touch #crewBar .cb kbd { display: none; }
+            .vbar.br { background: #12303f; } .vbar.br i { background: linear-gradient(90deg, #4f9ac0, #9fdcff); }
       /* 조타륜·노·줄을 잡고 있을 때는 상호작용과 내리기만 남긴다 */
       body.touch.driving #bMine, body.touch.driving #bSprint { display: none; }
-      #crewBar .cb { background: var(--panel); border: 1px solid var(--line); color: var(--text); font: 600 12px system-ui, sans-serif; padding: 7px 10px; text-align: left; cursor: pointer; min-width: 128px; }
-      #crewBar .cb kbd { font: 10px ui-monospace, monospace; color: var(--accent-dim); margin-right: 6px; }
-      #crewBar .cb.on { border-color: var(--accent); }
-      #crewBar #cbToggle { text-align: center; }
-      #crewBar.collapsed .cb:not(#cbToggle) { display: none; }
-      body.menuopen #crewBar { display: none !important; }
       #hurt { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse at center, rgba(160,10,20,0), rgba(160,10,20,.75)); opacity: 0; }
       #wind { display: flex; align-items: center; gap: 8px; }
       #windArrow { width: 0; height: 0; border-left: 7px solid transparent; border-right: 7px solid transparent; border-bottom: 18px solid var(--accent); transition: transform .12s linear; }
@@ -168,6 +151,29 @@
       body.touch #bPlace { grid-column: 1; grid-row: 1; }
       body.touch #bJump { grid-column: 1; grid-row: 2; }
       body.touch #bSprint { grid-column: 2; grid-row: 3; width: 72px; height: 48px; border-radius: 24px; }
+      /* 허기·갈증: 오른쪽 위 정사각형 아이콘과 4칸 막대. 정상이면 나타나지 않는다 */
+      #needs { position: absolute; right: max(10px, env(safe-area-inset-right, 0px)); top: max(10px, env(safe-area-inset-top, 0px)); display: flex; flex-direction: column; gap: 6px; pointer-events: none; }
+      .need { display: none; align-items: center; gap: 6px; }
+      .need.show { display: flex; }
+      .need .sq { width: 34px; height: 34px; background: color-mix(in srgb, var(--panel) 60%, transparent); border: 2px solid var(--line); box-sizing: border-box; background-position: center; background-repeat: no-repeat; background-size: 22px 22px; image-rendering: pixelated; }
+      .need.hg .sq { background-image: var(--ic-hg); } .need.th .sq { background-image: var(--ic-th); }
+      .need .pips { display: flex; gap: 2px; }
+      .need .pips i { width: 8px; height: 22px; background: rgba(0,0,0,.35); border: 1px solid rgba(0,0,0,.6); box-sizing: border-box; }
+      .need.l1 .pips i.f { background: #e6c441; } .need.l2 .pips i.f { background: #e0962e; } .need.l3 .pips i.f { background: #d8603a; } .need.l4 .pips i.f { background: #d8404a; }
+      .need.l4 .sq { animation: needblink 1s steps(2) infinite; }
+      @keyframes needblink { 50% { border-color: #d8404a; } }
+      /* 선원 지시 도넛 */
+      #crewWheel { position: absolute; left: 50%; top: 50%; width: min(300px, 86vh); height: min(300px, 86vh); transform: translate(-50%, -50%); display: none; z-index: 30; pointer-events: none; }
+      #crewWheel.show { display: block; }
+      #crewWheel svg { width: 100%; height: 100%; overflow: visible; }
+      .cw-slice { fill: color-mix(in srgb, var(--panel) 72%, transparent); stroke: var(--line); stroke-width: 2; cursor: pointer; pointer-events: auto; }
+      .cw-slice:hover, .cw-slice:active { fill: color-mix(in srgb, var(--accent) 75%, transparent); }
+      .cw-slice.on { fill: color-mix(in srgb, var(--accent) 45%, transparent); }
+      .cw-text { fill: var(--text); font: 700 13px system-ui, sans-serif; text-anchor: middle; dominant-baseline: central; pointer-events: none; }
+      .cw-hole { fill: color-mix(in srgb, var(--panel) 55%, transparent); stroke: var(--line); stroke-width: 2; pointer-events: auto; cursor: pointer; }
+      .cw-center { fill: var(--mist); font: 600 12px system-ui, sans-serif; text-anchor: middle; dominant-baseline: central; }
+      body.touch #btnCrew:not([hidden]) { display: grid; }
+      #btnCrew { display: none; }
       #pickHint { position: absolute; left: 50%; bottom: 150px; transform: translateX(-50%); padding: 6px 12px; border-radius: 6px; background: var(--panel); border: 1px solid var(--accent-dim); color: var(--text); font-size: 13px; white-space: nowrap; display: none; pointer-events: none; }
       #pickHint kbd { margin-right: 6px; }
       #pickHint.show { display: block; }
@@ -285,15 +291,6 @@
   <body>
     <div id="app">
       <canvas id="c"></canvas>
-      <div id="crewBar">
-        <button class="cb" id="cbToggle" type="button"><span id="crewInfo"></span></button>
-        <button class="cb" id="cbSails" type="button"><kbd>V</kbd><span>돛</span></button>
-        <button class="cb" id="cbAnchor" type="button"><kbd>X</kbd><span>닻</span></button>
-        <button class="cb" id="cbRow" type="button"><kbd>C</kbd><span>노</span></button>
-        <button class="cb" id="cbFire" type="button"><kbd>Z</kbd><span>대포 사격</span></button>
-        <button class="cb" id="cbGoto" type="button"><kbd>G</kbd><span>저기로 가라</span></button>
-        <button class="cb" id="cbHalt" type="button"><kbd>B</kbd><span>멈춰라</span></button>
-      </div>
       <div id="uw"></div>
       <div id="hurt"></div>
       <div id="hud" hidden>
@@ -321,20 +318,21 @@
               <div class="vbar br" id="brWrap" title="숨" hidden><i id="brBar"></i><span>숨</span></div>
               <div class="vrow">
                 <div class="vbar st" id="stWrap" title="기력"><i id="stBar"></i><span>기력</span></div>
-                <div class="vbar th" title="수분 (앞쪽이 다 닳면 뒤쪽이 닳는다)"><i class="back" id="thBack"></i><i class="front" id="thFront"></i><span>수분</span></div>
               </div>
               <div class="vrow">
                 <div class="vbar hp" title="체력"><i id="hpBar"></i><span>체력</span></div>
-                <div class="vbar hg" title="포만감 (앞쪽이 다 닳면 뒤쪽이 닳는다)"><i class="back" id="hgBack"></i><i class="front" id="hgFront"></i><span>포만감</span></div>
               </div>
             </div>
             <div id="hotbar"></div>
           </div>
         </div>
         <button class="tbtn" id="btnInv" type="button" aria-label="인벤토리">인벤토리</button>
+        <div id="needs" aria-label="허기와 갈증"></div>
+        <div id="crewWheel"></div>
         <div id="pickList"></div>
         <div id="touchAim"></div>
         <div id="topBtns">
+          <button class="tbtn" id="btnCrew" type="button" aria-label="선원 지시" hidden>지시</button>
           <button class="tbtn" id="btnChat" type="button" aria-label="채팅">채팅</button>
           <button class="tbtn" id="btnPause" type="button" aria-label="메뉴">메뉴</button>
         </div>
