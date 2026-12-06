@@ -1219,6 +1219,7 @@ function botSense(h, foe, fd, hpP) {
     S.foeSafe = !towerThreat(foe.x, foe.z, h.team, 0.8) && !S.underTower;
     S.foeRanged = !foe.def.melee;
     S.inFoeRange = fd < foe.range + 0.8;
+    S.foeBeyondWave = front === null ? (G.t > 30) : (foe.x - front) * dir > 3.5;   // 적이 우리 웨이브 앞쪽 깊숙이 있음 → 쫓아가면 적 웨이브에 노출
     S.odds = engageOdds(h, foe);
     S.foeReady = 0; for (let i = 0; i < 4; i++) if (foe.rank[i] > 0 && foe.cd[i] <= 0.5 && foe.mp >= skMana(foe, i)) S.foeReady++;   // 적의 사용 가능한 스킬 수 (상대 쿨타임 추적)
     if (B.pReady !== undefined && S.foeReady < B.pReady) B.foeCastT = G.t;                                                       // 적이 스킬을 방금 썼다 → 그 직후가 파고들 틈
@@ -1231,7 +1232,7 @@ function botSense(h, foe, fd, hpP) {
   // 주변 위협 평가: 지점 (x,z)에서 3초간 적 미니언·포탑에게 받을 예상 피해
   S.danger = (x, z) => {
     let dps = 0;
-    for (const u of G.units) { if (u.dead || u.team === h.team || u.type !== 'minion') continue; if (Math.hypot(u.x - x, u.z - z) < u.range + 1.0) dps += u.dmg * u.as * 100 / (100 + Math.max(0, h.armor)); }
+    for (const u of G.units) { if (u.dead || u.team === h.team || u.type !== 'minion') continue; const dd = Math.hypot(u.x - x, u.z - z), rr = u.range + 1.0, w = dd < rr ? 1 : dd < rr + 5 ? 0.7 : 0; if (w) dps += w * u.dmg * u.as * 100 / (100 + Math.max(0, h.armor)); }   // 곧 도착할 미니언(진행 중)도 위험에 반영
     if (towerThreat(x, z, h.team, 0.3)) dps += 110;
     return dps * 3;
   };
@@ -1257,10 +1258,10 @@ const botMoveTree = Sel(
       const px = -(s.foe.z - s.h.z) / s.fd, pz = (s.foe.x - s.h.x) / s.fd; s.tx = s.h.x + px * B.strS * 3; s.tz = s.h.z + pz * B.strS * 3; })),
   // 2. 교전 (의지): 근접은 CC/돌진이 준비되고 승산이 있을 때, 원거리는 공격성/체력 우위일 때
   Mode('engage',
-    (s) => s.has && s.foeSafe && s.danger(s.foe.x, s.foe.z) < s.hpAbs * (s.melee ? 0.25 : 0.35) * (s.h.level <= 4 ? 0.6 : 1) && (s.melee
+    (s) => s.has && s.foeSafe && !s.foeBeyondWave && s.danger(s.foe.x, s.foe.z) < s.hpAbs * (s.melee ? 0.25 : 0.35) * (s.h.level <= 4 ? 0.6 : 1) && (s.melee
       ? s.fd < 10 && s.hpP > 0.55 && (s.ready || s.fp < 0.5) && (s.odds > 0.9 + 0.12 * Math.max(0, s.foeReady - 1) - (s.foeReady === 0 ? 0.3 : 0) - (s.foeWindow ? 0.25 : 0) || s.fp < 0.35)
       : s.fd < 15 && s.hpP > 0.5 && (s.fp < 0.55 || (s.B.aggr && s.hpP >= s.fp - 0.1))),
-    (s) => s.has && s.foeSafe && s.fd < 16 && s.hpP > 0.35 && s.danger(s.foe.x, s.foe.z) < s.hpAbs * 0.45 && s.dangerHere < s.hpAbs * 0.45 && (s.melee ? s.odds > 0.7 || s.h.hold || s.h.drain : s.fp < 0.6 || s.hpP >= s.fp - 0.25),
+    (s) => s.has && s.foeSafe && !(s.foeBeyondWave && s.hpP < 0.8) && s.fd < 16 && s.hpP > 0.35 && s.danger(s.foe.x, s.foe.z) < s.hpAbs * 0.45 && s.dangerHere < s.hpAbs * 0.45 && (s.melee ? s.odds > 0.7 || s.h.hold || s.h.drain : s.fp < 0.6 || s.hpP >= s.fp - 0.25),
     1.8, 1.2,
     (s) => { const k = s.h.range * 0.85, f = s.foe; s.tx = f.x + (s.h.x - f.x) / s.fd * k; s.tz = f.z + (s.h.z - f.z) / s.fd * k; }),
   // 3. 후퇴 (의지): 근접이 원거리에게 사거리 안에서 계속 맞는 상황 → 사거리 밖으로 완전히 빠져서 회복/재진입 대기
