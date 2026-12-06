@@ -1326,103 +1326,123 @@ const botAttackTree = Sel(
       return s.st && (s.st.type === 'nexus' || allyMinionsNear(h.team, s.st, s.st.range + 1) >= (s.pushing ? 1 : 2)); }),
     Act((s) => { s.h.in.atk = true; s.h.in.prefer = s.st; })),
 );
-function botUpdate(h, dt) {
-  const B = h.bot, D = DIFF[G.diff], I = h.in, dir = teamDir(h.team);
-  I.atk = false; I.prefer = null; B.t += dt; B.think -= dt; B.dodgeT -= dt; B.aggrT = (B.aggrT || 0) - dt;
-  if (B.aggrT <= 0) { B.aggrT = 2; B.aggr = Math.random() < D.aggro; }
-  while (h.sp > 0) { const k = botPickSkill(h); if (k < 0 || !learnSkill(h, k)) break; }
-  if (h.dead) { B.state = 'base'; I.mx = I.mz = 0; botBuy(h); return; }
-  let foe = null, fd = 1e9;
-  for (const e of G.heroes) { if (e.team === h.team || e.dead) continue; const d = dist(h, e); if (d < fd) { fd = d; foe = e; } }
-  const hpP = h.hp / h.maxhp, mpP = h.mp / h.maxmp, inB = inFountain(h, h.team);
-  const spare = h.items; // eslint
-  if (isRooted(h) && h.rootBy && !h.rootBy.dead && dist(h, h.rootBy) - h.rootBy.r * 0.6 <= h.range) { I.mx = I.mz = 0; I.atk = true; I.prefer = h.rootBy; return; }
-  // 회피 (직선형 스킬)
-  if (D.dodge > 0 && B.dodgeT <= 0) {
+/* ================= 루트 트리 =================
+   우선순위(위가 높음):
+   1 사망 → 구매만            2 제압당함 → 붙잡은 적 반격        3 스킬 회피
+   4 영웅 전용 오버라이드(하린: 영구 결박한 적을 살려 W 스택 쌓기)
+   5 생존 상태(후퇴·귀환·베이스)  6 라인 전투 = Par( 이동 · 안전필터 · 공격 · 스킬 · 마무리 ) */
+const nodeDead = Seq(Cond((s) => s.h.dead), Act((s) => { s.B.state = 'base'; s.h.in.mx = s.h.in.mz = 0; botBuy(s.h); }));
+const nodeRootedFight = Run((s) => {
+  const h = s.h, I = h.in;
+  if (isRooted(h) && h.rootBy && !h.rootBy.dead && dist(h, h.rootBy) - h.rootBy.r * 0.6 <= h.range) { I.mx = I.mz = 0; I.atk = true; I.prefer = h.rootBy; return OK; }
+  return FAIL;
+});
+const nodeDodge = Run((s) => {
+  const { h, B, D, dir, foe, fd } = s, I = h.in;
+  if (D.dodge > 0 && B.dodgeT <= 0) {   // 직선형 스킬
     for (const p of G.projs) {
       if (!p.line || p.team === h.team) continue;
       const rx = h.x - p.x, rz = h.z - p.z, along = rx * p.dx + rz * p.dz, perp = rx * -p.dz + rz * p.dx;
-      if (along > 0.5 && along < 9 && Math.abs(perp) < p.width + 0.8 && Math.random() < D.dodge) { B.dodgeT = 0.35; const s = perp >= 0 ? 1 : -1; B.dodgeDir = [-p.dz * s, p.dx * s]; break; }
+      if (along > 0.5 && along < 9 && Math.abs(perp) < p.width + 0.8 && Math.random() < D.dodge) { B.dodgeT = 0.35; const sg = perp >= 0 ? 1 : -1; B.dodgeDir = [-p.dz * sg, p.dx * sg]; break; }
     }
   }
-  if (D.dodge > 0 && B.dodgeT <= 0) {   // 투척형(유탄) 착탄 지점 회피
+  if (D.dodge > 0 && B.dodgeT <= 0) {   // 투척형(유탄) 착탄 지점
     for (const p of G.projs) {
       if (!p.lob || p.team === h.team) continue;
       const dd = Math.hypot(h.x - p.tx, h.z - p.tz);
       if (dd < p.radius + 0.9 && p.dur - p.tt < 0.9 && Math.random() < D.dodge) { B.dodgeT = 0.5; const l = dd || 1; B.dodgeDir = dd < 0.05 ? [-dir, 0] : [(h.x - p.tx) / l, (h.z - p.tz) / l]; break; }
     }
   }
-  if (B.dodgeT > 0) { I.mx = B.dodgeDir[0]; I.mz = B.dodgeDir[1]; if (foe && fd < h.range + 1) { I.atk = true; I.prefer = foe; } return; }
-
-  // 영리한 운영: 영구 결박한 적을 살려 두고 W로 드레인 스택을 쌓는다 (하린)
-  const SP = h.def.stance && foe ? h.def.stance(h, foe, fd, hpP) : null;
-  if (SP) {
-    if (SP.mode === 'w') {
-      I.atk = false; I.prefer = null;
-      if (h.drain) { I.mx = I.mz = 0; return; }
-      const ex = foe.x - h.x, ez = foe.z - h.z;
-      if (canCast(h, 1) && fd < 3.2) { castSkill(h, 1, ex / fd, ez / fd, 1); I.mx = I.mz = 0; return; }
-      botMove(h, foe.x, foe.z, 2.0); return;
-    }
-    foe = null; fd = 1e9;           // W 대기 중: 결박된 적은 건드리지 않고 미니언/라인 관리
+  if (B.dodgeT > 0) { I.mx = B.dodgeDir[0]; I.mz = B.dodgeDir[1]; if (s.has && fd < h.range + 1) { I.atk = true; I.prefer = foe; } return OK; }
+  return FAIL;
+});
+/* 영웅 전용 오버라이드: def.tree.override 가 있으면 그것을, 없으면 기존 stance 를 사용 */
+const nodeHeroOverride = Run((s) => {
+  const { h, foe, fd, hpP } = s, I = h.in, t = h.def.tree;
+  if (t && t.override) { const rr = t.override(s); if (rr === FAIL && s.ignoreFoe) botResense(s); return rr; }
+  const SP = h.def.stance && s.has ? h.def.stance(h, foe, fd, hpP) : null;
+  if (!SP) return FAIL;
+  if (SP.mode === 'w') {
+    I.atk = false; I.prefer = null;
+    if (h.drain) { I.mx = I.mz = 0; return OK; }
+    const ex = foe.x - h.x, ez = foe.z - h.z;
+    if (canCast(h, 1) && fd < 3.2) { castSkill(h, 1, ex / fd, ez / fd, 1); I.mx = I.mz = 0; return OK; }
+    botMove(h, foe.x, foe.z, 2.0); return OK;
   }
-  // 상태 전환
-  const lowHp = hpP < D.retreat || (foe && fd < 11 && hpP < D.retreat + 0.12 && foe.hp / foe.maxhp > hpP + 0.15);
-  const cheapest = 360;
+  s.ignoreFoe = true; botResense(s); return FAIL;     // W 대기 중: 결박된 적은 건드리지 않고 미니언/라인 관리
+});
+function botResense(s) { const n = botSense(s.h, null, 1e9, s.hpP); n.seen = s.seen; n.dt = s.dt; n.ignoreFoe = true; for (const k of Object.keys(s)) delete s[k]; Object.assign(s, n); }   // 적을 없는 것으로 보고 블랙보드 재계산
+/* 생존 상태 전환 + 후퇴/귀환/베이스 */
+const nodeStateUpdate = Act((s) => {
+  const { h, B, D, foe, fd, hpP } = s, inB = inFountain(h, h.team), mpP = h.mp / h.maxmp;
+  s.inB = inB;
+  const lowHp = hpP < D.retreat || (s.has && fd < 11 && hpP < D.retreat + 0.12 && foe.hp / foe.maxhp > hpP + 0.15);
   if (B.state === 'lane') {
-    if (lowHp || (h.mp < 25 && hpP < 0.6)) { B.state = 'retreat'; }
-    else if (h.gold >= cheapest * 2.4 && (!foe || fd > 18) && G.t - B.lastRecall > 45 && !inB && Math.abs(h.x - baseX(h.team)) > 14) { B.state = 'retreat'; }
+    if (lowHp || (h.mp < 25 && hpP < 0.6)) B.state = 'retreat';
+    else if (h.gold >= 360 * 2.4 && (!s.has || fd > 18) && G.t - B.lastRecall > 45 && !inB && Math.abs(h.x - baseX(h.team)) > 14) B.state = 'retreat';
   } else if (B.state === 'base') {
     if (inB) botBuy(h);
     if (!inB || (hpP > 0.93 && mpP > 0.75)) B.state = 'lane';
   }
-  if (B.state === 'retreat') {
-    B.mode = null;
-    const bx = baseX(h.team) + dir * 6;
-    if (inB) { B.state = 'base'; B.lastRecall = G.t; cancelRecall(h); }
-    else if (h.recall) { I.mx = I.mz = 0; if (G.t - h.lastDmgT < 0.3) cancelRecall(h); }
-    else {
-      const safe = !foe || fd > 15;
-      if (safe && Math.abs(h.x - bx) > 10 && !h.recall && Math.random() < dt * 4) startRecall(h);
-      else { botMove(h, bx, 0, 0.5); }
-      if (foe && fd < 9 && hpP < 0.5) h.def.esc(h, foe, dir);
-      if (foe && fd < h.range + 0.5) { I.atk = true; I.prefer = foe; }
-    }
-    return;
+});
+const nodeRetreat = Seq(Cond((s) => s.B.state === 'retreat'), Run((s) => {
+  const { h, B, dir, foe, fd, hpP } = s, I = h.in, bx = baseX(h.team) + dir * 6;
+  if (s.inB) { B.state = 'base'; B.lastRecall = G.t; cancelRecall(h); }
+  else if (h.recall) { I.mx = I.mz = 0; if (G.t - h.lastDmgT < 0.3) cancelRecall(h); }
+  else {
+    const safe = !s.has || fd > 15;
+    if (safe && Math.abs(h.x - bx) > 10 && Math.random() < s.dt * 4) startRecall(h); else botMove(h, bx, 0, 0.5);
+    if (s.has && fd < 9 && hpP < 0.5) botEscape(s);
+    if (s.has && fd < h.range + 0.5) { I.atk = true; I.prefer = foe; }
   }
-  if (B.state === 'base') { B.mode = null; botMove(h, baseX(h.team) + dir * 6, 0, 0.5); return; }
-
-  // ---- lane 상태: 행동 트리 ----
-  if (!B.cd) B.cd = {};
-  if (!B.cdn) { B.cdn = {}; B.dly = {}; }
-  const S = botSense(h, foe, fd, hpP), { LH } = S;
-  botMoveTree(S);
-  if (S.esc && foe && h.def.esc) h.def.esc(h, foe, dir);
-  if (B.mode !== S.ran) B.mode = null;       // 이번 틱에 실행되지 않은 모드는 해제
-  let tx = S.tx, tz = S.tz;
-  // 타워 접근 제한 (모든 모드 공통 안전 필터)
-  const underTower = S.underTower, pushing = S.pushing;
-  const th = towerThreat(tx, tz, h.team, 0.4);
+  return OK;
+}));
+const nodeBase = Seq(Cond((s) => s.B.state === 'base'), Act((s) => { botMove(s.h, baseX(s.h.team) + s.dir * 6, 0, 0.5); }));
+function botEscape(s) { const t = s.h.def.tree; if (t && t.escape) t.escape(s); else if (s.foe && s.h.def.esc) s.h.def.esc(s.h, s.foe, s.dir); }
+/* 라인 전투 채널 */
+const nodeSafetyFilter = Act((s) => {   // 타워 접근 제한 + 근접 금지 구역 (모든 모드 공통)
+  const { h, B, dir, foe, hpP } = s; let { tx, tz } = s;
+  const th = towerThreat(tx, tz, h.team, 0.4), underTower = s.underTower, pushing = s.pushing;
   if (pushing) { const st0 = G.units.find((q) => q.structure && q.team !== h.team && !q.dead && !q.protected); if (st0 && allyMinionsNear(h.team, st0, st0.range + 2) >= 1) { tx = st0.x - dir * (h.range - 0.8); tz = st0.z; } else if (th && allyMinionsNear(h.team, th, th.range + 1) < 1) { tx = th.x - dir * (th.range + 1.2); } }
   else if (th && allyMinionsNear(h.team, th, th.range + 1) < 2) { tx = th.x - dir * (th.range + 1.2); }
   if (underTower && allyMinionsNear(h.team, underTower, underTower.range + 1) < (pushing ? 1 : 2)) { tx = h.x - dir * 4; }
-  // 금지 구역: 근접이 원거리 적에게 맞기만 하는 상황(초반/스킬 없음/저체력)에서는 적 사거리 안을 목적지로 삼지 않는다 → 들락날락 방지
-  if (S.has && S.melee && S.foeRanged && B.mode !== 'engage' && (S.early || hpP < 0.6) && !h.hold && !h.drain) {
-    const zr = foe.range + (S.early ? 1.4 : 0.8), zx = tx - foe.x, zz = tz - foe.z, zd = Math.hypot(zx, zz) || 1;
+  if (s.has && s.melee && s.foeRanged && B.mode !== 'engage' && (s.early || hpP < 0.6) && !h.hold && !h.drain) {   // 금지 구역
+    const zr = foe.range + (s.early ? 1.4 : 0.8), zx = tx - foe.x, zz = tz - foe.z, zd = Math.hypot(zx, zz) || 1;
     if (zd < zr) { tx = foe.x + zx / zd * zr; tz = foe.z + zz / zd * zr; }
   }
-  // 스킬
-  if (S.has && B.think <= 0) {
-    B.think = D.react + rnd(0.1, 0.3);   // 사람 같은 반응 지연
-    const { fp } = S, roll = Math.random() < D.skillProb;
-    const lead = fd / 26 * D.lead, px = foe.x + (foe.vx || 0) * lead, pz = foe.z + (foe.vz || 0) * lead;
-    const ang = Math.atan2(px - h.x, pz - h.z) + rnd(-D.aimErr, D.aimErr);
-    if (!towerThreat(h.x, h.z, h.team, 0) || h.def.melee) h.def.bot(h, { foe, fd, fp, roll, ang, hpP, S });
-  }
-  if (S.has && h.missile && !h.missile.finished && B.think > 0) h.def.bot(h, { foe, fd, fp: S.fp, roll: true, ang: 0, hpP });
-  botAttackTree(S);
-  if (h.def.pushSkill && !I.atk) h.def.pushSkill(h, S);
-  botMove(h, tx, tz, 0.7);
+  s.tx = tx; s.tz = tz;
+});
+const nodeSkills = Run((s) => {   // 스킬: 결정 주기마다(+사람 같은 반응 지연), 미사일 비행 중엔 매 틱
+  const { h, B, D, foe, fd } = s, t = h.def.tree;
+  s.missileLive = !!(h.missile && !h.missile.finished);
+  if (!s.has) return FAIL;
+  const decide = B.think <= 0;
+  if (!decide && !s.missileLive) return FAIL;
+  s.roll = decide ? Math.random() < D.skillProb : true;
+  const lead = fd / 26 * D.lead, px = foe.x + (foe.vx || 0) * lead, pz = foe.z + (foe.vz || 0) * lead;
+  s.ang = decide ? Math.atan2(px - h.x, pz - h.z) + rnd(-D.aimErr, D.aimErr) : 0; s.dx = Math.sin(s.ang); s.dz = Math.cos(s.ang);
+  if (decide) B.think = D.react + rnd(0.1, 0.3);
+  if (decide && towerThreat(h.x, h.z, h.team, 0) && !h.def.melee) return FAIL;
+  if (t && t.skills) return t.skills(s);
+  h.def.bot(h, { foe, fd, fp: s.fp, roll: s.roll, ang: s.ang, hpP: s.hpP, S: s }); return OK;
+});
+const nodePushSkill = Run((s) => { const t = s.h.def.tree; if (s.h.in.atk) return FAIL; if (t && t.push) return t.push(s); if (s.h.def.pushSkill) { s.h.def.pushSkill(s.h, s); return OK; } return FAIL; });
+const nodeFinalize = Act((s) => { if (s.esc) botEscape(s); botMove(s.h, s.tx, s.tz, 0.7); });
+const botLane = Par(botMoveTree, nodeSafetyFilter, nodeSkills, botAttackTree, nodePushSkill, nodeFinalize);
+const botRoot = Sel(nodeDead, nodeRootedFight, nodeDodge, nodeHeroOverride, Seq(nodeStateUpdate, Sel(nodeRetreat, nodeBase, botLane)));
+function botUpdate(h, dt) {
+  const B = h.bot, D = DIFF[G.diff], I = h.in;
+  I.atk = false; I.prefer = null; B.t += dt; B.think -= dt; B.dodgeT -= dt; B.aggrT = (B.aggrT || 0) - dt;
+  if (B.aggrT <= 0) { B.aggrT = 2; B.aggr = Math.random() < D.aggro; }
+  while (h.sp > 0) { const k = botPickSkill(h); if (k < 0 || !learnSkill(h, k)) break; }
+  if (!B.cd) { B.cd = {}; B.cdn = {}; B.dly = {}; }
+  let foe = null, fd = 1e9;
+  for (const e of G.heroes) { if (e.team === h.team || e.dead) continue; const d = dist(h, e); if (d < fd) { fd = d; foe = e; } }
+  const hpP = h.hp / h.maxhp;
+  const S = botSense(h, foe, fd, hpP); S.dt = dt;
+  botRoot(S);
+  if (B.mode !== S.ran) B.mode = null;         // 이번 틱에 실행되지 않은 모드는 해제
+  for (const k in B.dly) if (!S.seen[k]) delete B.dly[k];
 }
 
 /* ------------------------------ 메인 갱신 ------------------------------ */
