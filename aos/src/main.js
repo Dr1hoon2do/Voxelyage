@@ -1169,7 +1169,12 @@ function botPickSkill(h) {
 function botBuy(h) {
   const list = h.def.buy;
   for (let guard = 0; guard < 4; guard++) {
-    const key = list[h.bot.buyIdx % list.length], it = ITEMS.find((i) => i.k === key);
+    let key = list[h.bot.buyIdx % list.length], it = ITEMS.find((i) => i.k === key);
+    // 자주 죽고 있으면(킬보다 데스가 2 이상 많음) 빌드 순서를 건너뛰고 생존 아이템(체력/방어)을 먼저 산다
+    if (h.deaths > h.kills + 1 && (h.items.hp || 0) + (h.items.armor || 0) < 4 && key !== 'hp' && key !== 'armor') {
+      const alt = ITEMS.find((i) => i.k === ((h.items.hp || 0) <= (h.items.armor || 0) ? 'hp' : 'armor'));
+      if (h.gold >= itemCost(h, alt)) { h.gold -= itemCost(h, alt); h.items[alt.k] = (h.items[alt.k] || 0) + 1; recalc(h); continue; }
+    }
     if ((h.items[key] || 0) >= 3) { h.bot.buyIdx++; continue; }
     const c = itemCost(h, it);
     if (h.gold >= c) { h.gold -= c; h.items[key] = (h.items[key] || 0) + 1; h.bot.buyIdx++; recalc(h); } else break;
@@ -1494,7 +1499,7 @@ const LaneAttack = Sel(laneLastHit, laneNexusHit, laneWaveClear, laneTowerDemo);
    1 사망 → 구매만            2 제압당함 → 붙잡은 적 반격        3 스킬 회피
    4 영웅 전용 오버라이드(하린: 영구 결박한 적을 살려 W 스택 쌓기)
    5 생존 상태(후퇴·귀환·베이스)  6 라인 전투 = Par( 이동 · 안전필터 · 공격 · 스킬 · 마무리 ) */
-const nodeDead = Seq(Cond((s) => s.h.dead), Act((s) => { s.B.state = 'base'; s.h.in.mx = s.h.in.mz = 0; botBuy(s.h); }));
+const nodeDead = Seq(Cond((s) => s.h.dead), Act((s) => { s.B.state = 'base'; s.B.mode = null; s.h.in.mx = s.h.in.mz = 0; botBuy(s.h); }));
 const nodeRootedFight = Run((s) => {
   const h = s.h, I = h.in;
   if (isRooted(h) && h.rootBy && !h.rootBy.dead && dist(h, h.rootBy) - h.rootBy.r * 0.6 <= h.range) { I.mx = I.mz = 0; I.atk = true; I.prefer = h.rootBy; return OK; }
@@ -1535,32 +1540,67 @@ const nodeHeroOverride = Run((s) => {
   s.ignoreFoe = true; botResense(s); return FAIL;     // W 대기 중: 결박된 적은 건드리지 않고 미니언/라인 관리
 });
 function botResense(s) { const n = botSense(s.h, null, 1e9, s.hpP); n.seen = s.seen; n.dt = s.dt; n.ignoreFoe = true; for (const k of Object.keys(s)) delete s[k]; Object.assign(s, n); }   // 적을 없는 것으로 보고 블랙보드 재계산
-/* 생존 상태 전환 + 후퇴/귀환/베이스 */
-const nodeStateUpdate = Act((s) => {
-  const { h, B, D, foe, fd, hpP } = s, inB = inFountain(h, h.team), mpP = h.mp / h.maxmp;
-  s.inB = inB;
-  const lowHp = hpP < D.retreat || (s.has && fd < 11 && hpP < D.retreat + 0.12 && foe.hp / foe.maxhp > hpP + 0.15);
-  if (B.state === 'lane') {
-    if (lowHp || (h.mp < 25 && hpP < 0.6)) B.state = 'retreat';
-    else if (h.gold >= 360 * 2.4 && !(enemyHeroDownT(h.team) > 8 && hpP > 0.5) && (!s.has || fd > 18) && G.t - B.lastRecall > 45 && !inB && Math.abs(h.x - baseX(h.team)) > 14) B.state = 'retreat';
-  } else if (B.state === 'base') {
-    if (inB) botBuy(h);
-    if (!inB || (hpP > 0.93 && mpP > 0.75)) B.state = 'lane';
-  }
+/* ============ 생존 서브트리 (Survival BT) ============
+   숨은 상태기계 없이 Mode 노드로만 구성한다. 우선순위: 상점(분수) > 귀환(채널) > 후퇴 > (FAIL → 라인 브랜치)
+   블랙보드 (survPrep 이 매 틱 계산)   R: h B D has foe fd fp hpP lethal underTower dangerHere hpAbs
+     W: inB mpP baseD foeDownT recentHit hunted trip lowHp wantHome needHeal siegeQ sieged canBuy
+   B.state ('lane'|'retreat'|'base') 는 B.mode 에서 파생한다(테스트/외부 읽기용): shop→base, recall·retreat→retreat, 그 외 lane */
+const SURV_STATE = { shop: 'base', recall: 'retreat', retreat: 'retreat' };
+const survTripGold = (s) => ((s.foeDownT > 0 || (s.has && s.foe.recall)) ? 600 : 360 * 2.4);
+const survPrep = Act((s) => {
+  const { h, B, D, foe, fd, hpP } = s;
+  s.inB = inFountain(h, h.team); s.mpP = h.mp / h.maxmp;
+  s.baseD = Math.abs(h.x - baseX(h.team));
+  s.foeDownT = enemyHeroDownT(h.team);
+  s.recentHit = G.t - h.lastDmgT < 2.5;
+  s.hunted = s.has && fd < 15 && !foe.recall;
+  // 상점 방문 사유: 골드가 쌓였고 안전하며, 푸시 창(적 영웅 오래 사망)이 아니고, 직전 방문 후 시간이 지났다
+  s.trip = h.gold >= survTripGold(s) && (!s.has || fd > 18) && G.t - B.lastRecall > 45 && s.baseD > 14
+    && !(s.foeDownT > 8 && hpP > 0.5 && h.gold < 1500);
+  const pushWin = s.foeDownT > 5 && s.dangerHere < s.hpAbs * 0.4;   // 적 영웅이 한참 못 돌아옴 → 웬만하면 라인 유지
+  s.lowHp = (hpP < D.retreat * (pushWin ? 0.6 : 1))
+    || (s.has && fd < 11 && hpP < D.retreat + 0.12 && s.fp > hpP + 0.15)
+    || (s.has && s.lethal && fd < 12 && hpP < 0.5)
+    || (h.mp < 25 && hpP < 0.6 && !pushWin);
+  s.wantHome = s.lowHp || s.trip;
+  s.needHeal = hpP < 0.7 || s.mpP < 0.3;
+  s.siegeQ = laneSieged(h.team);
+  s.sieged = !!s.siegeQ && hpP > 0.45 && !(s.has && s.lethal);     // 우리 구조물이 공략받는 중 → 회복보다 방어
+  const it = ITEMS.find((i) => i.k === h.def.buy[B.buyIdx % h.def.buy.length]);
+  s.canBuy = !!it && h.gold >= itemCost(h, it);
 });
-const nodeRetreat = Seq(Cond((s) => s.B.state === 'retreat'), Run((s) => {
-  const { h, B, dir, foe, fd, hpP } = s, I = h.in, bx = baseX(h.team) + dir * 6;
-  if (s.inB) { B.state = 'base'; B.lastRecall = G.t; cancelRecall(h); }
-  else if (h.recall) { I.mx = I.mz = 0; if (G.t - h.lastDmgT < 0.3) cancelRecall(h); }
-  else {
-    const safe = !s.has || fd > 15;
-    if (safe && Math.abs(h.x - bx) > 10 && Math.random() < s.dt * 4) startRecall(h); else botMove(h, bx, 0, 0.5);
-    if (s.has && fd < 9 && hpP < 0.5) botEscape(s);
-    if (s.has && fd < h.range + 0.5) { I.atk = true; I.prefer = foe; }
-  }
-  return OK;
-}));
-const nodeBase = Seq(Cond((s) => s.B.state === 'base'), Act((s) => { botMove(s.h, baseX(s.h.team) + s.dir * 6, 0, 0.5); }));
+// (1) 상점: 분수 안에서 구매하며 회복. 웨이브 공략/푸시 창이면 일찍 나간다
+const survLeaveEarly = (s) => (s.sieged && s.hpP > 0.6 && s.mpP > 0.3) || (s.foeDownT > 6 && s.hpP > 0.7 && s.mpP > 0.4) || (!!s.siegeQ && s.siegeQ.type === 'nexus' && s.hpP > 0.5);
+const survShop = Mode('shop',
+  (s) => s.inB && (s.hpP < 0.93 || s.mpP < 0.75 || s.canBuy) && !survLeaveEarly(s),
+  (s) => s.inB && (s.hpP < 0.93 || s.mpP < 0.75) && !survLeaveEarly(s),
+  0, 3,
+  (s) => { const { h, dir } = s; botBuy(h); h.bot.lastRecall = G.t; botMove(h, baseX(h.team) + dir * 6, 0, 0.5); });
+// (2) 귀환 채널: 안전할 때만 시작, 맞으면 취소되고 한동안 재시도하지 않는다. 채널 중엔 제자리 고정
+const survSafeRecall = (s) => !s.hunted && !s.recentHit && !s.underTower && s.dangerHere < 20 && (!s.has || s.fd > 12);
+const survRecall = Mode('recall',
+  (s) => !s.inB && s.baseD > 20 && (s.wantHome || s.B.mode === 'retreat') && survSafeRecall(s) && (!s.has || s.fd > 18),
+  (s) => !!s.h.recall && survSafeRecall(s),
+  0, 5,
+  (s) => { const h = s.h; h.in.mx = h.in.mz = 0; if (!h.recall) startRecall(h); });
+// (3) 후퇴: 아군 타워/기지 쪽으로 걷고, 위험하면 탈출기, 사거리 안 적에겐 반격
+const survEscape = Cooldown('esc', 0.5, Act((s) => botEscape(s)));
+const survRetreat = Mode('retreat',
+  (s) => !s.inB && s.wantHome && !s.sieged,
+  (s) => !s.inB && (s.needHeal || s.trip) && !s.sieged && !(s.foeDownT > 8 && s.hpP > 0.55 && s.mpP > 0.3 && !s.trip),
+  0, 1.5,
+  (s) => {
+    const { h, dir, foe, fd } = s, I = h.in;
+    let tx = baseX(h.team) + dir * 6, tz = 0;
+    if (s.hunted) { // 추격당하면 귀환 방향의 가장 가까운 아군 타워 뒤로 붙는다
+      let bt = null; for (const t of G.towers[h.team]) if (!t.dead && (t.x - h.x) * dir < 0 && (!bt || Math.abs(t.x - h.x) < Math.abs(bt.x - h.x))) bt = t;
+      if (bt && Math.abs(bt.x - h.x) > 3) { tx = bt.x - dir * 2.5; tz = bt.z * 0.5; }
+    }
+    botMove(h, tx, tz, 0.5);
+    if (s.has && fd < 9 && (s.hpP < 0.5 || s.lethal)) survEscape(s);
+    if (s.has && fd < h.range + 0.5 && (!h.def.melee || s.fp < 0.35 || fd < 3)) { I.atk = true; I.prefer = foe; }
+  });
+const nodeSurvival = Seq(survPrep, Sel(survShop, survRecall, survRetreat));
 function botEscape(s) { const t = s.h.def.tree; if (t && t.escape) t.escape(s); else if (s.foe && s.h.def.esc) s.h.def.esc(s.h, s.foe, s.dir); }
 /* 라인 전투 채널 */
 const nodeSafetyFilter = Act((s) => {   // 타워 접근 제한 + 근접 금지 구역 (모든 모드 공통)
@@ -1589,7 +1629,7 @@ const nodeSkills = Run((s) => {   // 스킬: 결정 주기마다(+사람 같은 
 const nodePushSkill = Run((s) => { const t = s.h.def.tree; if (s.h.in.atk) return FAIL; if (t && t.push) return t.push(s); if (s.h.def.pushSkill) { s.h.def.pushSkill(s.h, s); return OK; } return FAIL; });
 const nodeFinalize = Act((s) => { if (s.esc) botEscape(s); botMove(s.h, s.tx, s.tz, 0.7); });
 const botLane = Par(botMoveTree, nodeSafetyFilter, nodeSkills, botAttackTree, nodePushSkill, nodeFinalize);
-const botRoot = Sel(nodeDead, nodeRootedFight, nodeDodge, nodeHeroOverride, Seq(nodeStateUpdate, Sel(nodeRetreat, nodeBase, botLane)));
+const botRoot = Sel(nodeDead, nodeRootedFight, nodeDodge, nodeHeroOverride, nodeSurvival, botLane);
 function botUpdate(h, dt) {
   const B = h.bot, D = DIFF[G.diff], I = h.in;
   I.atk = false; I.prefer = null; B.t += dt; B.think -= dt; B.dodgeT -= dt; B.aggrT = (B.aggrT || 0) - dt;
@@ -1604,7 +1644,8 @@ function botUpdate(h, dt) {
   const S = botSense(h, foe, fd, hpP); S.dt = dt;
   botRoot(S);
   B.atkPrev = !!I.atk;
-  if (B.mode !== S.ran) B.mode = null;         // 이번 틱에 실행되지 않은 모드는 해제
+  if (B.mode !== S.ran && !SURV_STATE[B.mode]) B.mode = null;         // 이번 틱에 실행되지 않은 모드는 해제 (생존 모드는 회피 등에 잠깐 밀려도 유지)
+  if (!h.dead) B.state = SURV_STATE[B.mode] || 'lane';
   for (const k in B.dly) if (!S.seen[k]) delete B.dly[k];
 }
 

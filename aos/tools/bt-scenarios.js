@@ -333,6 +333,146 @@ const SCENARIOS = [
   { name: 'lane-state-sanity', fn: laneStateSanity },
 ];
 
+// ==== survival scenarios ====
+// Helper: game with one bot (`def`, blue when side 0) and a human foe; returns { G, bot, p, d }.
+const SURV_SETUP = `
+  window.SV = {
+    async make(def, side, s) {
+      const humDef = def === 'vanguard' ? 'beta' : 'vanguard';
+      const cfg = side === 0 ? { blue: [{ def }], red: [{ def: humDef, player: true }] } : { blue: [{ def: humDef, player: true }], red: [{ def }] };
+      const G = await T.start({ ...cfg, diff: 1, auto: false }, s);
+      const bot = T.hero(G, def), p = G.player, d = T.dir(bot);
+      return { G, bot, p, d, bx: bot.team === 0 ? -1 : 1 };
+    },
+  };`;
+async function svEnsure(page) { await page.evaluate(SURV_SETUP); }
+
+/** 8. Low hp, no enemy near, far from base: the bot recalls and arrives home (teleport) inside ~12 s. */
+async function recallCompletesWhenSafe(page, { seeds }) {
+  await svEnsure(page);
+  const rows = [];
+  for (let s = 1; s <= seeds; s++) {
+    const r = await page.evaluate(async (s) => {
+      const { G, bot, p, d } = await SV.make('vanguard', s % 2, s);
+      T.place(bot, 12 * d * -1, 0); T.place(p, 36 * d, 0);          // foe far away on its own side
+      bot.hp = bot.maxhp * 0.2;
+      let recallSeen = false, retreatSeen = false, tHome = null;
+      T.run(14, (G) => {
+        T.drive(p, { atk: false });
+        if (bot.recall) recallSeen = true;
+        if (bot.bot.state === 'retreat') retreatSeen = true;
+        if (tHome === null && Math.abs(bot.x) > 30) tHome = G.t;
+      });
+      return { s, recallSeen, retreatSeen, home: Math.abs(bot.x) > 30, hp: bot.hp / bot.maxhp, tHome, x: bot.x };
+    }, s);
+    rows.push(r);
+  }
+  const ok = (r) => r.recallSeen && r.retreatSeen && r.home;
+  const n = rows.filter(ok).length;
+  return { pass: n === rows.length, info: rows.map((r) => `#${r.s}: recall=${r.recallSeen} retreatState=${r.retreatSeen} home=${r.home} x=${f(r.x, 1)} hp=${f(r.hp * 100, 0)}%`), summary: `${n}/${rows.length} recalled home when safe` };
+}
+
+/** 9. Low hp with an enemy hero chasing inside 15 units: the bot must never channel a recall while it is hunted. */
+async function noRecallWhenHunted(page, { seeds }) {
+  await svEnsure(page);
+  const rows = [];
+  for (const def of ['vanguard', 'harin']) for (let s = 1; s <= seeds; s++) {
+    const r = await page.evaluate(async ([def, s]) => {
+      const { G, bot, p, d } = await SV.make(def, s % 2, s);
+      T.place(bot, 8 * d * -1, 0); T.place(p, bot.x + d * 7, 0);
+      let badTicks = 0, ticks = 0, retreat = 0;
+      T.run(6, (G) => {
+        const dx = bot.x - p.x, dz = bot.z - p.z, dd = Math.hypot(dx, dz) || 1;
+        T.drive(p, { atk: false, mx: dx / dd, mz: dz / dd });          // foe chases without damaging
+        bot.hp = Math.max(bot.hp, bot.maxhp * 0.2); if (G.t < 0.1) bot.hp = bot.maxhp * 0.2;
+        ticks++; if (dd < 15 && bot.recall) badTicks++; if (bot.bot.state === 'retreat') retreat++;
+      });
+      return { def, s, badTicks, ticks, retreat };
+    }, [def, s]);
+    rows.push(r);
+  }
+  const bad = rows.filter((r) => r.badTicks > 0).length;
+  return { pass: bad === 0, info: rows.map((r) => `${r.def}#${r.s}: recallWhileHunted=${r.badTicks}/${r.ticks} retreatTicks=${r.retreat}`), summary: `${rows.length - bad}/${rows.length} runs never recalled while hunted` };
+}
+
+/** 10. Healing in the fountain then leaving: state goes base -> lane, hp is topped up, and the bot walks back out. */
+async function returnsToLaneAfterHeal(page, { seeds }) {
+  await svEnsure(page);
+  const rows = [];
+  for (let s = 1; s <= seeds; s++) {
+    const r = await page.evaluate(async (s) => {
+      const { G, bot, p, d } = await SV.make('harin', s % 2, s);
+      T.place(bot, (bot.team === 0 ? -1 : 1) * 41, 0); T.place(p, 30 * d, 0);
+      const x0 = bot.x; bot.hp = bot.maxhp * 0.3; bot.mp = bot.maxmp * 0.3;
+      let sawBase = false, leftAt = null, maxHp = 0;
+      T.run(40, (G) => {
+        T.drive(p, { atk: false });
+        if (bot.bot.state === 'base') sawBase = true;
+        maxHp = Math.max(maxHp, bot.hp / bot.maxhp);
+        if (sawBase && leftAt === null && bot.bot.state === 'lane') leftAt = G.t;
+      });
+      return { s, sawBase, leftAt, maxHp, moved: (bot.x - x0) * d, state: bot.bot.state, hp: bot.hp / bot.maxhp };
+    }, s);
+    rows.push(r);
+  }
+  const ok = (r) => r.sawBase && r.leftAt !== null && r.leftAt < 30 && r.maxHp > 0.85 && r.moved > 10;
+  const n = rows.filter(ok).length;
+  return { pass: n === rows.length, info: rows.map((r) => `#${r.s}: base=${r.sawBase} leftAt=${r.leftAt === null ? 'never' : f(r.leftAt, 1)}s maxHp=${f(r.maxHp * 100, 0)}% movedTowardEnemy=${f(r.moved, 1)} end=${r.state}`), summary: `${n}/${rows.length} healed then returned to lane` };
+}
+
+/** 11. Retreating from a chaser at low hp: the hero escape skill (a cooldown starts) is used while the state is retreat. */
+async function retreatUsesEscapeSkill(page, { seeds }) {
+  await svEnsure(page);
+  const rows = [];
+  for (const def of [...MELEE, 'vanguard']) for (let s = 1; s <= seeds; s++) {
+    const r = await page.evaluate(async ([def, s]) => {
+      const { G, bot, p, d } = await SV.make(def, s % 2, s);
+      T.place(bot, 2 * d * -1, 0); T.place(p, bot.x + d * 5, 0);
+      bot.hp = bot.maxhp * 0.22; bot.mp = bot.maxmp; bot.rank = [1, 1, 1, 1];   // all skills learnt so the escape skill is castable
+      const cd0 = bot.cd.slice(); let used = false, retreat = false;
+      T.run(3, (G) => {
+        T.drive(p, { atk: false });
+        bot.hp = Math.max(bot.hp, bot.maxhp * 0.2);
+        if (bot.bot.state === 'retreat') retreat = true;
+        for (let i = 0; i < 4; i++) if (bot.cd[i] > cd0[i] + 0.5) used = true;
+      });
+      return { def, s, used, retreat };
+    }, [def, s]);
+    rows.push(r);
+  }
+  const n = rows.filter((r) => r.used && r.retreat).length;
+  return { pass: n / rows.length >= 0.75, info: rows.map((r) => `${r.def}#${r.s}: retreat=${r.retreat} skillUsed=${r.used}`), summary: `${n}/${rows.length} used an escape skill while retreating (need >=75%)` };
+}
+
+/** 12. Rich and safe in lane: the bot goes home and spends its gold (items bought, gold drops). */
+async function shopsWhenRichAndSafe(page, { seeds }) {
+  await svEnsure(page);
+  const rows = [];
+  for (let s = 1; s <= seeds; s++) {
+    const r = await page.evaluate(async (s) => {
+      const { G, bot, p, d } = await SV.make('vanguard', s % 2, s);
+      T.place(bot, 14 * d * -1, 0); T.place(p, 38 * d, 0);
+      bot.gold = 1500; bot.bot.lastRecall = -99;
+      const items0 = Object.values(bot.items).reduce((a, b) => a + b, 0);
+      T.run(16, () => { T.drive(p, { atk: false }); bot.hp = bot.maxhp; });
+      const items1 = Object.values(bot.items).reduce((a, b) => a + b, 0);
+      return { s, bought: items1 - items0, gold: bot.gold };
+    }, s);
+    rows.push(r);
+  }
+  const n = rows.filter((r) => r.bought >= 2).length;
+  return { pass: n === rows.length, info: rows.map((r) => `#${r.s}: bought=${r.bought} goldLeft=${f(r.gold, 0)}`), summary: `${n}/${rows.length} spent their gold when rich and safe` };
+}
+
+SCENARIOS.push(
+  { name: 'recall-completes-when-safe', fn: recallCompletesWhenSafe },
+  { name: 'no-recall-when-hunted', fn: noRecallWhenHunted },
+  { name: 'returns-to-lane-after-heal', fn: returnsToLaneAfterHeal },
+  { name: 'retreat-uses-escape-skill', fn: retreatUsesEscapeSkill },
+  { name: 'shops-when-rich-and-safe', fn: shopsWhenRichAndSafe },
+);
+// ==== /survival scenarios ====
+
 /* ------------------------------ bench ------------------------------ */
 /** N auto games per melee bot (alternating sides) vs the vanguard bot; prints W/D/L, CS and K/D. */
 async function bench(page, N, D) {
