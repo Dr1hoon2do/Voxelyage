@@ -2083,21 +2083,24 @@ function setupInput() {
   const aend = (e) => { if (e.pointerId === atkBtn.id) { atkBtn.id = null; ab.classList.remove('press'); } };
   ab.addEventListener('pointerup', aend); ab.addEventListener('pointercancel', aend);
 
-  // 스킬 버튼 (탭 = 자동 조준, 드래그 = 직접 조준)
+  // 스킬 버튼 (탭 = 자동 조준, 드래그 = 직접 조준, 우측 상단 취소 버튼 위에서 놓으면 취소)
+  const overCancel = (e) => { const r = $('skcancel').getBoundingClientRect(), p = 12; return e.clientX >= r.left - p && e.clientX <= r.right + p && e.clientY >= r.top - p && e.clientY <= r.bottom + p; };
   for (let i = 0; i < 4; i++) {
     const b = $('b' + i);
-    b.addEventListener('pointerdown', (e) => { ac(); AC && AC.resume && AC.resume(); if (e.target.classList && e.target.classList.contains('up')) return; if (aim.id !== null) return; aim.i = i; aim.id = e.pointerId; b.setPointerCapture(e.pointerId); aim.sx = e.clientX; aim.sy = e.clientY; aim.dx = aim.dz = null; aim.power = null; aim.drag = false; b.classList.add('press'); });
+    b.addEventListener('pointerdown', (e) => { ac(); AC && AC.resume && AC.resume(); if (e.target.classList && e.target.classList.contains('up')) return; if (aim.id !== null) return; aim.i = i; aim.id = e.pointerId; b.setPointerCapture(e.pointerId); aim.sx = e.clientX; aim.sy = e.clientY; aim.dx = aim.dz = null; aim.power = null; aim.drag = false; b.classList.add('press'); $('skcancel').classList.add('show'); });
     b.addEventListener('pointermove', (e) => {
       if (e.pointerId !== aim.id || aim.i !== i) return;
       const ox = e.clientX - aim.sx, oz = e.clientY - aim.sy, l = Math.hypot(ox, oz), u = pxu();
       if (l > 14) { aim.drag = true; aim.dx = ox / l; aim.dz = oz / l; aim.power = Math.min(1, l / (90 * u)); }
+      $('skcancel').classList.toggle('hot', overCancel(e));
     });
     const end = (e) => {
       if (e.pointerId !== aim.id || aim.i !== i) return; b.classList.remove('press');
-      const h = G.player; if (h && !G.paused) { if (aim.drag && skS(h, i).aim !== 'self') castSkill(h, i, aim.dx, aim.dz, aim.power); else castSkill(h, i, null, null, null); }
+      const cx = overCancel(e); $('skcancel').classList.remove('show', 'hot');
+      const h = G.player; if (cx) { /* 취소 */ } else if (h && !G.paused) { if (aim.drag && skS(h, i).aim !== 'self') castSkill(h, i, aim.dx, aim.dz, aim.power); else castSkill(h, i, null, null, null); }
       aim.i = -1; aim.id = null; aim.drag = false;
     };
-    b.addEventListener('pointerup', end); b.addEventListener('pointercancel', (e) => { if (e.pointerId === aim.id) { aim.i = -1; aim.id = null; b.classList.remove('press'); } });
+    b.addEventListener('pointerup', end); b.addEventListener('pointercancel', (e) => { if (e.pointerId === aim.id) { aim.i = -1; aim.id = null; aim.drag = false; b.classList.remove('press'); $('skcancel').classList.remove('show', 'hot'); } });
   }
   for (let i = 0; i < 4; i++) {
     const up = $('b' + i).querySelector('.up');
@@ -2184,9 +2187,8 @@ function openSlotPop(i, anchor) {
     + `<button class="sell${can ? '' : ' no'}" data-i="${i}">${can ? `판매 +${sellValue(id)}골드 (수수료 30%)` : '기지(우물)에서만 판매할 수 있어요'}</button>`;
   pop.classList.add('show'); $('slotbd').classList.add('show');
   const r = anchor.getBoundingClientRect(), pw = pop.offsetWidth, ph = pop.offsetHeight, W = innerWidth, H = innerHeight;
-  let x = r.right + 6, y = r.top;
-  if (x + pw > W - 4) x = r.left - pw - 6;
-  if (x < 4) { x = Math.max(4, Math.min(W - pw - 4, r.left)); y = r.bottom + 6; }
+  let x = Math.max(4, Math.min(W - pw - 4, r.left + r.width / 2 - pw / 2)), y = r.top - ph - 6;
+  if (y < 4) y = r.bottom + 6;
   if (y + ph > H - 4) y = Math.max(4, H - ph - 4);
   pop.style.left = x + 'px'; pop.style.top = y + 'px';
 }
@@ -2297,20 +2299,37 @@ function updateHud() {
   const rc = $('rclbar'); if (h.recall) { rc.style.display = 'block'; $('rclfill').style.width = (h.recall.t / 4 * 100) + '%'; } else rc.style.display = 'none';
   const dm = $('deadmsg'); if (h.dead) { dm.style.display = 'block'; dm.textContent = '부활까지 ' + Math.ceil(h.respawn) + '초'; } else dm.style.display = 'none';
   $('rcl').style.opacity = h.dead ? 0.4 : 1;
-  drawMini();
+  updateFxBar(h); drawMini();
+}
+function fxList(u) {
+  const a = [];
+  if (u.stunT > 0) a.push([u.airDur > 0 ? '⬆' : '💫', 1, u.stunT]);
+  if (isRooted(u)) a.push(['⛓', 1, u.rootT > 0 && !u.rootPerm ? u.rootT : 0]);
+  if (slowSum(u) > 0) a.push(['❄', 1, 0]);
+  if (u.shield > 0) a.push(['🛡', 0, u.shieldT || 0]);
+  if (u.drT > 0) a.push(['🔰', 0, u.drT]);
+  if (u.asbT > 0) a.push(['⏩', 0, u.asbT]);
+  if (u.msb.length) a.push(['👟', 0, 0]);
+  return a;
+}
+function updateFxBar(h) {
+  const l = h.dead ? [] : fxList(h), key = l.map((x) => x[0] + x[1] + (x[2] > 0 ? Math.ceil(x[2]) : '')).join('|');
+  if (hudCache.fx === key) return; hudCache.fx = key;
+  $('fxbar').innerHTML = l.map((x) => `<div class="fx ${x[1] ? 'bad' : 'good'}">${x[0]}${x[2] > 0 ? `<small style="font-size:.6em;margin-left:2px">${Math.ceil(x[2])}</small>` : ''}</div>`).join('');
 }
 const mini = $('mini'), mctx = mini.getContext('2d');
 function drawMini() {
   const W = mini.width, H = mini.height; mctx.clearRect(0, 0, W, H);
-  const X = (x) => (x + LANE_HALF) / (LANE_HALF * 2) * (W - 40) + 20;
-  mctx.fillStyle = 'rgba(255,255,255,.18)'; mctx.fillRect(20, H / 2 - 4, W - 40, 8);
+  const X = (x) => (x + LANE_HALF) / (LANE_HALF * 2) * (W - 28) + 14, ZS = 5, Z = (z) => H / 2 + z * ZS;
+  mctx.fillStyle = 'rgba(255,255,255,.16)'; mctx.fillRect(14, H / 2 - 8.2 * ZS, W - 28, 16.4 * ZS);
+  mctx.strokeStyle = 'rgba(255,255,255,.12)'; mctx.strokeRect(1, 1, W - 2, H - 2);
   for (const u of G.units) {
-    if (u.dead && u.type !== 'hero') continue; if (u.dead) continue;
+    if (u.dead) continue;
     mctx.fillStyle = CSS[u.team];
-    if (u.structure) { const s = u.type === 'nexus' ? 22 : 14; mctx.fillRect(X(u.x) - s / 2, H / 2 - s / 2, s, s); mctx.strokeStyle = u.protected ? 'rgba(255,255,255,.5)' : 'rgba(0,0,0,0)'; mctx.strokeRect(X(u.x) - s / 2, H / 2 - s / 2, s, s); }
-    else if (u.type === 'minion') { mctx.beginPath(); mctx.arc(X(u.x), H / 2 + (u.team ? 5 : -5) * 0.6, 3.5, 0, 7); mctx.fill(); }
+    if (u.structure) { const s = u.type === 'nexus' ? 22 : 14; mctx.fillRect(X(u.x) - s / 2, Z(u.z) - s / 2, s, s); mctx.strokeStyle = u.protected ? 'rgba(255,255,255,.6)' : 'rgba(0,0,0,0)'; mctx.strokeRect(X(u.x) - s / 2, Z(u.z) - s / 2, s, s); }
+    else if (u.type === 'minion') { mctx.beginPath(); mctx.arc(X(u.x), Z(u.z), 3, 0, 7); mctx.fill(); }
   }
-  for (const h of G.heroes) { if (h.dead) continue; mctx.fillStyle = CSS[h.team]; mctx.beginPath(); mctx.arc(X(h.x), H / 2, h === G.player ? 11 : 9, 0, 7); mctx.fill(); mctx.lineWidth = 3; mctx.strokeStyle = h === G.player ? '#fff' : 'rgba(0,0,0,.6)'; mctx.stroke(); }
+  for (const h of G.heroes) { if (h.dead) continue; mctx.fillStyle = CSS[h.team]; mctx.beginPath(); mctx.arc(X(h.x), Z(h.z), h === G.player ? 9 : 7, 0, 7); mctx.fill(); mctx.lineWidth = 3; mctx.strokeStyle = h === G.player ? '#fff' : 'rgba(0,0,0,.6)'; mctx.stroke(); }
 }
 const _p = new THREE.Vector3();
 function proj(x, y, z) { _p.set(x, y, z).project(camera); return _p.z > 1 ? null : { x: UI.vx + (_p.x * 0.5 + 0.5) * UI.vw, y: UI.vy + (-_p.y * 0.5 + 0.5) * UI.vh }; }
@@ -2353,7 +2372,7 @@ function drawUI() {
       c.font = `bold ${11 * sc}px sans-serif`; c.fillStyle = CSS[u.team]; c.fillText(u.name, p.x, y - 8 * sc);
       if (u.recall) { c.fillStyle = '#8fe0ff'; c.fillRect(x, y + hh + 2, w * u.recall.t / 4, 3 * sc); }
       const ic = []; if (u.stunT > 0) ic.push(u.airDur > 0 ? '⬆' : '💫'); if (isRooted(u)) ic.push('⛓'); if (slowSum(u) > 0) ic.push('❄'); if (u.shield > 0) ic.push('🛡'); if (u.drT > 0) ic.push('🔰');  if (u.asbT > 0) ic.push('⏩'); if (u.msb.length) ic.push('👟');
-      c.font = `${12 * sc}px sans-serif`; if (ic.length) c.fillText(ic.join(''), p.x, y + hh + 15 * sc);
+      c.font = `${12 * sc}px sans-serif`; if (ic.length && u !== G.player) c.fillText(ic.join(''), p.x, y + hh + 15 * sc);
       if (u === G.player && u.def.passive.text) { const t = u.def.passive.text(u); if (t) { c.font = `bold ${10 * sc}px sans-serif`; c.fillStyle = '#ffe27a'; c.strokeStyle = '#000'; c.lineWidth = 3; c.strokeText(t, p.x, y + hh + 28 * sc); c.fillText(t, p.x, y + hh + 28 * sc); } }
     }
     if (u.type === 'hero' || u.structure) { /* 마나/구분선 생략 */ }

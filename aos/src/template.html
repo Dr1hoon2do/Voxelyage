@@ -14,20 +14,25 @@ canvas#ui{pointer-events:none}
 #hud{position:absolute;inset:0;pointer-events:none;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
 #hud.off{display:none}
 .panel{background:rgba(8,14,28,.62);border:1px solid rgba(255,255,255,.14);border-radius:calc(10*var(--u));backdrop-filter:blur(3px)}
-#status{position:absolute;left:calc(12*var(--u));top:calc(10*var(--u));width:calc(250*var(--u));padding:calc(8*var(--u)) calc(10*var(--u))}
-#status .row{display:flex;align-items:center;gap:calc(8*var(--u));font-size:calc(15*var(--u));font-weight:700}
-#lv{width:calc(34*var(--u));height:calc(34*var(--u));border-radius:50%;background:linear-gradient(#3b82f6,#1e40af);display:grid;place-items:center;font-size:calc(17*var(--u));border:2px solid #9cc7ff;flex:none}
-.bar{position:relative;height:calc(14*var(--u));background:rgba(0,0,0,.55);border-radius:calc(7*var(--u));overflow:hidden;margin-top:calc(4*var(--u))}
+#status{position:absolute;left:50%;bottom:0;transform:translateX(-50%);width:calc(272*var(--u));padding:calc(5*var(--u)) calc(7*var(--u));border-bottom:0;border-radius:calc(10*var(--u)) calc(10*var(--u)) 0 0;display:flex;gap:calc(6*var(--u));align-items:center}
+#stl{flex:1;min-width:0}
+#status .row{display:flex;align-items:center;gap:calc(5*var(--u));font-size:calc(11*var(--u));font-weight:700}
+#lv{width:calc(24*var(--u));height:calc(24*var(--u));border-radius:50%;background:linear-gradient(#3b82f6,#1e40af);display:grid;place-items:center;font-size:calc(12*var(--u));border:2px solid #9cc7ff;flex:none}
+#hname{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1}
+#gold{font-size:calc(11*var(--u));color:var(--gold);font-weight:800;white-space:nowrap}
+.bar{position:relative;height:calc(11*var(--u));background:rgba(0,0,0,.55);border-radius:calc(6*var(--u));overflow:hidden;margin-top:calc(3*var(--u))}
 .bar i{position:absolute;left:0;top:0;bottom:0;border-radius:inherit;transition:width .08s linear}
-.bar b{position:absolute;inset:0;text-align:center;font-size:calc(11*var(--u));line-height:calc(14*var(--u));text-shadow:0 1px 2px #000;font-weight:700}
+.bar b{position:absolute;inset:0;text-align:center;font-size:calc(9*var(--u));line-height:calc(11*var(--u));text-shadow:0 1px 2px #000;font-weight:700}
 #hpbar i{background:linear-gradient(#59e07a,#1fa84a)}#hpbar.low i{background:linear-gradient(#ff7b6b,#d6322a)}
 #mpbar i{background:linear-gradient(#5aa8ff,#2a64d8)}
-#xpbar{height:calc(5*var(--u));margin-top:calc(5*var(--u))}#xpbar i{background:#f2c94c}
-#gold{margin-top:calc(5*var(--u));font-size:calc(14*var(--u));color:var(--gold);font-weight:800}
-#topc{position:absolute;left:50%;top:calc(8*var(--u));transform:translateX(-50%);text-align:center}
-#score{display:inline-flex;gap:calc(14*var(--u));align-items:center;padding:calc(5*var(--u)) calc(16*var(--u));font-size:calc(19*var(--u));font-weight:800}
-#score .b{color:var(--blue)}#score .r{color:var(--red)}#score .t{font-size:calc(14*var(--u));color:#cfd8e8;font-weight:600;min-width:calc(48*var(--u))}
-#mini{display:block;margin:calc(6*var(--u)) auto 0;width:calc(300*var(--u));height:calc(30*var(--u));border-radius:calc(8*var(--u))}
+#xpbar{height:calc(4*var(--u));margin-top:calc(3*var(--u))}#xpbar i{background:#f2c94c}
+#fxbar{position:absolute;left:50%;bottom:calc(60*var(--u));transform:translateX(-50%);display:flex;gap:calc(3*var(--u));pointer-events:none;min-height:calc(22*var(--u))}
+#fxbar .fx{min-width:calc(22*var(--u));height:calc(22*var(--u));padding:0 calc(3*var(--u));display:grid;place-items:center;font-size:calc(14*var(--u));background:rgba(8,14,28,.75);border:1px solid rgba(255,255,255,.35);border-radius:calc(6*var(--u))}
+#fxbar .fx.bad{border-color:#ff7b6b}#fxbar .fx.good{border-color:#6fd08a}
+#topc{position:absolute;left:calc(12*var(--u));top:calc(8*var(--u));text-align:left}
+#score{display:inline-flex;gap:calc(10*var(--u));align-items:center;padding:calc(2*var(--u)) calc(10*var(--u));font-size:calc(14*var(--u));font-weight:800}
+#score .b{color:var(--blue)}#score .r{color:var(--red)}#score .t{font-size:calc(11*var(--u));color:#cfd8e8;font-weight:600;min-width:calc(38*var(--u));text-align:center}
+#mini{display:block;margin:calc(4*var(--u)) 0 0;width:calc(104*var(--u));height:calc(104*var(--u));border-radius:calc(8*var(--u))}
 #topr{position:absolute;right:calc(12*var(--u));top:calc(10*var(--u));display:flex;gap:calc(8*var(--u));pointer-events:auto}
 .ib{width:calc(46*var(--u));height:calc(46*var(--u));border-radius:calc(12*var(--u));display:grid;place-items:center;font-size:calc(22*var(--u));cursor:pointer;pointer-events:auto}
 .ib.dim{opacity:.4}.ib.pulse{animation:pl 1s infinite;border-color:var(--gold)}
@@ -94,11 +99,12 @@ canvas#ui{pointer-events:none}
 .help b{color:#fff}
 /* ---- 아이템 슬롯 / 상점 ---- */
 :root{--fs:max(11px,calc(15*var(--u)))}
-#slots{position:absolute;left:calc(12*var(--u));top:calc(128*var(--u));display:grid;grid-template-columns:repeat(3,calc(46*var(--u)));grid-auto-rows:calc(46*var(--u));gap:calc(4*var(--u));pointer-events:auto;padding:calc(4*var(--u));background:rgba(8,14,28,.5);border:1px solid rgba(255,255,255,.12);border-radius:calc(10*var(--u))}
-.slot{display:grid;place-items:center;font-size:calc(24*var(--u));border-radius:calc(8*var(--u));background:rgba(255,255,255,.1);border:2px solid rgba(255,255,255,.3);cursor:pointer;line-height:1}
+#slots{flex:none;display:grid;grid-template-columns:repeat(3,calc(27*var(--u)));grid-auto-rows:calc(27*var(--u));gap:calc(3*var(--u));pointer-events:auto}
+.slot{display:grid;place-items:center;font-size:calc(15*var(--u));border-radius:calc(5*var(--u));background:rgba(255,255,255,.1);border:2px solid rgba(255,255,255,.3);cursor:pointer;line-height:1}
 .slot.empty{background:rgba(255,255,255,.04);border:2px dashed rgba(255,255,255,.18);cursor:default}
 .t-start{border-color:#c9a36b}.t-basic{border-color:#9fb4d8}.t-epic{border-color:#6fd08a}.t-legend{border-color:#ffb44a;box-shadow:0 0 calc(8*var(--u)) rgba(255,180,74,.45)}.t-boots1,.t-boots2{border-color:#7ad7ff}
 .slot.flash{animation:sf .7s ease-out}@keyframes sf{0%{transform:scale(1.5);background:#ffe27a}100%{transform:scale(1)}}
+#skcancel{position:absolute;right:calc(14*var(--u));top:calc(104*var(--u));width:calc(74*var(--u));height:calc(74*var(--u));border-radius:50%;display:none;place-items:center;align-content:center;font-size:calc(28*var(--u));font-weight:900;background:rgba(150,20,30,.7);border:calc(3*var(--u)) dashed rgba(255,255,255,.7);pointer-events:none;text-align:center;line-height:1}#skcancel small{display:block;font-size:calc(11*var(--u));margin-top:2px}#skcancel.show{display:grid}#skcancel.hot{background:rgba(255,60,70,.95);border-style:solid;transform:scale(1.12)}
 #shopnudge{position:absolute;right:calc(12*var(--u));top:calc(62*var(--u));display:none;padding:calc(6*var(--u)) calc(10*var(--u));font-size:var(--fs);font-weight:700;color:#ffe27a;background:rgba(8,14,28,.8);border:1px solid var(--gold);border-radius:calc(10*var(--u));animation:pl 1.2s infinite;white-space:nowrap}
 #shopnudge.show{display:block}
 #slotbd{position:fixed;inset:0;z-index:29;display:none;pointer-events:auto}#slotbd.show{display:block}
@@ -150,17 +156,17 @@ canvas#ui{pointer-events:none}
   <canvas id="gl"></canvas>
   <canvas id="ui"></canvas>
   <div id="hud" class="off">
-    <div id="status" class="panel">
-      <div class="row"><div id="lv">1</div><div style="flex:1"><div id="hname">뱅가드</div>
-        <div class="bar" id="hpbar"><i></i><b></b></div><div class="bar" id="mpbar"><i></i><b></b></div></div></div>
-      <div class="bar" id="xpbar"><i></i></div>
-      <div id="gold">● 0</div>
-    </div>
+    <div id="fxbar"></div>
+    <div id="status" class="panel"><div id="stl">
+      <div class="row"><div id="lv">1</div><div id="hname">뱅가드</div><div id="gold">● 0</div></div>
+      <div class="bar" id="hpbar"><i></i><b></b></div><div class="bar" id="mpbar"><i></i><b></b></div>
+      <div class="bar" id="xpbar"><i></i></div></div>
+      <div id="slots"></div></div>
     <div id="topc"><div id="score" class="panel"><span class="b" id="sb">0</span><span class="t" id="tm">0:00</span><span class="r" id="sr">0</span></div>
-      <canvas id="mini" class="panel" width="600" height="60"></canvas></div>
+      <canvas id="mini" class="panel" width="208" height="208"></canvas></div>
     <div id="topr"><div class="ib panel" id="shopb">🛒</div><div class="ib panel" id="qual">⚙</div><div class="ib panel" id="pausb">⏸</div></div>
     <div id="joyzone"><div id="joyhint">이동</div><div id="joybase"><div id="joyknob"></div></div></div>
-    <div id="slots"></div>
+    <div id="skcancel">✕<small>취소</small></div>
     <div id="shopnudge"></div>
     <div class="btn" id="rcl"><span class="ic">🏠</span><span class="nm">귀환 B</span></div>
     <div class="btn" id="atk"><span class="ic">🔫</span><span class="nm">공격</span></div>
