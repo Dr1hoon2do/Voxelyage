@@ -1346,7 +1346,7 @@ function botMove(h, tx, tz, stop = 0.5) {
         const perp = Math.abs(px * vz - pz * vx), cl = o.r + h.r + (o.structure ? 0.55 : o.type === 'hero' ? 0.35 : 0.2);
         if (perp < cl && t < L + o.r) pen += (1 - perp / cl) * (1 - Math.max(0, t) / (L + o.r)) * (o.structure ? 3.5 : 1.2);
       }
-      const sc = c - pen + (k !== 0 && Math.sign(k) === Math.sign(prev) ? 0.12 : 0) - Math.abs(a) * 0.05;
+      const sc = c - pen + (k !== 0 && Math.sign(k) === Math.sign(prev) ? 0.3 : 0) - Math.abs(a) * 0.05;
       if (sc > best) { best = sc; ba = a; }
     }
     h._sa = ba; const c = Math.cos(ba), s = Math.sin(ba), nx = ux * c - uz * s, nz = ux * s + uz * c; ux = nx; uz = nz;
@@ -2417,7 +2417,6 @@ function updateHud() {
     const rc2 = i === 3 && !!h.missile; b.classList.toggle('recast', rc2); const nmv = rc2 ? '폭파!' : skS(h, i).name; if (b.__nm !== nmv) { b.__nm = nmv; b.querySelector('.nm').textContent = nmv; }
   }
   const inF = inFountain(h, h.team); const canShop = inF || h.dead; $('shopb').classList.toggle('pulse', canShop && h.gold >= 300); if (h.inv.length) $('shopnudge').classList.remove('show'); $('shopb').classList.toggle('dim', !canShop);
-  const rc = $('rclbar'); if (h.recall) { rc.style.display = 'block'; $('rclfill').style.width = (h.recall.t / 4 * 100) + '%'; } else rc.style.display = 'none';
   const dm = $('deadmsg'); if (h.dead) { dm.style.display = 'block'; dm.textContent = '부활까지 ' + Math.ceil(h.respawn) + '초'; } else dm.style.display = 'none';
   $('rcl').style.opacity = h.dead ? 0.4 : 1;
   updateFxBar(h); drawMini();
@@ -2462,8 +2461,9 @@ function drawLockRing(c, sc) {
 }
 // 플레이어 본인의 시전 시간 바 (화면 하단 중앙, 롤 스타일)
 function drawCastBar(c, sc) {
-  const h = G.player; if (!h || h.dead || !h.cast || h.cast.dur < 0.15) return;
-  const S = skS(h, h.cast.i), pr = clamp(h.cast.t / h.cast.dur, 0, 1);
+  const h = G.player; if (!h || h.dead) return;
+  const cs = h.cast && h.cast.dur >= 0.15 ? h.cast : null, rc = !cs && h.recall ? { t: h.recall.t, dur: 4 } : null; if (!cs && !rc) return;
+  const S = cs ? skS(h, cs.i) : { ic: '🏠', name: '귀환' }, ca = cs || rc, pr = clamp(ca.t / ca.dur, 0, 1);
   const w = 190 * sc, bh = 11 * sc, cx = UI.vx + UI.vw / 2, x = cx - w / 2, y = UI.vy + UI.vh - 74 * sc;
   c.save(); c.textBaseline = 'middle';
   c.fillStyle = 'rgba(8,12,22,.78)'; c.fillRect(x - 3, y - 3, w + 6, bh + 6);
@@ -2472,7 +2472,7 @@ function drawCastBar(c, sc) {
   c.strokeStyle = 'rgba(255,226,122,.9)'; c.lineWidth = 1; c.strokeRect(x - 3.5, y - 3.5, w + 7, bh + 7);
   c.fillStyle = '#fff'; c.font = `bold ${11 * sc}px sans-serif`; c.textAlign = 'center'; c.strokeStyle = '#000'; c.lineWidth = 3;
   const label = `${S.ic} ${S.name}`; c.strokeText(label, cx, y - 11 * sc); c.fillText(label, cx, y - 11 * sc);
-  c.textAlign = 'right'; c.font = `bold ${10 * sc}px sans-serif`; const tm = Math.max(0, h.cast.dur - h.cast.t).toFixed(1); c.strokeText(tm, x + w - 3, y + bh / 2); c.fillText(tm, x + w - 3, y + bh / 2);
+  c.textAlign = 'right'; c.font = `bold ${10 * sc}px sans-serif`; const tm = Math.max(0, ca.dur - ca.t).toFixed(1); c.strokeText(tm, x + w - 3, y + bh / 2); c.fillText(tm, x + w - 3, y + bh / 2);
   c.restore();
 }
 function drawUI() {
@@ -2491,7 +2491,6 @@ function drawUI() {
       c.fillStyle = 'rgba(0,0,0,.8)'; c.beginPath(); c.arc(x - 9 * sc, y + hh / 2, 9 * sc, 0, 7); c.fill();
       c.fillStyle = '#fff'; c.font = `bold ${11 * sc}px sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(u.level, x - 9 * sc, y + hh / 2 + 1);
       c.font = `bold ${11 * sc}px sans-serif`; c.fillStyle = CSS[u.team]; c.fillText(u.name, p.x, y - 8 * sc);
-      if (u.recall) { c.fillStyle = '#8fe0ff'; c.fillRect(x, y + hh + 2, w * u.recall.t / 4, 3 * sc); }
       const ic = []; if (u.stunT > 0) ic.push(u.airDur > 0 ? '⬆' : '💫'); if (isRooted(u)) ic.push('⛓'); if (slowSum(u) > 0) ic.push('❄'); if (u.shield > 0) ic.push('🛡'); if (u.drT > 0) ic.push('🔰');  if (u.asbT > 0) ic.push('⏩'); if (u.msb.length) ic.push('👟');
       c.font = `${12 * sc}px sans-serif`; if (ic.length && u !== G.player) c.fillText(ic.join(''), p.x, y + hh + 15 * sc);
       if (u === G.player && u.def.passive.text) { const t = u.def.passive.text(u); if (t) { c.font = `bold ${10 * sc}px sans-serif`; c.fillStyle = '#ffe27a'; c.strokeStyle = '#000'; c.lineWidth = 3; c.strokeText(t, p.x, y + hh + 28 * sc); c.fillText(t, p.x, y + hh + 28 * sc); } }

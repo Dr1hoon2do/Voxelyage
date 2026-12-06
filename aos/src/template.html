@@ -63,7 +63,6 @@ canvas#ui{pointer-events:none}
 #b3{right:calc(10*var(--u));bottom:calc(136*var(--u));width:calc(70*var(--u));height:calc(70*var(--u));border-color:#ff9bf0}
 #rcl{right:calc(210*var(--u));bottom:calc(30*var(--u));width:calc(52*var(--u));height:calc(52*var(--u))}
 #rcl .ic{font-size:calc(22*var(--u))}
-#rclbar{position:absolute;left:50%;bottom:calc(240*var(--u));transform:translateX(-50%);width:calc(220*var(--u));display:none;text-align:center;font-size:calc(14*var(--u))}
 #banner{position:absolute;left:50%;top:22%;transform:translateX(-50%);font-size:calc(26*var(--u));font-weight:900;text-shadow:0 2px 8px #000;opacity:0;white-space:nowrap}
 #banner.show{animation:bn 2.2s ease-out}
 @keyframes bn{0%{opacity:0;transform:translateX(-50%) scale(.7)}10%{opacity:1;transform:translateX(-50%) scale(1.1)}18%{transform:translateX(-50%) scale(1)}80%{opacity:1}100%{opacity:0}}
@@ -174,7 +173,6 @@ canvas#ui{pointer-events:none}
     <div class="btn" id="b1"><div class="cdw"><div class="cd"></div></div><div class="ct"></div><span class="key">W</span><span class="ic">⚡</span><span class="nm">돌진</span><span class="rk"></span><div class="up">＋</div></div>
     <div class="btn" id="b2"><div class="cdw"><div class="cd"></div></div><div class="ct"></div><span class="key">E</span><span class="ic">🛡</span><span class="nm">방벽</span><span class="rk"></span><div class="up">＋</div></div>
     <div class="btn" id="b3"><div class="cdw"><div class="cd"></div></div><div class="ct"></div><span class="key">R</span><span class="ic">☄</span><span class="nm">궤도 포격</span><span class="rk"></span><div class="up">＋</div></div>
-    <div id="rclbar" class="panel"><div id="rcltxt">귀환 중…</div><div class="bar"><i id="rclfill" style="background:#7ad7ff"></i></div></div>
     <div id="banner"></div>
     <div id="deadmsg"></div>
     <div id="fps"></div>
