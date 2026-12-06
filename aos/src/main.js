@@ -1372,22 +1372,8 @@ const botMoveTree = Sel(
     (s) => s.has && s.melee && s.foeRanged && (s.fd < s.foe.range + 2.2) && (s.hpP < 0.9 || !s.ready || s.early) && !s.h.hold,
     1.5, 0.8,
     (s) => { s.tx = s.h.x - s.dir * 4; s.tz = s.B.lane * 0.4; }),   // 사거리 밖까지 계속 물러난다 (아군 포탑 쪽으로)
-  // 4. 라인 관리 (파밍/푸시)
-  Act((s) => {
-    const { h, foe, LH } = s;
-    const focus = LH.kill || LH.soon || ((s.pushStance || s.melee) ? s.anyEnemyMin : null);
-    if (focus && !s.underTower && !(s.has && s.fd < 6 && !s.melee && s.hpP < 0.5)) {
-      const dd = dist(h, focus) || 1;
-      if (dd - focus.r * 0.6 > h.range - 0.6) {
-        const k = Math.max(0.6, h.range - 0.9), px = focus.x + (h.x - focus.x) / dd * k, pz = focus.z + (h.z - focus.z) / dd * k;
-        // 근접 영웅이 사거리 긴 적의 견제 범위 안으로 미니언을 따라 들어가지 않는다 (체력/진입기 충분할 때만 예외)
-        const poked = s.has && s.melee && s.foeRanged && Math.hypot(px - foe.x, pz - foe.z) < foe.range + (s.early ? 1.6 : 0.8);
-        if (!(poked && (s.early || !(s.hpP > 0.85 && s.ready)))) { s.tx = px; s.tz = pz; }
-      } else { s.tx = h.x; s.tz = h.z; }
-    }
-    if (s.minHeat && s.dangerHere > s.hpAbs * (s.melee ? 0.5 : 0.2) && s.B.mode !== 'engage' && !s.underTower) { s.tx = h.x - s.dir * 4; s.tz = s.B.lane * 0.4; }   // 미니언에게 맞는 중이면 뒤로 빠져 어그로를 푼다
-    if (s.enN >= s.alN + 2 && !s.pushStance && !s.underTower) { s.tx = h.x - s.dir * 5; s.tz = s.B.lane * 0.4; }
-  }),
+  // 4. 라인 관리 (파밍/푸시)  // LANE-WIRE
+  Act((s) => { LaneMove(s); }),
 );
 /* 공격 대상 트리 */
 const botAttackTree = Sel(
@@ -1396,14 +1382,8 @@ const botAttackTree = Sel(
       && (s.retaliate || (!s.early && !s.minHeat && s.dangerHere < s.hpAbs * (s.melee ? 0.35 : 0.15) && (s.fp < s.hpP + 0.25 || s.B.hr || s.B.mode === 'engage')))
       && (s.retaliate || !(s.LH.kill && s.fp > 0.3 && !(s.foe.atkCd > 0.3 || dist(s.foe, s.LH.kill) < s.foe.range + 1)))),   // 영웅에게 맞으면 반격이 최우선 / 미니언에게 맞는 중엔 영웅 견제로 어그로를 더 끌지 않는다   // 적이 막타를 먹으러 접근하면 미니언 대신 적을 견제
     Act((s) => { s.h.in.atk = true; s.h.in.prefer = s.foe; })),
-  Seq(Cond((s) => s.LH.kill), Act((s) => { s.h.in.atk = true; s.h.in.prefer = s.LH.kill; })),
-  // 근접은 막타 대기가 불가능 → 웨이브 정리 / 원거리는 라인을 밀 때나 아군이 없을 때만
-  Seq(Cond((s) => s.enemyMin && (s.pushStance || s.melee || allyMinionsNear(s.h.team, s.enemyMin, 9) === 0)),
-    Act((s) => { s.h.in.atk = true; s.h.in.prefer = s.enemyMin; })),
-  // 타워 철거: 아군 미니언이 충분히 탱킹할 때
-  Seq(Cond((s) => { const h = s.h; s.st = G.units.find((q) => q.structure && q.team !== h.team && !q.dead && !q.protected && dist(h, q) - q.r * 0.6 <= h.range);
-      return s.st && (s.st.type === 'nexus' || allyMinionsNear(h.team, s.st, s.st.range + 1) >= (s.pushing ? 1 : 2)); }),
-    Act((s) => { s.h.in.atk = true; s.h.in.prefer = s.st; })),
+  // 미니언/구조물 공격 (막타/웨이브 정리/타워 철거)  // LANE-WIRE
+  (s) => LaneAttack(s),
 );
 /* ================= 루트 트리 =================
    우선순위(위가 높음):
