@@ -33,7 +33,7 @@
       #uw { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse at center, rgba(20,90,140,.35), rgba(5,40,80,.7)); opacity: 0; transition: opacity .15s; }
       #hud { position: absolute; inset: 0; pointer-events: none; }
       .panel { position: absolute; background: var(--panel); border: 1px solid var(--line); padding: 10px 12px; display: flex; flex-direction: column; gap: 4px; }
-      #shipPanel { left: 12px; top: 12px; width: 190px; }
+      #shipPanel { left: 12px; top: 52px; width: 190px; }
       .row { display: flex; justify-content: space-between; gap: 10px; font-size: 12px; color: var(--mist); }
       .row b { color: var(--text); font: 500 12px ui-monospace, monospace; }
       .bar { height: 6px; background: #12303f; position: relative; overflow: hidden; }
@@ -149,8 +149,8 @@
       body.touch #bPlace { grid-column: 1; grid-row: 1; }
       body.touch #bJump { grid-column: 1; grid-row: 2; }
       body.touch #bSprint { grid-column: 2; grid-row: 3; width: 60px; height: 40px; border-radius: 20px; }
-      /* 상태 아이콘: 오른쪽 위 정사각형 아이콘과 그 오른쪽에 붙은 4칸 막대(아이콘과 같은 높이, 칸 사이 간격 없음). 정상이면 나타나지 않는다 */
-      #needs { position: absolute; right: max(10px, env(safe-area-inset-right, 0px)); top: max(10px, env(safe-area-inset-top, 0px)); display: flex; flex-direction: column; gap: 6px; pointer-events: none; }
+      /* 상태 아이콘: 왼쪽 위 정사각형 아이콘과 그 오른쪽에 붙은 4칸 막대(아이콘과 같은 높이, 칸 사이 간격 없음). 정상이면 나타나지 않는다 */
+      #needs { position: absolute; left: max(10px, env(safe-area-inset-left, 0px)); top: max(10px, env(safe-area-inset-top, 0px)); display: flex; flex-direction: row; gap: 8px; pointer-events: none; }
       .need { display: none; align-items: stretch; }
       .need.show { display: flex; }
       .need .sq { width: 28px; height: 28px; background: color-mix(in srgb, var(--panel) 60%, transparent); border: 2px solid var(--line); border-right: 0; box-sizing: border-box; background-position: center; background-repeat: no-repeat; background-size: 18px 18px; image-rendering: pixelated; }
@@ -281,7 +281,7 @@
       body.touch .slot kbd, body.touch .slot span { display: none; }
       body.touch .slot.on { transform: none; }
       body.touch #toasts { width: min(300px, 40vw); }
-      body.touch #shipPanel { top: 8px; width: 168px; }
+      body.touch #shipPanel { top: 48px; width: 168px; }
       @media (orientation: portrait) { body.touch #toasts { width: calc(100% - 32px); } }
       @media (max-height: 460px) { .card h1 { font-size: 30px; } .card p, .keys { font-size: 12px; } .btn { padding: 9px 20px; } }
     </style>
