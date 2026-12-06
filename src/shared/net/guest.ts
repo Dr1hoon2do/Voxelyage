@@ -302,6 +302,7 @@ export class GameGuest {
       this.waiting.get(m.id)?.(m.result);
       this.waiting.delete(m.id);
     } else if (m.t === 'chat') this.onChat?.(m.from, m.text);
+    else if (m.t === 'pvp') this.sim.room.pvp = this.rules.pvp = m.on;
     else if (m.t === 'state') this.applyState(m);
   }
 

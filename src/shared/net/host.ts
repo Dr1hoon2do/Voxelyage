@@ -114,6 +114,15 @@ export class GameHost {
     this.onChat?.(name, t);
   }
 
+  /** PvP 를 켜거나 끈다 (방장만, 세계를 만든 뒤에도 바꿀 수 있다). 접속자에게도 알린다 */
+  setPvp(on: boolean): void {
+    if (this.sim.room.pvp === on) return;
+    this.sim.room.pvp = on;
+    this.rules.pvp = on;
+    for (const s of this.sessions) if (s.stage === 'play') this.send(s, { t: 'pvp', on });
+    this.say('알림', on ? 'PvP 가 켜졌다' : 'PvP 가 꺼졌다');
+  }
+
   bindLocal(nick: string, playerId: number): void {
     this.localNick = nick;
     this.localId = playerId;

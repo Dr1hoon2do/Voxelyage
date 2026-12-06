@@ -649,7 +649,13 @@ export class Game implements InputHost {
       this.screens.show('scrNet');
       void this.ensureRoom(hostMsg);
       this.refreshOnline();
+      this.refreshPvp();
     });
+    for (const b of document.querySelectorAll<HTMLElement>('#netPvp .chip'))
+      b.addEventListener('click', () => {
+        this.host?.setPvp(b.dataset.pvp === '1');
+        this.refreshPvp();
+      });
     on('btnNetBack', () => this.screens.show('scrPause'));
     on('btnNetCopyCode', () => void navigator.clipboard?.writeText($('netCode').textContent ?? '').then(() => hostMsg('복사했다'), () => hostMsg('복사하지 못했다')));
 
@@ -736,6 +742,11 @@ export class Game implements InputHost {
     } catch {
       msg('방 서버에 연결하지 못했다. 잠시 뒤에 다시 열어 보세요');
     }
+  }
+
+  private refreshPvp(): void {
+    const on = !!this.sim?.room.pvp;
+    for (const b of document.querySelectorAll<HTMLElement>('#netPvp .chip')) b.classList.toggle('on', (b.dataset.pvp === '1') === on);
   }
 
   private refreshOnline(): void {

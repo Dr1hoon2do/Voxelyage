@@ -100,6 +100,7 @@ export type HostMsg =
   | { t: 'reject'; reason: 'version' | 'nick' | 'full' | 'online' | 'password' | 'protocol' }
   | { t: 'cmdResult'; id: number; result: CommandResult }
   | { t: 'chat'; from: string; text: string }
+  | { t: 'pvp'; on: boolean }
   | StateMsg;
 
 /** 상대에게서 이만큼(ms) 아무것도 안 오면 연결이 끊긴 것으로 본다 (접속자와 방장 모두) */

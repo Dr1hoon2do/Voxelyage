@@ -586,3 +586,21 @@ describe('멀티플레이: 방장의 접속자 감시', () => {
     }
   });
 });
+
+describe('멀티플레이: PvP 켜고 끄기', () => {
+  it('방장이 바꾸면 접속자에게도 바로 적용된다', async () => {
+    const { host, sim } = room();
+    const g = await join(host, '철수');
+    const got: string[] = [];
+    g.onChat = (f, t) => got.push(`${f}:${t}`);
+    expect(g.sim.room.pvp).toBe(false);
+    host.setPvp(true);
+    await pump(host, 2);
+    expect(sim.room.pvp).toBe(true);
+    expect(g.sim.room.pvp).toBe(true);
+    expect(got).toContain('알림:PvP 가 켜졌다');
+    host.setPvp(false);
+    await pump(host, 2);
+    expect(g.sim.room.pvp).toBe(false);
+  });
+});
