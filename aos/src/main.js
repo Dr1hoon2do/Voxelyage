@@ -1216,7 +1216,7 @@ function botSense(h, foe, fd, hpP) {
   S.pushing = hpP > 0.5 && (!has || fd > 22);
   S.ready = melee ? !!h.def.ready(h) : true;
   // 근접 초반 교리: 진입 스킬이 없거나 레벨이 낮으면(<4) 사거리 긴 적에게 얻어맞기만 하므로 몸을 사리며 미니언 뒤에서 파밍한다
-  S.early = melee && (h.level < 3 || (h.level < 6 && !S.ready));
+  S.early = melee && (h.level < 3 || (h.level < 5 && !S.ready));
   if (has) {
     S.fp = foe.hp / foe.maxhp;
     S.foeSafe = !towerThreat(foe.x, foe.z, h.team, 0.8) && !S.underTower;
@@ -1264,7 +1264,7 @@ const botMoveTree = Sel(
   // 2. 교전 (의지): 근접은 CC/돌진이 준비되고 승산이 있을 때, 원거리는 공격성/체력 우위일 때
   Mode('engage',
     (s) => s.has && s.foeSafe && !s.foeBeyondWave && s.danger(s.foe.x, s.foe.z) < s.hpAbs * (s.melee ? 0.25 : 0.35) * (s.h.level <= 4 ? 0.6 : 1) && (s.melee
-      ? s.fd < 10 && s.hpP > 0.55 && (!s.early || (s.ready && s.hpP > 0.8 && s.fp < 0.6 && s.h.level >= 3)) && (s.ready || s.fp < 0.5) && (s.odds > 0.9 + 0.12 * Math.max(0, s.foeReady - 1) - (s.foeReady === 0 ? 0.3 : 0) - (s.foeWindow ? 0.25 : 0) || s.fp < 0.35)
+      ? s.fd < 10 && s.hpP > 0.55 && (!s.early || (s.ready && (s.retaliate || (s.hpP > 0.8 && s.fp < 0.6 && s.h.level >= 3)))) && (s.ready || s.fp < 0.5) && (s.odds > 0.9 + 0.12 * Math.max(0, s.foeReady - 1) - (s.foeReady === 0 ? 0.3 : 0) - (s.foeWindow ? 0.25 : 0) || s.fp < 0.35)
       : s.fd < 15 && s.hpP > 0.5 && (s.fp < 0.55 || (s.B.aggr && s.hpP >= s.fp - 0.1))),
     (s) => s.has && s.foeSafe && !(s.foeBeyondWave && s.hpP < 0.8) && s.fd < 16 && s.hpP > 0.35 && s.danger(s.foe.x, s.foe.z) < s.hpAbs * 0.45 && s.dangerHere < s.hpAbs * 0.45 && (s.melee ? s.odds > 0.7 || s.h.hold || s.h.drain : s.fp < 0.6 || s.hpP >= s.fp - 0.25),
     1.8, 1.2,
@@ -1274,7 +1274,7 @@ const botMoveTree = Sel(
     (s) => s.has && s.melee && s.foeRanged && s.inFoeRange && !s.underTower && !s.LH.kill && !s.h.hold && !s.h.drain && (s.hpP < 0.6 || !s.ready || s.early),
     (s) => s.has && s.melee && s.foeRanged && (s.fd < s.foe.range + 2.2) && (s.hpP < 0.9 || !s.ready || s.early) && !s.h.hold,
     1.5, 0.8,
-    (s) => { s.tx = Math.min(s.h.x, s.h.x - s.dir * 3); s.tz = s.B.lane * 0.4; if (s.dir > 0 ? s.tx < s.stand - 6 : s.tx > s.stand + 6) s.tx = s.stand - s.dir * 6; }),
+    (s) => { s.tx = s.h.x - s.dir * 4; s.tz = s.B.lane * 0.4; }),   // 사거리 밖까지 계속 물러난다 (아군 포탑 쪽으로)
   // 4. 라인 관리 (파밍/푸시)
   Act((s) => {
     const { h, foe, LH } = s;
@@ -1387,6 +1387,11 @@ function botUpdate(h, dt) {
   if (pushing) { const st0 = G.units.find((q) => q.structure && q.team !== h.team && !q.dead && !q.protected); if (st0 && allyMinionsNear(h.team, st0, st0.range + 2) >= 1) { tx = st0.x - dir * (h.range - 0.8); tz = st0.z; } else if (th && allyMinionsNear(h.team, th, th.range + 1) < 1) { tx = th.x - dir * (th.range + 1.2); } }
   else if (th && allyMinionsNear(h.team, th, th.range + 1) < 2) { tx = th.x - dir * (th.range + 1.2); }
   if (underTower && allyMinionsNear(h.team, underTower, underTower.range + 1) < (pushing ? 1 : 2)) { tx = h.x - dir * 4; }
+  // 금지 구역: 근접이 원거리 적에게 맞기만 하는 상황(초반/스킬 없음/저체력)에서는 적 사거리 안을 목적지로 삼지 않는다 → 들락날락 방지
+  if (S.has && S.melee && S.foeRanged && B.mode !== 'engage' && (S.early || hpP < 0.6) && !h.hold && !h.drain) {
+    const zr = foe.range + (S.early ? 1.4 : 0.8), zx = tx - foe.x, zz = tz - foe.z, zd = Math.hypot(zx, zz) || 1;
+    if (zd < zr) { tx = foe.x + zx / zd * zr; tz = foe.z + zz / zd * zr; }
+  }
   // 스킬
   if (S.has && B.think <= 0) {
     B.think = D.react + rnd(0.1, 0.3);   // 사람 같은 반응 지연
