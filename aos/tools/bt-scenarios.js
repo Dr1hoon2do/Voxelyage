@@ -1,0 +1,382 @@
+#!/usr/bin/env node
+/* Bot-behaviour scenario tests for Line Wars (aos).
+ *
+ *   node aos/tools/bt-scenarios.js [--only name] [--build path/to/index.html] [--seeds N] [--verbose]
+ *   node aos/tools/bt-scenarios.js --bench N D [--build ...]     (N auto games at difficulty D)
+ *
+ * Every scenario drives the headless game through window.__aos (stepping update() directly,
+ * with the render loop paused), uses a seeded Math.random so runs are repeatable, runs several
+ * seeds and judges by thresholds / majority. Prints PASS/FAIL + measured numbers; exits non-zero
+ * on any FAIL.
+ *
+ * Conventions: blue attacks toward +x, red toward -x. A "melee bot" is harin or beta, the "ranged
+ * bot" is vanguard. "Human" heroes are driven by setting hero.in each tick (no keyboard needed).
+ */
+'use strict';
+const path = require('path');
+const { chromium } = require('playwright');
+
+/* ------------------------------ CLI ------------------------------ */
+const argv = process.argv.slice(2);
+const opt = (name, dflt) => { const i = argv.indexOf('--' + name); return i < 0 ? dflt : (argv[i + 1] && !argv[i + 1].startsWith('--') ? argv[i + 1] : true); };
+const BUILD = path.resolve(opt('build', path.join(__dirname, '..', 'dist', 'index.html')));
+const ONLY = opt('only', null);
+const SEEDS = +opt('seeds', 4);
+const VERBOSE = !!opt('verbose', false);
+const BENCH = argv.indexOf('--bench') >= 0;
+const LAUNCH_ARGS = ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--no-sandbox'];
+const MELEE = ['harin', 'beta'];
+
+/* ------------------------- in-page helper library ------------------------- */
+// Installed before the game script runs: seeded PRNG + small sim helpers on window.T.
+function installPageLib() {
+  window.__seed = (s) => { let a = s >>> 0; Math.random = () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; };
+  const DT = 1 / 30;
+  window.T = {
+    DT,
+    /** New game with the render loop paused so only our ticks advance the sim. */
+    async start(cfg, seed) {
+      window.__seed(seed);
+      await __aos.newGame(cfg);
+      __aos.G.paused = true;
+      return __aos.G;
+    },
+    /** Advance `seconds` of sim time; `hook(G, tick)` runs before each tick and may return 'stop'. */
+    run(seconds, hook) {
+      const G = __aos.G, n = Math.round(seconds / DT);
+      for (let i = 0; i < n && !G.over; i++) { if (hook && hook(G, i) === 'stop') break; __aos.update(DT); }
+    },
+    dir: (h) => (h.team === 0 ? 1 : -1),
+    hero: (G, def, team) => G.heroes.find((h) => h.defKey === def && (team == null || h.team === team)),
+    foeOf: (G, h) => G.heroes.find((e) => e.team !== h.team),
+    /** x of the allied minion furthest toward the enemy, or null. */
+    frontAlly(G, h) {
+      let best = null; const d = h.team === 0 ? 1 : -1;
+      for (const u of G.units) if (u.type === 'minion' && u.team === h.team && !u.dead && (best === null || u.x * d > best * d)) best = u.x;
+      return best;
+    },
+    /** Human-style control: keep a hero alive, still, and optionally firing at whatever is in range. */
+    drive(h, { atk = true, mx = 0, mz = 0, immortal = true } = {}) {
+      h.in.mx = mx; h.in.mz = mz; h.in.atk = atk; h.in.prefer = null;
+      if (immortal) h.hp = h.maxhp;
+    },
+    place(h, x, z = 0) { h.x = x; h.z = z; h.vx = 0; h.vz = 0; },
+  };
+}
+
+/* ------------------------------ harness ------------------------------ */
+async function openPage(browser) {
+  const page = await browser.newPage({ viewport: { width: 640, height: 360 }, deviceScaleFactor: 1 });
+  page.errors = [];
+  page.on('pageerror', (e) => page.errors.push(String(e && e.stack || e)));
+  await page.addInitScript(installPageLib);
+  await page.goto('file://' + BUILD + '?auto&a=vanguard&b=beta&d=1');
+  await page.waitForFunction(() => window.__aos && window.__aos.G.running, { timeout: 120000 });
+  return page;
+}
+
+const mean = (a) => (a.length ? a.reduce((s, v) => s + v, 0) / a.length : 0);
+const f = (v, d = 2) => (typeof v === 'number' ? v.toFixed(d) : String(v));
+
+/* ------------------------------ scenarios ------------------------------
+ * Each scenario: { name, doc, run(page, ctx) -> { pass, info } } ; ctx = { seeds }.
+ * Helpers inside page.evaluate bodies come from window.T / window.__aos. */
+
+/** 1. A human vanguard shoots a melee bot in the open lane before any minion arrives. */
+async function noStandingStill(page, { seeds }) {
+  const rows = [];
+  for (const def of MELEE) for (let s = 1; s <= seeds; s++) {
+    const r = await page.evaluate(async ([def, s]) => {
+      const G = await T.start({ blue: [{ def: 'vanguard', player: true }], red: [{ def }], diff: 1, auto: false }, s);
+      const p = G.player, bot = T.hero(G, def);
+      T.place(p, 4, 0);
+      // Drop the bot inside the player's range (5 units out, ahead of its own side of the centre) and measure 10 s.
+      T.place(bot, p.x + Math.min(5, p.range - 1), 0);
+      const hp0 = bot.hp, maxhp = bot.maxhp, d0 = Math.hypot(bot.x - p.x, bot.z - p.z);
+      let hitPlayer = 0, minDist = d0, ticksInRange = 0;
+      p.lastDmgT = -9;
+      T.run(10, (G) => {
+        T.drive(p, { atk: true });
+        if (p.lastDmgT >= G.t - 0.04) hitPlayer++;   // set by the bot's damage on the previous tick
+        const d = Math.hypot(bot.x - p.x, bot.z - p.z); if (d < minDist) minDist = d; if (d <= p.range) ticksInRange++;
+      });
+      const hpLossPct = Math.max(0, (hp0 - bot.hp)) / maxhp * 100;
+      return { def, s, hpLossPct, hitPlayer, d0, minDist, inRangeSec: ticksInRange / 30, botDead: bot.dead };
+    }, [def, s]);
+    rows.push(r);
+  }
+  const ran = rows.filter((r) => !r.skipped);
+  // A run fails only if the bot neither stayed healthy (<25% hp loss) nor fought back (damage on the player).
+  const bad = ran.filter((r) => r.hpLossPct >= 25 && r.hitPlayer === 0);
+  const info = rows.map((r) => r.skipped ? `${r.def}#${r.s}: skipped(${r.why})` : `${r.def}#${r.s}: hpLoss=${f(r.hpLossPct, 0)}% hitsOnPlayer=${r.hitPlayer} inRange=${f(r.inRangeSec, 1)}s d0=${f(r.d0, 1)}->min ${f(r.minDist, 1)}`);
+  return { pass: bad.length === 0 && ran.length >= rows.length / 2, info, summary: `${ran.length - bad.length}/${ran.length} runs ok; mean hpLoss ${f(mean(ran.map((r) => r.hpLossPct)), 0)}%` };
+}
+
+/** 2. Bot-vs-bot lane phase: count ahead/behind flips relative to the front allied minion. */
+async function noOscillation(page, { seeds }) {
+  const rows = [];
+  for (const def of MELEE) for (let s = 1; s <= seeds; s++) {
+    const side = s % 2; // alternate the melee bot's side
+    const r = await page.evaluate(async ([def, s, side]) => {
+      const cfg = side === 0 ? { blue: [{ def }], red: [{ def: 'vanguard' }] } : { blue: [{ def: 'vanguard' }], red: [{ def }] };
+      const G = await T.start({ ...cfg, diff: 1, auto: true }, s);
+      const bot = T.hero(G, def), foe = T.foeOf(G, bot), d = T.dir(bot);
+      T.run(12, () => {});                      // wait for the first wave
+      let state = null, flips = 0, ticksNear = 0, total = 0, rState = null, rFlips = 0;
+      const t0 = G.t;
+      T.run(60, (G) => {
+        total++;
+        if (bot.dead || foe.dead) return;
+        const fa = T.frontAlly(G, bot); if (fa === null) return;
+        if (Math.hypot(foe.x - bot.x, foe.z - bot.z) > 16) return;
+        ticksNear++;
+        const rel = (bot.x - fa) * d;           // >0 = ahead of the front minion
+        const s2 = rel > 0.5 ? 'ahead' : rel < -1.5 ? 'behind' : state;
+        if (state && s2 !== state) flips++;
+        state = s2;
+        // second metric: crossing in/out of the foe's attack range (hysteresis 1.5) -- the classic "dance in and out"
+        const dd = Math.hypot(foe.x - bot.x, foe.z - bot.z), r2 = dd < foe.range ? 'in' : dd > foe.range + 1.5 ? 'out' : rState;
+        if (rState && r2 !== rState) rFlips++;
+        rState = r2;
+      });
+      return { def, s, side, flips, rFlips, nearSec: ticksNear / 30, simSec: G.t - t0 };
+    }, [def, s, side]);
+    rows.push(r);
+  }
+  const per = (r) => (r.nearSec > 5 ? r.flips / r.nearSec * 60 : 0);
+  const perR = (r) => (r.nearSec > 5 ? r.rFlips / r.nearSec * 60 : 0);
+  const THRESH = 6; // flips per minute (in the engagement window); baseline calibrated below
+  const info = rows.map((r) => `${r.def}#${r.s}(${r.side ? 'red' : 'blue'}): flips=${r.flips} rangeFlips=${r.rFlips} nearSec=${f(r.nearSec, 0)} -> ${f(per(r), 1)}/min (range ${f(perR(r), 1)}/min)`);
+  const worst = Math.max(...rows.map(per));
+  return { pass: mean(rows.map(per)) <= THRESH && worst <= THRESH * 1.5 && mean(rows.map(perR)) <= THRESH * 2, info, summary: `ahead/behind flips mean ${f(mean(rows.map(per)), 1)}/min worst ${f(worst, 1)}/min (limit mean ${THRESH}); foe-range flips mean ${f(mean(rows.map(perR)), 1)}/min (limit ${THRESH * 2})` };
+}
+
+/** 3. Retaliation: hit by an enemy hero within my attack range -> within 0.6 s prefer that hero and attack. */
+async function retaliate(page, { seeds }) {
+  const rows = [];
+  const matchups = [['harin', 'vanguard'], ['beta', 'vanguard'], ['vanguard', 'beta']];
+  for (const [botDef, humDef] of matchups) for (let s = 1; s <= seeds; s++) {
+    const r = await page.evaluate(async ([botDef, humDef, s]) => {
+      const G = await T.start({ blue: [{ def: humDef, player: true }], red: [{ def: botDef }], diff: 1, auto: false }, s);
+      const p = G.player, bot = T.hero(G, botDef);
+      T.place(bot, 8, 0);                              // out of the fountain (protected) so it can be hit
+      let hits = 0, answered = 0, pending = null, lastHitT = -9, sampled = 0;
+      T.run(14, (G) => {
+        // glue the human to the bot's front (inside the bot's attack range) and keep it firing; bot stays healthy
+        const want = Math.max(0.8, Math.min(bot.range, p.range) * 0.7);
+        T.place(p, bot.x - T.dir(p) * want, bot.z);
+        T.drive(p, { atk: true });
+        p.rootT = 0; p.rootBy = null; bot.hold = null;   // harin's permanent bind (stance) is a separate behaviour: keep the foe free
+        bot.hp = Math.max(bot.hp, bot.maxhp * 0.7); bot.mp = bot.maxmp; if (bot.bot) bot.bot.state = 'lane';
+        // pending window check (uses in.* produced during the previous tick of update)
+        if (pending) {
+          if (bot.in.prefer === p && bot.in.atk) pending.ok = true;
+          if (G.t - pending.t >= 0.6) { hits++; if (pending.ok) answered++; pending = null; }
+        }
+        // new hit?
+        const inRange = Math.hypot(bot.x - p.x, bot.z - p.z) - (p.r || 0) * 0.6 <= bot.range;
+        if (!pending && bot.lastHeroHitT !== undefined && bot.lastHeroHitT > lastHitT && bot.lastHeroHitT >= G.t - 0.1) {
+          lastHitT = bot.lastHeroHitT;
+          if (inRange && !bot.dead) pending = { t: G.t, ok: bot.in.prefer === p && bot.in.atk };
+        }
+      });
+      return { botDef, humDef, s, hits, answered };
+    }, [botDef, humDef, s]);
+    rows.push(r);
+  }
+  const by = {};
+  for (const r of rows) { const k = r.botDef; (by[k] = by[k] || { hits: 0, ans: 0 }); by[k].hits += r.hits; by[k].ans += r.answered; }
+  const info = Object.entries(by).map(([k, v]) => `${k}: answered ${v.ans}/${v.hits} (${f(v.hits ? v.ans / v.hits * 100 : 0, 0)}%)`);
+  const tot = Object.values(by).reduce((a, v) => ({ hits: a.hits + v.hits, ans: a.ans + v.ans }), { hits: 0, ans: 0 });
+  const ratio = tot.hits ? tot.ans / tot.hits : 0;
+  return { pass: tot.hits >= 5 && ratio >= 0.6, info, summary: `overall ${tot.ans}/${tot.hits} = ${f(ratio * 100, 0)}% (need >=60%)` };
+}
+
+/** 4. Minions-only heat: enemy hero parked at its base; bot must not target a hero while minions hit it. */
+async function minionHeat(page, { seeds }) {
+  const rows = [];
+  for (const def of [...MELEE, 'vanguard']) for (let s = 1; s <= seeds; s++) {
+    const r = await page.evaluate(async ([def, s]) => {
+      const G = await T.start({ blue: [{ def }], red: [{ def: 'vanguard' }], diff: 1, auto: true }, s);
+      const bot = T.hero(G, def), foe = T.foeOf(G, bot);
+      const base = foe.x;
+      let heatTicks = 0, heroTargetTicks = 0, minTargetTicks = 0, minFoeDist = 1e9;
+      T.run(70, (G) => {
+        T.place(foe, base, 0); foe.hp = foe.maxhp; foe.in.mx = foe.in.mz = 0; foe.in.atk = false;   // foe is out of the fight
+        bot.hp = Math.max(bot.hp, bot.maxhp * 0.5);   // avoid a retreat that ends the observation
+        const dFoe = Math.hypot(foe.x - bot.x, foe.z - bot.z); if (dFoe < minFoeDist) minFoeDist = dFoe;
+        if (bot.lastMinHitT !== undefined && G.t - bot.lastMinHitT < 1.0) {
+          heatTicks++;
+          const pr = bot.in.prefer;
+          if (pr && pr.type === 'hero') heroTargetTicks++;
+          if (pr && pr.type === 'minion') minTargetTicks++;
+        }
+      });
+      return { def, s, heatTicks, heroTargetTicks, minTargetTicks, minFoeDist };
+    }, [def, s]);
+    rows.push(r);
+  }
+  const heat = rows.reduce((a, r) => a + r.heatTicks, 0), bad = rows.reduce((a, r) => a + r.heroTargetTicks, 0);
+  const info = rows.map((r) => `${r.def}#${r.s}: heatTicks=${r.heatTicks} heroTargeted=${r.heroTargetTicks} minionTargeted=${r.minTargetTicks} closestFoe=${f(r.minFoeDist, 0)}`);
+  return { pass: heat >= 30 && bad === 0, info, summary: `${bad} hero-target ticks during ${heat} minion-heat ticks` };
+}
+
+/** 5. Lethal evade: a ~25% hp bot next to the enemy hero must not approach (distance trend / retreat). */
+async function lethalEvade(page, { seeds }) {
+  const rows = [];
+  for (const def of [...MELEE, 'vanguard']) for (let s = 1; s <= seeds; s++) {
+    const side = s % 2;
+    const r = await page.evaluate(async ([def, s, side]) => {
+      const humDef = def === 'vanguard' ? 'beta' : 'vanguard';
+      const botTeam = side;
+      const cfg = botTeam === 0 ? { blue: [{ def }], red: [{ def: humDef, player: true }] } : { blue: [{ def: humDef, player: true }], red: [{ def }] };
+      const G = await T.start({ ...cfg, diff: 1, auto: false }, s);
+      const bot = T.hero(G, def), p = G.player, d = T.dir(bot);
+      T.place(bot, 2 * d * -1, 0);                   // bot a little on its own side of the centre
+      T.place(p, bot.x + d * 6, 0);                  // foe 6 units toward the enemy base (inside its range)
+      bot.hp = bot.maxhp * 0.25;
+      const dist = () => Math.hypot(bot.x - p.x, bot.z - p.z);
+      const d0 = dist(); let retreatSeen = false, closest = d0, approachTicks = 0, ticks = 0;
+      T.run(3, (G) => {
+        T.drive(p, { atk: false });                  // foe stands still (a threat, but must not kill the test subject)
+        bot.hp = Math.max(bot.hp, bot.maxhp * 0.2);
+        ticks++;
+        if (bot.bot.state === 'retreat') retreatSeen = true;
+        if (dist() < closest) closest = dist();
+      });
+      return { def, s, side, d0, d1: dist(), closest, retreatSeen, state: bot.bot.state };
+    }, [def, s, side]);
+    rows.push(r);
+  }
+  // ok = state went to retreat, or ended farther than it started (and never closed in by > 0.5 on the way)
+  const ok = (r) => r.retreatSeen || (r.d1 > r.d0 + 0.5 && r.closest > r.d0 - 0.5);
+  const info = rows.map((r) => `${r.def}#${r.s}: d ${f(r.d0, 1)}->${f(r.d1, 1)} (closest ${f(r.closest, 1)}) retreat=${r.retreatSeen} ${ok(r) ? '' : '<-- approached'}`);
+  const n = rows.filter(ok).length;
+  return { pass: n / rows.length >= 0.8, info, summary: `${n}/${rows.length} evaded (need >=80%)` };
+}
+
+/** 6. No chasing past the wave: foe stands >6 units beyond the bot's front-most allied minion. */
+async function noChasePastWave(page, { seeds }) {
+  const rows = [];
+  // offset 8 = the premise (foe >6 beyond the wave, must not be chased); offset 2 = control (foe at the wave, info only)
+  for (const offset of [8, 2]) for (const def of [...MELEE, 'vanguard']) for (let s = 1; s <= seeds; s++) {
+    const side = s % 2;
+    const r = await page.evaluate(async ([def, s, side, offset]) => {
+      const humDef = def === 'vanguard' ? 'beta' : 'vanguard';
+      const real = side === 0 ? { blue: [{ def }], red: [{ def: humDef, player: true }] } : { blue: [{ def: humDef, player: true }], red: [{ def }] };
+      const G = await T.start({ ...real, diff: 1, auto: false }, s);
+      const bot = T.hero(G, def), p = G.player, d = T.dir(bot);
+      let ticks = 0, engage = 0, maxAhead = -99, farAhead = 0;
+      T.run(60, (G) => {
+        const fa = T.frontAlly(G, bot);
+        // hold the foe `offset` units beyond the front allied minion (kept inside the lane, short of the enemy's outer tower)
+        T.place(p, fa !== null && G.t > 6 ? Math.max(-30, Math.min(30, fa + d * offset)) : d * 30, 0);
+        T.drive(p, { atk: true });
+        if (fa === null || G.t <= 12 || bot.dead) return;
+        if ((p.x - bot.x) * d < 0) return;              // foe already behind the bot: nothing to chase
+        ticks++;
+        if (bot.bot.mode === 'engage') engage++;
+        const ahead = (bot.x - fa) * d; if (ahead > maxAhead) maxAhead = ahead; if (ahead > 4) farAhead++;
+      });
+      return { def, s, side, offset, ticks, engage, maxAhead, farAhead };
+    }, [def, s, side, offset]);
+    rows.push(r);
+  }
+  const agg = (rs) => rs.reduce((a, r) => ({ t: a.t + r.ticks, e: a.e + r.engage, far: a.far + r.farAhead }), { t: 0, e: 0, far: 0 });
+  const main = rows.filter((r) => r.offset === 8), ctl = rows.filter((r) => r.offset === 2);
+  const tot = agg(main), ct = agg(ctl);
+  const frac = tot.t ? tot.e / tot.t : 0;
+  const info = rows.map((r) => `${r.offset === 8 ? 'foe+8' : 'ctrl+2'} ${r.def}#${r.s}(${r.side ? 'red' : 'blue'}): engageTicks=${r.engage}/${r.ticks} maxAheadOfWave=${f(r.maxAhead, 1)} ticksBot>4AheadOfWave=${r.farAhead}`);
+  return { pass: tot.t > 300 && frac <= 0.1 && tot.far / tot.t <= 0.05, info, summary: `engage fraction ${f(frac * 100, 1)}% of ${tot.t} ticks (need <=10%); bot >4 past the wave ${f(tot.far / tot.t * 100, 1)}% (need <=5%); control (foe at the wave) ${f(ct.t ? ct.e / ct.t * 100 : 0, 1)}% of ${ct.t}` };
+}
+
+/** 7. Long auto game sanity: no exceptions, no mutual deadlock, game progresses. */
+async function laneStateSanity(page, { seeds }) {
+  const rows = [];
+  for (let s = 1; s <= Math.min(seeds, 3); s++) {
+    const before = page.errors.length;
+    const r = await page.evaluate(async (s) => {
+      const side = s % 2;
+      const cfg = side === 0 ? { blue: [{ def: 'harin' }], red: [{ def: 'vanguard' }] } : { blue: [{ def: 'vanguard' }], red: [{ def: 'harin' }] };
+      const G = await T.start({ ...cfg, diff: 1, auto: true }, s);
+      const hs = G.heroes.map((h) => ({ h, lx: h.x, lz: h.z, still: 0, maxStill: 0 }));
+      let bothStill = 0, maxBothStill = 0, thrown = null;
+      try {
+        T.run(120, (G) => {
+          let stuckNow = 0, laneAlive = 0;
+          for (const o of hs) {
+            const moved = Math.hypot(o.h.x - o.lx, o.h.z - o.lz); o.lx = o.h.x; o.lz = o.h.z;
+            const live = !o.h.dead && o.h.bot.state === 'lane';
+            if (live) laneAlive++;
+            if (live && moved < 0.01 && !o.h.in.atk && !o.h.recall) { o.still += T.DT; if (o.still > o.maxStill) o.maxStill = o.still; stuckNow++; } else o.still = 0;
+          }
+          if (laneAlive === 2 && stuckNow === 2) { bothStill += T.DT; if (bothStill > maxBothStill) maxBothStill = bothStill; } else bothStill = 0;
+        });
+      } catch (e) { thrown = String(e && e.stack || e); }
+      return { s, side, t: G.t, waveN: G.waveN, maxBothStill, maxStill: hs.map((o) => +o.maxStill.toFixed(1)), cs: G.heroes.map((h) => h.cs), kills: G.heroes.map((h) => h.kills), lv: G.heroes.map((h) => h.level), thrown, over: G.over };
+    }, s);
+    r.pageErrors = page.errors.slice(before);
+    rows.push(r);
+  }
+  const bad = (r) => r.thrown || r.pageErrors.length || r.maxBothStill > 8 || (!r.over && r.t < 119) || r.waveN < 3 || (r.cs[0] + r.cs[1] + r.kills[0] + r.kills[1] === 0);
+  const info = rows.map((r) => `#${r.s}: t=${f(r.t, 0)} waves=${r.waveN} cs=${r.cs} kills=${r.kills} lv=${r.lv} maxStill(single)=${r.maxStill}s bothStill=${f(r.maxBothStill, 1)}s errors=${r.pageErrors.length + (r.thrown ? 1 : 0)}${r.thrown ? ' ' + r.thrown.split('\n')[0] : ''}${r.pageErrors[0] ? ' ' + r.pageErrors[0].split('\n')[0] : ''}`);
+  return { pass: !rows.some(bad), info, summary: `${rows.filter((r) => !bad(r)).length}/${rows.length} games sane` };
+}
+
+const SCENARIOS = [
+  { name: 'no-standing-still', fn: noStandingStill },
+  { name: 'no-oscillation', fn: noOscillation },
+  { name: 'retaliate', fn: retaliate },
+  { name: 'minion-heat', fn: minionHeat },
+  { name: 'lethal-evade', fn: lethalEvade },
+  { name: 'no-chase-past-wave', fn: noChasePastWave },
+  { name: 'lane-state-sanity', fn: laneStateSanity },
+];
+
+/* ------------------------------ bench ------------------------------ */
+/** N auto games per melee bot (alternating sides) vs the vanguard bot; prints W/D/L, CS and K/D. */
+async function bench(page, N, D) {
+  for (const mel of MELEE) {
+    const agg = { w: 0, l: 0, draw: 0, cs: [0, 0], k: [0, 0], dth: [0, 0], lv: [0, 0], t: 0 };
+    for (let i = 0; i < N; i++) {
+      const r = await page.evaluate(async ([mel, side, D, seed]) => {
+        const cfg = side === 0 ? { blue: [{ def: mel }], red: [{ def: 'vanguard' }] } : { blue: [{ def: 'vanguard' }], red: [{ def: mel }] };
+        const G = await T.start({ ...cfg, diff: D, auto: true }, seed);
+        for (let t = 0; t < 1500 && !G.over; t++) T.run(1);
+        const m = G.heroes.find((h) => h.defKey === mel), v = G.heroes.find((h) => h.defKey === 'vanguard');
+        return { win: G.over ? G.winner === m.team : null, t: G.t, m: [m.cs, m.kills, m.deaths, m.level], v: [v.cs, v.kills, v.deaths, v.level] };
+      }, [mel, i % 2, D, 1000 + i]);
+      if (r.win === null) agg.draw++; else if (r.win) agg.w++; else agg.l++;
+      agg.cs[0] += r.m[0]; agg.cs[1] += r.v[0]; agg.k[0] += r.m[1]; agg.k[1] += r.v[1]; agg.dth[0] += r.m[2]; agg.dth[1] += r.v[2]; agg.lv[0] += r.m[3]; agg.lv[1] += r.v[3]; agg.t += r.t;
+      if (VERBOSE) console.log(`  game ${i} ${mel} ${i % 2 ? 'red' : 'blue'}: ${r.win === null ? 'draw' : r.win ? 'W' : 'L'} t=${f(r.t, 0)}`);
+    }
+    const a = (v) => f(v / N, 1);
+    console.log(`${mel} vs vanguard d${D}: W ${agg.w} / D ${agg.draw} / L ${agg.l} (of ${N}) | avg CS ${a(agg.cs[0])} vs ${a(agg.cs[1])} | K/D ${mel} ${agg.k[0]}/${agg.dth[0]}  vanguard ${agg.k[1]}/${agg.dth[1]} | avg lv ${a(agg.lv[0])} vs ${a(agg.lv[1])} | avg t ${f(agg.t / N, 0)}s`);
+  }
+}
+
+/* ------------------------------ main ------------------------------ */
+(async () => {
+  const browser = await chromium.launch({ args: LAUNCH_ARGS });
+  let failed = 0;
+  try {
+    const page = await openPage(browser);
+    if (BENCH) {
+      const i = argv.indexOf('--bench');
+      await bench(page, +argv[i + 1] || 6, +argv[i + 2] || 1);
+    } else {
+      const list = SCENARIOS.filter((s) => !ONLY || s.name === ONLY);
+      if (!list.length) { console.error('no such scenario: ' + ONLY + ' (have: ' + SCENARIOS.map((s) => s.name).join(', ') + ')'); process.exit(2); }
+      for (const sc of list) {
+        const t0 = Date.now();
+        let res;
+        try { res = await sc.fn(page, { seeds: SEEDS }); } catch (e) { res = { pass: false, info: [], summary: 'scenario threw: ' + (e && e.message || e) }; }
+        if (!res.pass) failed++;
+        console.log(`${res.pass ? 'PASS' : 'FAIL'}  ${sc.name}  [${((Date.now() - t0) / 1000).toFixed(0)}s]  ${res.summary}`);
+        if (VERBOSE || !res.pass) for (const l of res.info) console.log('        ' + l);
+      }
+      console.log(failed ? `\n${failed} scenario(s) FAILED` : '\nall scenarios passed');
+    }
+  } finally { await browser.close(); }
+  process.exit(failed ? 1 : 0);
+})().catch((e) => { console.error(e); process.exit(1); });
