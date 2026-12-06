@@ -20,7 +20,7 @@ export class Controls {
   moveY = 0; // 이동 스틱 (-1~1, 위가 +)
   /** 달리기 토글 (터치 버튼): 켜 두면 계속 달린다 */
   sprintToggle = false;
-  /** 웅크리기 토글 (터치 버튼) */
+  /** 웅크리기 토글 (조이스틱 두 번 탭) */
   sneakToggle = false;
   jumpButton = false;
   mineButton = false;
@@ -72,6 +72,12 @@ export interface InputHost {
   readonly touchMode: boolean;
   /** 사용자가 정한 시점 감도 배율 (1 = 기본) */
   readonly lookScale: number;
+  /** 터치 조작 방식: 'cross' 는 화면 가운데 십자선, 'touch' 는 누른 곳을 조준한다 */
+  readonly touchScheme: 'cross' | 'touch';
+  /** 터치 방식: 화면 좌표(-1~1)를 조준점으로 삼고 그곳에 닿는 것이 생명체인지 알려 준다 */
+  aimAt(nx: number, ny: number): { foe: boolean; ranged: boolean };
+  /** 터치 방식: 손을 뗐다 (휘두름이 끝날 때까지 조준 방향을 잠깐 유지한다) */
+  releaseAim(): void;
   /** 시점 회전 (라디안) */
   turn(dYaw: number, dPitch: number): void;
   place(): void;
@@ -201,7 +207,6 @@ export class TouchInput {
     this.stick.setMode(this.stickMode);
     this.stick.onDoubleTap = () => {
       c.sneakToggle = !c.sneakToggle;
-      $('bSneak').classList.toggle('on', c.sneakToggle);
     };
     window.addEventListener('blur', () => this.releaseAll());
     window.addEventListener('orientationchange', () => this.releaseAll());
@@ -209,7 +214,7 @@ export class TouchInput {
     const press = (id: string, on: boolean) => $(id).classList.toggle('on', on);
 
     // 오른쪽 화면: 누르고 끌면 그만큼 시점이 돈다
-    this.finger($('zoneR'), {});
+    this.wireAimZone($('zoneR'));
     // 휘두르기: 누를 때마다 한 번 내려치고, 누르고 있으면 이어서 휘두른다. 누른 채 끌면 시점도 돈다
     this.finger($('bMine'), {
       down: () => {
@@ -248,11 +253,6 @@ export class TouchInput {
       c.sprintToggle = !c.sprintToggle;
       $('bSprint').classList.toggle('on', c.sprintToggle);
     });
-    $('bSneak').addEventListener('pointerdown', (e) => {
-      e.preventDefault();
-      c.sneakToggle = !c.sneakToggle;
-      $('bSneak').classList.toggle('on', c.sneakToggle);
-    });
     // 놓기: 가볍게 탭하면 동작하고, 끌면 시점만 돈다 (끌려다가 블록이 놓이는 일이 없게 뗄 때 판정)
     this.finger($('bPlace'), {
       down: () => press('bPlace', true),
@@ -262,6 +262,66 @@ export class TouchInput {
       },
     });
 
+  }
+
+  /**
+   * 터치 방식의 화면 조작 (마인크래프트 BE 와 비슷): 누른 곳으로 조준하고 끌면 시점이 돌며 조준점도 손가락을 따라간다.
+   * 블록(또는 허공): 짧게 누르면 놓기·사용, 꾹 누르면 휘두르기(캐기).
+   * 생명체: 짧게 누르면 공격, 꾹 누르면 상호작용.
+   * 십자선 방식에서는 시점 드래그만 한다.
+   */
+  private wireAimZone(zone: HTMLElement): void {
+    const game = this.game, c = game.controls;
+    const marker = $('touchAim');
+    let state: 'none' | 'pending' | 'hold' | 'drag' = 'none';
+    let foe = false, ranged = false;
+    let timer = 0;
+    let lastX = 0, lastY = 0;
+    const aim = (x: number, y: number) => {
+      lastX = x;
+      lastY = y;
+      marker.style.transform = `translate(${x}px, ${y}px)`;
+      return game.aimAt((x / innerWidth) * 2 - 1, -((y / innerHeight) * 2 - 1));
+    };
+    this.finger(zone, {
+      down: (x, y) => {
+        if (game.touchScheme !== 'touch' || !game.isPlaying) return;
+        state = 'pending';
+        marker.classList.add('show');
+        ({ foe, ranged } = aim(x, y));
+        timer = window.setTimeout(() => {
+          if (state !== 'pending') return;
+          state = 'hold';
+          ({ foe, ranged } = aim(lastX, lastY));
+          if (foe) game.place();
+          else {
+            c.mineButton = true;
+            c.attackEdge = true;
+          }
+        }, CONFIG.touch.holdMs);
+      },
+      move: (x, y, moved) => {
+        if (state === 'none') return;
+        if (state === 'pending' && moved > CONFIG.touch.tapMaxMove) {
+          state = 'drag';
+          clearTimeout(timer);
+        }
+        const r = aim(x, y);
+        if (state !== 'hold') ({ foe, ranged } = r);
+      },
+      up: () => {
+        clearTimeout(timer);
+        const was = state;
+        state = 'none';
+        marker.classList.remove('show');
+        c.mineButton = false;
+        if (was === 'pending' && game.isPlaying) {
+          if (foe || ranged) c.attackEdge = true;
+          else game.place();
+        }
+        if (was !== 'none') game.releaseAim();
+      },
+    });
   }
 
   /** 시점 회전 (손가락이 움직인 픽셀 → 라디안) */
@@ -276,7 +336,7 @@ export class TouchInput {
    * 움직임은 합쳐진(coalesced) 이벤트까지 모두 반영해 빠른 드래그에서도 정밀하다.
    * 한 요소에는 손가락 하나만 붙는다. 서로 다른 요소(버튼+오른쪽 영역)는 각자 손가락을 따로 가진다.
    */
-  private finger(el: HTMLElement, hooks: { down?: () => void; up?: (moved: number) => void }): void {
+  private finger(el: HTMLElement, hooks: { down?: (x: number, y: number) => void; move?: (x: number, y: number, moved: number) => void; up?: (moved: number) => void }): void {
     const f: Finger = { id: null, x: 0, y: 0, moved: 0 };
     const end = () => {
       if (f.id === null) return;
@@ -296,7 +356,7 @@ export class TouchInput {
       } catch {
         /* 무시 */
       }
-      hooks.down?.();
+      hooks.down?.(e.clientX, e.clientY);
     });
     el.addEventListener('pointermove', (e) => {
       if (e.pointerId !== f.id) return;
@@ -307,6 +367,7 @@ export class TouchInput {
         f.y = ev.clientY;
         f.moved += Math.abs(dx) + Math.abs(dy);
         this.look(dx, dy);
+        hooks.move?.(f.x, f.y, f.moved);
       }
     });
     const up = (e: PointerEvent) => {

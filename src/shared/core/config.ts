@@ -152,6 +152,7 @@ export const CONFIG = {
     joystickSize: 108,
     joystickColor: '#f0bd62',
     dragSensitivity: 0.0055, // 드래그 1px 당 회전(rad) 기본값. 사용자 감도 배율이 곱해진다
+    holdMs: 250, // 터치 방식: 이만큼 누르고 있으면 '꾹 누르기'
     tapMaxMove: 12, // 이보다 적게 움직이고 떼면 탭 (놓기 버튼)
     sensRange: [0.4, 2.5] as [number, number], // 시점 감도 배율 범위
   },

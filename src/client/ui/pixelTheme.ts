@@ -123,6 +123,9 @@ b, strong { font-weight: 700; }
 .chip.st { color: var(--accent); } .chip.st.on { color: #0b1a22; }
 .chip em { background: var(--bad); border-radius: 0; }
 .tbtn { border-radius: 0 !important; }
+/* 게임 중 조작 단추는 뒤의 장면이 비쳐 보이게 반투명 */
+#hud .tbtn, #crewBar .cb, #pickList button { background: color-mix(in srgb, var(--btn) 55%, transparent); }
+#hud .tbtn.on, #crewBar .cb.on { background: color-mix(in srgb, var(--accent) 70%, transparent); }
 .btn:disabled, .mini:disabled, .mini[disabled] { opacity: .45; }
 .mini.warn { color: #f0a090; }
 #crewBar .cb kbd, .keys kbd { color: var(--gold); }

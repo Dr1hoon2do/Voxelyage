@@ -127,6 +127,8 @@ export class Game implements InputHost {
   private readonly dir = new THREE.Vector3();
   private readonly eye = new THREE.Vector3();
   private readonly tmp = new THREE.Vector3();
+  private aimNdc: { x: number; y: number } | null = null;
+  private aimUntil = 0;
 
   constructor() {
     this.touchMode = TouchInput.isTouchDevice();
@@ -205,9 +207,16 @@ export class Game implements InputHost {
     this.settings.onChange((k, v) => this.applySetting(k, v));
   }
 
+  private syncScheme(): void {
+    document.body.classList.toggle('scheme-touch', this.touchScheme === 'touch');
+  }
+
   /** 설정 값이 정해지거나 바뀌었을 때 그 값을 쓰는 곳에 반영한다 */
   private applySetting(key: string, value: SettingValue): void {
     switch (key) {
+      case 'controlScheme':
+        this.syncScheme();
+        break;
       case 'autoSwing':
         this.swing.auto = !!value;
         break;
@@ -252,9 +261,36 @@ export class Game implements InputHost {
   get isPlaying(): boolean {
     return this.state === 'playing';
   }
+  get touchScheme(): 'cross' | 'touch' {
+    return this.touchMode && this.settings.get<string>('controlScheme') === 'touch' ? 'touch' : 'cross';
+  }
+  /** 터치 방식의 조준: 화면 좌표(-1~1)를 가리키는 시선을 쓴다. 가리킨 것이 생명체인지 알려 준다 */
+  aimAt(nx: number, ny: number): { foe: boolean; ranged: boolean } {
+    const sim = this.sim, p = this.player;
+    this.aimNdc = { x: nx, y: ny };
+    this.aimUntil = Infinity;
+    if (!sim || !p) return { foe: false, ranged: false };
+    this.rayDir();
+    this.target = sim.pick(this.eye.x, this.eye.y, this.eye.z, this.dir.x, this.dir.y, this.dir.z, CONFIG.player.reach);
+    const pvpFoe = sim.room.pvp && sim.combat.meleeTarget(this.eye.x, this.eye.y, this.eye.z, this.dir.x, this.dir.y, this.dir.z, sim.combat.reachOf(p), p.id)?.kind === 'player';
+    return { foe: this.target?.kind === 'entity' || !!pvpFoe, ranged: sim.combat.weaponOf(p)?.def.kind === 'ranged' };
+  }
+  releaseAim(): void {
+    this.aimUntil = performance.now() + 400; // 손을 뗀 뒤에 나가는 휘두름이 같은 방향을 향하게
+  }
+  /** 조준 방향 (this.dir): 터치 방식에서 누르고 있는 동안은 누른 곳, 아니면 화면 가운데 */
+  private rayDir(): THREE.Vector3 {
+    this.gl.lookDirection(this.dir);
+    const a = this.aimNdc;
+    if (a && this.touchScheme === 'touch' && performance.now() < this.aimUntil) {
+      this.dir.set(a.x, a.y, 0.5).unproject(this.gl.camera).sub(this.gl.camera.position).normalize();
+    } else this.aimNdc = null;
+    return this.dir;
+  }
   setTouchMode(on: boolean): void {
     this.touchMode = on;
     document.body.classList.toggle('touch', on);
+    this.syncScheme();
     buildSettingsUi($('setBody'), this.settings, on);
   }
   turn(dYaw: number, dPitch: number): void {
@@ -579,7 +615,6 @@ export class Game implements InputHost {
     this.controls.sprintToggle = false;
     this.controls.sneakToggle = false;
     $('bSprint').classList.remove('on');
-    $('bSneak').classList.remove('on');
     this.touch.releaseAll();
     if (document.pointerLockElement) document.exitPointerLock();
   }
@@ -1190,7 +1225,7 @@ export class Game implements InputHost {
 
   /** 조준 대상 찾기와 하이라이트 */
   private aim(dt: number, sim: Sim): void {
-    const d = this.gl.lookDirection(this.dir);
+    const d = this.rayDir();
     const t = sim.pick(this.eye.x, this.eye.y, this.eye.z, d.x, d.y, d.z, CONFIG.player.reach);
     this.target = t;
     const box = this.gl.hitBox;

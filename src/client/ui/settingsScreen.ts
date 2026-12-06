@@ -1,8 +1,15 @@
 /** 설정 화면: SETTING_DEFS 로 항목을 만들고 값을 Settings 와 맞춘다. */
 import { SETTING_DEFS, type SettingDef, type Settings } from '../settings/settings';
 
+let currentTab = '';
+
+/** 카테고리(탭)마다 한 묶음씩 보인다 */
 export function buildSettingsUi(body: HTMLElement, settings: Settings, touch: boolean): void {
   body.textContent = '';
+  const bar = document.createElement('div');
+  bar.className = 'chipbar';
+  bar.style.cursor = 'default';
+  body.append(bar);
   const sections = new Map<string, HTMLElement>();
   for (const d of SETTING_DEFS) {
     if (d.touch !== undefined && d.touch !== touch) continue;
@@ -17,6 +24,24 @@ export function buildSettingsUi(body: HTMLElement, settings: Settings, touch: bo
     }
     box.append(row(d, settings));
   }
+  if (!sections.has(currentTab)) currentTab = sections.keys().next().value ?? '';
+  const show = () => {
+    for (const [name, box] of sections) box.hidden = name !== currentTab;
+    for (const b of bar.children) b.classList.toggle('on', (b as HTMLElement).dataset.tab === currentTab);
+  };
+  for (const name of sections.keys()) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'chip';
+    b.dataset.tab = name;
+    b.textContent = name;
+    b.addEventListener('click', () => {
+      currentTab = name;
+      show();
+    });
+    bar.append(b);
+  }
+  show();
 }
 
 function row(d: SettingDef, settings: Settings): HTMLElement {

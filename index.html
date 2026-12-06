@@ -65,7 +65,7 @@
       body.touch #crewBar .cb { min-width: 0; padding: 6px 8px; }
       body.touch #crewBar .cb kbd { display: none; }
       /* 조타륜·노·줄을 잡고 있을 때는 상호작용과 내리기만 남긴다 */
-      body.touch.driving #bMine, body.touch.driving #bSneak, body.touch.driving #bSprint { display: none; }
+      body.touch.driving #bMine, body.touch.driving #bSprint { display: none; }
       #crewBar .cb { background: var(--panel); border: 1px solid var(--line); color: var(--text); font: 600 12px system-ui, sans-serif; padding: 7px 10px; text-align: left; cursor: pointer; min-width: 128px; }
       #crewBar .cb kbd { font: 10px ui-monospace, monospace; color: var(--accent-dim); margin-right: 6px; }
       #crewBar .cb.on { border-color: var(--accent); }
@@ -163,18 +163,24 @@
       .tbtn.on small { color: #3a2a08; }
       .tc { display: none; }
       body.touch .zone { display: block; }
-      body.touch #acts { display: grid; position: absolute; right: 84px; bottom: 16px; grid-template-columns: 64px 84px; gap: 10px; justify-items: center; align-items: center; }
+      body.touch #acts { display: grid; position: absolute; right: 24px; bottom: 66px; grid-template-columns: 64px 84px; gap: 10px; justify-items: center; align-items: center; }
       body.touch #bMine { width: 84px; height: 84px; grid-column: 2; grid-row: 1 / span 2; }
       body.touch #bPlace { grid-column: 1; grid-row: 1; }
       body.touch #bJump { grid-column: 1; grid-row: 2; }
       body.touch #bSprint { grid-column: 2; grid-row: 3; width: 72px; height: 48px; border-radius: 24px; }
-      body.touch #bSneak { grid-column: 1; grid-row: 3; width: 64px; height: 48px; border-radius: 24px; }
       #pickHint { position: absolute; left: 50%; bottom: 150px; transform: translateX(-50%); padding: 6px 12px; border-radius: 6px; background: var(--panel); border: 1px solid var(--accent-dim); color: var(--text); font-size: 13px; white-space: nowrap; display: none; pointer-events: none; }
       #pickHint kbd { margin-right: 6px; }
       #pickHint.show { display: block; }
       #bUse { display: none; }
       /* 좁은 터치 화면: 오른쪽 행동 단추를 액션바 위로 올린다 */
       @media (max-width: 760px) { body.touch #acts { bottom: 100px; } }
+      /* 터치 방식: 휘두르기·상호작용 버튼은 없고 점프와 달리기만 남는다. 화면을 누른 곳을 조준한다 */
+      body.touch.scheme-touch #bMine, body.touch.scheme-touch #bPlace, body.touch.scheme-touch #cross { display: none; }
+      body.touch.scheme-touch #acts { grid-template-columns: 72px 84px; }
+      body.touch.scheme-touch #bJump { grid-column: 2; grid-row: 1; width: 84px; height: 84px; }
+      body.touch.scheme-touch #bSprint { grid-column: 1; grid-row: 1; }
+      #touchAim { position: absolute; left: 0; top: 0; width: 34px; height: 34px; margin: -17px 0 0 -17px; border: 2px solid rgba(255,255,255,.8); border-radius: 50%; mix-blend-mode: difference; pointer-events: none; display: none; }
+      #touchAim.show { display: block; }
       body.touch #bUse.show { display: grid; position: absolute; right: 184px; bottom: 28px; width: 72px; height: 72px; }
 
       /* 상단 가운데 버튼 줄 */
@@ -327,6 +333,7 @@
         </div>
         <button class="tbtn" id="btnInv" type="button" aria-label="인벤토리">인벤토리</button>
         <div id="pickList"></div>
+        <div id="touchAim"></div>
         <div id="topBtns">
           <button class="tbtn" id="btnChat" type="button" aria-label="채팅">채팅</button>
           <button class="tbtn" id="btnPause" type="button" aria-label="메뉴">메뉴</button>
@@ -336,7 +343,6 @@
         <div id="acts">
           <button class="tbtn" id="bPlace" type="button">상호작용</button>
           <button class="tbtn" id="bJump" type="button">점프</button>
-          <button class="tbtn" id="bSneak" type="button">웅크리기</button>
           <button class="tbtn" id="bSprint" type="button">달리기</button>
           <button class="tbtn" id="bMine" type="button">공격</button>
         </div>
