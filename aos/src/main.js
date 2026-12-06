@@ -1328,7 +1328,30 @@ function engageOdds(h, foe) {
 function botMove(h, tx, tz, stop = 0.5) {
   const dx = tx - h.x, dz = tz - h.z, d = Math.hypot(dx, dz);
   if (d < stop) { h.in.mx = h.in.mz = 0; return; }
-  const m = Math.min(1, d / 1.5); h.in.mx = dx / d * m; h.in.mz = dz / d * m;
+  const m = Math.min(1, d / 1.5); let ux = dx / d, uz = dz / d;
+  // 지역 조향: 포탑·미니언·영웅 같은 장애물 앞에서 비켜 간다 (직선으로 박히지 않도록)
+  const L = 2.6, obs = [];
+  for (const o of G.units) {
+    if (o === h || o.dead || o.dash || o.type === 'nexus' && false) continue;
+    const ox = o.x - h.x, oz = o.z - h.z; if (ox * ux + oz * uz < -0.3 || ox * ox + oz * oz > (L + o.r + 1.5) * (L + o.r + 1.5)) continue;
+    if (Math.hypot(o.x - tx, o.z - tz) < o.r + stop + 0.9) continue;   // 목적지(공격 대상 등) 자체는 피하지 않음
+    obs.push(o);
+  }
+  if (obs.length) {
+    const prev = h._sa || 0; let best = -9, ba = 0;
+    for (let k = -6; k <= 6; k++) {
+      const a = k * 0.42, c = Math.cos(a), s = Math.sin(a), vx = ux * c - uz * s, vz = ux * s + uz * c; let pen = 0;
+      for (const o of obs) {
+        const px = o.x - h.x, pz = o.z - h.z, t = px * vx + pz * vz; if (t < -o.r) continue;
+        const perp = Math.abs(px * vz - pz * vx), cl = o.r + h.r + (o.structure ? 0.55 : o.type === 'hero' ? 0.35 : 0.2);
+        if (perp < cl && t < L + o.r) pen += (1 - perp / cl) * (1 - Math.max(0, t) / (L + o.r)) * (o.structure ? 3.5 : 1.2);
+      }
+      const sc = c - pen + (k !== 0 && Math.sign(k) === Math.sign(prev) ? 0.12 : 0) - Math.abs(a) * 0.05;
+      if (sc > best) { best = sc; ba = a; }
+    }
+    h._sa = ba; const c = Math.cos(ba), s = Math.sin(ba), nx = ux * c - uz * s, nz = ux * s + uz * c; ux = nx; uz = nz;
+  } else h._sa = 0;
+  h.in.mx = ux * m; h.in.mz = uz * m;
 }
 function botPickSkill(h) {
   if (canLearn(h, 3)) return 3;
