@@ -1160,6 +1160,106 @@ function botBuy(h) {
     if (h.gold >= c) { h.gold -= c; h.items[key] = (h.items[key] || 0) + 1; h.bot.buyIdx++; recalc(h); } else break;
   }
 }
+/* ---- 행동 트리 (Behavior Tree) ----
+   Sel: 앞에서부터 처음 성공하는 자식 실행 / Seq: 모두 성공해야 성공 / Cond·Act: 잎 노드
+   Mode: '의지(commitment)'가 있는 행동. 한 번 진입하면 최소 유지시간 동안은 조건 변화에 흔들리지 않고(히스테리시스),
+         이후에도 진입 조건보다 느슨한 유지 조건이 참인 동안만 지속 → 앞으로 나왔다 뒤로 빠지는 왕복 방지 */
+const Sel = (...c) => (s) => { for (const f of c) if (f(s)) return true; return false; };
+const Seq = (...c) => (s) => { for (const f of c) if (!f(s)) return false; return true; };
+const Cond = (fn) => (s) => !!fn(s);
+const Act = (fn) => (s) => { fn(s); return true; };
+const Mode = (name, enter, keep, minT, cool, act) => (s) => {
+  const B = s.B;
+  if (B.mode === name) {
+    if ((G.t - B.modeT < minT && !s.abort) || keep(s)) { s.ran = name; act(s); return true; }
+    B.mode = null; B.cd[name] = G.t + cool; return false;
+  }
+  if ((B.cd[name] || 0) <= G.t && enter(s)) { B.mode = name; B.modeT = G.t; s.ran = name; act(s); return true; }
+  return false;
+};
+function botSense(h, foe, fd, hpP) {
+  const B = h.bot, D = DIFF[G.diff], dir = teamDir(h.team), melee = !!h.def.melee;
+  const has = !!foe && !foe.dead;
+  let front = null;
+  for (const u of G.units) { if (u.dead || u.type !== 'minion' || u.team !== h.team) continue; if (front === null || u.x * dir > front * dir) front = u.x; }
+  const ot = G.towers[h.team][0];
+  const stand = front !== null ? front - dir * (melee ? 0.8 : 2.6) : (ot.dead ? baseX(h.team) + dir * 14 : ot.x + dir * 3);
+  let enemyMin = null, bms = 1e9, anyEnemyMin = null, mind = 1e9, enN = 0, alN = 0;
+  for (const u of G.units) {
+    if (u.dead || u.type !== 'minion') continue;
+    const d = dist(h, u);
+    if (d < 9) { if (u.team === h.team) alN++; else enN++; }
+    if (u.team === h.team) continue;
+    const sc = u.hp + d * 8; if (d - u.r * 0.6 <= h.range && sc < bms) { bms = sc; enemyMin = u; }
+    if (d < mind) { mind = d; anyEnemyMin = u; }
+  }
+  if (G.t >= (B.hrT || 0)) { B.hrT = G.t + 1; B.hr = Math.random() < D.harass * 0.9 + 0.1; }   // 견제 의지: 매 프레임이 아니라 1초 단위로 갱신
+  const S = { h, B, D, dir, foe, fd, hpP, melee, has, front, stand, enemyMin, anyEnemyMin, enN, alN, tx: stand, tz: B.lane * 0.4, ran: null, abort: false };
+  S.underTower = towerThreat(h.x, h.z, h.team, 0.5);
+  S.LH = botLastHit(h);
+  S.pushStance = hpP > 0.45 && (!has || fd > 20 || !!foe.recall);
+  S.pushing = hpP > 0.5 && (!has || fd > 22);
+  S.ready = melee ? !!h.def.ready(h) : true;
+  if (has) {
+    S.fp = foe.hp / foe.maxhp;
+    S.foeSafe = !towerThreat(foe.x, foe.z, h.team, 0.8) && !S.underTower;
+    S.foeRanged = !foe.def.melee;
+    S.inFoeRange = fd < foe.range + 0.8;
+    S.odds = engageOdds(h, foe);
+  }
+  S.abort = !has || (S.underTower && hpP < 0.5);        // 위급하면 의지를 끊는다 (타워 밑 + 저체력)
+  return S;
+}
+/* 이동 트리 */
+const botMoveTree = Sel(
+  // 1. 원거리: 적이 너무 붙으면 카이팅
+  Seq(Cond((s) => s.has && !s.melee && !s.underTower && s.fd < Math.min(4.2, s.h.range * 0.66)),
+    Act((s) => { s.tx = s.h.x - (s.foe.x - s.h.x) / s.fd * 5; s.tz = s.h.z - (s.foe.z - s.h.z) / s.fd * 5; })),
+  // 2. 교전 (의지): 근접은 CC/돌진이 준비되고 승산이 있을 때, 원거리는 공격성/체력 우위일 때
+  Mode('engage',
+    (s) => s.has && s.foeSafe && (s.melee
+      ? s.fd < 10 && s.hpP > 0.55 && (s.ready || s.fp < 0.5) && (s.odds > 0.9 || s.fp < 0.35)
+      : s.fd < 15 && s.hpP > 0.5 && (s.fp < 0.55 || (s.B.aggr && s.hpP >= s.fp - 0.1))),
+    (s) => s.has && s.foeSafe && s.fd < 16 && s.hpP > 0.35 && (s.melee ? s.odds > 0.7 || s.h.hold || s.h.drain : s.fp < 0.6 || s.hpP >= s.fp - 0.25),
+    1.8, 1.2,
+    (s) => { const k = s.h.range * 0.85, f = s.foe; s.tx = f.x + (s.h.x - f.x) / s.fd * k; s.tz = f.z + (s.h.z - f.z) / s.fd * k; }),
+  // 3. 후퇴 (의지): 근접이 원거리에게 사거리 안에서 계속 맞는 상황 → 사거리 밖으로 완전히 빠져서 회복/재진입 대기
+  Mode('fallback',
+    (s) => s.has && s.melee && s.foeRanged && s.inFoeRange && !s.underTower && !s.LH.kill && !s.h.hold && !s.h.drain && (s.hpP < 0.6 || !s.ready),
+    (s) => s.has && s.melee && s.foeRanged && (s.fd < s.foe.range + 2.2) && (s.hpP < 0.9 || !s.ready) && !s.h.hold,
+    1.5, 0.8,
+    (s) => { s.tx = Math.min(s.h.x, s.h.x - s.dir * 3); s.tz = s.B.lane * 0.4; if (s.dir > 0 ? s.tx < s.stand - 6 : s.tx > s.stand + 6) s.tx = s.stand - s.dir * 6; }),
+  // 4. 라인 관리 (파밍/푸시)
+  Act((s) => {
+    const { h, foe, LH } = s;
+    const focus = LH.kill || LH.soon || ((s.pushStance || s.melee) ? s.anyEnemyMin : null);
+    if (focus && !s.underTower && !(s.has && s.fd < 6 && !s.melee && s.hpP < 0.5)) {
+      const dd = dist(h, focus) || 1;
+      if (dd - focus.r * 0.6 > h.range - 0.6) {
+        const k = Math.max(0.6, h.range - 0.9), px = focus.x + (h.x - focus.x) / dd * k, pz = focus.z + (h.z - focus.z) / dd * k;
+        // 근접 영웅이 사거리 긴 적의 견제 범위 안으로 미니언을 따라 들어가지 않는다 (체력/진입기 충분할 때만 예외)
+        const poked = s.has && s.melee && s.foeRanged && Math.hypot(px - foe.x, pz - foe.z) < foe.range + 0.8;
+        if (!(poked && !(s.hpP > 0.85 && s.ready))) { s.tx = px; s.tz = pz; }
+      } else { s.tx = h.x; s.tz = h.z; }
+    }
+    if (s.enN >= s.alN + 2 && !s.pushStance && !s.underTower) { s.tx = h.x - s.dir * 5; s.tz = s.B.lane * 0.4; }
+  }),
+);
+/* 공격 대상 트리 */
+const botAttackTree = Sel(
+  // 적 영웅 견제 (막타 가능하면 막타 우선)
+  Seq(Cond((s) => s.has && s.fd - s.foe.r * 0.6 <= s.h.range && !towerThreat(s.h.x, s.h.z, s.h.team, 0.3)
+      && (s.fp < s.hpP + 0.25 || s.B.hr || s.B.mode === 'engage') && !(s.LH.kill && s.fp > 0.3 && !(s.foe.atkCd > 0.3))),
+    Act((s) => { s.h.in.atk = true; s.h.in.prefer = s.foe; })),
+  Seq(Cond((s) => s.LH.kill), Act((s) => { s.h.in.atk = true; s.h.in.prefer = s.LH.kill; })),
+  // 근접은 막타 대기가 불가능 → 웨이브 정리 / 원거리는 라인을 밀 때나 아군이 없을 때만
+  Seq(Cond((s) => s.enemyMin && (s.pushStance || s.melee || allyMinionsNear(s.h.team, s.enemyMin, 9) === 0)),
+    Act((s) => { s.h.in.atk = true; s.h.in.prefer = s.enemyMin; })),
+  // 타워 철거: 아군 미니언이 충분히 탱킹할 때
+  Seq(Cond((s) => { const h = s.h; s.st = G.units.find((q) => q.structure && q.team !== h.team && !q.dead && !q.protected && dist(h, q) - q.r * 0.6 <= h.range);
+      return s.st && (s.st.type === 'nexus' || allyMinionsNear(h.team, s.st, s.st.range + 1) >= (s.pushing ? 1 : 2)); }),
+    Act((s) => { s.h.in.atk = true; s.h.in.prefer = s.st; })),
+);
 function botUpdate(h, dt) {
   const B = h.bot, D = DIFF[G.diff], I = h.in, dir = teamDir(h.team);
   I.atk = false; I.prefer = null; B.t += dt; B.think -= dt; B.dodgeT -= dt; B.aggrT = (B.aggrT || 0) - dt;
@@ -1211,6 +1311,7 @@ function botUpdate(h, dt) {
     if (!inB || (hpP > 0.93 && mpP > 0.75)) B.state = 'lane';
   }
   if (B.state === 'retreat') {
+    B.mode = null;
     const bx = baseX(h.team) + dir * 6;
     if (inB) { B.state = 'base'; B.lastRecall = G.t; cancelRecall(h); }
     else if (h.recall) { I.mx = I.mz = 0; if (G.t - h.lastDmgT < 0.3) cancelRecall(h); }
@@ -1223,65 +1324,30 @@ function botUpdate(h, dt) {
     }
     return;
   }
-  if (B.state === 'base') { botMove(h, baseX(h.team) + dir * 6, 0, 0.5); return; }
+  if (B.state === 'base') { B.mode = null; botMove(h, baseX(h.team) + dir * 6, 0, 0.5); return; }
 
-  // ---- lane 상태 ----
-  // 기준 위치: 아군 전위 미니언 뒤
-  let front = null;
-  for (const u of G.units) { if (u.dead || u.type !== 'minion' || u.team !== h.team) continue; if (front === null || u.x * dir > front * dir) front = u.x; }
-  const ot = G.towers[h.team][0], stand = front !== null ? front - dir * (h.def.melee ? 0.8 : 2.6) : (ot.dead ? baseX(h.team) + dir * 14 : ot.x + dir * 3);
-  let tx = stand, tz = B.lane * 0.4;
-  // 적 영웅 압박/견제
-  const underTower = towerThreat(h.x, h.z, h.team, 0.5);
-  let enemyMin = null, bms = 1e9;
-  for (const u of G.units) { if (u.dead || u.team === h.team || u.type !== 'minion') continue; const d = dist(h, u); const s = u.hp + d * 8; if (d - u.r * 0.6 <= h.range && s < bms) { bms = s; enemyMin = u; } }
-  // 마지막 타격 노리기: 체력 낮은 미니언 우선
-  let anyEnemyMin = null, mind = 1e9;
-  for (const u of G.units) { if (u.dead || u.team === h.team || u.type !== 'minion') continue; const d = dist(h, u); if (d < mind) { mind = d; anyEnemyMin = u; } }
-
-  const LH = botLastHit(h), pushStance = hpP > 0.45 && (!foe || foe.dead || fd > 20 || !!foe.recall);
-  const engage = foe && fd < h.range + 2.2 && !towerThreat(foe.x, foe.z, h.team, 0.2) && !underTower && Math.random() < 1;
-  if (foe && !foe.dead) {
-    const fp = foe.hp / foe.maxhp;
-    // 기본 공격
-    if (fd - foe.r * 0.6 <= h.range && !towerThreat(h.x, h.z, h.team, 0.3) && (fp < hpP + 0.25 || Math.random() < D.harass * 0.9 + 0.1) && !(LH.kill && fp > 0.3 && !(foe.atkCd > 0.3))) { I.atk = true; I.prefer = foe; }   // 막타 가능하면 견제보다 우선(상대가 후딜일 땐 견제)
-    // 거리 유지(카이팅)
-    const foeSafe = !towerThreat(foe.x, foe.z, h.team, 0.8) && !underTower;
-    const kd = h.def.melee ? 0 : Math.min(4.2, h.range * 0.66);
-    if (kd && fd < kd && !underTower) { tx = h.x - (foe.x - h.x) / fd * 5; tz = h.z - (foe.z - h.z) / fd * 5; }
-    else if (h.def.melee ? (foeSafe && fd < 10 && hpP > 0.55 && (h.def.ready(h) || fp < 0.5) && (engageOdds(h, foe) > 0.9 || fp < 0.35)) : (foeSafe && fd < 15 && hpP > 0.5 && (fp < 0.55 || (B.aggr && hpP >= fp - 0.1)))) { // 교전: 사거리 안쪽으로 접근
-      const k = h.range * 0.85; tx = foe.x + (h.x - foe.x) / fd * k; tz = foe.z + (h.z - foe.z) / fd * k; B.engaging = true;
-    }
-    // 근접 영웅: 사거리 긴 적에게 견제당하지 않도록, 진입 스킬이 없으면 사거리 밖으로 물러난다
-    else if (h.def.melee && !foe.def.melee && fd < foe.range + 0.8 && !h.def.ready(h) && !LH.kill && !h.hold && !underTower) { tx = h.x - dir * 3; tz = B.lane * 0.4; }
-    // 스킬
-    if (B.think <= 0) {
-      B.think = D.react;
-      const roll = Math.random() < D.skillProb;
-      const lead = fd / 26 * D.lead, px = foe.x + (foe.vx || 0) * lead, pz = foe.z + (foe.vz || 0) * lead;
-      const ang = Math.atan2(px - h.x, pz - h.z) + rnd(-D.aimErr, D.aimErr);
-      if (!towerThreat(h.x, h.z, h.team, 0) || h.def.melee) h.def.bot(h, { foe, fd, fp, roll, ang, hpP });
-    }
-    if (h.missile && !h.missile.finished && B.think > 0 && foe) h.def.bot(h, { foe, fd, fp, roll: true, ang: 0, hpP });
-  }
-  // 미니언 관리: 막타 위주. 아군 미니언이 깎아 둔 체력을 기다리고, 라인을 밀 때만 그냥 때린다
-  if (!I.atk) {
-    if (LH.kill) { I.atk = true; I.prefer = LH.kill; }
-    else if (enemyMin && (pushStance || h.def.melee || allyMinionsNear(h.team, enemyMin, 9) === 0)) { I.atk = true; I.prefer = enemyMin; }   // 근접 영웅은 막타 대기가 불가능하므로 웨이브를 그냥 정리
-  }
-  // 이동 위치: 막타 노릴 미니언 쪽으로 사거리만큼만 접근, 아군보다 적 미니언이 많으면 후퇴
-  const focus = LH.kill || LH.soon || (pushStance || h.def.melee ? anyEnemyMin : null);
-  if (focus && !underTower && !(foe && !foe.dead && fd < 6 && h.def.melee === false && hpP < 0.5)) { const dd = dist(h, focus) || 1; if (dd - focus.r * 0.6 > h.range - 0.6) { const k = Math.max(0.6, h.range - 0.9); tx = focus.x + (h.x - focus.x) / dd * k; tz = focus.z + (h.z - focus.z) / dd * k; } else { tx = h.x; tz = h.z; } }
-  let enN = 0, alN = 0; for (const u of G.units) { if (u.dead || u.type !== 'minion') continue; if (Math.hypot(u.x - h.x, u.z - h.z) < 9) { if (u.team === h.team) alN++; else enN++; } }
-  if (enN >= alN + 2 && !pushStance && !underTower) { tx = h.x - dir * 5; tz = B.lane * 0.4; }
-  // 타워 접근 제한
-  const pushing = hpP > 0.5 && (!foe || foe.dead || fd > 22);
+  // ---- lane 상태: 행동 트리 ----
+  if (!B.cd) B.cd = {};
+  const S = botSense(h, foe, fd, hpP), { LH } = S;
+  botMoveTree(S);
+  if (B.mode !== S.ran) B.mode = null;       // 이번 틱에 실행되지 않은 모드는 해제
+  let tx = S.tx, tz = S.tz;
+  // 타워 접근 제한 (모든 모드 공통 안전 필터)
+  const underTower = S.underTower, pushing = S.pushing;
   const th = towerThreat(tx, tz, h.team, 0.4);
   if (pushing) { const st0 = G.units.find((q) => q.structure && q.team !== h.team && !q.dead && !q.protected); if (st0 && allyMinionsNear(h.team, st0, st0.range + 2) >= 1) { tx = st0.x - dir * (h.range - 0.8); tz = st0.z; } else if (th && allyMinionsNear(h.team, th, th.range + 1) < 1) { tx = th.x - dir * (th.range + 1.2); } }
   else if (th && allyMinionsNear(h.team, th, th.range + 1) < 2) { tx = th.x - dir * (th.range + 1.2); }
   if (underTower && allyMinionsNear(h.team, underTower, underTower.range + 1) < (pushing ? 1 : 2)) { tx = h.x - dir * 4; }
-  // 타워 철거: 아군 미니언이 충분히 탱킹하면 타워 공격
-  if (!I.atk) { const st = G.units.find((s) => s.structure && s.team !== h.team && !s.dead && !s.protected && dist(h, s) - s.r * 0.6 <= h.range); if (st && (st.type === 'nexus' || allyMinionsNear(h.team, st, st.range + 1) >= (pushing ? 1 : 2))) { I.atk = true; I.prefer = st; } }
+  // 스킬
+  if (S.has && B.think <= 0) {
+    B.think = D.react;
+    const { fp } = S, roll = Math.random() < D.skillProb;
+    const lead = fd / 26 * D.lead, px = foe.x + (foe.vx || 0) * lead, pz = foe.z + (foe.vz || 0) * lead;
+    const ang = Math.atan2(px - h.x, pz - h.z) + rnd(-D.aimErr, D.aimErr);
+    if (!towerThreat(h.x, h.z, h.team, 0) || h.def.melee) h.def.bot(h, { foe, fd, fp, roll, ang, hpP });
+  }
+  if (S.has && h.missile && !h.missile.finished && B.think > 0) h.def.bot(h, { foe, fd, fp: S.fp, roll: true, ang: 0, hpP });
+  botAttackTree(S);
   botMove(h, tx, tz, 0.7);
 }
 
