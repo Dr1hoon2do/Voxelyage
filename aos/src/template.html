@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>라인 워즈 — 3D 원라인 AOS</title>
+<style>
+:root{--u:clamp(.62px,min(.2vh,.1vw),1.15px);--blue:#35a7ff;--red:#ff4b4b;--gold:#ffd24a}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none}
+html,body{margin:0;height:100%;overflow:hidden;background:#0b1220;font-family:system-ui,-apple-system,"Noto Sans KR","Apple SD Gothic Neo",sans-serif;color:#fff;touch-action:none;overscroll-behavior:none}
+#app{position:fixed;inset:0}
+canvas#gl,canvas#ui{position:absolute;inset:0;width:100%;height:100%;display:block}
+canvas#ui{pointer-events:none}
+#hud{position:absolute;inset:0;pointer-events:none;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+#hud.off{display:none}
+.panel{background:rgba(8,14,28,.62);border:1px solid rgba(255,255,255,.14);border-radius:calc(10*var(--u));backdrop-filter:blur(3px)}
+#status{position:absolute;left:calc(12*var(--u));top:calc(10*var(--u));width:calc(250*var(--u));padding:calc(8*var(--u)) calc(10*var(--u))}
+#status .row{display:flex;align-items:center;gap:calc(8*var(--u));font-size:calc(15*var(--u));font-weight:700}
+#lv{width:calc(34*var(--u));height:calc(34*var(--u));border-radius:50%;background:linear-gradient(#3b82f6,#1e40af);display:grid;place-items:center;font-size:calc(17*var(--u));border:2px solid #9cc7ff;flex:none}
+.bar{position:relative;height:calc(14*var(--u));background:rgba(0,0,0,.55);border-radius:calc(7*var(--u));overflow:hidden;margin-top:calc(4*var(--u))}
+.bar i{position:absolute;left:0;top:0;bottom:0;border-radius:inherit;transition:width .08s linear}
+.bar b{position:absolute;inset:0;text-align:center;font-size:calc(11*var(--u));line-height:calc(14*var(--u));text-shadow:0 1px 2px #000;font-weight:700}
+#hpbar i{background:linear-gradient(#59e07a,#1fa84a)}#hpbar.low i{background:linear-gradient(#ff7b6b,#d6322a)}
+#mpbar i{background:linear-gradient(#5aa8ff,#2a64d8)}
+#xpbar{height:calc(5*var(--u));margin-top:calc(5*var(--u))}#xpbar i{background:#f2c94c}
+#gold{margin-top:calc(5*var(--u));font-size:calc(14*var(--u));color:var(--gold);font-weight:800}
+#topc{position:absolute;left:50%;top:calc(8*var(--u));transform:translateX(-50%);text-align:center}
+#score{display:inline-flex;gap:calc(14*var(--u));align-items:center;padding:calc(5*var(--u)) calc(16*var(--u));font-size:calc(19*var(--u));font-weight:800}
+#score .b{color:var(--blue)}#score .r{color:var(--red)}#score .t{font-size:calc(14*var(--u));color:#cfd8e8;font-weight:600;min-width:calc(48*var(--u))}
+#mini{display:block;margin:calc(6*var(--u)) auto 0;width:calc(300*var(--u));height:calc(30*var(--u));border-radius:calc(8*var(--u))}
+#topr{position:absolute;right:calc(12*var(--u));top:calc(10*var(--u));display:flex;gap:calc(8*var(--u));pointer-events:auto}
+.ib{width:calc(46*var(--u));height:calc(46*var(--u));border-radius:calc(12*var(--u));display:grid;place-items:center;font-size:calc(22*var(--u));cursor:pointer;pointer-events:auto}
+.ib.dim{opacity:.4}.ib.pulse{animation:pl 1s infinite;border-color:var(--gold)}
+@keyframes pl{50%{box-shadow:0 0 0 calc(6*var(--u)) rgba(255,210,74,.35)}}
+#joyzone{position:absolute;left:0;bottom:0;width:48%;height:78%;pointer-events:auto;touch-action:none}
+#joybase{position:absolute;width:calc(120*var(--u));height:calc(120*var(--u));margin:calc(-60*var(--u));border-radius:50%;background:rgba(255,255,255,.08);border:2px solid rgba(255,255,255,.28);display:none}
+#joyknob{position:absolute;left:50%;top:50%;width:calc(54*var(--u));height:calc(54*var(--u));margin:calc(-27*var(--u));border-radius:50%;background:rgba(255,255,255,.4);border:2px solid rgba(255,255,255,.7)}
+#joyhint{position:absolute;left:calc(30*var(--u));bottom:calc(30*var(--u));width:calc(120*var(--u));height:calc(120*var(--u));border-radius:50%;border:2px dashed rgba(255,255,255,.2);display:grid;place-items:center;color:rgba(255,255,255,.3);font-size:calc(13*var(--u))}
+.btn{position:absolute;border-radius:50%;pointer-events:auto;touch-action:none;display:grid;place-items:center;font-weight:800;
+ background:radial-gradient(circle at 35% 30%,rgba(120,150,210,.9),rgba(24,36,70,.92));border:calc(3*var(--u)) solid rgba(255,255,255,.55);box-shadow:0 calc(3*var(--u)) calc(10*var(--u)) rgba(0,0,0,.5)}
+.btn:active,.btn.press{filter:brightness(1.3);transform:scale(.95)}
+.btn .ic{font-size:calc(26*var(--u));line-height:1;pointer-events:none}
+.btn .nm{position:absolute;bottom:calc(4*var(--u));font-size:calc(10*var(--u));opacity:.9;pointer-events:none;text-shadow:0 1px 2px #000}
+.btn .cdw{position:absolute;inset:0;border-radius:50%;overflow:hidden;pointer-events:none}
+.btn .cd{position:absolute;left:0;right:0;bottom:0;background:rgba(0,0,0,.66);pointer-events:none;height:0}
+.btn .rk{position:absolute;top:calc(-13*var(--u));left:0;right:0;text-align:center;font-size:calc(8*var(--u));letter-spacing:1px;color:#ffe27a;pointer-events:none;text-shadow:0 1px 2px #000}
+.btn.locked{filter:grayscale(1) brightness(.6)}
+.btn .up{display:none;position:absolute;top:calc(-12*var(--u));right:calc(-12*var(--u));width:calc(34*var(--u));height:calc(34*var(--u));border-radius:50%;background:linear-gradient(#ffe27a,#e49a1c);color:#3a2300;font-size:calc(22*var(--u));font-weight:900;place-items:center;border:2px solid #fff;z-index:5;pointer-events:auto;animation:pl 1s infinite;line-height:1}
+.btn .up.show{display:grid}
+.btn .ct{position:absolute;inset:0;display:grid;place-items:center;font-size:calc(22*var(--u));pointer-events:none;text-shadow:0 1px 3px #000}
+.btn.nomana{border-color:#4a7bff}
+.btn .key{position:absolute;top:calc(2*var(--u));left:calc(7*var(--u));font-size:calc(10*var(--u));opacity:.6}
+#atk{right:calc(24*var(--u));bottom:calc(24*var(--u));width:calc(98*var(--u));height:calc(98*var(--u));border-color:#ffd24a;background:radial-gradient(circle at 35% 30%,#ffb44a,#a8321a)}
+#atk .ic{font-size:calc(38*var(--u))}
+#b0{right:calc(134*var(--u));bottom:calc(26*var(--u));width:calc(66*var(--u));height:calc(66*var(--u))}
+#b1{right:calc(122*var(--u));bottom:calc(98*var(--u));width:calc(66*var(--u));height:calc(66*var(--u))}
+#b2{right:calc(78*var(--u));bottom:calc(146*var(--u));width:calc(66*var(--u));height:calc(66*var(--u))}
+#b3{right:calc(10*var(--u));bottom:calc(136*var(--u));width:calc(70*var(--u));height:calc(70*var(--u));border-color:#ff9bf0}
+#rcl{right:calc(210*var(--u));bottom:calc(30*var(--u));width:calc(52*var(--u));height:calc(52*var(--u))}
+#rcl .ic{font-size:calc(22*var(--u))}
+#rclbar{position:absolute;left:50%;bottom:calc(240*var(--u));transform:translateX(-50%);width:calc(220*var(--u));display:none;text-align:center;font-size:calc(14*var(--u))}
+#banner{position:absolute;left:50%;top:22%;transform:translateX(-50%);font-size:calc(26*var(--u));font-weight:900;text-shadow:0 2px 8px #000;opacity:0;white-space:nowrap}
+#banner.show{animation:bn 2.2s ease-out}
+@keyframes bn{0%{opacity:0;transform:translateX(-50%) scale(.7)}10%{opacity:1;transform:translateX(-50%) scale(1.1)}18%{transform:translateX(-50%) scale(1)}80%{opacity:1}100%{opacity:0}}
+#deadmsg{position:absolute;left:50%;top:38%;transform:translateX(-50%);font-size:calc(24*var(--u));font-weight:800;display:none;text-shadow:0 2px 8px #000;text-align:center}
+#fps{position:absolute;left:calc(12*var(--u));bottom:calc(4*var(--u));font-size:10px;opacity:.5}
+.modal{position:absolute;inset:0;display:none;place-items:center;background:rgba(5,9,18,.72);z-index:10;pointer-events:auto}
+.modal.show{display:grid}
+.card{width:min(96vw,calc(900*var(--u)));max-height:92vh;overflow:auto;padding:calc(22*var(--u)) calc(26*var(--u));background:linear-gradient(#142039,#0c1426);border:1px solid rgba(255,255,255,.2);border-radius:calc(18*var(--u));text-align:center}
+.card h1{margin:0 0 calc(4*var(--u));font-size:calc(40*var(--u));letter-spacing:.04em}
+.card h2{margin:0 0 calc(10*var(--u));font-size:calc(26*var(--u))}
+.card p{margin:calc(6*var(--u)) 0;color:#b9c6df;font-size:calc(14*var(--u));line-height:1.5}
+.seg{display:flex;gap:calc(8*var(--u));justify-content:center;margin:calc(12*var(--u)) 0}
+.seg button,.big{font:inherit;color:#fff;border:1px solid rgba(255,255,255,.3);background:rgba(255,255,255,.08);padding:calc(9*var(--u)) calc(18*var(--u));border-radius:calc(10*var(--u));font-size:calc(15*var(--u));cursor:pointer;font-weight:700}
+.seg button.on{background:#2f6df0;border-color:#9cc7ff}
+.big{background:linear-gradient(#ffb44a,#e0561f);border-color:#ffe2a8;font-size:calc(20*var(--u));padding:calc(12*var(--u)) calc(40*var(--u));margin-top:calc(8*var(--u))}
+.big.alt{background:rgba(255,255,255,.1);border-color:rgba(255,255,255,.3);font-size:calc(15*var(--u));padding:calc(10*var(--u)) calc(22*var(--u))}
+.picks{display:grid;grid-template-columns:1fr 1fr;gap:calc(14*var(--u));margin:calc(4*var(--u)) 0 calc(6*var(--u))}
+.pick .lbl{font-size:calc(13*var(--u));color:#9fb4d8;margin-bottom:calc(5*var(--u));font-weight:700}
+.chars{display:flex;gap:calc(6*var(--u));justify-content:center;flex-wrap:wrap}
+.char{width:calc(84*var(--u));padding:calc(4*var(--u));border-radius:calc(12*var(--u));background:rgba(255,255,255,.06);border:2px solid rgba(255,255,255,.14);cursor:pointer;display:flex;flex-direction:column;align-items:center}
+.char.on{border-color:#7cc4ff;background:rgba(80,140,255,.22);box-shadow:0 0 calc(14*var(--u)) rgba(80,150,255,.45)}
+.char img{width:calc(66*var(--u));height:calc(84*var(--u));object-fit:contain}
+.char .rnd{width:calc(66*var(--u));height:calc(84*var(--u));display:grid;place-items:center;font-size:calc(44*var(--u));color:#9fb4d8}
+.char b{font-size:calc(13*var(--u))}.char span{font-size:calc(9*var(--u));color:#aebbd6;text-align:center;line-height:1.25;margin-top:2px}
+.char{position:relative}
+.char .inf{position:absolute;top:2px;right:3px;width:calc(18*var(--u));height:calc(18*var(--u));border-radius:50%;background:rgba(0,0,0,.55);color:#cfe3ff;font-style:normal;font-size:calc(12*var(--u));display:grid;place-items:center;border:1px solid rgba(255,255,255,.35)}
+.btn.recast{box-shadow:0 0 0 3px #ffd24a,0 0 calc(18*var(--u)) #ffd24a;animation:rcp .5s infinite alternate}@keyframes rcp{to{transform:scale(1.08)}}
+.kitl{text-align:left;font-size:calc(12*var(--u));line-height:1.4;max-height:62vh;overflow:auto;margin:calc(8*var(--u)) 0}
+.kitl .r{display:grid;grid-template-columns:calc(30*var(--u)) 1fr;gap:calc(8*var(--u));padding:calc(5*var(--u)) 0;border-bottom:1px solid rgba(255,255,255,.12)}
+.kitl .k{width:calc(28*var(--u));height:calc(28*var(--u));border-radius:calc(8*var(--u));background:rgba(255,255,255,.12);display:grid;place-items:center;font-weight:800;font-size:calc(13*var(--u))}
+.kitl b{color:#ffe27a}.kitl .m{color:#9fb4d8;font-size:calc(11*var(--u))}
+.help{display:grid;grid-template-columns:1fr 1fr;gap:calc(4*var(--u)) calc(16*var(--u));text-align:left;font-size:calc(11.5*var(--u));color:#c4d0e8;margin-top:calc(10*var(--u))}
+.help b{color:#fff}
+.items{display:grid;grid-template-columns:repeat(auto-fill,minmax(calc(170*var(--u)),1fr));gap:calc(10*var(--u));margin:calc(12*var(--u)) 0}
+.item{padding:calc(10*var(--u));border-radius:calc(12*var(--u));background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.18);cursor:pointer;text-align:left}
+.item .n{font-weight:800;font-size:calc(15*var(--u))}.item .d{font-size:calc(12*var(--u));color:#b9c6df;margin:calc(3*var(--u)) 0}.item .c{color:var(--gold);font-weight:800;font-size:calc(14*var(--u))}
+.item.no{opacity:.45}
+#rotate{position:fixed;inset:0;background:#0b1220;z-index:50;display:none;place-items:center;text-align:center;font-size:20px;line-height:1.6}
+@media (orientation:portrait) and (pointer:coarse){#rotate{display:grid}}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:calc(8*var(--u));margin:calc(14*var(--u)) 0;font-size:calc(14*var(--u))}
+.stats div{background:rgba(255,255,255,.07);border-radius:calc(10*var(--u));padding:calc(8*var(--u))}.stats b{display:block;font-size:calc(20*var(--u))}
+</style>
+</head>
+<body>
+<div id="app">
+  <canvas id="gl"></canvas>
+  <canvas id="ui"></canvas>
+  <div id="hud" class="off">
+    <div id="status" class="panel">
+      <div class="row"><div id="lv">1</div><div style="flex:1"><div id="hname">뱅가드</div>
+        <div class="bar" id="hpbar"><i></i><b></b></div><div class="bar" id="mpbar"><i></i><b></b></div></div></div>
+      <div class="bar" id="xpbar"><i></i></div>
+      <div id="gold">● 0</div>
+    </div>
+    <div id="topc"><div id="score" class="panel"><span class="b" id="sb">0</span><span class="t" id="tm">0:00</span><span class="r" id="sr">0</span></div>
+      <canvas id="mini" class="panel" width="600" height="60"></canvas></div>
+    <div id="topr"><div class="ib panel" id="shopb">🛒</div><div class="ib panel" id="qual">⚙</div><div class="ib panel" id="pausb">⏸</div></div>
+    <div id="joyzone"><div id="joyhint">이동</div><div id="joybase"><div id="joyknob"></div></div></div>
+    <div class="btn" id="rcl"><span class="ic">🏠</span><span class="nm">귀환 B</span></div>
+    <div class="btn" id="atk"><span class="ic">🔫</span><span class="nm">공격</span></div>
+    <div class="btn" id="b0"><div class="cdw"><div class="cd"></div></div><div class="ct"></div><span class="key">Q</span><span class="ic">✦</span><span class="nm">관통탄</span><span class="rk"></span><div class="up">＋</div></div>
+    <div class="btn" id="b1"><div class="cdw"><div class="cd"></div></div><div class="ct"></div><span class="key">W</span><span class="ic">⚡</span><span class="nm">돌진</span><span class="rk"></span><div class="up">＋</div></div>
+    <div class="btn" id="b2"><div class="cdw"><div class="cd"></div></div><div class="ct"></div><span class="key">E</span><span class="ic">🛡</span><span class="nm">방벽</span><span class="rk"></span><div class="up">＋</div></div>
+    <div class="btn" id="b3"><div class="cdw"><div class="cd"></div></div><div class="ct"></div><span class="key">R</span><span class="ic">☄</span><span class="nm">궤도 포격</span><span class="rk"></span><div class="up">＋</div></div>
+    <div id="rclbar" class="panel"><div id="rcltxt">귀환 중…</div><div class="bar"><i id="rclfill" style="background:#7ad7ff"></i></div></div>
+    <div id="banner"></div>
+    <div id="deadmsg"></div>
+    <div id="fps"></div>
+  </div>
+
+  <div id="shop" class="modal"><div class="card">
+    <h2>🛒 상점 <span id="shopgold" style="color:var(--gold);font-size:.7em"></span></h2>
+    <p>기지(우물)에서 살 수 있고, 사망 중에는 어디서든 살 수 있어요. 같은 아이템은 3개까지, 살수록 값이 올라요.</p>
+    <div class="items" id="items"></div>
+    <button class="big alt" id="shopclose">닫기</button>
+  </div></div>
+
+  <div id="menu" class="modal show"><div class="card">
+    <h1>라인 워즈</h1>
+    <p>3D 원라인 AOS · 1 vs 1 봇 대전 (프로토타입)</p>
+    <div class="seg" id="diff"><button data-d="0">쉬움</button><button data-d="1" class="on">보통</button><button data-d="2">어려움</button></div>
+    <div class="picks"><div class="pick"><div class="lbl">내 캐릭터</div><div class="chars" id="pickMe"></div></div>
+    <div class="pick"><div class="lbl">상대 캐릭터</div><div class="chars" id="pickOpp"></div></div></div>
+    <button class="big" id="startb">게임 시작</button>
+    <div class="help">
+      <div><b>이동</b> 왼쪽 화면 스틱 / WASD</div><div><b>공격</b> 🔫 누르고 있기 / Space·마우스. 선딜 중 <b>이동하면 평타 취소</b>(발사 후엔 이동으로 후딜 캔슬), 스킬은 시전 중 이동·취소 불가</div>
+      <div><b>스킬</b> 레벨업마다 포인트 +1 → 버튼의 <b>＋</b>로 배우기(PC: Ctrl+QWER). 탭=자동 조준, <b>드래그=직접 조준</b> · 캐릭터 카드의 ⓘ로 스킬 설명 보기</div><div><b>귀환</b> 🏠 4초 (움직이거나 맞으면 취소) / B</div>
+      <div><b>목표</b> 미니언을 처치해 성장하고 적 타워 → 넥서스를 파괴</div><div><b>상점</b> 기지 우물에서, 또는 <b>사망 중</b>에도 🛒 / P</div>
+    </div>
+    <p style="font-size:calc(11*var(--u));opacity:.7">캐릭터: three.js 예제 Soldier·Xbot(Mixamo) · 하린: pixiv VRM1 샘플(재배포·개작 허용) 원본 모델</p>
+  </div></div>
+
+  <div id="kitm" class="modal"><div class="card"><h2 id="kith"></h2><div class="kitl" id="kitl"></div><button class="big alt" id="kitc">닫기</button></div></div>
+
+  <div id="pause" class="modal"><div class="card"><h2>일시정지</h2>
+    <button class="big" id="resume">계속하기</button><br><button class="big alt" id="quit">메뉴로</button></div></div>
+
+  <div id="end" class="modal"><div class="card"><h1 id="endt"></h1><p id="endsub"></p>
+    <div class="stats" id="endstats"></div>
+    <button class="big" id="again">다시 하기</button><br><button class="big alt" id="tomenu">메뉴로</button></div></div>
+
+  <div id="rotate">📱↻<br>가로 모드로 돌려서 플레이하세요</div>
+</div>
+<script>/*BUNDLE*/</script>
+</body>
+</html>
