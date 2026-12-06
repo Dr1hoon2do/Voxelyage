@@ -519,9 +519,11 @@ const HERO_DEFS = {
           if (!tg) { h.cd[1] = 1.2; h.mp += skMana(h, 1); return; }                       // 대상이 없으면 거의 소모하지 않음
           h.drain = { tgt: tg, t: 0, tick: 0, r: c.r }; SND.shield(h.x); decal('ring', tg.x, tg.z, 0.4, 1.6, 0xff5a7a, 0.5, 0.8);
         } },
-      { name: '생명의 질주', ic: '👟', max: 5, cd: [18, 17, 16, 15, 14], mana: [40, 40, 40, 40, 40], aim: 'self', cast: 0.05, rec: 0.25, pose: 'e',
-        desc: '3초 동안 이동 속도가 증가한다(12~20% + 주문력 0.2%). 지속시간 동안은 보호막 대신 체력을 회복한다 (보호막으로 얻을 양 × (0.6 + 주문력/400)만큼 회복).',
-        fire(h, c) { h.msb.push({ amt: Math.min(0.6, rk([0.12, 0.14, 0.16, 0.18, 0.2], c.r) + h.ap * 0.002), t: 3 }); h.eT = 3; SND.dash(h.x); decal('ring', h.x, h.z, 0.4, 2.2, 0x9fffb0, 0.45, 0.7); burst(h.x, 0.6, h.z, 0x9fffb0, 10, 4, 0.5); } },
+      { name: '생명의 질주', ic: '👟', max: 5, cd: [18, 17, 16, 15, 14], mana: [40, 40, 40, 40, 40], aim: 'dash', range: 5.5, cast: 0.05, rec: 0.25, pose: 'e',
+        desc: '바라보는 방향으로 돌진하며(드래그로 거리 조절) 부딪힌 적에게 피해(40~120 + 주문력 40%)와 짧은 기절(0.3초 + 주문력/600)을 준다. 웨이브 푸시·추격용. 제압당한 중에는 돌진 없이 효과만 적용. 3초 동안 이동 속도가 증가한다(12~20% + 주문력 0.2%). 지속시간 동안은 보호막 대신 체력을 회복한다 (보호막으로 얻을 양 × (0.6 + 주문력/400)만큼 회복).',
+        fire(h, c) {
+          if (!isRooted(h) && c.dist > 0.3) h.dash = { dx: c.dx, dz: c.dz, t: 0, dur: 0.3, sp: c.dist / 0.3, hit: new Set(), dmg: rk([40, 62, 84, 102, 120], c.r) + 0.4 * h.ap, onHit: (u) => { applyStun(u, 0.3 + h.ap / 600, false, h); } };
+          h.msb.push({ amt: Math.min(0.6, rk([0.12, 0.14, 0.16, 0.18, 0.2], c.r) + h.ap * 0.002), t: 3 }); h.eT = 3; SND.dash(h.x); decal('ring', h.x, h.z, 0.4, 2.2, 0x9fffb0, 0.45, 0.7); burst(h.x, 0.6, h.z, 0x9fffb0, 10, 4, 0.5); } },
       { name: '구속의 마법', ic: '⛓', max: 3, cd: [100, 90, 80], mana: [100, 110, 120], aim: 'line', range: 9, w: 1.2, auto: 10, cast: 0.55, rec: 0.5, pose: 'r',
         desc: '마법으로 적 영웅을 묶는다(1.4~2.0초 + 주문력/200). 결박 중 대상 체력이 30/35/40% 이하가 되면(맞은 순간이든 결박 도중이든) 사망할 때까지 움직일 수 없고, 하린은 드레인 영구 스택 +3을 얻는다. 피해 90~190 + 주문력 70%.',
         fire(h, c) {
@@ -545,10 +547,15 @@ const HERO_DEFS = {
       if (canCast(h, 1) && fd < 3.3 && (h.hold === foe || isRooted(foe) || foe.stunT > 0 || fd < 2.8)) castSkill(h, 1, dx, dz, 1);                // 붙어 있으면 흡수
       if (roll && fd < 8.6 && canCast(h, 3) && fp <= thr + 0.1 && !foe.rootPerm) castSkill(h, 3, dx, dz, 1);                                      // 처형 구간에서만 R
       else if (roll && fd < 3.9 && canCast(h, 0) && !isRooted(foe) && !h.hold && foe.stunT <= 0) castSkill(h, 0, dx, dz, 1);
-      if (h.hold && hpP < 0.85 && canCast(h, 2)) castSkill(h, 2);                                                                                   // 붙잡은 채 E: 얻는 보호막이 체력 회복으로
-      else if (roll && fd > 6 && fd < 12 && canCast(h, 2) && (fp < 0.5 || h.bot.engaging)) castSkill(h, 2);
+      if (h.hold && hpP < 0.85 && canCast(h, 2)) castSkill(h, 2, dx, dz, 0.35);                                                                                   // 붙잡은 채 E: 얻는 보호막이 체력 회복으로
+      else if (roll && fd > 3.5 && fd < 8.5 && canCast(h, 2) && (fp < 0.5 || h.bot.mode === 'engage') && !h.hold) castSkill(h, 2, dx, dz, Math.min(1, (fd - 1.5) / 5.5));   // 추격 돌진
     },
-    esc(h, foe, dir) { if (h.hold) { castSkill(h, 0, null, null, null); return; } if (canCast(h, 2)) castSkill(h, 2); },
+    pushSkill(h, S) {   // 라인 푸시: 적 웨이브가 뭉쳐 있고 위험이 낮으면 돌진으로 한 번에 휩쓴다
+      if (!canCast(h, 2) || !S.pushStance || S.underTower || h.hold || S.hpP < 0.6) return;
+      let n = 0; for (const u of G.units) { if (u.dead || u.team === h.team || u.type !== 'minion') continue; const rx = (u.x - h.x) * S.dir; if (rx > 0.5 && rx < 6 && Math.abs(u.z - h.z) < 1.8) n++; }
+      if (n >= 3 && S.danger(h.x + S.dir * 5, h.z) < S.hpAbs * 0.3) castSkill(h, 2, S.dir, 0, 1);
+    },
+    esc(h, foe, dir) { if (h.hold) { castSkill(h, 0, null, null, null); return; } if (canCast(h, 2)) castSkill(h, 2, -dir, 0, 1); },
   },
 };
 const HERO_KEYS = ['vanguard', 'beta', 'harin'];
@@ -994,7 +1001,7 @@ function updateHero(h, dt) {
     if (c.t >= c.dur) { const S = skS(h, c.i); h.cast = null; castSkill(h, c.i, c.dx, c.dz, c.power, true); if (!h.dead) h.rec = { type: S.pose, t: 0, dur: S.rec }; }
   } else if (h.dash) {
     const d = h.dash; d.t += dt; const mx = d.dx * d.sp * dt, mz = d.dz * d.sp * dt; h.x += mx; h.z += mz; moved = d.sp; boundsClamp(h);
-    if (d.push) dashPush(h, d, mx, mz);
+    if (d.push || d.onHit) dashPush(h, d, mx, mz);
     if (d.t >= d.dur) h.dash = null;
   } else {
     // 평타 선딜: 사람 플레이어는 이동하면 취소(발사 안 됨, 쿨타임 소모 없음). 봇은 끝까지 쏜다.
@@ -1038,9 +1045,9 @@ function dashPush(h, d, mx, mz) {   // 베타 Q: 돌진하며 피해 + 충돌한
   for (const u of G.units) {
     if (u.dead || u.team === h.team || u.structure || !targetable(u) || d.hit.has(u.id)) continue;
     const rx = u.x - h.x, rz = u.z - h.z, along = rx * d.dx + rz * d.dz, perp = Math.abs(rx * -d.dz + rz * d.dx);
-    if (along > -0.5 && along < 1.5 + u.r && perp < 1.0 + u.r * 0.6) { d.hit.add(u.id); d.pushed.push(u); damage(h, u, d.dmg); burst(u.x, 1.1, u.z, 0xffffff, 7, 4, 0.4); SND.hit(u.x); }
+    if (along > -0.5 && along < 1.5 + u.r && perp < 1.0 + u.r * 0.6) { d.hit.add(u.id); if (d.pushed) d.pushed.push(u); damage(h, u, d.dmg); if (d.onHit && !u.dead) d.onHit(u); burst(u.x, 1.1, u.z, 0xffffff, 7, 4, 0.4); SND.hit(u.x); }
   }
-  for (const u of d.pushed) { if (u.dead) continue; u.x += mx; u.z += mz; u.stunT = Math.max(u.stunT, 0.12); if (u.type === 'hero') boundsClamp(u); else u.z = clamp(u.z, -HALF_W, HALF_W); }
+  for (const u of d.pushed || []) { if (u.dead) continue; u.x += mx; u.z += mz; u.stunT = Math.max(u.stunT, 0.12); if (u.type === 'hero') boundsClamp(u); else u.z = clamp(u.z, -HALF_W, HALF_W); }
 }
 
 /* ---- 미니언/타워 ---- */
@@ -1358,6 +1365,7 @@ function botUpdate(h, dt) {
   }
   if (S.has && h.missile && !h.missile.finished && B.think > 0) h.def.bot(h, { foe, fd, fp: S.fp, roll: true, ang: 0, hpP });
   botAttackTree(S);
+  if (h.def.pushSkill && !I.atk) h.def.pushSkill(h, S);
   botMove(h, tx, tz, 0.7);
 }
 
