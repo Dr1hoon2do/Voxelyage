@@ -1222,6 +1222,20 @@ const CastIf = (k, cond, args, after) => (s) => {
 };
 const AIM = (pw) => (s) => [s.dx, s.dz, pw === undefined ? 1 : typeof pw === 'function' ? pw(s) : pw];
 const BACK = (pw) => (s) => [-s.dx, -s.dz, pw === undefined ? 1 : pw];
+// 투척(포물선) 조준: 적의 이동을 비행시간(거리/11)만큼 앞질러 겨냥, 난이도별 리드/오차 적용. [dx,dz,power]
+const AIMLOB = (s) => {
+  const f = s.foe, h = s.h, t = s.fd / 11 * s.D.lead, px = f.x + (f.vx || 0) * t, pz = f.z + (f.vz || 0) * t, d = Math.hypot(px - h.x, pz - h.z) || 1;
+  const a = Math.atan2(px - h.x, pz - h.z) + rnd(-s.D.aimErr, s.D.aimErr); return [Math.sin(a), Math.cos(a), Math.min(1, d / 8)];
+};
+// 구석이면 뒤가 아니라 중앙 쪽 옆으로 도약해 근접의 몸통 박치기를 피한다
+const PEEL = (s) => { if (!s.cornered) return [-s.dx, -s.dz, 1]; const sg = (-s.dz * -s.h.z) >= 0 ? 1 : -1; return [-s.dz * sg, s.dx * sg, 1]; };
+const wavePack = (h, r) => {   // 사거리(8) 안의 적 미니언 중 r 반경에 가장 많이 몰린 지점 → {u, n}
+  let best = null, bn = 0;
+  for (const u of G.units) { if (u.dead || u.team === h.team || u.type !== 'minion' || Math.hypot(u.x - h.x, u.z - h.z) > 8) continue;
+    let n = 0; for (const v of G.units) if (!v.dead && v.team === u.team && v.type === 'minion' && Math.hypot(v.x - u.x, v.z - u.z) < r) n++;
+    if (n > bn) { bn = n; best = u; } }
+  return { u: best, n: bn };
+};
 HERO_DEFS.vanguard.tree = {
   override: NEVER,
   skills: Sel(
@@ -1231,19 +1245,22 @@ HERO_DEFS.vanguard.tree = {
       return OK; })),
     Par(
       Sel(
-        CastIf(3, (s) => s.roll && s.fd < 16 && (s.fp < 0.65 || s.foe.hp < 380), AIM(1)),                      // Execute/Poke: 미사일
-        CastIf(1, (s) => s.roll && s.fd < 9.5, AIM((s) => Math.min(1, s.fd / 8)))),                           // 유탄
+        CastIf(3, (s) => s.roll && s.fd < 16 && (s.fp < 0.65 || s.foe.hp < 380 || s.killable), AIM(1)),        // Execute/Poke: 미사일
+        CastIf(1, (s) => s.roll && s.fd < 9.5 && s.fd > 1.2, AIMLOB)),                                       // 유탄: 이동 예측 + 접근하는 근접 견제(zoning)
       CastIf(0, (s) => s.roll && s.fd < s.h.range + 1),                                                       // 공속 버프
-      CastIf(2, (s) => s.roll && s.fd < 3.2, BACK(1)))),                                                     // 근접 허용 시 뒤로 도약
-  push: NEVER,
+      CastIf(2, (s) => s.roll && s.fd < 3.2 && !s.killable, PEEL))),                                         // Peel: 근접이 붙으면 도약 (구석이면 옆으로)
+  push: Seq(     // 웨이브 푸시: 적 영웅이 멀고 마나가 넉넉하면 뭉친 미니언 위에 유탄
+    Cond((s) => canCast(s.h, 1) && s.pushStance && !s.underTower && s.hpP > 0.6 && s.h.mp > s.h.maxmp * 0.45 && (!s.has || s.fd > 14)),
+    Run((s) => { const w = wavePack(s.h, 2.4); if (w.n < 3) return FAIL; const d = Math.hypot(w.u.x - s.h.x, w.u.z - s.h.z) || 1;
+      castSkill(s.h, 1, (w.u.x - s.h.x) / d, (w.u.z - s.h.z) / d, Math.min(1, d / 8)); return OK; })),
   escape: CastIf(2, null, (s) => [s.dir, -s.h.z * 0.1, 1]),
 };
 HERO_DEFS.beta.tree = {
   override: NEVER,
   skills: Par(
     Sel(
-      CastIf(3, (s) => s.roll && s.fd < 9.5 && s.fp < 0.75, AIM(1)),                                          // R: 끌어당김
-      CastIf(0, (s) => s.roll && s.fd > 3.4 && s.fd < 7, AIM(1))),                                            // 돌진 진입
+      CastIf(3, (s) => s.roll && s.fd < 9.5 && (s.fp < 0.75 || s.killable) && !(s.foeRanged && s.fd < 3), AIM(1)),   // R: 끌어당김
+      CastIf(0, (s) => s.roll && s.fd > 3.4 && s.fd < (s.foeFleeing || s.killable ? 8 : 7) && foeHeroDanger(s) < s.hpAbs * 0.5, AIM(1))),   // Q: 간격 좁히기 (도망/확정킬이면 더 멀리)
     CastIf(2, (s) => s.roll && s.fd < 3.4, AIM(1)),                                                          // E: 근접 타격
     CastIf(1, (s) => s.roll && G.t - s.h.lastHeroHitT < 1.2 && s.fd < 5)),                                   // W: 맞는 중 방어
   push: NEVER,
@@ -1277,7 +1294,7 @@ HERO_DEFS.beta.tree = {
         CastIf(0, (s) => (s.roll || s.B.justDashed > G.t) && s.fd < 3.9 && !ccd(s) && !s.h.hold && safeQ(s), AIM(1))),                                // Opener(Q)
       Sel(
         CastIf(2, (s) => s.h.hold && s.hpP < 0.85, AIM(0.35)),                                              // Heal(E while holding)
-        CastIf(2, (s) => s.roll && s.fd > 3.5 && s.fd < 8.5 && !s.h.hold && (s.fp < 0.5 || s.B.mode === 'engage') && dangerAt(s) < s.hpAbs * 0.35,
+        CastIf(2, (s) => s.roll && s.fd > 3.5 && s.fd < 8.5 && !s.h.hold && (s.fp < 0.5 || s.B.mode === 'engage' || s.foeFleeing || s.killable) && dangerAt(s) < s.hpAbs * 0.35,
           AIM((s) => Math.min(1, (s.fd - 1.5) / 5.5)), (s) => { s.B.justDashed = G.t + 0.9; }))),         // Dash-in(E)
     push: Seq(     // 라인 푸시: 적 웨이브가 뭉쳐 있고 위험이 낮으면 돌진으로 한 번에 휩쓴다
       Cond((s) => canCast(s.h, 2) && s.pushStance && !s.underTower && !s.h.hold && s.hpP >= 0.6),
@@ -1329,6 +1346,22 @@ function botSense(h, foe, fd, hpP) {
     // 치명 피해 예측: 적의 3초 평타 + 보유 스킬 폭딜 추정이 내 체력(보호막 포함)의 1/1.2 이상이면 사거리에 들기 전부터 간격을 벌린다
     S.burst = heroDps(foe, h) * 3 + S.foeReady * (45 + foe.level * 14);
     S.lethal = h.hp + h.shield <= S.burst * 1.2;
+    // ---- 전투 블랙보드 (콤뱃 서브트리가 읽는다) ----
+    // 접근/이탈 속도: 적과의 거리 변화율(+ = 다가옴), 틱 잡음을 줄이려고 지수 평활
+    { const dtt = Math.max(1e-3, G.t - (B.pfdT === undefined ? G.t - 0.033 : B.pfdT)); let raw = B.pfd === undefined ? 0 : (B.pfd - fd) / dtt; raw = clamp(raw, -15, 15); B.cr = (B.cr || 0) * 0.8 + raw * 0.2; B.pfd = fd; B.pfdT = G.t; }
+    S.closeRate = B.cr;
+    S.foeFleeing = S.fp < 0.45 && B.cr < -1.2 && fd > 2.2 && (D.skillProb >= 0.7 || !!B.aggr);                       // 체력 낮은 적이 멀어지는 중 → 추격 후보
+    S.foeCC = isRooted(foe) || foe.stunT > 0;
+    // 내 즉발 폭딜 추정: 평타 2초 + 쓸 수 있는 스킬(레벨/랭크 기반 대략치) × 방어력 보정
+    { const mult = 100 / (100 + Math.max(0, foe.armor)); let sk = 0;
+      for (let i = 0; i < 4; i++) if (h.rank[i] > 0 && h.cd[i] <= 0.4 && h.mp >= skMana(h, i)) sk += i === 3 ? 100 + 100 * h.rank[3] + h.ad * 0.8 : 40 + h.level * 12 + h.ad * 0.3;
+      S.myBurst = heroDps(h, foe) * 2 + sk * mult; }
+    S.killable = foe.hp + foe.shield <= S.myBurst * 0.9 && (D.skillProb >= 0.7 || !!B.aggr);   // 쉬움 난이도는 콤보 킬 판단을 공격성 롤이 켜진 때만 한다                           // 지금 콤보로 잡을 수 있다
+    // 후퇴 공간: 내 기지 쪽/측면 벽까지의 여유 → 카이팅 중 구석에 몰리는지 판단
+    S.wallZ = HALF_W - Math.abs(h.z); S.backRoom = Math.abs(h.x - baseX(h.team)) - 6;
+    S.cornered = S.wallZ < 2.2 || S.backRoom < 5;
+    // 아군 타워 방어: 적 영웅이 우리 타워 사거리 안(= 타워가 같이 때려 준다)이면 근접도 과감히 붙을 수 있다
+    S.foeAtOwnTower = false; for (const tw of G.towers[h.team]) if (!tw.dead && Math.hypot(foe.x - tw.x, foe.z - tw.z) < tw.range + 1.2) { S.foeAtOwnTower = true; break; }
   }
   // 주변 위협 평가: 지점 (x,z)에서 3초간 적 미니언·포탑에게 받을 예상 피해
   S.danger = (x, z) => {
@@ -1344,45 +1377,80 @@ function botSense(h, foe, fd, hpP) {
   S.abort = !has || (S.underTower && hpP < 0.5) || S.dangerHere > S.hpAbs * 0.55;        // 위급하면 의지를 끊는다 (타워 밑 + 저체력)
   return S;
 }
-/* 이동 트리 */
+/* ==================================================================
+   전투 행동 트리 (Combat BT)  -  이동 우선순위:  Kite > Evade > Strafe > Engage(Trade/Chase) > Fallback > LaneMove
+   공격 우선순위:  Retaliate > Harass(견제) > LaneAttack
+   읽는 블랙보드: has foe fd fp hpP hpAbs melee foeRanged foeSafe foeBeyondWave odds danger dangerHere underTower early ready
+                  LH retaliate minHeat lethal foeReady foeWindow  +  closeRate foeFleeing foeCC myBurst killable wallZ backRoom cornered
+   ================================================================== */
+// ---- 공용 술어 ----
+const kiteRadius = (s) => Math.min(4.2, s.h.range * 0.66);
+const tooClose = (s) => s.has && !s.melee && !s.underTower && s.fd < kiteRadius(s);                      // 원거리: 적이 너무 붙음
+const lethalThreat = (s) => s.has && s.lethal && s.fd < s.foe.range + 3.5 && !s.LH.kill && !s.h.hold && !s.h.drain && !(s.fp < 0.25 && !s.foeCC) && !(s.killable && s.odds > 1.3 && s.hpP > 0.6);   // 내가 먼저 잡을 수 있으면 도망 대신 맞교환
+const foeHeroDanger = (s) => s.danger(s.foe.x, s.foe.z);
+const trading = (s) => s.B.mode === 'engage';
+/* 교전 가능 판단: 위치(안전/웨이브 앞쪽 아님) + 승산(odds/스킬 쿨 추적) + 체력. 확정 킬이면 승산 문턱을 낮춘다 */
+const oddsOK = (s) => {
+  const need = 0.9 + 0.12 * Math.max(0, s.foeReady - 1) - (s.foeReady === 0 ? 0.3 : 0) - (s.foeWindow ? 0.25 : 0) - (s.foeAtOwnTower ? 0.35 : 0);
+  return s.odds > need || s.fp < 0.35 || (s.killable && s.odds > 0.55);
+};
+const canTrade = (s) => s.has && s.foeSafe && (!s.foeBeyondWave || (s.killable && s.hpP > 0.6))
+  && foeHeroDanger(s) < s.hpAbs * (s.melee ? 0.25 : 0.35) * (s.h.level <= 4 ? 0.6 : 1)
+  && (s.melee
+    ? s.fd < (s.foeFleeing || s.killable ? 11 : 10) && s.hpP > (s.killable ? 0.4 : 0.55) && (!s.early || s.foeAtOwnTower || (s.ready && (s.retaliate || (s.hpP > 0.8 && s.fp < 0.6 && s.h.level >= 3)))) && (s.ready || s.fp < 0.5) && oddsOK(s)
+    : s.fd < 15 && s.hpP > 0.5 && (s.fp < 0.55 || (s.B.aggr && s.hpP >= s.fp - 0.1) || (s.killable && s.hpP > 0.4)));
+const keepTrade = (s) => s.has && s.foeSafe && !(s.foeBeyondWave && s.hpP < 0.8 && !s.killable) && s.fd < 16 && s.hpP > (s.killable ? 0.25 : s.foeAtOwnTower ? 0.28 : 0.35)
+  && foeHeroDanger(s) < s.hpAbs * 0.45 && s.dangerHere < s.hpAbs * 0.45
+  && (s.melee ? s.odds > 0.7 || s.h.hold || s.h.drain || s.killable || s.foeFleeing : s.fp < 0.6 || s.hpP >= s.fp - 0.25 || s.killable);
+const mustFallBack = (s) => s.has && s.melee && s.foeRanged && s.inFoeRange && !s.underTower && !s.LH.kill && !s.h.hold && !s.h.drain && !s.killable && !(s.foeAtOwnTower && s.hpP > 0.4) && (s.hpP < 0.6 || !s.ready || s.early);
+const keepFallBack = (s) => s.has && s.melee && s.foeRanged && (s.fd < s.foe.range + 2.2) && (s.hpP < 0.9 || !s.ready || s.early) && !s.h.hold && !s.killable && !(s.foeAtOwnTower && s.hpP > 0.4);
+const strafeOK = (s) => s.has && !s.melee && !s.underTower && s.fd < s.h.range + 0.5 && s.fd > kiteRadius(s) && s.h.atkCd > 0 && s.danger(s.h.x, s.h.z) < s.hpAbs * 0.2;
+// 사람 같은 반응 지연: 조건이 처음 참이 된 뒤 D.react*(lo~hi)초가 지나야 true (난이도가 낮을수록 굼뜸). Mode enter에서 사용
+const reacted = (key, lo, hi) => (s) => { const B = s.B; s.seen[key] = 1; let d = B.dly[key]; if (!d) d = B.dly[key] = { at: G.t + s.D.react * rnd(lo, hi) }; return G.t >= d.at; };
+const reactEvade = reacted('rEvade', 0.2, 0.7), reactTrade = reacted('rTrade', 0.15, 0.6);
+// ---- 서브트리 ----
+/* Kite: 원거리가 근접에게 붙잡히면 뒤로 빠진다. 벽/기지에 몰리면 후퇴 대신 중앙 쪽으로 비껴 빠져나온다 */
+const Kite = Seq(Cond(tooClose), Act((s) => {
+  const { h, foe, fd } = s; let ax = (h.x - foe.x) / fd, az = (h.z - foe.z) / fd;
+  if (s.cornered) {   // 구석: 뒤로 더 물러나지 않고 중앙 쪽으로 옆으로 비껴 빠진다
+    const px = -(foe.z - h.z) / fd, pz = (foe.x - h.x) / fd, sg = pz * -h.z >= 0 ? 1 : -1;
+    ax = px * sg + ax * 0.3; az = pz * sg + az * 0.3;
+  }
+  else if (s.wallZ < 3.2 && az * h.z > 0) az = -Math.sign(h.z) * 0.4;                 // 벽 쪽으로 도망치지 않는다
+  const l = Math.hypot(ax, az) || 1; s.tx = h.x + ax / l * 5; s.tz = h.z + az / l * 5;
+}));
+/* Evade(Mode): 치명 피해 예측 → 사거리에 들어가기 전부터 간격을 벌린다 (체력 30% 도주가 아님). 반응 지연 적용 */
+const Evade = Mode('evade', (s) => lethalThreat(s) && reactEvade(s), (s) => s.has && s.lethal && s.fd < s.foe.range + 5, 1.0, 0.6,
+  (s) => { s.tx = s.h.x - s.dir * 4; s.tz = s.B.lane * 0.4; if (s.fd < s.foe.range + 1.5) s.esc = true; });
+/* Strafe: 원거리가 평타 후딜 중 적 진행 방향과 수직으로 움직여 투사체·평타를 흘린다 */
+const Strafe = Seq(Cond(strafeOK), Act((s) => {
+  const B = s.B; if (G.t >= (B.strT || 0)) { B.strT = G.t + rnd(0.7, 1.4); B.strS = Math.random() < 0.5 ? 1 : -1; } if (Math.abs(s.h.z) > 6) B.strS = s.h.z > 0 ? -1 : 1;
+  const px = -(s.foe.z - s.h.z) / s.fd, pz = (s.foe.x - s.h.x) / s.fd; s.tx = s.h.x + px * B.strS * 3; s.tz = s.h.z + pz * B.strS * 3;
+}));
+/* Engage(Mode) = Trade / All-in / Chase: canTrade 이면 붙는다. 확정 킬(killable)·도망가는 저체력 적은 승산이 낮아도 끝까지 추격 */
+const Engage = Mode('engage', (s) => canTrade(s) && (s.killable || s.foeFleeing || s.retaliate || s.D.react < 0.3 ? true : reactTrade(s)), keepTrade, 1.8, 1.2, (s) => {
+  const k = s.h.range * 0.85, f = s.foe; s.tx = f.x + (s.h.x - f.x) / s.fd * k; s.tz = f.z + (s.h.z - f.z) / s.fd * k;
+  if (s.foeFleeing && s.killable) { s.tx = f.x + (f.vx || 0) * 0.35; s.tz = f.z + (f.vz || 0) * 0.35; }     // 도망 방향 앞을 겨냥해 따라잡는다
+});
+/* Fallback(Mode): 근접이 원거리에게 사거리 안에서 계속 맞는 상황 → 사거리 밖으로 완전히 빠져서 회복/재진입 대기 */
+const Fallback = Mode('fallback', mustFallBack, keepFallBack, 1.5, 0.8, (s) => { s.tx = s.h.x - s.dir * 4; s.tz = s.B.lane * 0.4; });
+const botCombatMove = Sel(Kite, Evade, Strafe, Engage, Fallback);
+/* 이동 트리: 전투 이동 → 없으면 라인 관리 */
 const botMoveTree = Sel(
-  // 1. 원거리: 적이 너무 붙으면 카이팅
-  Seq(Cond((s) => s.has && !s.melee && !s.underTower && s.fd < Math.min(4.2, s.h.range * 0.66)),
-    Act((s) => { s.tx = s.h.x - (s.foe.x - s.h.x) / s.fd * 5; s.tz = s.h.z - (s.foe.z - s.h.z) / s.fd * 5; })),
-  // 1.5 선제 회피 (의지): 치명 피해가 예상되면 사거리에 들어가기 전부터 간격을 벌린다 (체력 30%에 도망가는 게 아님)
-  Mode('evade',
-    (s) => s.has && s.lethal && s.fd < s.foe.range + 3.5 && !s.LH.kill && !s.h.hold && !s.h.drain && !(s.fp < 0.25),
-    (s) => s.has && s.lethal && s.fd < s.foe.range + 5,
-    1.0, 0.6,
-    (s) => { s.tx = s.h.x - s.dir * 4; s.tz = s.B.lane * 0.4; if (s.fd < s.foe.range + 1.5) s.esc = true; }),
-  // 1.6 스트레이핑 (원거리): 평타 후딜 중엔 적 진행 방향과 수직으로 움직여 투사체·평타를 흘린다
-  Seq(Cond((s) => s.has && !s.melee && !s.underTower && s.fd < s.h.range + 0.5 && s.fd > Math.min(4.2, s.h.range * 0.66) && s.h.atkCd > 0 && s.danger(s.h.x, s.h.z) < s.hpAbs * 0.2),
-    Act((s) => { const B = s.B; if (G.t >= (B.strT || 0)) { B.strT = G.t + rnd(0.7, 1.4); B.strS = Math.random() < 0.5 ? 1 : -1; } if (Math.abs(s.h.z) > 6) B.strS = s.h.z > 0 ? -1 : 1;
-      const px = -(s.foe.z - s.h.z) / s.fd, pz = (s.foe.x - s.h.x) / s.fd; s.tx = s.h.x + px * B.strS * 3; s.tz = s.h.z + pz * B.strS * 3; })),
-  // 2. 교전 (의지): 근접은 CC/돌진이 준비되고 승산이 있을 때, 원거리는 공격성/체력 우위일 때
-  Mode('engage',
-    (s) => s.has && s.foeSafe && !s.foeBeyondWave && s.danger(s.foe.x, s.foe.z) < s.hpAbs * (s.melee ? 0.25 : 0.35) * (s.h.level <= 4 ? 0.6 : 1) && (s.melee
-      ? s.fd < 10 && s.hpP > 0.55 && (!s.early || (s.ready && (s.retaliate || (s.hpP > 0.8 && s.fp < 0.6 && s.h.level >= 3)))) && (s.ready || s.fp < 0.5) && (s.odds > 0.9 + 0.12 * Math.max(0, s.foeReady - 1) - (s.foeReady === 0 ? 0.3 : 0) - (s.foeWindow ? 0.25 : 0) || s.fp < 0.35)
-      : s.fd < 15 && s.hpP > 0.5 && (s.fp < 0.55 || (s.B.aggr && s.hpP >= s.fp - 0.1))),
-    (s) => s.has && s.foeSafe && !(s.foeBeyondWave && s.hpP < 0.8) && s.fd < 16 && s.hpP > 0.35 && s.danger(s.foe.x, s.foe.z) < s.hpAbs * 0.45 && s.dangerHere < s.hpAbs * 0.45 && (s.melee ? s.odds > 0.7 || s.h.hold || s.h.drain : s.fp < 0.6 || s.hpP >= s.fp - 0.25),
-    1.8, 1.2,
-    (s) => { const k = s.h.range * 0.85, f = s.foe; s.tx = f.x + (s.h.x - f.x) / s.fd * k; s.tz = f.z + (s.h.z - f.z) / s.fd * k; }),
-  // 3. 후퇴 (의지): 근접이 원거리에게 사거리 안에서 계속 맞는 상황 → 사거리 밖으로 완전히 빠져서 회복/재진입 대기
-  Mode('fallback',
-    (s) => s.has && s.melee && s.foeRanged && s.inFoeRange && !s.underTower && !s.LH.kill && !s.h.hold && !s.h.drain && (s.hpP < 0.6 || !s.ready || s.early),
-    (s) => s.has && s.melee && s.foeRanged && (s.fd < s.foe.range + 2.2) && (s.hpP < 0.9 || !s.ready || s.early) && !s.h.hold,
-    1.5, 0.8,
-    (s) => { s.tx = s.h.x - s.dir * 4; s.tz = s.B.lane * 0.4; }),   // 사거리 밖까지 계속 물러난다 (아군 포탑 쪽으로)
-  // 4. 라인 관리 (파밍/푸시)  // LANE-WIRE
-  Act((s) => { LaneMove(s); }),
+  botCombatMove,
+  Act((s) => { LaneMove(s); }),   // LANE-WIRE
 );
+/* 공격 서브트리 술어 */
+const canHitFoe = (s) => s.has && s.fd - s.foe.r * 0.6 <= s.h.range && !towerThreat(s.h.x, s.h.z, s.h.team, 0.3);
+const harassRetaliate = (s) => s.retaliate;                                                           // 영웅에게 맞으면 반격이 최우선
+const harassOK = (s) => !s.early && !s.minHeat && s.dangerHere < s.hpAbs * (s.melee ? 0.35 : 0.15)       // 미니언에게 맞는 중엔 영웅 견제로 어그로를 더 끌지 않는다
+  && (s.fp < s.hpP + 0.25 || s.B.hr || trading(s) || s.killable)
+  && !(s.LH.kill && s.fp > 0.3 && !(s.foe.atkCd > 0.3 || dist(s.foe, s.LH.kill) < s.foe.range + 1));   // 적이 막타를 먹으러 접근하면 미니언 대신 적을 견제
+const AttackFoe = Act((s) => { s.h.in.atk = true; s.h.in.prefer = s.foe; });
 /* 공격 대상 트리 */
 const botAttackTree = Sel(
-  // 적 영웅 견제 (막타 가능하면 막타 우선)
-  Seq(Cond((s) => s.has && s.fd - s.foe.r * 0.6 <= s.h.range && !towerThreat(s.h.x, s.h.z, s.h.team, 0.3)
-      && (s.retaliate || (!s.early && !s.minHeat && s.dangerHere < s.hpAbs * (s.melee ? 0.35 : 0.15) && (s.fp < s.hpP + 0.25 || s.B.hr || s.B.mode === 'engage')))
-      && (s.retaliate || !(s.LH.kill && s.fp > 0.3 && !(s.foe.atkCd > 0.3 || dist(s.foe, s.LH.kill) < s.foe.range + 1)))),   // 영웅에게 맞으면 반격이 최우선 / 미니언에게 맞는 중엔 영웅 견제로 어그로를 더 끌지 않는다   // 적이 막타를 먹으러 접근하면 미니언 대신 적을 견제
-    Act((s) => { s.h.in.atk = true; s.h.in.prefer = s.foe; })),
+  // 적 영웅 반격(Retaliate) / 견제(Harass)
+  Seq(Cond(canHitFoe), Sel(Seq(Cond(harassRetaliate), AttackFoe), Seq(Cond(harassOK), AttackFoe))),
   // 미니언/구조물 공격 (막타/웨이브 정리/타워 철거)  // LANE-WIRE
   (s) => LaneAttack(s),
   // 교착 방지: 막타 대기 등으로 3초 넘게 아무 공격도 못 했고 위험이 낮으면 사거리 안 적 미니언을 그냥 친다
