@@ -323,6 +323,102 @@ async function laneStateSanity(page, { seeds }) {
   return { pass: !rows.some(bad), info, summary: `${rows.filter((r) => !bad(r)).length}/${rows.length} games sane` };
 }
 
+// ==== combat scenarios ====
+/** Page-side helper for the combat block: raise a hero to level `lv` with skills learnt (idempotent install). */
+async function combatLib(page) {
+  await page.evaluate(() => {
+    if (T.lvl) return;
+    T.lvl = (h, lv) => { h.level = lv; h.sp = lv; for (let g = 0; g < 12 && h.sp > 0; g++) { let any = false; for (const k of [3, 0, 1, 2]) if (h.sp > 0 && __aos.learnSkill(h, k)) any = true; if (!any) break; } h.hp = h.maxhp; h.mp = h.maxmp; };
+    T.hpOf = (h, p) => { h.hp = h.maxhp * p; };
+  });
+}
+
+/** 8. Ranged bot (vanguard) vs a human melee rushing it: keeps retaliating, spends its peel dash, is not simply stood on. */
+async function rangedKitesMelee(page, { seeds }) {
+  await combatLib(page);
+  const rows = [];
+  for (let s = 1; s <= seeds; s++) for (const humDef of MELEE) {
+    const r = await page.evaluate(async ([humDef, s]) => {
+      const G = await T.start({ blue: [{ def: humDef, player: true }], red: [{ def: 'vanguard' }], diff: 2, auto: false }, s);
+      const p = G.player, bot = T.hero(G, 'vanguard');
+      T.lvl(p, 5); T.lvl(bot, 5);
+      T.place(bot, 6, 0); T.place(p, -6, 0);
+      let botDmg = 0, peel = 0, minD = 99, lastPhp = p.hp, lastE = 0, closeT = 0, dashSeen = 0;
+      T.run(8, (G) => {
+        // the human melee runs at the bot and attacks; it is kept alive/at hp so the whole chase is observed
+        const dx = bot.x - p.x, dz = bot.z - p.z, d = Math.hypot(dx, dz) || 1;
+        const near = d < p.range + 0.3; p.in.mx = near ? 0 : dx / d; p.in.mz = near ? 0 : dz / d; p.in.atk = near; p.in.prefer = bot;
+        if (p.hp < lastPhp) botDmg += lastPhp - p.hp; lastPhp = p.hp = Math.max(p.hp, p.maxhp * 0.3);
+        p.hp = Math.min(p.maxhp, p.hp + 1.5);
+        if (bot.cd[2] > lastE + 0.5) peel++; lastE = bot.cd[2];
+        if (bot.hp < bot.maxhp * 0.3) bot.hp = bot.maxhp * 0.3;
+        if (d < minD) minD = d; if (d < 3) closeT += T.DT;
+      });
+      return { humDef, s, botDmg, peel, minD, closeT, botHp: bot.hp / bot.maxhp };
+    }, [humDef, s]);
+    rows.push(r);
+  }
+  const info = rows.map((r) => `${r.humDef}#${r.s}: dmgToHuman=${f(r.botDmg, 0)} peelDashes=${r.peel} minDist=${f(r.minD, 1)} secWithin3=${f(r.closeT, 1)} botHp=${f(r.botHp * 100, 0)}%`);
+  const dmgOK = rows.filter((r) => r.botDmg > 60).length, peelOK = rows.filter((r) => r.peel >= 1).length;
+  return { pass: dmgOK / rows.length >= 0.8 && peelOK / rows.length >= 0.7 && mean(rows.map((r) => r.closeT)) < 6.5, info,
+    summary: `retaliates ${dmgOK}/${rows.length}, peel-dash used ${peelOK}/${rows.length}, mean time stuck within 3u ${f(mean(rows.map((r) => r.closeT)), 1)}s of 8s` };
+}
+
+/** 9. Melee bot vs a stationary shooter in the open: it must close the gap (dash/CC used) rather than sit outside range. */
+async function meleeClosesGap(page, { seeds }) {
+  await combatLib(page);
+  const rows = [];
+  for (const def of MELEE) for (let s = 1; s <= seeds; s++) {
+    const r = await page.evaluate(async ([def, s]) => {
+      const G = await T.start({ blue: [{ def: 'vanguard', player: true }], red: [{ def }], diff: 2, auto: false }, s);
+      const p = G.player, bot = T.hero(G, def);
+      T.lvl(p, 6); T.lvl(bot, 6);
+      T.place(p, 0, 0); T.place(bot, 9, 0);
+      T.hpOf(p, 0.5);   // wounded shooter: a fight the melee bot should take
+      let t2 = null, used = 0, lastCd = [0, 0, 0, 0], minD = 99;
+      T.run(6, (G) => {
+        p.in.mx = p.in.mz = 0; p.in.atk = false; p.hp = Math.min(p.hp, p.maxhp * 0.5); p.hp = Math.max(p.hp, p.maxhp * 0.3);
+        const d = Math.hypot(bot.x - p.x, bot.z - p.z); if (d < minD) minD = d; if (t2 === null && d < bot.range + 0.8) t2 = G.t;
+        for (let i = 0; i < 4; i++) { if (bot.cd[i] > lastCd[i] + 0.5) used++; lastCd[i] = bot.cd[i]; }
+        bot.hp = Math.max(bot.hp, bot.maxhp * 0.8);
+      });
+      return { def, s, t2, used, minD };
+    }, [def, s]);
+    rows.push(r);
+  }
+  const info = rows.map((r) => `${r.def}#${r.s}: closedAt=${r.t2 === null ? 'never' : f(r.t2, 1) + 's'} skillsUsed=${r.used} minDist=${f(r.minD, 1)}`);
+  const closed = rows.filter((r) => r.t2 !== null && r.t2 < 4.5).length, used = rows.filter((r) => r.used >= 1).length;
+  return { pass: closed / rows.length >= 0.75 && used / rows.length >= 0.75, info, summary: `closed to melee range <4.5s in ${closed}/${rows.length}, used a dash/CC skill in ${used}/${rows.length}` };
+}
+
+/** 10. Trade only when favourable: wounded bot vs healthy foe must not walk in; healthy bot vs nearly-dead foe must. */
+async function tradeOnlyWhenFavorable(page, { seeds }) {
+  await combatLib(page);
+  const rows = [];
+  for (const def of MELEE) for (const fav of [true, false]) for (let s = 1; s <= seeds; s++) {
+    const r = await page.evaluate(async ([def, fav, s]) => {
+      const G = await T.start({ blue: [{ def: 'vanguard', player: true }], red: [{ def }], diff: 2, auto: false }, s);
+      const p = G.player, bot = T.hero(G, def);
+      T.lvl(p, 6); T.lvl(bot, 6);
+      T.place(p, 0, 0); T.place(bot, 10, 0);
+      let closest = 99, ticks = 0, killed = false;
+      T.run(5, (G) => {
+        p.in.mx = p.in.mz = 0; p.in.atk = false;
+        if (fav) { bot.hp = bot.maxhp * 0.95; p.hp = Math.min(p.hp, p.maxhp * 0.22); } else { bot.hp = Math.min(bot.hp, bot.maxhp * 0.42); p.hp = p.maxhp; p.mp = p.maxmp; }
+        if (bot.bot.state !== 'lane') bot.bot.state = 'lane';
+        const d = Math.hypot(bot.x - p.x, bot.z - p.z); if (d < closest) closest = d; ticks++; if (p.dead) killed = true;
+      });
+      return { def, fav, s, closest, killed };
+    }, [def, fav, s]);
+    rows.push(r);
+  }
+  const go = rows.filter((r) => r.fav), no = rows.filter((r) => !r.fav);
+  const goOK = go.filter((r) => r.closest < 4 || r.killed).length, noOK = no.filter((r) => r.closest > 4.5).length;
+  const info = rows.map((r) => `${r.def}#${r.s} ${r.fav ? 'favourable' : 'unfavourable'}: closest=${f(r.closest, 1)}${r.killed ? " killed" : ""}`);
+  return { pass: goOK / go.length >= 0.75 && noOK / no.length >= 0.75, info, summary: `favourable: engaged ${goOK}/${go.length} (need >=75%); unfavourable: held off ${noOK}/${no.length} (need >=75%)` };
+}
+// ==== end combat scenarios ====
+
 const SCENARIOS = [
   { name: 'no-standing-still', fn: noStandingStill },
   { name: 'no-oscillation', fn: noOscillation },
@@ -331,6 +427,9 @@ const SCENARIOS = [
   { name: 'lethal-evade', fn: lethalEvade },
   { name: 'no-chase-past-wave', fn: noChasePastWave },
   { name: 'lane-state-sanity', fn: laneStateSanity },
+  { name: 'ranged-kites-melee', fn: rangedKitesMelee },
+  { name: 'melee-closes-gap', fn: meleeClosesGap },
+  { name: 'trade-only-when-favorable', fn: tradeOnlyWhenFavorable },
 ];
 
 // ==== survival scenarios ====
