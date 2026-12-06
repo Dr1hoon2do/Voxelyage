@@ -62,6 +62,8 @@ export class HudPresenter {
     } else this.hud.setCrewBar(0, false, false, false, false);
     this.hud.setVitals(p.health / CONFIG.vitals.maxHealth, p.stamina / CONFIG.vitals.maxStamina, p.breath, p.exhausted, p.headUnder);
     this.hud.setNeeds(p.hunger, p.thirst);
+    const regen = p.hunger > 0.3 && p.thirst > 0.3 && p.stamina > 10 && p.health < CONFIG.vitals.maxHealth ? (p.hunger > 0.8 ? 2 : 1) : 0; // 시스템의 회복 조건과 같다 (vitals)
+    this.hud.setEffects(p.saltStage, p.exhausted, regen, p.wetT > 0 ? (p.inWater ? 2 : 1) : 0);
     this.hud.setJumpMode(!!mounted || !!p.rope || !!p.oar);
     const inv = sim.inventoryOf(p);
     this.hud.setLoad(inv.overloadTier());

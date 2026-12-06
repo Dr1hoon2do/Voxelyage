@@ -33,19 +33,49 @@ const HEART = fromRows(
   ],
   { X: OUT, R: 0xd8404a, W: 0xff9aa0, D: 0x9a2a34 },
 );
-const BOLT = fromRows(
+const BOLT_ROWS = [
+  '....XXXXX..',
+  '...XYYYYX..',
+  '..XYYYYX...',
+  '.XYYYYYYX..',
+  '.XXXXYYYX..',
+  '....XYYX...',
+  '...XYYX....',
+  '...XYX.....',
+  '...XX......',
+];
+const BOLT = fromRows(BOLT_ROWS, { X: OUT, Y: 0xb8e44a });
+/** 기력 고갈: 빨간 번개 */
+const BOLT_SPENT = fromRows(BOLT_ROWS, { X: OUT, Y: 0xd8604a });
+/** 젖음: 물방울 */
+const DROP = fromRows(
   [
-    '....XXXXX..',
-    '...XYYYYX..',
-    '..XYYYYX...',
-    '.XYYYYYYX..',
-    '.XXXXYYYX..',
-    '....XYYX...',
-    '...XYYX....',
-    '...XYX.....',
-    '...XX......',
+    '.....XX.....',
+    '....XCCX....',
+    '...XCCCCX...',
+    '..XCWCCCCX..',
+    '.XCWCCCCCCX.',
+    '.XCCCCCCCCX.',
+    '.XCCCCCCDDX.',
+    '..XCCCCDDX..',
+    '...XXXXXX...',
   ],
-  { X: OUT, Y: 0xb8e44a },
+  { X: OUT, C: 0x4fb4e8, W: 0xc8f0ff, D: 0x2a78b8 },
+);
+/** 바닷물 갈증: 소금 알갱이 */
+const SALT = fromRows(
+  [
+    '..XXXXXXXX..',
+    '.XWWWWWWWWX.',
+    'XWWSWWWSWWWX',
+    'XWWWWWWWWWDX',
+    'XWSWWWWWSWDX',
+    'XWWWWWWWWWDX',
+    '.XWWWSWWWDX.',
+    '..XDDDDDDX..',
+    '...XXXXXX...',
+  ],
+  { X: OUT, W: 0xf0f2f8, S: 0xa8c8e8, D: 0xaab2c6 },
 );
 /** 수분: 물이 담긴 컵 */
 const CUP = fromRows(
@@ -264,7 +294,7 @@ export function installPixelTheme(): void {
   style.textContent =
     face('Galmuri11', '400', GALMURI11) +
     face('Galmuri11', '700', GALMURI11_BOLD) +
-    `:root { --ic-hp: url(${url(HEART)}); --ic-st: url(${url(BOLT)}); --ic-hg: url(${url(CUTLERY)}); --ic-th: url(${url(CUP)}); --ic-wt: url(${url(itemIcon(Item.Backpack))}); --ic-br: url(${url(BUBBLE)}); }` +
+    `:root { --ic-hp: url(${url(HEART)}); --ic-st: url(${url(BOLT)}); --ic-hg: url(${url(CUTLERY)}); --ic-th: url(${url(CUP)}); --ic-wt: url(${url(itemIcon(Item.Backpack))}); --ic-sa: url(${url(SALT)}); --ic-ex: url(${url(BOLT_SPENT)}); --ic-rg: url(${url(HEART)}); --ic-we: url(${url(DROP)}); --ic-br: url(${url(BUBBLE)}); }` +
     CSS;
   document.head.appendChild(style);
 }

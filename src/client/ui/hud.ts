@@ -36,7 +36,7 @@ export class Hud {
   };
   readonly crewWheel: CrewWheel;
   private crew: CrewWheelState | null = null;
-  private readonly needRows: Record<'hg' | 'th' | 'wt', { row: HTMLElement; level: number }> = { hg: this.needRow('hg', '배고픔'), th: this.needRow('th', '갈증'), wt: this.needRow('wt', '무거운 짐') };
+  private readonly needRows: Record<'hg' | 'th' | 'wt' | 'sa' | 'ex' | 'rg' | 'we', { row: HTMLElement; level: number }> = { hg: this.needRow('hg', '배고픔'), th: this.needRow('th', '갈증'), wt: this.needRow('wt', '무거운 짐'), sa: this.needRow('sa', '바닷물 갈증'), ex: this.needRow('ex', '기력 고갈'), rg: this.needRow('rg', '체력 재생'), we: this.needRow('we', '젖음') };
   private pickText = '';
   private mineShown = -1;
 
@@ -113,7 +113,7 @@ export class Hud {
     this.showNeed(this.needRows.th, needLevel(thirst, CONFIG.survival.lowBelow));
   }
 
-  private needRow(kind: 'hg' | 'th' | 'wt', title: string): { row: HTMLElement; level: number } {
+  private needRow(kind: 'hg' | 'th' | 'wt' | 'sa' | 'ex' | 'rg' | 'we', title: string): { row: HTMLElement; level: number } {
     const row = document.createElement('div');
     row.className = `need ${kind}`;
     row.dataset.kind = kind;
@@ -157,6 +157,14 @@ export class Hud {
   /** 짐 단계 (0 편함, 1~3 무거움): 편하면 아이콘을 숨기고, 무거울수록 막대 칸이 찬다 */
   setLoad(tier: number): void {
     this.showNeed(this.needRows.wt, tier === 0 ? 0 : tier + 1);
+  }
+
+  /** 규칙은 있는데 보이지 않던 상태들: 바닷물 갈증(1~5단계), 기력 고갈, 체력 재생(1~2), 젖음(1~2). 0 이면 숨긴다 */
+  setEffects(saltStage: number, exhausted: boolean, regen: number, wet: number): void {
+    this.showNeed(this.needRows.sa, Math.min(4, saltStage));
+    this.showNeed(this.needRows.ex, exhausted ? 4 : 0);
+    this.showNeed(this.needRows.rg, regen);
+    this.showNeed(this.needRows.we, wet);
   }
 
   toast(text: string, kind = ''): void {

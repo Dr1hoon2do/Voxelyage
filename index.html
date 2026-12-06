@@ -154,11 +154,14 @@
       .need { display: none; align-items: stretch; }
       .need.show { display: flex; }
       .need .sq { width: 34px; height: 34px; background: color-mix(in srgb, var(--panel) 60%, transparent); border: 2px solid var(--line); border-right: 0; box-sizing: border-box; background-position: center; background-repeat: no-repeat; background-size: 22px 22px; image-rendering: pixelated; }
-      .need.hg .sq { background-image: var(--ic-hg); } .need.th .sq { background-image: var(--ic-th); } .need.wt .sq { background-image: var(--ic-wt); }
+      .need.hg .sq { background-image: var(--ic-hg); } .need.th .sq { background-image: var(--ic-th); } .need.wt .sq { background-image: var(--ic-wt); } .need.sa .sq { background-image: var(--ic-sa); } .need.ex .sq { background-image: var(--ic-ex); } .need.rg .sq { background-image: var(--ic-rg); } .need.we .sq { background-image: var(--ic-we); }
       .need .pips { display: flex; flex-direction: column-reverse; width: 8px; height: 34px; border: 2px solid var(--line); box-sizing: border-box; background: rgba(0,0,0,.35); }
       .need .pips i { flex: 1; min-height: 0; border-top: 1px solid rgba(0,0,0,.55); }
       .need .pips i:last-child { border-top: 0; }
       .need.l1 .pips i.f { background: #e6c441; } .need.l2 .pips i.f { background: #e0962e; } .need.l3 .pips i.f { background: #d8603a; } .need.l4 .pips i.f { background: #d8404a; }
+      /* 좋은 상태(체력 재생)와 중립 상태(젖음)는 초록·파랑 */
+      .need.rg.l1 .pips i.f { background: #7ac04a; } .need.rg.l2 .pips i.f { background: #4cd964; }
+      .need.we.l1 .pips i.f, .need.we.l2 .pips i.f { background: #4fb4e8; }
       .need.l4 .sq { animation: needblink 1s steps(2) infinite; }
       @keyframes needblink { 50% { border-color: #d8404a; } }
       /* 선원 지시 도넛 */
