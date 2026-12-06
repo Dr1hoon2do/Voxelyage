@@ -60,8 +60,8 @@
       #cross::before, #cross::after { content: ''; position: absolute; background: rgba(255,255,255,.85); mix-blend-mode: difference; }
       #cross::before { left: -7px; top: -1px; width: 14px; height: 2px; }
       #cross::after { left: -1px; top: -7px; width: 2px; height: 14px; }
-      #mine { position: absolute; left: 50%; top: 50%; margin: 20px 0 0 -22px; pointer-events: none; width: 44px; height: 3px; background: rgba(255,255,255,.18); overflow: hidden; }
-      #mp { position: absolute; inset: 0; background: var(--accent); transform-origin: left; transform: scaleX(0); }
+      #mine { position: absolute; left: 50%; top: 50%; margin: 20px 0 0 -26px; pointer-events: none; width: 52px; height: 7px; background: rgba(255,255,255,.18); box-shadow: 0 0 0 2px rgba(0,0,0,.55); overflow: hidden; }
+      #mp { position: absolute; inset: 0; background: var(--gold, var(--accent)); transform-origin: left; transform: scaleX(0); }
       #wgt { color: var(--mist); }
       /* 메시지 창: 왼쪽 가운데, 바탕은 투명하고 글자가 있는 줄만 검정 바탕에 흰 글씨 */
       #toasts { position: absolute; left: max(12px, env(safe-area-inset-left, 0px)); top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; align-items: flex-start; gap: 3px; width: min(380px, 42vw); background: transparent; pointer-events: none; }
@@ -183,7 +183,7 @@
       @media (max-width: 760px) { body.touch #acts { bottom: 100px; } }
       /* 터치 방식: 휘두르기·상호작용 버튼은 없고 점프와 달리기만 남는다. 화면을 누른 곳을 조준한다 */
       body.touch.scheme-touch #bMine, body.touch.scheme-touch #bPlace, body.touch.scheme-touch #cross { display: none; }
-      body.scheme-touch #mine { width: 52px; height: 7px; margin: -46px 0 0 -26px; visibility: hidden; box-shadow: 0 0 0 2px rgba(0,0,0,.55); }
+      body.scheme-touch #mine { margin: -46px 0 0 -26px; visibility: hidden; }
       body.touch.scheme-touch #acts { grid-template-columns: 60px 68px; }
       body.touch.scheme-touch #bJump { grid-column: 2; grid-row: 1; width: 68px; height: 68px; }
       body.touch.scheme-touch #bSprint { grid-column: 1; grid-row: 1; }
