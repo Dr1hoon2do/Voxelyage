@@ -1221,6 +1221,12 @@ function botSense(h, foe, fd, hpP) {
     S.inFoeRange = fd < foe.range + 0.8;
     S.odds = engageOdds(h, foe);
     S.foeReady = 0; for (let i = 0; i < 4; i++) if (foe.rank[i] > 0 && foe.cd[i] <= 0.5 && foe.mp >= skMana(foe, i)) S.foeReady++;   // 적의 사용 가능한 스킬 수 (상대 쿨타임 추적)
+    if (B.pReady !== undefined && S.foeReady < B.pReady) B.foeCastT = G.t;                                                       // 적이 스킬을 방금 썼다 → 그 직후가 파고들 틈
+    B.pReady = S.foeReady;
+    S.foeWindow = G.t - (B.foeCastT || -99) < 2.5 && S.foeReady <= 1;
+    // 치명 피해 예측: 적의 3초 평타 + 보유 스킬 폭딜 추정이 내 체력(보호막 포함)의 1/1.2 이상이면 사거리에 들기 전부터 간격을 벌린다
+    S.burst = heroDps(foe, h) * 3 + S.foeReady * (45 + foe.level * 14);
+    S.lethal = h.hp + h.shield <= S.burst * 1.2;
   }
   // 주변 위협 평가: 지점 (x,z)에서 3초간 적 미니언·포탑에게 받을 예상 피해
   S.danger = (x, z) => {
@@ -1239,10 +1245,20 @@ const botMoveTree = Sel(
   // 1. 원거리: 적이 너무 붙으면 카이팅
   Seq(Cond((s) => s.has && !s.melee && !s.underTower && s.fd < Math.min(4.2, s.h.range * 0.66)),
     Act((s) => { s.tx = s.h.x - (s.foe.x - s.h.x) / s.fd * 5; s.tz = s.h.z - (s.foe.z - s.h.z) / s.fd * 5; })),
+  // 1.5 선제 회피 (의지): 치명 피해가 예상되면 사거리에 들어가기 전부터 간격을 벌린다 (체력 30%에 도망가는 게 아님)
+  Mode('evade',
+    (s) => s.has && s.lethal && s.fd < s.foe.range + 3.5 && !s.LH.kill && !s.h.hold && !s.h.drain && !(s.fp < 0.25),
+    (s) => s.has && s.lethal && s.fd < s.foe.range + 5,
+    1.0, 0.6,
+    (s) => { s.tx = s.h.x - s.dir * 4; s.tz = s.B.lane * 0.4; if (s.fd < s.foe.range + 1.5) s.esc = true; }),
+  // 1.6 스트레이핑 (원거리): 평타 후딜 중엔 적 진행 방향과 수직으로 움직여 투사체·평타를 흘린다
+  Seq(Cond((s) => s.has && !s.melee && !s.underTower && s.fd < s.h.range + 0.5 && s.fd > Math.min(4.2, s.h.range * 0.66) && s.h.atkCd > 0 && s.danger(s.h.x, s.h.z) < s.hpAbs * 0.2),
+    Act((s) => { const B = s.B; if (G.t >= (B.strT || 0)) { B.strT = G.t + rnd(0.7, 1.4); B.strS = Math.random() < 0.5 ? 1 : -1; } if (Math.abs(s.h.z) > 6) B.strS = s.h.z > 0 ? -1 : 1;
+      const px = -(s.foe.z - s.h.z) / s.fd, pz = (s.foe.x - s.h.x) / s.fd; s.tx = s.h.x + px * B.strS * 3; s.tz = s.h.z + pz * B.strS * 3; })),
   // 2. 교전 (의지): 근접은 CC/돌진이 준비되고 승산이 있을 때, 원거리는 공격성/체력 우위일 때
   Mode('engage',
-    (s) => s.has && s.foeSafe && s.danger(s.foe.x, s.foe.z) < s.hpAbs * (s.melee ? 0.25 : 0.35) && (s.melee
-      ? s.fd < 10 && s.hpP > 0.55 && (s.ready || s.fp < 0.5) && (s.odds > 0.9 + 0.12 * Math.max(0, s.foeReady - 1) - (s.foeReady === 0 ? 0.3 : 0) || s.fp < 0.35)
+    (s) => s.has && s.foeSafe && s.danger(s.foe.x, s.foe.z) < s.hpAbs * (s.melee ? 0.25 : 0.35) * (s.h.level <= 4 ? 0.6 : 1) && (s.melee
+      ? s.fd < 10 && s.hpP > 0.55 && (s.ready || s.fp < 0.5) && (s.odds > 0.9 + 0.12 * Math.max(0, s.foeReady - 1) - (s.foeReady === 0 ? 0.3 : 0) - (s.foeWindow ? 0.25 : 0) || s.fp < 0.35)
       : s.fd < 15 && s.hpP > 0.5 && (s.fp < 0.55 || (s.B.aggr && s.hpP >= s.fp - 0.1))),
     (s) => s.has && s.foeSafe && s.fd < 16 && s.hpP > 0.35 && s.danger(s.foe.x, s.foe.z) < s.hpAbs * 0.45 && s.dangerHere < s.hpAbs * 0.45 && (s.melee ? s.odds > 0.7 || s.h.hold || s.h.drain : s.fp < 0.6 || s.hpP >= s.fp - 0.25),
     1.8, 1.2,
@@ -1273,7 +1289,7 @@ const botMoveTree = Sel(
 const botAttackTree = Sel(
   // 적 영웅 견제 (막타 가능하면 막타 우선)
   Seq(Cond((s) => s.has && s.fd - s.foe.r * 0.6 <= s.h.range && !towerThreat(s.h.x, s.h.z, s.h.team, 0.3)
-      && (s.fp < s.hpP + 0.25 || s.B.hr || s.B.mode === 'engage') && !(s.LH.kill && s.fp > 0.3 && !(s.foe.atkCd > 0.3))),
+      && (s.fp < s.hpP + 0.25 || s.B.hr || s.B.mode === 'engage') && !(s.LH.kill && s.fp > 0.3 && !(s.foe.atkCd > 0.3 || dist(s.foe, s.LH.kill) < s.foe.range + 1))),   // 적이 막타를 먹으러 접근하면 미니언 대신 적을 견제
     Act((s) => { s.h.in.atk = true; s.h.in.prefer = s.foe; })),
   Seq(Cond((s) => s.LH.kill), Act((s) => { s.h.in.atk = true; s.h.in.prefer = s.LH.kill; })),
   // 근접은 막타 대기가 불가능 → 웨이브 정리 / 원거리는 라인을 밀 때나 아군이 없을 때만
@@ -1354,6 +1370,7 @@ function botUpdate(h, dt) {
   if (!B.cd) B.cd = {};
   const S = botSense(h, foe, fd, hpP), { LH } = S;
   botMoveTree(S);
+  if (S.esc && foe && h.def.esc) h.def.esc(h, foe, dir);
   if (B.mode !== S.ran) B.mode = null;       // 이번 틱에 실행되지 않은 모드는 해제
   let tx = S.tx, tz = S.tz;
   // 타워 접근 제한 (모든 모드 공통 안전 필터)
@@ -1364,7 +1381,7 @@ function botUpdate(h, dt) {
   if (underTower && allyMinionsNear(h.team, underTower, underTower.range + 1) < (pushing ? 1 : 2)) { tx = h.x - dir * 4; }
   // 스킬
   if (S.has && B.think <= 0) {
-    B.think = D.react;
+    B.think = D.react + rnd(0.1, 0.3);   // 사람 같은 반응 지연
     const { fp } = S, roll = Math.random() < D.skillProb;
     const lead = fd / 26 * D.lead, px = foe.x + (foe.vx || 0) * lead, pz = foe.z + (foe.vz || 0) * lead;
     const ang = Math.atan2(px - h.x, pz - h.z) + rnd(-D.aimErr, D.aimErr);
