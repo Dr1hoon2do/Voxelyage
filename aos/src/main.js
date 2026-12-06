@@ -1175,22 +1175,40 @@ function botBuy(h) {
     if (h.gold >= c) { h.gold -= c; h.items[key] = (h.items[key] || 0) + 1; h.bot.buyIdx++; recalc(h); } else break;
   }
 }
-/* ---- 행동 트리 (Behavior Tree) ----
-   Sel: 앞에서부터 처음 성공하는 자식 실행 / Seq: 모두 성공해야 성공 / Cond·Act: 잎 노드
-   Mode: '의지(commitment)'가 있는 행동. 한 번 진입하면 최소 유지시간 동안은 조건 변화에 흔들리지 않고(히스테리시스),
-         이후에도 진입 조건보다 느슨한 유지 조건이 참인 동안만 지속 → 앞으로 나왔다 뒤로 빠지는 왕복 방지 */
-const Sel = (...c) => (s) => { for (const f of c) if (f(s)) return true; return false; };
-const Seq = (...c) => (s) => { for (const f of c) if (!f(s)) return false; return true; };
-const Cond = (fn) => (s) => !!fn(s);
-const Act = (fn) => (s) => { fn(s); return true; };
+/* ================= 행동 트리 (Behavior Tree) 코어 =================
+   노드는 (s) => 상태 함수. s = 블랙보드(botSense가 매 틱 만든다). 상태: OK(성공) / FAIL(실패) / RUN(진행 중)
+   Sel(a,b,..)   : 앞에서부터 FAIL이 아닌 첫 자식의 상태를 돌려준다 (우선순위 선택)
+   Seq(a,b,..)   : 모두 OK여야 OK. 중간에 FAIL/RUN이면 그 상태에서 멈춘다
+   Par(a,b,..)   : 모든 자식을 실행(채널 병행: 이동/공격/스킬). 하나라도 FAIL이 아니면 OK(RUN이 있으면 RUN)
+   Cond(fn)      : fn(s)가 참이면 OK 아니면 FAIL          Act(fn): fn(s) 실행 후 항상 OK
+   Run(fn)       : fn(s)가 직접 OK/FAIL/RUN을 돌려준다   Not(n) / Succeed(n): 결과 반전 / 항상 OK
+   Cooldown(key,sec,n): n이 FAIL이 아닐 때 sec초 동안 재실행 막음
+   Delay(key,lo,hi,n) : 사람 같은 반응 지연. 조건이 처음 도달한 뒤 lo~hi초 후에야 n 실행(그동안 RUN)
+   Mode(name,enter,keep,minT,cool,act): '의지' 행동. 진입하면 minT 동안은 흔들리지 않고, 이후엔 keep 조건이 참인 동안만 RUN 유지 */
+const OK = 1, FAIL = 0, RUN = 2;
+const Sel = (...c) => (s) => { for (const f of c) { const r = f(s); if (r !== FAIL) return r; } return FAIL; };
+const Seq = (...c) => (s) => { for (const f of c) { const r = f(s); if (r !== OK) return r; } return OK; };
+const Par = (...c) => (s) => { let any = FAIL; for (const f of c) { const r = f(s); if (r === RUN) any = RUN; else if (r === OK && any === FAIL) any = OK; } return any; };
+const Cond = (fn) => (s) => (fn(s) ? OK : FAIL);
+const Act = (fn) => (s) => { fn(s); return OK; };
+const Run = (fn) => (s) => fn(s);
+const Not = (n) => (s) => { const r = n(s); return r === OK ? FAIL : r === FAIL ? OK : r; };
+const Succeed = (n) => (s) => { n(s); return OK; };
+const Cooldown = (key, sec, n) => (s) => { const B = s.B; if ((B.cdn[key] || 0) > G.t) return FAIL; const r = n(s); if (r !== FAIL) B.cdn[key] = G.t + sec; return r; };
+const Delay = (key, lo, hi, n) => (s) => {
+  const B = s.B, d = B.dly[key]; s.seen[key] = 1;
+  if (!d) { B.dly[key] = { at: G.t + rnd(lo, hi) }; return RUN; }
+  if (G.t < d.at) return RUN;
+  return n(s);
+};
 const Mode = (name, enter, keep, minT, cool, act) => (s) => {
   const B = s.B;
   if (B.mode === name) {
-    if ((G.t - B.modeT < minT && !s.abort) || keep(s)) { s.ran = name; act(s); return true; }
-    B.mode = null; B.cd[name] = G.t + cool; return false;
+    if ((G.t - B.modeT < minT && !s.abort) || keep(s)) { s.ran = name; act(s); return RUN; }
+    B.mode = null; B.cd[name] = G.t + cool; return FAIL;
   }
-  if ((B.cd[name] || 0) <= G.t && enter(s)) { B.mode = name; B.modeT = G.t; s.ran = name; act(s); return true; }
-  return false;
+  if ((B.cd[name] || 0) <= G.t && enter(s)) { B.mode = name; B.modeT = G.t; s.ran = name; act(s); return RUN; }
+  return FAIL;
 };
 function botSense(h, foe, fd, hpP) {
   const B = h.bot, D = DIFF[G.diff], dir = teamDir(h.team), melee = !!h.def.melee;
@@ -1209,7 +1227,7 @@ function botSense(h, foe, fd, hpP) {
     if (d < mind) { mind = d; anyEnemyMin = u; }
   }
   if (G.t >= (B.hrT || 0)) { B.hrT = G.t + 1; B.hr = Math.random() < D.harass * 0.9 + 0.1; }   // 견제 의지: 매 프레임이 아니라 1초 단위로 갱신
-  const S = { h, B, D, dir, foe, fd, hpP, melee, has, front, stand, enemyMin, anyEnemyMin, enN, alN, tx: stand, tz: B.lane * 0.4, ran: null, abort: false };
+  const S = { h, B, D, dir, foe, fd, hpP, melee, has, front, stand, enemyMin, anyEnemyMin, enN, alN, tx: stand, tz: B.lane * 0.4, ran: null, abort: false, seen: {} };
   S.underTower = towerThreat(h.x, h.z, h.team, 0.5);
   S.LH = botLastHit(h);
   S.pushStance = hpP > 0.45 && (!has || fd > 20 || !!foe.recall);
@@ -1376,6 +1394,7 @@ function botUpdate(h, dt) {
 
   // ---- lane 상태: 행동 트리 ----
   if (!B.cd) B.cd = {};
+  if (!B.cdn) { B.cdn = {}; B.dly = {}; }
   const S = botSense(h, foe, fd, hpP), { LH } = S;
   botMoveTree(S);
   if (S.esc && foe && h.def.esc) h.def.esc(h, foe, dir);
