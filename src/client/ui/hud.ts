@@ -5,18 +5,15 @@ import { needLevel } from '../../shared/systems/needLevel';
 import { CrewWheel, type CrewKind, type CrewWheelState } from './crewWheel';
 
 const $ = (id: string) => document.getElementById(id) as HTMLElement;
-const COMPASS = ['북', '북동', '동', '남동', '남', '남서', '서', '북서'];
 
 export class Hud {
   private readonly el = {
-    clk: $('clk'),
     hp: $('hpBar'),
     st: $('stBar'),
     stWrap: $('stWrap'),
     br: $('brBar'),
     brWrap: $('brWrap'),
     hurt: $('hurt'),
-    hdg: $('hdg'),
     pos: $('pos'),
     shipPanel: $('shipPanel'),
     thv: $('thv'),
@@ -28,7 +25,6 @@ export class Hud {
     toasts: $('toasts'),
     uw: $('uw'),
     bJump: $('bJump'),
-    wgt: $('wgt'),
     hotbar: $('hotbar'),
     hotOff: $('hotOff'),
     bottomHud: $('bottomHud'),
@@ -40,7 +36,7 @@ export class Hud {
   };
   readonly crewWheel: CrewWheel;
   private crew: CrewWheelState | null = null;
-  private readonly needRows: Record<'hg' | 'th', { row: HTMLElement; level: number }> = { hg: this.needRow('hg', '배고픔'), th: this.needRow('th', '갈증') };
+  private readonly needRows: Record<'hg' | 'th' | 'wt', { row: HTMLElement; level: number }> = { hg: this.needRow('hg', '배고픔'), th: this.needRow('th', '갈증'), wt: this.needRow('wt', '무거운 짐') };
   private pickText = '';
   private mineShown = -1;
 
@@ -105,7 +101,7 @@ export class Hud {
   /** 체력·기력·숨 막대 (모두 0~1). 숨은 물속에서만 보인다 */
   setVitals(hp: number, stamina: number, breath: number, tired: boolean, underwater: boolean): void {
     this.el.hp.style.transform = `scaleX(${Math.max(0, Math.min(1, hp))})`;
-    this.el.st.style.transform = `scaleX(${Math.max(0, Math.min(1, stamina))})`;
+    this.el.st.style.transform = `scaleY(${Math.max(0, Math.min(1, stamina))})`;
     this.el.stWrap.classList.toggle('tired', tired);
     this.el.brWrap.hidden = !(underwater || breath < 0.999);
     this.el.br.style.transform = `scaleX(${Math.max(0, Math.min(1, breath))})`;
@@ -117,9 +113,10 @@ export class Hud {
     this.showNeed(this.needRows.th, needLevel(thirst, CONFIG.survival.lowBelow));
   }
 
-  private needRow(kind: 'hg' | 'th', title: string): { row: HTMLElement; level: number } {
+  private needRow(kind: 'hg' | 'th' | 'wt', title: string): { row: HTMLElement; level: number } {
     const row = document.createElement('div');
     row.className = `need ${kind}`;
+    row.dataset.kind = kind;
     row.title = title;
     row.innerHTML = '<div class="sq"></div><div class="pips"><i></i><i></i><i></i><i></i></div>';
     this.el.needs.append(row);
@@ -129,7 +126,7 @@ export class Hud {
   private showNeed(n: { row: HTMLElement; level: number }, level: number): void {
     if (n.level === level) return;
     n.level = level;
-    n.row.className = `need ${n.row.classList.contains('hg') ? 'hg' : 'th'}${level ? ` show l${level}` : ''}`;
+    n.row.className = `need ${n.row.dataset.kind}${level ? ` show l${level}` : ''}`;
     [...n.row.querySelectorAll('.pips i')].forEach((el, i) => el.classList.toggle('f', i < level));
   }
 
@@ -157,13 +154,9 @@ export class Hud {
     this.el.hurt.style.opacity = v <= 0.01 ? '0' : String(Math.min(1, v));
   }
 
-  setClock(text: string): void {
-    if (this.el.clk.textContent !== text) this.el.clk.textContent = text;
-  }
-
-  setWeight(text: string, heavy: boolean): void {
-    this.el.wgt.textContent = text;
-    this.el.wgt.style.color = heavy ? 'var(--bad)' : '';
+  /** 짐 단계 (0 편함, 1~3 무거움): 편하면 아이콘을 숨기고, 무거울수록 막대 칸이 찬다 */
+  setLoad(tier: number): void {
+    this.showNeed(this.needRows.wt, tier === 0 ? 0 : tier + 1);
   }
 
   toast(text: string, kind = ''): void {
@@ -173,17 +166,6 @@ export class Hud {
     this.el.toasts.appendChild(t);
     while (this.el.toasts.children.length > (kind === 'chat' ? 6 : 3)) this.el.toasts.firstElementChild?.remove();
     setTimeout(() => t.remove(), kind === 'chat' ? 12100 : 4100);
-  }
-
-  setCoordsVisible(on: boolean): void {
-    this.el.pos.hidden = !on;
-  }
-
-  setStatus(_knots: number, yaw: number, x: number, y: number, z: number): void {
-    // 북 = -z. yaw 가 늘면 왼쪽으로 도니까 나침반 각도(시계 방향)는 -yaw
-    const deg = (((-yaw * 180) / Math.PI) % 360 + 360) % 360;
-    this.el.hdg.textContent = `${COMPASS[Math.round(deg / 45) % 8]} ${Math.round(deg)}°`;
-    this.el.pos.textContent = `x ${x.toFixed(0)}  y ${y.toFixed(0)}  z ${z.toFixed(0)}`;
   }
 
   /** 돛 폄(0~1)·돛 각도(rad, + = 우현)·방향타(-1~1)와, 지금 돛 각도의 바람 효율 */

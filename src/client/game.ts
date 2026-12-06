@@ -200,7 +200,7 @@ export class Game implements InputHost {
     enableDragScroll($('setBody'), 'y');
     enableDragScroll($('screen'), 'y'); // 불러오기, 거래, 설명 같은 긴 카드 화면도 마우스로 끌어 넘긴다
     buildSettingsUi($('setBody'), this.settings, this.touchMode);
-    for (const key of ['autoSwing', 'renderScale', 'showCoords', 'joystickMode']) this.applySetting(key, this.settings.get(key));
+    for (const key of ['autoSwing', 'renderScale', 'joystickMode']) this.applySetting(key, this.settings.get(key));
     this.settings.onChange((k, v) => this.applySetting(k, v));
   }
 
@@ -222,9 +222,6 @@ export class Game implements InputHost {
         break;
       case 'renderScale':
         this.gl.setRenderScale(Number(value));
-        break;
-      case 'showCoords':
-        this.hud.setCoordsVisible(!!value);
         break;
       case 'physicsView':
         this.physView?.setEnabled(!!value);

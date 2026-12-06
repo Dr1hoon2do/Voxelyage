@@ -36,7 +36,6 @@ export const SETTING_DEFS: SettingDef[] = [
 
   { key: 'viewDistance', section: '비디오', label: '시야 거리', hint: '먼 섬은 단순한 모양으로 그린다. 멀수록 항해에는 좋지만 조금 느려진다', type: 'choice', default: '32', choices: [['24', '24청크 (약 380m)'], ['32', '32청크 (약 510m)'], ['48', '48청크 (약 770m)'], ['64', '64청크 (약 1km)'], ['96', '96청크 (약 1.5km)']] },
   { key: 'renderScale', section: '비디오', label: '해상도 배율', hint: '낮추면 화면이 거칠어지지만 빨라진다', type: 'range', default: 1, min: 0.5, max: 1.5, step: 0.05, format: (v) => `×${v.toFixed(2)}` },
-  { key: 'showCoords', section: '비디오', label: '좌표 표시', type: 'toggle', default: true },
 
 
   { key: 'physicsView', section: '개발', label: '물리 콜라이더 보기', type: 'toggle', default: false },

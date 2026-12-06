@@ -10,12 +10,10 @@ import { sailForce } from '../../shared/ships/sail';
 import { restTrim } from '../../shared/ships/sailRig';
 import type { PlayerState } from '../../shared/player';
 import type { Sim } from '../../shared/sim';
-import { WEATHER_NAME } from '../../shared/systems/weather';
 import type { Hud } from './hud';
 import { hotbarCells } from './hotbarUi';
 import { toolIconOpts } from './itemIconUi';
 
-const KNOTS = 1.944;
 const SAIL_TMP = new Float64Array(2);
 
 export class HudPresenter {
@@ -55,10 +53,7 @@ export class HudPresenter {
   update(now: number, sim: Sim, p: PlayerState, showHeel: boolean): void {
     if (now - this.t < 100) return;
     this.t = now;
-    const onShip = sim.getShip(p.mounted || p.groundShip);
     const mounted = p.mounted ? sim.getShip(p.mounted) : undefined;
-    const speed = onShip ? onShip.speed : Math.hypot(p.vx, p.vz);
-    this.hud.setStatus(speed * KNOTS, p.yaw, p.x, p.y, p.z);
     const cship = sim.crew.shipOf(p);
     const ncrew = cship ? sim.crew.crewOf(cship.id).length : 0;
     if (cship && ncrew) {
@@ -67,11 +62,9 @@ export class HudPresenter {
     } else this.hud.setCrewBar(0, false, false, false, false);
     this.hud.setVitals(p.health / CONFIG.vitals.maxHealth, p.stamina / CONFIG.vitals.maxStamina, p.breath, p.exhausted, p.headUnder);
     this.hud.setNeeds(p.hunger, p.thirst);
-    this.hud.setClock(`${sim.clock.label()} · ${WEATHER_NAME[sim.weather.kind()]}${p.saltStage > 0 ? ` · 바닷물 갈증 ${p.saltStage}단계` : ''}`);
     this.hud.setJumpMode(!!mounted || !!p.rope || !!p.oar);
     const inv = sim.inventoryOf(p);
-    const wgt = inv.effectiveWeight();
-    this.hud.setWeight(`짐 ${wgt.toFixed(1)} / ${inv.carryLimit()} kg · 속도 ${Math.round(inv.speedMul() * 100)}%`, inv.overloadTier() > 0);
+    this.hud.setLoad(inv.overloadTier());
     this.syncHotbar(sim, inv);
     const rigged = mounted ?? (p.rope ? sim.getShip(p.rope) : undefined);
     if (!rigged) {

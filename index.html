@@ -33,9 +33,7 @@
       #uw { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse at center, rgba(20,90,140,.35), rgba(5,40,80,.7)); opacity: 0; transition: opacity .15s; }
       #hud { position: absolute; inset: 0; pointer-events: none; }
       .panel { position: absolute; background: var(--panel); border: 1px solid var(--line); padding: 10px 12px; display: flex; flex-direction: column; gap: 4px; }
-      #tl { left: 12px; top: 12px; min-width: 150px; }
-      #tl small { color: var(--mist); font-size: 12px; }
-      #shipPanel { left: 12px; top: 112px; width: 190px; }
+      #shipPanel { left: 12px; top: 12px; width: 190px; }
       .row { display: flex; justify-content: space-between; gap: 10px; font-size: 12px; color: var(--mist); }
       .row b { color: var(--text); font: 500 12px ui-monospace, monospace; }
       .bar { height: 6px; background: #12303f; position: relative; overflow: hidden; }
@@ -46,7 +44,8 @@
       #hotMain { display: flex; flex-direction: column; gap: 4px; }
       #vitals { display: flex; flex-direction: column; gap: 4px; pointer-events: none; }
       #hotbar, #hotOff { display: flex; gap: 3px; pointer-events: auto; touch-action: none; }
-      .vrow { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+      #stWrap { width: 12px; height: 44px; flex: none; }
+      #stWrap i { transform-origin: bottom !important; }
       .vbar { height: 12px; background: #0e1a22; position: relative; overflow: hidden; border: 1px solid rgba(0,0,0,.6); }
       .vbar i { position: absolute; inset: 0; transform-origin: left; }
       .vbar span { position: absolute; left: 5px; top: 0; font-size: 9px; line-height: 12px; color: rgba(255,255,255,.85); text-shadow: 0 0 2px #000; pointer-events: none; }
@@ -140,25 +139,26 @@
       #zoneL { left: 0; width: 45%; }
       #zoneR { right: 0; width: 55%; }
       #acts { display: none; }
-      .tbtn { width: 64px; height: 64px; border-radius: 50%; border: 2px solid var(--line); background: var(--panel); color: var(--text); font: 700 14px system-ui, sans-serif; display: grid; place-items: center; padding: 0; pointer-events: auto; touch-action: none; cursor: pointer; }
+      .tbtn { width: 54px; height: 54px; border-radius: 50%; border: 2px solid var(--line); background: var(--panel); color: var(--text); font: 700 14px system-ui, sans-serif; display: grid; place-items: center; padding: 0; pointer-events: auto; touch-action: none; cursor: pointer; }
       .tbtn small { display: block; font-size: 10px; font-weight: 400; color: var(--mist); margin-top: 1px; }
       .tbtn.on { background: var(--accent); border-color: var(--accent); color: #1b1203; }
       .tbtn.on small { color: #3a2a08; }
       .tc { display: none; }
       body.touch .zone { display: block; }
-      body.touch #acts { display: grid; position: absolute; right: 24px; bottom: 66px; grid-template-columns: 64px 84px; gap: 10px; justify-items: center; align-items: center; }
-      body.touch #bMine { width: 84px; height: 84px; grid-column: 2; grid-row: 1 / span 2; }
+      body.touch #acts { display: grid; position: absolute; right: 24px; bottom: 66px; grid-template-columns: 54px 68px; gap: 8px; justify-items: center; align-items: center; }
+      body.touch #bMine { width: 68px; height: 68px; grid-column: 2; grid-row: 1 / span 2; }
       body.touch #bPlace { grid-column: 1; grid-row: 1; }
       body.touch #bJump { grid-column: 1; grid-row: 2; }
-      body.touch #bSprint { grid-column: 2; grid-row: 3; width: 72px; height: 48px; border-radius: 24px; }
-      /* 허기·갈증: 오른쪽 위 정사각형 아이콘과 4칸 막대. 정상이면 나타나지 않는다 */
+      body.touch #bSprint { grid-column: 2; grid-row: 3; width: 60px; height: 40px; border-radius: 20px; }
+      /* 상태 아이콘: 오른쪽 위 정사각형 아이콘과 그 오른쪽에 붙은 4칸 막대(아이콘과 같은 높이, 칸 사이 간격 없음). 정상이면 나타나지 않는다 */
       #needs { position: absolute; right: max(10px, env(safe-area-inset-right, 0px)); top: max(10px, env(safe-area-inset-top, 0px)); display: flex; flex-direction: column; gap: 6px; pointer-events: none; }
-      .need { display: none; align-items: center; gap: 6px; }
+      .need { display: none; align-items: stretch; }
       .need.show { display: flex; }
-      .need .sq { width: 34px; height: 34px; background: color-mix(in srgb, var(--panel) 60%, transparent); border: 2px solid var(--line); box-sizing: border-box; background-position: center; background-repeat: no-repeat; background-size: 22px 22px; image-rendering: pixelated; }
-      .need.hg .sq { background-image: var(--ic-hg); } .need.th .sq { background-image: var(--ic-th); }
-      .need .pips { display: flex; gap: 2px; }
-      .need .pips i { width: 8px; height: 22px; background: rgba(0,0,0,.35); border: 1px solid rgba(0,0,0,.6); box-sizing: border-box; }
+      .need .sq { width: 28px; height: 28px; background: color-mix(in srgb, var(--panel) 60%, transparent); border: 2px solid var(--line); border-right: 0; box-sizing: border-box; background-position: center; background-repeat: no-repeat; background-size: 18px 18px; image-rendering: pixelated; }
+      .need.hg .sq { background-image: var(--ic-hg); } .need.th .sq { background-image: var(--ic-th); } .need.wt .sq { background-image: var(--ic-wt); }
+      .need .pips { display: flex; flex-direction: column; width: 18px; height: 28px; border: 2px solid var(--line); box-sizing: border-box; background: rgba(0,0,0,.35); }
+      .need .pips i { flex: 1; min-height: 0; border-bottom: 1px solid rgba(0,0,0,.55); }
+      .need .pips i:last-child { border-bottom: 0; }
       .need.l1 .pips i.f { background: #e6c441; } .need.l2 .pips i.f { background: #e0962e; } .need.l3 .pips i.f { background: #d8603a; } .need.l4 .pips i.f { background: #d8404a; }
       .need.l4 .sq { animation: needblink 1s steps(2) infinite; }
       @keyframes needblink { 50% { border-color: #d8404a; } }
@@ -172,8 +172,8 @@
       .cw-text { fill: var(--text); font: 700 13px system-ui, sans-serif; text-anchor: middle; dominant-baseline: central; pointer-events: none; }
       .cw-hole { fill: color-mix(in srgb, var(--panel) 55%, transparent); stroke: var(--line); stroke-width: 2; pointer-events: auto; cursor: pointer; }
       .cw-center { fill: var(--mist); font: 600 12px system-ui, sans-serif; text-anchor: middle; dominant-baseline: central; }
-      body.touch #btnCrew:not([hidden]) { display: grid; }
       #btnCrew { display: none; }
+      body.touch #btnCrew:not([hidden]) { display: grid; position: absolute; left: max(12px, env(safe-area-inset-left, 0px)); top: 36%; width: 56px; height: 44px; border-radius: 10px; font-size: 13px; }
       #pickHint { position: absolute; left: 50%; bottom: 150px; transform: translateX(-50%); padding: 6px 12px; border-radius: 6px; background: var(--panel); border: 1px solid var(--accent-dim); color: var(--text); font-size: 13px; white-space: nowrap; display: none; pointer-events: none; }
       #pickHint kbd { margin-right: 6px; }
       #pickHint.show { display: block; }
@@ -182,8 +182,8 @@
       @media (max-width: 760px) { body.touch #acts { bottom: 100px; } }
       /* 터치 방식: 휘두르기·상호작용 버튼은 없고 점프와 달리기만 남는다. 화면을 누른 곳을 조준한다 */
       body.touch.scheme-touch #bMine, body.touch.scheme-touch #bPlace, body.touch.scheme-touch #cross { display: none; }
-      body.touch.scheme-touch #acts { grid-template-columns: 72px 84px; }
-      body.touch.scheme-touch #bJump { grid-column: 2; grid-row: 1; width: 84px; height: 84px; }
+      body.touch.scheme-touch #acts { grid-template-columns: 60px 68px; }
+      body.touch.scheme-touch #bJump { grid-column: 2; grid-row: 1; width: 68px; height: 68px; }
       body.touch.scheme-touch #bSprint { grid-column: 1; grid-row: 1; }
       #touchAim { position: absolute; left: 0; top: 0; width: 34px; height: 34px; margin: -17px 0 0 -17px; border: 2px solid rgba(255,255,255,.8); border-radius: 50%; mix-blend-mode: difference; pointer-events: none; display: none; }
       #touchAim.show { display: block; }
@@ -192,7 +192,7 @@
       /* 상단 가운데 버튼 줄 */
       #topBtns { position: absolute; left: 50%; top: max(8px, env(safe-area-inset-top, 0px)); transform: translateX(-50%); display: flex; gap: 8px; pointer-events: auto; }
       /* 인벤토리 버튼: 화면 오른쪽 아래 구석 */
-      #btnInv { position: absolute; right: max(8px, env(safe-area-inset-right, 0px)); bottom: max(8px, env(safe-area-inset-bottom, 0px)); width: 58px; height: 46px; border-radius: 10px; font-size: 13px; display: grid; pointer-events: auto; }
+      #btnInv { position: absolute; right: max(8px, env(safe-area-inset-right, 0px)); bottom: max(8px, env(safe-area-inset-bottom, 0px)); width: 52px; height: 40px; border-radius: 10px; font-size: 13px; display: grid; pointer-events: auto; }
       #topBtns .tbtn { width: 56px; height: 38px; border-radius: 10px; font-size: 13px; }
       /* 가까운 바닥 아이템 목록 */
       #pickList { position: absolute; left: max(12px, env(safe-area-inset-left, 0px)); bottom: 150px; width: 210px; display: none; flex-direction: column; gap: 4px; pointer-events: auto; }
@@ -282,8 +282,7 @@
       body.touch .slot kbd, body.touch .slot span { display: none; }
       body.touch .slot.on { transform: none; }
       body.touch #toasts { width: min(300px, 40vw); }
-      body.touch #tl { padding: 6px 10px; }
-      body.touch #shipPanel { top: 92px; width: 168px; }
+      body.touch #shipPanel { top: 8px; width: 168px; }
       @media (orientation: portrait) { body.touch #toasts { width: calc(100% - 32px); } }
       @media (max-height: 460px) { .card h1 { font-size: 30px; } .card p, .keys { font-size: 12px; } .btn { padding: 9px 20px; } }
     </style>
@@ -296,12 +295,6 @@
       <div id="hud" hidden>
         <div id="zoneL" class="zone" aria-label="이동 조이스틱 영역"></div>
         <div id="zoneR" class="zone" aria-label="시점 드래그 영역"></div>
-        <section id="tl" class="panel" aria-label="상태">
-          <small id="clk"></small>
-          <small id="hdg">북 0°</small>
-          <small id="pos"></small>
-          <small id="wgt"></small>
-        </section>
         <section id="shipPanel" class="panel" aria-label="선박" hidden>
           <div class="row"><span>돛</span><b id="thv">0%</b></div>
           <div class="bar"><i id="thf"></i></div>
@@ -316,23 +309,19 @@
           <div id="hotMain">
             <div id="vitals" aria-label="플레이어 상태">
               <div class="vbar br" id="brWrap" title="숨" hidden><i id="brBar"></i><span>숨</span></div>
-              <div class="vrow">
-                <div class="vbar st" id="stWrap" title="기력"><i id="stBar"></i><span>기력</span></div>
-              </div>
-              <div class="vrow">
-                <div class="vbar hp" title="체력"><i id="hpBar"></i><span>체력</span></div>
-              </div>
+              <div class="vbar hp" title="체력"><i id="hpBar"></i><span>체력</span></div>
             </div>
             <div id="hotbar"></div>
           </div>
+          <div class="vbar st" id="stWrap" title="기력"><i id="stBar"></i></div>
         </div>
         <button class="tbtn" id="btnInv" type="button" aria-label="인벤토리">인벤토리</button>
-        <div id="needs" aria-label="허기와 갈증"></div>
+        <button class="tbtn" id="btnCrew" type="button" aria-label="선원 지시" hidden>지시</button>
+        <div id="needs" aria-label="허기, 갈증, 짐"></div>
         <div id="crewWheel"></div>
         <div id="pickList"></div>
         <div id="touchAim"></div>
         <div id="topBtns">
-          <button class="tbtn" id="btnCrew" type="button" aria-label="선원 지시" hidden>지시</button>
           <button class="tbtn" id="btnChat" type="button" aria-label="채팅">채팅</button>
           <button class="tbtn" id="btnPause" type="button" aria-label="메뉴">메뉴</button>
         </div>

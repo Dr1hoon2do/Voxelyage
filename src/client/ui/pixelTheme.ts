@@ -155,7 +155,7 @@ b, strong { font-weight: 700; }
 .bar, .wbar, .track, .inv2 .sbar, .inv2 .ir .dur { background: #11141c; border: 2px solid var(--line); box-sizing: border-box; }
 .bar { height: 10px; } .wbar { height: 12px; }
 .bar i { background: var(--accent) !important; }
-.vbar { height: 16px; background: #11141c; border: 2px solid var(--line); box-sizing: border-box; }
+.vbar { height: 16px; background: rgba(17,20,28,.55); border: 2px solid var(--line); box-sizing: border-box; }
 .vbar::before { content: ''; position: absolute; left: 1px; top: 50%; width: 16px; height: 16px; margin-top: -9px; background: var(--ic) center / 16px 16px no-repeat; image-rendering: pixelated; z-index: 2; }
 .vbar span { left: 20px !important; top: -1px !important; z-index: 1; text-shadow: 1px 1px 0 #000 !important; }
 .vbar i::after { content: ''; position: absolute; inset: 0; background: repeating-linear-gradient(90deg, transparent 0 5px, rgba(0,0,0,.38) 5px 6px); }
@@ -168,7 +168,7 @@ b, strong { font-weight: 700; }
 #pickList button { gap: 8px; padding: 4px 8px; }
 #pickList button .ic { width: 24px; height: 24px; }
 .toast { border-left-width: 4px; }
-body.creative #vitals { display: none; }
+body.creative #vitals, body.creative #stWrap { display: none; }
 /* 칸: 오른쪽 위 무게, 장비 중 초록 줄, 액션바 번호 */
 .cell .w { position: absolute; right: 3px; top: 2px; color: #cfd6e8; text-shadow: 1px 1px 0 #000; font-style: normal; text-decoration: none; line-height: 1; pointer-events: none; }
 .cell.eq::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: #4cd964; pointer-events: none; }
@@ -183,7 +183,9 @@ body.creative #vitals { display: none; }
 #invHot .cells.hot:not(.off) { flex: 1; min-width: 0; }
 #invHot .cells.off { flex: none; width: 46px; } #invHot .cells.off .cell { width: 100%; max-width: none; flex: none; }
 /* 게임 화면 아래: 액션바 8칸과 왼손 칸 */
-#bottomHud .cell { width: 44px; min-width: 0; }
+#bottomHud .cell { width: 44px; min-width: 0; background: color-mix(in srgb, var(--panel2) 50%, transparent); }
+#stWrap::before, #stWrap span, #stWrap i::after { display: none; }
+#stWrap { height: 48px; } body.touch #stWrap { height: 42px; }
 body.touch #bottomHud .cell { width: 38px; }
 #bottomHud .cell .ic { width: 32px; height: 32px; } body.touch #bottomHud .cell .ic { width: 28px; height: 28px; }
 #hotbar, #hotOff { padding: 0; }
@@ -246,7 +248,7 @@ export function installPixelTheme(): void {
   style.textContent =
     face('Galmuri11', '400', GALMURI11) +
     face('Galmuri11', '700', GALMURI11_BOLD) +
-    `:root { --ic-hp: url(${url(HEART)}); --ic-st: url(${url(BOLT)}); --ic-hg: url(${url(itemIcon(Item.CookedMeat))}); --ic-th: url(${url(DROP)}); --ic-br: url(${url(BUBBLE)}); }` +
+    `:root { --ic-hp: url(${url(HEART)}); --ic-st: url(${url(BOLT)}); --ic-hg: url(${url(itemIcon(Item.CookedMeat))}); --ic-th: url(${url(DROP)}); --ic-wt: url(${url(itemIcon(Item.Backpack))}); --ic-br: url(${url(BUBBLE)}); }` +
     CSS;
   document.head.appendChild(style);
 }
