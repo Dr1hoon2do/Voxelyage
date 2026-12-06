@@ -481,7 +481,7 @@ const HERO_DEFS = {
   harin: {
     id: 'harin', name: '하린', title: '근접 마법사 · 제어·흡수', model: 'girl', melee: true, pspeed: 0, proj: [0xffa8e0, 0xffc08a],
     base: { hp: 530, hpg: 80, mp: 380, mpg: 45, ad: 48, adg: 3, ap: 60, apg: 9, armor: 20, armorg: 3.1, as: 0.66, asg: 0.02, ms: 330, range: 2.7, hr: 1.3 },
-    lw: [2, 2, 1.2, 0], buy: ['ap', 'boots', 'mp', 'ap', 'hp', 'ap', 'armor', 'as', 'hp', 'ap', 'mp', 'armor'],
+    lw: [2, 2, 1.2, 0], buy: ['ad', 'as', 'boots', 'ap', 'hp', 'ap', 'armor', 'as', 'ap', 'hp', 'mp', 'ap'],
     passive: {
       name: '속삭이는 저주 · 흡혈의 의식', ic: '❄',
       desc: '① 기본 공격이 둔화를 건다(겹마다 둔화량 합산·상한 없음, 맞을 때마다 모든 겹의 지속시간이 처음 시간으로 초기화). ② 적 영웅에게 하드 CC(속박·기절 등)를 넣고 있는 동안 주문력에 비례한 보호막을 계속 얻는다(최대치 = 2.5초 동안 얻는 양). ③ 드레인 영구 스택: 스택 1개당 주문력 +1% (죽어도 유지).',
@@ -687,7 +687,7 @@ function damage(src, tgt, raw, opt = {}) {
   tgt.hp -= d; tgt.lastDmgT = G.t; if (src) src.lastDealT = G.t;
   if (src && src.rootBy === tgt && d > 0) { src.rootT = 0; src.rootBy = null; if (tgt.hold === src) tgt.hold = null; }           // 하린 Q: 속박 대상이 하린에게 피해를 주면 해제
   if (tgt.type === 'hero') { cancelRecall(tgt); if (src && src.type === 'hero') { tgt.lastHeroHitT = G.t; } if (src && tgt.def.passive.onHurt) tgt.def.passive.onHurt(tgt, src, d); }
-  if (src && src.type === 'hero' && tgt.type === 'hero') src.towerAggro = G.t + 3.2;
+  if (src && src.type === 'hero' && tgt.type === 'hero') { src.towerAggro = G.t + 3.2; src.drawT = G.t + 2.2; src.drawTeam = tgt.team; }   // 영웅을 때리면 피해자 팀 미니언이 그 영웅을 노린다(어그로)
   if (src && src.type === 'hero' && tgt.type !== 'hero') tgt.lastHeroHitBy = src;
   if (src && src.type === 'hero' && tgt.type === 'hero') tgt.lastHeroAtk = src;
   if (d > 0) popText(src, tgt, d);
@@ -1046,7 +1046,10 @@ function dashPush(h, d, mx, mz) {   // 베타 Q: 돌진하며 피해 + 충돌한
 function validTarget(m, t, leash) { return t && targetable(t) && Math.hypot(t.x - m.x, t.z - m.z) < leash; }
 function acquireMinionTarget(m) {
   const aggro = m.ranged ? 8.2 : 6.8;
-  let best = null, bd = aggro;
+  let best = null, bd = aggro + 1.5;
+  for (const u of G.units) { if (u.type !== 'hero' || u.team === m.team || !targetable(u) || (u.drawT || 0) <= G.t || u.drawTeam !== m.team) continue; const d = dist(m, u); if (d < bd) { bd = d; best = u; } }
+  if (best) return best;
+  bd = aggro;
   for (const u of G.units) { if (u.team === m.team || !targetable(u) || u.type !== 'minion') continue; const d = dist(m, u); if (d < bd) { bd = d; best = u; } }
   if (best) return best;
   // 아군 영웅을 때린 영웅 우선
@@ -1130,6 +1133,12 @@ function botLastHit(h) {
     else if (pred > my && pred <= my * 2.3 && pred < ss) { ss = pred; res.soon = u; }
   }
   return res;
+}
+/* 교전 승산: 서로의 초당 피해로 '상대/나를 잡는 데 걸리는 시간'을 비교 (CC 있는 영웅은 보너스) */
+const heroDps = (a, vs) => a.ad * (a.adMul || 1) * a.as * 100 / (100 + Math.max(0, vs.armor));
+function engageOdds(h, foe) {
+  const myD = heroDps(h, foe) * (h.def.melee ? 1.5 : 1.2) + 30, foeD = heroDps(foe, h) * (foe.def.melee ? 1 : 1.1) + 20;
+  return (h.hp + h.shield) / foeD / (foe.hp / myD);     // >1 이면 내가 유리
 }
 function botMove(h, tx, tz, stop = 0.5) {
   const dx = tx - h.x, dz = tz - h.z, d = Math.hypot(dx, dz);
@@ -1240,7 +1249,7 @@ function botUpdate(h, dt) {
     const foeSafe = !towerThreat(foe.x, foe.z, h.team, 0.8) && !underTower;
     const kd = h.def.melee ? 0 : Math.min(4.2, h.range * 0.66);
     if (kd && fd < kd && !underTower) { tx = h.x - (foe.x - h.x) / fd * 5; tz = h.z - (foe.z - h.z) / fd * 5; }
-    else if (h.def.melee ? (foeSafe && fd < 10 && hpP > 0.55 && (h.def.ready(h) || fp < 0.5)) : (foeSafe && fd < 15 && hpP > 0.5 && (fp < 0.55 || (B.aggr && hpP >= fp - 0.1)))) { // 교전: 사거리 안쪽으로 접근
+    else if (h.def.melee ? (foeSafe && fd < 10 && hpP > 0.55 && (h.def.ready(h) || fp < 0.5) && (engageOdds(h, foe) > 0.9 || fp < 0.35)) : (foeSafe && fd < 15 && hpP > 0.5 && (fp < 0.55 || (B.aggr && hpP >= fp - 0.1)))) { // 교전: 사거리 안쪽으로 접근
       const k = h.range * 0.85; tx = foe.x + (h.x - foe.x) / fd * k; tz = foe.z + (h.z - foe.z) / fd * k; B.engaging = true;
     }
     // 근접 영웅: 사거리 긴 적에게 견제당하지 않도록, 진입 스킬이 없으면 사거리 밖으로 물러난다
@@ -1258,10 +1267,10 @@ function botUpdate(h, dt) {
   // 미니언 관리: 막타 위주. 아군 미니언이 깎아 둔 체력을 기다리고, 라인을 밀 때만 그냥 때린다
   if (!I.atk) {
     if (LH.kill) { I.atk = true; I.prefer = LH.kill; }
-    else if (enemyMin && (pushStance || allyMinionsNear(h.team, enemyMin, 9) === 0)) { I.atk = true; I.prefer = enemyMin; }
+    else if (enemyMin && (pushStance || h.def.melee || allyMinionsNear(h.team, enemyMin, 9) === 0)) { I.atk = true; I.prefer = enemyMin; }   // 근접 영웅은 막타 대기가 불가능하므로 웨이브를 그냥 정리
   }
   // 이동 위치: 막타 노릴 미니언 쪽으로 사거리만큼만 접근, 아군보다 적 미니언이 많으면 후퇴
-  const focus = LH.kill || LH.soon || (pushStance ? anyEnemyMin : null);
+  const focus = LH.kill || LH.soon || (pushStance || h.def.melee ? anyEnemyMin : null);
   if (focus && !underTower && !(foe && !foe.dead && fd < 6 && h.def.melee === false && hpP < 0.5)) { const dd = dist(h, focus) || 1; if (dd - focus.r * 0.6 > h.range - 0.6) { const k = Math.max(0.6, h.range - 0.9); tx = focus.x + (h.x - focus.x) / dd * k; tz = focus.z + (h.z - focus.z) / dd * k; } else { tx = h.x; tz = h.z; } }
   let enN = 0, alN = 0; for (const u of G.units) { if (u.dead || u.type !== 'minion') continue; if (Math.hypot(u.x - h.x, u.z - h.z) < 9) { if (u.team === h.team) alN++; else enN++; } }
   if (enN >= alN + 2 && !pushStance && !underTower) { tx = h.x - dir * 5; tz = B.lane * 0.4; }
