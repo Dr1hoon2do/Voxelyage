@@ -724,8 +724,11 @@ function gainXp(h, a) {
   }
 }
 function giveGold(h, g) { h.gold += g; h.goldEarned += g; }
+let statBasic = false;   // STATS: true while resolving a hero basic attack hit (set at the two call sites below)
 function die(u, killer) {
   u.dead = true; u.deadT = 0;
+  // STATS (optional, read by aos/tools/bt-bench.js): minion kills by killer team and source; inert unless G.stats.mk is set
+  if (u.type === 'minion' && killer && G.stats.mk) G.stats.mk[killer.team][killer.type === 'hero' ? (statBasic ? 'atk' : 'skill') : killer.type === 'minion' || killer.type === 'tower' ? killer.type : 'other']++;
   const kh = killer && killer.type === 'hero' ? killer : (u.lastHeroHitBy && G.t - u.lastDmgT < 4 ? u.lastHeroHitBy : null);
   if (u.type === 'minion') {
     if (kh) { giveGold(kh, u.gold); kh.cs++; floater(u.x, u.h + 0.8, u.z, '+' + u.gold, '#ffd24a', false); }
@@ -854,7 +857,7 @@ function doAttack(a, t) {
   if (a.siege && t.structure) dmg *= 2.4;
   if (hero) { SND.shoot(a.x); if (P.onAttack) P.onAttack(a, t); }
   if (hero && a.def.melee) {
-    damage(a, t, dmg); burst(t.x, 1.1, t.z, 0xffffff, 5, 3, 0.3, 0.9); SND.hit(t.x); if (P.onHit) P.onHit(a, t); return;
+    statBasic = true; damage(a, t, dmg); statBasic = false; burst(t.x, 1.1, t.z, 0xffffff, 5, 3, 0.3, 0.9); SND.hit(t.x); if (P.onHit) P.onHit(a, t); return;
   }
   if (hero) burst(a.x + Math.sin(a.face) * 0.7, 1.4, a.z + Math.cos(a.face) * 0.7, 0xffffff, 3, 2, 0.15, 1.4);
   if (a.ranged || hero || a.type === 'tower') {
@@ -879,7 +882,7 @@ function updateProjs(dt) {
         if (d <= step + t.r * 0.5) {
           let dm = p.dmg;
           if (p.owner && p.owner.type === 'tower') { const o = p.owner; if (o.tlast === t) o.tstack = Math.min(o.tstack + 1, 5); else { o.tlast = t; o.tstack = 0; } dm *= 1 + 0.2 * o.tstack; }
-          damage(p.owner, t, dm); burst(t.x, 1.2, t.z, p.color, 4, 3, 0.3, 0.8);
+          statBasic = true; damage(p.owner, t, dm); statBasic = false; burst(t.x, 1.2, t.z, p.color, 4, 3, 0.3, 0.8);
           if (p.owner && p.owner.type === 'hero') { SND.hit(t.x); const P = p.owner.def.passive; if (P.onHit) P.onHit(p.owner, t); }
           done = true;
         } else { p.x += dx / d * step; p.z += dz / d * step; p.y += dy / d * step; }
