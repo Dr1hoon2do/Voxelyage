@@ -92,10 +92,53 @@ canvas#ui{pointer-events:none}
 .kitl b{color:#ffe27a}.kitl .m{color:#9fb4d8;font-size:calc(11*var(--u))}
 .help{display:grid;grid-template-columns:1fr 1fr;gap:calc(4*var(--u)) calc(16*var(--u));text-align:left;font-size:calc(11.5*var(--u));color:#c4d0e8;margin-top:calc(10*var(--u))}
 .help b{color:#fff}
-.items{display:grid;grid-template-columns:repeat(auto-fill,minmax(calc(170*var(--u)),1fr));gap:calc(10*var(--u));margin:calc(12*var(--u)) 0}
-.item{padding:calc(10*var(--u));border-radius:calc(12*var(--u));background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.18);cursor:pointer;text-align:left}
-.item .n{font-weight:800;font-size:calc(15*var(--u))}.item .d{font-size:calc(12*var(--u));color:#b9c6df;margin:calc(3*var(--u)) 0}.item .c{color:var(--gold);font-weight:800;font-size:calc(14*var(--u))}
-.item.no{opacity:.45}
+/* ---- 아이템 슬롯 / 상점 ---- */
+:root{--fs:max(11px,calc(15*var(--u)))}
+#slots{position:absolute;left:calc(12*var(--u));top:calc(128*var(--u));display:grid;grid-template-columns:repeat(3,calc(46*var(--u)));grid-auto-rows:calc(46*var(--u));gap:calc(4*var(--u));pointer-events:auto;padding:calc(4*var(--u));background:rgba(8,14,28,.5);border:1px solid rgba(255,255,255,.12);border-radius:calc(10*var(--u))}
+.slot{display:grid;place-items:center;font-size:calc(24*var(--u));border-radius:calc(8*var(--u));background:rgba(255,255,255,.1);border:2px solid rgba(255,255,255,.3);cursor:pointer;line-height:1}
+.slot.empty{background:rgba(255,255,255,.04);border:2px dashed rgba(255,255,255,.18);cursor:default}
+.t-start{border-color:#c9a36b}.t-basic{border-color:#9fb4d8}.t-epic{border-color:#6fd08a}.t-legend{border-color:#ffb44a;box-shadow:0 0 calc(8*var(--u)) rgba(255,180,74,.45)}.t-boots1,.t-boots2{border-color:#7ad7ff}
+.slot.flash{animation:sf .7s ease-out}@keyframes sf{0%{transform:scale(1.5);background:#ffe27a}100%{transform:scale(1)}}
+#shopnudge{position:absolute;right:calc(12*var(--u));top:calc(62*var(--u));display:none;padding:calc(6*var(--u)) calc(10*var(--u));font-size:var(--fs);font-weight:700;color:#ffe27a;background:rgba(8,14,28,.8);border:1px solid var(--gold);border-radius:calc(10*var(--u));animation:pl 1.2s infinite;white-space:nowrap}
+#shopnudge.show{display:block}
+#slotbd{position:fixed;inset:0;z-index:29;display:none;pointer-events:auto}#slotbd.show{display:block}
+#slotpop{position:fixed;z-index:30;display:none;width:calc(250*var(--u));padding:calc(10*var(--u));background:#101a30;border:1px solid rgba(255,255,255,.35);border-radius:calc(12*var(--u));box-shadow:0 4px 18px rgba(0,0,0,.6);pointer-events:auto;font-size:var(--fs)}
+#slotpop.show{display:block}
+#slotpop .pn{font-weight:800;font-size:max(12px,calc(17*var(--u)));margin-bottom:calc(4*var(--u))}#slotpop .pl{color:#b9c6df;line-height:1.4}
+#slotpop .sell{margin-top:calc(8*var(--u));width:100%;font:inherit;font-weight:800;color:#3a2300;background:linear-gradient(#ffe27a,#e49a1c);border:0;border-radius:calc(8*var(--u));padding:calc(8*var(--u));cursor:pointer}
+#slotpop .sell.no{background:rgba(255,255,255,.12);color:#9fb4d8;cursor:default}
+#shopc{width:min(98vw,calc(1000*var(--u)));height:min(94vh,calc(520*var(--u)));display:flex;flex-direction:column;background:linear-gradient(#142039,#0c1426);border:1px solid rgba(255,255,255,.2);border-radius:calc(16*var(--u));padding:calc(8*var(--u)) calc(10*var(--u));font-size:var(--fs);text-align:left}
+#shtop{display:flex;align-items:center;gap:calc(10*var(--u));flex:none;height:calc(40*var(--u));margin-bottom:calc(6*var(--u))}
+#shtop b{font-size:max(13px,calc(19*var(--u)))}#shopgold{color:var(--gold);font-weight:800;font-size:max(13px,calc(18*var(--u)))}
+#shophint{flex:1;min-width:0;color:#ffe27a;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#shinv{display:grid;grid-template-columns:repeat(6,calc(34*var(--u)));gap:calc(3*var(--u))}#shinv .slot{height:calc(34*var(--u));font-size:calc(18*var(--u))}
+#shopclose{font:inherit;font-weight:700;color:#fff;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.3);border-radius:calc(8*var(--u));padding:0 calc(14*var(--u));height:100%;cursor:pointer}
+#shbody{flex:1;min-height:0;display:grid;grid-template-columns:calc(92*var(--u)) 1fr calc(300*var(--u));gap:calc(8*var(--u))}
+#shtabs{display:flex;flex-direction:column;gap:calc(5*var(--u));overflow:auto}
+#shtabs button,#shflt button{font:inherit;font-weight:700;color:#fff;border:1px solid rgba(255,255,255,.22);background:rgba(255,255,255,.07);border-radius:calc(8*var(--u));padding:calc(9*var(--u)) calc(4*var(--u));cursor:pointer;flex:none}
+#shtabs button.on,#shflt button.on{background:#2f6df0;border-color:#9cc7ff}
+#shmid{display:flex;flex-direction:column;min-height:0;gap:calc(6*var(--u))}
+#shflt{display:flex;gap:calc(5*var(--u));flex:none}#shflt button{padding:calc(5*var(--u)) calc(12*var(--u))}
+#shgrid{flex:1;min-height:0;overflow:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(calc(104*var(--u)),1fr));grid-auto-rows:calc(104*var(--u));gap:calc(6*var(--u));align-content:start;-webkit-overflow-scrolling:touch}
+.gi{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:calc(1*var(--u));border-radius:calc(10*var(--u));background:rgba(255,255,255,.07);border:2px solid rgba(255,255,255,.2);cursor:pointer;text-align:center;overflow:hidden}
+.gi.sel{background:rgba(80,140,255,.28);box-shadow:0 0 0 2px #fff inset}
+.gi.no{opacity:.5}.gi.no.sel{opacity:.85}
+.gi .gic{font-size:calc(32*var(--u));line-height:1.1}.gi .gn{font-weight:700;line-height:1.15;padding:0 2px}.gi .gp{color:var(--gold);font-weight:800}.gi .gp s{color:#8a93a8;font-weight:600;font-size:.85em}
+.gi .own{position:absolute;top:2px;right:4px;font-style:normal;font-size:max(11px,calc(13*var(--u)));color:#7dff9b;font-weight:800}
+.gempty{grid-column:1/-1;color:#9fb4d8;padding:calc(20*var(--u));text-align:center}
+#shdet{display:flex;flex-direction:column;min-height:0;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.14);border-radius:calc(12*var(--u));padding:calc(8*var(--u))}
+.dscroll{flex:1;min-height:0;overflow:auto;-webkit-overflow-scrolling:touch}
+.dhead{display:flex;gap:calc(8*var(--u));align-items:center}.dic{width:calc(44*var(--u));height:calc(44*var(--u));display:grid;place-items:center;font-size:calc(28*var(--u));border:2px solid;border-radius:calc(10*var(--u));background:rgba(255,255,255,.08);flex:none}
+.dname{font-weight:800;font-size:max(13px,calc(18*var(--u)))}.dtier{color:#9fb4d8}
+.dlines{margin:calc(6*var(--u)) 0;color:#d6e0f5;line-height:1.4}
+.dcost{color:var(--gold);font-weight:800}.dcost span{color:#fff;font-weight:700}
+.dsec{margin:calc(8*var(--u)) 0 calc(3*var(--u));color:#9fb4d8;font-weight:800}
+.rtree{overflow-x:auto}.rnode{display:flex;flex-direction:column;align-items:flex-start}.rkids{display:flex;flex-direction:column;gap:calc(3*var(--u));margin:calc(3*var(--u)) 0 0 calc(14*var(--u));padding-left:calc(6*var(--u));border-left:2px solid rgba(255,255,255,.25)}
+.ups{display:flex;flex-wrap:wrap;gap:calc(4*var(--u))}
+.rchip{display:inline-flex;align-items:center;gap:calc(5*var(--u));padding:calc(3*var(--u)) calc(7*var(--u));border-radius:calc(8*var(--u));background:rgba(255,255,255,.09);border:1px solid rgba(255,255,255,.25);cursor:pointer;white-space:nowrap}
+.rchip.own{border-color:#5be07f;background:rgba(70,200,110,.22)}.rchip .rc{color:var(--gold);font-weight:700}.rchip.own .rc{color:#7dff9b}.rchip.top{border-color:#ffd24a}
+#shbuy{flex:none;margin-top:calc(6*var(--u));font:inherit;font-weight:800;font-size:max(13px,calc(17*var(--u)));padding:calc(10*var(--u));border-radius:calc(10*var(--u));border:1px solid rgba(255,255,255,.3);cursor:pointer;color:#fff}
+#shbuy.ok{background:linear-gradient(#ffb44a,#e0561f);border-color:#ffe2a8}#shbuy.no{background:rgba(255,255,255,.1);color:#aab6cf;cursor:default}
 #rotate{position:fixed;inset:0;background:#0b1220;z-index:50;display:none;place-items:center;text-align:center;font-size:20px;line-height:1.6}
 @media (orientation:portrait) and (pointer:coarse){#rotate{display:grid}}
 .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:calc(8*var(--u));margin:calc(14*var(--u)) 0;font-size:calc(14*var(--u))}
@@ -117,6 +160,8 @@ canvas#ui{pointer-events:none}
       <canvas id="mini" class="panel" width="600" height="60"></canvas></div>
     <div id="topr"><div class="ib panel" id="shopb">🛒</div><div class="ib panel" id="qual">⚙</div><div class="ib panel" id="pausb">⏸</div></div>
     <div id="joyzone"><div id="joyhint">이동</div><div id="joybase"><div id="joyknob"></div></div></div>
+    <div id="slots"></div>
+    <div id="shopnudge"></div>
     <div class="btn" id="rcl"><span class="ic">🏠</span><span class="nm">귀환 B</span></div>
     <div class="btn" id="atk"><span class="ic">🔫</span><span class="nm">공격</span></div>
     <div class="btn" id="b0"><div class="cdw"><div class="cd"></div></div><div class="ct"></div><span class="key">Q</span><span class="ic">✦</span><span class="nm">관통탄</span><span class="rk"></span><div class="up">＋</div></div>
@@ -129,11 +174,9 @@ canvas#ui{pointer-events:none}
     <div id="fps"></div>
   </div>
 
-  <div id="shop" class="modal"><div class="card">
-    <h2>🛒 상점 <span id="shopgold" style="color:var(--gold);font-size:.7em"></span></h2>
-    <p>기지(우물)에서 살 수 있고, 사망 중에는 어디서든 살 수 있어요. 같은 아이템은 3개까지, 살수록 값이 올라요.</p>
-    <div class="items" id="items"></div>
-    <button class="big alt" id="shopclose">닫기</button>
+  <div id="shop" class="modal"><div id="shopc">
+    <div id="shtop"><b>🛒 상점</b><span id="shopgold"></span><span id="shophint"></span><div id="shinv"></div><button id="shopclose">닫기 ✕</button></div>
+    <div id="shbody"><div id="shtabs"></div><div id="shmid"><div id="shflt"></div><div id="shgrid"></div></div><div id="shdet"></div></div>
   </div></div>
 
   <div id="menu" class="modal show"><div class="card">
@@ -160,6 +203,7 @@ canvas#ui{pointer-events:none}
     <div class="stats" id="endstats"></div>
     <button class="big" id="again">다시 하기</button><br><button class="big alt" id="tomenu">메뉴로</button></div></div>
 
+  <div id="slotbd"></div><div id="slotpop"></div>
   <div id="rotate">📱↻<br>가로 모드로 돌려서 플레이하세요</div>
 </div>
 <script>/*BUNDLE*/</script>

@@ -2139,30 +2139,124 @@ function playerInput() {
 }
 
 /* ------------------------------ 상점/메뉴 ------------------------------ */
-function renderShop() {   // UI-SHIM: 임시 상점 (UI 엔지니어의 버전이 이 함수를 대체한다)
+/* ---- 상점 / 아이템 슬롯 UI (계약: ITEMS, ITEM, itemUpgrades, itemDesc, buyQuote, buyItem, sellItem, sellValue, startItemsFor, h.inv) ---- */
+const TIER_KO = { start: '시작', basic: '기본', epic: '상위', legend: '최상위', boots1: '신발', boots2: '신발' };
+const SHOP_TABS = [['rec', '★ 추천'], ['start', '시작'], ['basic', '기본'], ['epic', '상위'], ['legend', '최상위'], ['boots', '신발']];
+const SHOP_FILTERS = [['all', '전체'], ['atk', '공격'], ['mag', '주문'], ['def', '방어']];
+const FILTER_KEYS = { atk: ['ad', 'as', 'lifesteal', 'armorPen', 'onHit', 'onHitSlow'], mag: ['ap', 'mp', 'mpRegen', 'hsp', 'apMul', 'omni'], def: ['hp', 'armor', 'hpRegen', 'slowRes', 'thorns', 'lowShield'] };
+let shopSel = null, shopTab = 'rec', shopFilter = 'all', slotFlashIdx = -1;
+const canShopNow = (h) => !!h && (inFountain(h, h.team) || h.dead);
+const goldTxt = (n) => '● ' + Math.floor(n);
+function itemRec(h) {
+  const out = [];
+  const add = (id) => { if (ITEM[id] && !out.includes(id)) out.push(id); };
+  if (!h.inv.length) startItemsFor(h).forEach(add);
+  h.inv.forEach((o) => itemUpgrades(o).forEach(add));
+  ITEMS.filter((i) => i.tier !== 'start' && i.tier !== 'boots2' && buyQuote(h, i.id).ok).sort((a, b) => b.cost - a.cost).forEach((i) => add(i.id));
+  ITEMS.filter((i) => i.tier === 'basic').forEach((i) => add(i.id));
+  return out.slice(0, 12);
+}
+function shopList(h) {
+  let L;
+  if (shopTab === 'rec') L = itemRec(h).map((id) => ITEM[id]);
+  else L = ITEMS.filter((i) => shopTab === 'boots' ? (i.tier === 'boots1' || i.tier === 'boots2') : i.tier === shopTab);
+  if (shopFilter !== 'all' && shopTab !== 'rec') { const ks = FILTER_KEYS[shopFilter]; L = L.filter((i) => Object.keys(i.stats).some((k) => ks.includes(k))); }
+  return L;
+}
+function slotHtml(h, i) {
+  const id = h.inv[i];
+  if (!id) return `<div class="slot empty" data-i="${i}"></div>`;
+  return `<div class="slot t-${ITEM[id].tier}${i === slotFlashIdx ? ' flash' : ''}" data-i="${i}" title="${ITEM[id].name}">${ITEM[id].ic}</div>`;
+}
+function renderSlots() {
+  const h = G.player, bar = $('slots');
+  bar.style.display = h ? 'grid' : 'none'; if (!h) return;
+  let s = ''; for (let i = 0; i < 6; i++) s += slotHtml(h, i);
+  bar.innerHTML = s;
+  const sb = $('shinv'); if (sb) sb.innerHTML = s;
+}
+function closeSlotPop() { $('slotpop').classList.remove('show'); $('slotbd').classList.remove('show'); }
+function openSlotPop(i, anchor) {
+  const h = G.player; const id = h && h.inv[i]; if (!id) { closeSlotPop(); return; }
+  const it = ITEM[id], can = canShopNow(h);
+  const pop = $('slotpop');
+  pop.innerHTML = `<div class="pn">${it.ic} ${it.name}</div>` + itemDesc(id).map((l) => `<div class="pl">${l}</div>`).join('')
+    + `<button class="sell${can ? '' : ' no'}" data-i="${i}">${can ? `판매 +${sellValue(id)}골드 (수수료 30%)` : '기지(우물)에서만 판매할 수 있어요'}</button>`;
+  pop.classList.add('show'); $('slotbd').classList.add('show');
+  const r = anchor.getBoundingClientRect(), pw = pop.offsetWidth, ph = pop.offsetHeight, W = innerWidth, H = innerHeight;
+  let x = r.right + 6, y = r.top;
+  if (x + pw > W - 4) x = r.left - pw - 6;
+  if (x < 4) { x = Math.max(4, Math.min(W - pw - 4, r.left)); y = r.bottom + 6; }
+  if (y + ph > H - 4) y = Math.max(4, H - ph - 4);
+  pop.style.left = x + 'px'; pop.style.top = y + 'px';
+}
+function refreshItemUI() { hudCache.invKey = null; updateItemUI(); if ($('shop').classList.contains('show')) renderShop(); }
+function updateItemUI() {
+  const h = G.player; if (!h) { renderSlots(); return; }
+  const key = h.inv.join(',') + '|' + slotFlashIdx;
+  if (hudCache.invKey !== key) { hudCache.invKey = key; renderSlots(); }
+  if ($('shop').classList.contains('show')) { const g = Math.floor(h.gold); if (hudCache.shopGold !== g) { hudCache.shopGold = g; renderShop(); } }
+}
+function recipeNode(h, id, top, consumed) {
+  const it = ITEM[id];
+  const used = !top && consumed.includes(id); if (used) consumed.splice(consumed.indexOf(id), 1);
+  const kids = it.from.length && !used ? `<div class="rkids">${it.from.map((c) => recipeNode(h, c, false, consumed)).join('')}</div>` : '';
+  const chip = `<div class="rchip${top ? ' top' : ''}${used ? ' own' : ''}" data-go="${id}"><span class="ri">${it.ic}</span><span class="rn">${it.name}</span><span class="rc">${used ? '보유' : goldTxt(it.cost)}</span></div>`;
+  return `<div class="rnode">${chip}${kids}</div>`;
+}
+function renderShop() {
   const h = G.player; if (!h) return;
-  $('shopgold').textContent = '● ' + Math.floor(h.gold);
-  const el = $('items'); el.innerHTML = '';
-  h.inv.forEach((id, i) => {
-    const d = document.createElement('div'); d.className = 'item';
-    d.innerHTML = `<div class="n">${ITEM[id].ic} ${ITEM[id].name}</div><div class="d">판매 클릭</div><div class="c">+${sellValue(id)}</div>`;
-    d.onclick = () => { if (sellItem(h, i)) { SND.buy(); renderShop(); } };
-    el.appendChild(d);
-  });
-  ITEMS.forEach((it) => {
-    const q = buyQuote(h, it.id);
-    const d = document.createElement('div'); d.className = 'item' + (q.ok ? '' : ' no');
-    d.innerHTML = `<div class="n">${it.ic} ${it.name}</div><div class="d">${itemDesc(it.id).join('<br>')}</div><div class="c">● ${q.ok ? q.price : q.reason + ' (' + q.price + ')'}</div>`;
-    d.onclick = () => { if (buyItem(h, it.id)) { SND.buy(); renderShop(); } };
-    el.appendChild(d);
-  });
+  const can = canShopNow(h);
+  $('shopgold').textContent = goldTxt(h.gold);
+  $('shophint').textContent = h.inv.length ? (can ? '' : '기지(우물)에서만 구매할 수 있어요') : '시작 아이템: ' + startItemsFor(h).map((id) => ITEM[id].name).join(' / ');
+  $('shtabs').innerHTML = SHOP_TABS.map(([k, n]) => `<button data-tab="${k}" class="${shopTab === k ? 'on' : ''}">${n}</button>`).join('');
+  $('shflt').innerHTML = SHOP_FILTERS.map(([k, n]) => `<button data-flt="${k}" class="${shopFilter === k ? 'on' : ''}">${n}</button>`).join('');
+  $('shflt').style.visibility = shopTab === 'rec' ? 'hidden' : 'visible';
+  const L = shopList(h);
+  if (!shopSel || !ITEM[shopSel]) shopSel = (L[0] || ITEMS[0]).id;
+  $('shgrid').innerHTML = L.length ? L.map((it) => {
+    const q = buyQuote(h, it.id), own = h.inv.filter((x) => x === it.id).length, disc = q.price < it.cost;
+    return `<div class="gi t-${it.tier}${q.ok ? '' : ' no'}${shopSel === it.id ? ' sel' : ''}" data-id="${it.id}">${own ? `<i class="own">x${own}</i>` : ''}<div class="gic">${it.ic}</div><div class="gn">${it.name}</div><div class="gp">${disc ? `<s>${it.cost}</s> ` : ''}${goldTxt(q.price)}</div></div>`;
+  }).join('') : '<div class="gempty">해당하는 아이템이 없어요</div>';
+  const id = shopSel, it = ITEM[id], q = buyQuote(h, id);
+  const ups = itemUpgrades(id);
+  const rec = it.from.length ? `<div class="dsec">조합식</div><div class="rtree">${recipeNode(h, id, true, q.consumes.slice())}</div>` : '';
+  const up = ups.length ? `<div class="dsec">만들 수 있는 아이템</div><div class="ups">${ups.map((u) => `<div class="rchip" data-go="${u}"><span class="ri">${ITEM[u].ic}</span><span class="rn">${ITEM[u].name}</span></div>`).join('')}</div>` : '';
+  $('shdet').innerHTML = `<div class="dscroll"><div class="dhead"><span class="dic t-${it.tier}">${it.ic}</span><div><div class="dname">${it.name}</div><div class="dtier">${TIER_KO[it.tier]}</div></div></div>`
+    + `<div class="dlines">${itemDesc(id).map((l) => `<div>${l}</div>`).join('')}</div>`
+    + `<div class="dcost">총 가격 ${goldTxt(it.cost)}${q.price < it.cost ? ` <span>→ 필요 ${goldTxt(q.price)}</span>` : ''}</div>${rec}${up}</div>`
+    + `<button id="shbuy" class="${q.ok && can ? 'ok' : 'no'}" data-id="${id}">${!can ? '기지(우물)에서만 구매 가능' : q.ok ? `구매 ${goldTxt(q.price)}` : (q.reason || '구매 불가')}</button>`;
+  renderSlots();
+}
+function doBuy(id) {
+  const h = G.player; if (!h || !canShopNow(h)) return;
+  if (buyItem(h, id)) { SND.buy(); slotFlashIdx = h.inv.lastIndexOf(id); refreshItemUI(); setTimeout(() => { slotFlashIdx = -1; hudCache.invKey = null; }, 700); }
+}
+function shopClick(e) {
+  const h = G.player; if (!h) return;
+  const t = e.target.closest('[data-tab],[data-flt],[data-id],[data-go],#shbuy,.slot'); if (!t) return;
+  if (t.dataset.tab) { shopTab = t.dataset.tab; shopSel = null; renderShop(); $('shgrid').scrollTop = 0; }
+  else if (t.dataset.flt) { shopFilter = t.dataset.flt; shopSel = null; renderShop(); }
+  else if (t.dataset.go) { const id = t.dataset.go, tier = ITEM[id].tier; shopSel = id; if (!shopList(h).some((i) => i.id === id)) { shopTab = tier === 'boots1' || tier === 'boots2' ? 'boots' : tier; shopFilter = 'all'; } renderShop(); const s = $('shgrid').querySelector('.sel'); if (s) s.scrollIntoView({ block: 'nearest' }); }
+  else if (t.id === 'shbuy') { if (t.classList.contains('ok')) doBuy(t.dataset.id); }
+  else if (t.dataset.id) { shopSel = t.dataset.id; renderShop(); }
+  else if (t.classList.contains('slot')) { const i = +t.dataset.i; if (h.inv[i]) openSlotPop(i, t); }
 }
 function toggleShop(force) {
   const h = G.player; if (!h || G.over) return;
   const show = force !== undefined ? force : !$('shop').classList.contains('show');
-  if (show && !(inFountain(h, h.team) || h.dead)) { banner('상점은 기지(우물)에서만 열려요 (사망 중에는 어디서나)', '#ffd0a0'); return; }
-  $('shop').classList.toggle('show', show);
-  if (show) renderShop();
+  if (show && !canShopNow(h)) { banner('상점은 기지(우물)에서만 열려요 (사망 중에는 어디서나)', '#ffd0a0'); return; }
+  $('shop').classList.toggle('show', show); closeSlotPop();
+  if (show) { $('shopnudge').classList.remove('show'); hudCache.shopGold = null; renderShop(); }
+}
+function initItemUI() {
+  $('shop').addEventListener('click', shopClick);
+  $('slots').addEventListener('click', shopClick);
+  $('slotbd').addEventListener('pointerdown', (e) => { e.preventDefault(); closeSlotPop(); });
+  $('slotpop').addEventListener('click', (e) => {
+    const b = e.target.closest('.sell'); if (!b || b.classList.contains('no')) return;
+    const h = G.player; if (h && canShopNow(h) && sellItem(h, +b.dataset.i)) { SND.buy(); closeSlotPop(); refreshItemUI(); }
+  });
 }
 function togglePause(on) {
   if (!G.running || G.over) return;
@@ -2183,7 +2277,7 @@ function updateHud() {
   hb.lastChild.textContent = Math.ceil(h.hp) + (h.shield > 0 ? ' +' + Math.ceil(h.shield) : '') + ' / ' + h.maxhp;
   const mb = $('mpbar'); mb.firstChild.style.width = (h.mp / h.maxmp * 100) + '%'; mb.lastChild.textContent = Math.ceil(h.mp) + ' / ' + h.maxmp;
   $('xpbar').firstChild.style.width = (h.level >= MAX_LV ? 100 : h.xp / xpNeed(h.level) * 100) + '%';
-  setTxt('gold', '● ' + Math.floor(h.gold));
+  setTxt('gold', '● ' + Math.floor(h.gold)); updateItemUI();
   setTxt('tm', fmtT(G.t));
   const kb = G.heroes.filter((x) => x.team === BLUE).reduce((a, x) => a + x.kills, 0), kr = G.heroes.filter((x) => x.team === RED).reduce((a, x) => a + x.kills, 0);
   setTxt('sb', kb); setTxt('sr', kr);
@@ -2199,7 +2293,7 @@ function updateHud() {
     b.classList.toggle('nomana', rk > 0 && h.mp < skMana(h, i) && cd <= 0);
     const rc2 = i === 3 && !!h.missile; b.classList.toggle('recast', rc2); const nmv = rc2 ? '폭파!' : skS(h, i).name; if (b.__nm !== nmv) { b.__nm = nmv; b.querySelector('.nm').textContent = nmv; }
   }
-  const inF = inFountain(h, h.team); const canShop = inF || h.dead; $('shopb').classList.toggle('pulse', canShop && h.gold >= 360); $('shopb').classList.toggle('dim', !canShop);
+  const inF = inFountain(h, h.team); const canShop = inF || h.dead; $('shopb').classList.toggle('pulse', canShop && h.gold >= 300); if (h.inv.length) $('shopnudge').classList.remove('show'); $('shopb').classList.toggle('dim', !canShop);
   const rc = $('rclbar'); if (h.recall) { rc.style.display = 'block'; $('rclfill').style.width = (h.recall.t / 4 * 100) + '%'; } else rc.style.display = 'none';
   const dm = $('deadmsg'); if (h.dead) { dm.style.display = 'block'; dm.textContent = '부활까지 ' + Math.ceil(h.respawn) + '초'; } else dm.style.display = 'none';
   $('rcl').style.opacity = h.dead ? 0.4 : 1;
@@ -2327,6 +2421,7 @@ async function newGame(cfg) {
   G.cam.x = G.player ? G.player.x : baseX(BLUE); G.cam.z = 0;
   $('hud').classList.remove('off'); $('end').classList.remove('show'); $('shop').classList.remove('show'); $('pause').classList.remove('show'); $('menu').classList.remove('show');
   G.paused = false; G.running = true;
+  closeSlotPop(); shopSel = null; shopTab = 'rec'; shopFilter = 'all'; hudCache.invKey = null; if (G.player) { $('shopnudge').textContent = '🛒 상점에서 시작 아이템을 사세요'; $('shopnudge').classList.add('show'); }
   banner('스킬 포인트가 있어요! 스킬의 ＋ 버튼을 눌러 배우세요', '#ffe27a');
 }
 const DEFAULT_CFG = { blue: [{ def: 'vanguard', player: true }], red: [{ def: 'beta' }] };
@@ -2409,6 +2504,7 @@ async function boot() {
   $('tomenu').addEventListener('click', toMenu); $('quit').addEventListener('click', toMenu);
   $('resume').addEventListener('click', () => togglePause(false));
   $('pausb').addEventListener('click', () => togglePause(true));
+  initItemUI();
   $('shopb').addEventListener('click', () => toggleShop());
   $('shopclose').addEventListener('click', () => toggleShop(false));
   $('qual').addEventListener('click', () => { Q.level = (Q.level + 1) % 3; applyQuality(); banner('화질: ' + ['낮음', '보통', '높음'][Q.level], '#fff'); });
