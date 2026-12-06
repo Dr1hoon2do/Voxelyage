@@ -22,6 +22,7 @@ export class Hud {
     windArrow: $('windArrow'),
     wndTxt: $('wndTxt'),
     mp: $('mp'),
+    mine: $('mine'),
     toasts: $('toasts'),
     uw: $('uw'),
     bJump: $('bJump'),
@@ -191,8 +192,19 @@ export class Hud {
     this.el.wndTxt.textContent = anchorText + heelText + (hasRudder ? `키 ${r > 0 ? '우' : r < 0 ? '좌' : ''}${Math.abs(r)}% · ` : '방향타 블록이 없다 · ') + (windEff > 0.8 ? '돛이 바람을 잘 받는다' : windEff < 0.2 ? '돛이 펄럭인다 — 각도를 바꿔 보자' : '바람을 받는 중');
   }
 
-  setMine(frac: number): void {
+  /** 부서진 정도 막대. at이 있으면 그 화면 좌표(-1~1)에, 없으면 화면 중앙(십자선 아래)에 둔다 */
+  setMine(frac: number, at?: { x: number; y: number }): void {
     const f = Math.round(frac * 50);
+    const style = this.el.mine.style;
+    if (at) {
+      style.left = `${(at.x * 0.5 + 0.5) * 100}%`;
+      style.top = `${(0.5 - at.y * 0.5) * 100}%`;
+      style.visibility = frac > 0 ? 'visible' : 'hidden';
+    } else if (style.left) {
+      style.left = '';
+      style.top = '';
+      style.visibility = '';
+    }
     if (f === this.mineShown) return;
     this.mineShown = f;
     this.el.mp.style.transform = `scaleX(${frac})`;

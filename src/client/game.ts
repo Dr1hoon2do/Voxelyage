@@ -1256,7 +1256,7 @@ export class Game implements InputHost {
     box.scale.setScalar(1 + 0.06 * sw.hitFlash);
     const body = t.kind === 'ship' ? t.ship!.body : sim.world;
     const dmg = body.getDamage(t.x, t.y, t.z);
-    this.hud.setMine(Math.min(1, dmg));
+    this.hud.setMine(Math.min(1, dmg), this.touchScheme ? (this.aimNdc ?? undefined) : undefined);
   }
 
   /** 시뮬레이션이 알린 순간 효과를 입자로 보여 준다 */
