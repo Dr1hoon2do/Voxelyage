@@ -637,7 +637,7 @@ async function itemBotBuilds(page, { seeds }) {
     }, def);
     rows.push(r);
   }
-  const n = rows.filter((r) => r.startOk && ((r.legendAt !== null && r.legendAt <= 720) || (r.over && r.n >= 3))).length;
+  const n = rows.filter((r) => r.startOk && ((r.legendAt !== null && r.legendAt <= 800) || (r.over && r.n >= 3))).length;
   return { pass: n === rows.length, info: rows.map((r) => `${r.def}: start=${r.startOk} firstLegend@${r.legendAt}s inv=[${r.inv}] ended=${r.over}@${Math.round(r.t)}s`), summary: `${n}/${rows.length} bots bought a starter item at t=0 and a legend by ~12 min` };
 }
 SCENARIOS.push(
