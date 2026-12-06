@@ -1313,7 +1313,8 @@ function botSense(h, foe, fd, hpP) {
   S.pushing = hpP > 0.5 && (!has || fd > 22);
   S.ready = melee ? !!h.def.ready(h) : true;
   // 근접 초반 교리: 진입 스킬이 없거나 레벨이 낮으면(<4) 사거리 긴 적에게 얻어맞기만 하므로 몸을 사리며 미니언 뒤에서 파밍한다
-  S.early = melee && (h.level < 3 || (h.level < 5 && !S.ready));
+  S.idle = G.t - (B.actT || 0);   // 아무것도 안 하고(이동·공격 없이) 버틴 시간
+  S.early = melee && (h.level < 3 || (h.level < 5 && !S.ready)) && S.idle < 5;   // 5초 이상 교착되면 몸사리기 해제 (라인 정지 방지)
   if (has) {
     S.fp = foe.hp / foe.maxhp;
     S.foeSafe = !towerThreat(foe.x, foe.z, h.team, 0.8) && !S.underTower;
@@ -1384,7 +1385,110 @@ const botAttackTree = Sel(
     Act((s) => { s.h.in.atk = true; s.h.in.prefer = s.foe; })),
   // 미니언/구조물 공격 (막타/웨이브 정리/타워 철거)  // LANE-WIRE
   (s) => LaneAttack(s),
+  // 교착 방지: 막타 대기 등으로 3초 넘게 아무 공격도 못 했고 위험이 낮으면 사거리 안 적 미니언을 그냥 친다
+  Seq(Cond((s) => s.idle > 3 && s.enemyMin && s.dangerHere < s.hpAbs * 0.3), Act((s) => { s.h.in.atk = true; s.h.in.prefer = s.enemyMin; })),
 );
+/* ======================================================================
+   라인 관리 행동 트리 (Lane Management BT)  -  LaneMove / TowerSafety / LaneAttack
+   블랙보드 필드 (R = 읽기, W = 쓰기)
+     LaneMove    R: h foe fd has melee dir front stand hpP hpAbs LH anyEnemyMin enN alN pushStance pushing underTower
+                    dangerHere minHeat early ready foeRanged B        W: tx tz, laneGo(푸시/방어 중), pushT(적 영웅 복귀까지 초), nexusOpen(적 타워 전멸), defending/sieged(방어), B.backT
+     TowerSafety R: h dir pushing underTower tx tz laneGo                          W: tx tz
+     LaneAttack  R: h melee pushing pushT pushStance LH enemyMin                  W: h.in.atk h.in.prefer, st(공격할 구조물)
+   ====================================================================== */
+const laneEnemyStruct = (team) => G.units.find((q) => q.structure && q.team !== team && !q.dead && !q.protected);   // 지금 부술 수 있는 가장 가까운 적 구조물
+/* 적 영웅(들)이 전선에 돌아오기까지 남은 시간(초). 살아있는 적이 있으면 0. 부활 + 기지에서 라인까지 이동 시간 포함 */
+function enemyHeroDownT(team) {
+  let t = 1e9;
+  for (const e of G.heroes) { if (e.team === team) continue; if (!e.dead) return 0; t = Math.min(t, Math.max(0, e.respawn) + 7); }
+  return t === 1e9 ? 0 : t;
+}
+/* ---- LaneMove 하위 트리 ---- */
+// (a) 푸시: 적 영웅이 죽었거나(리스폰 대기) 귀환 중/멀리 있을 때, 아군 웨이브와 함께 적 구조물까지 전진한다
+const laneNexusOpen = (team) => G.towers[1 - team].every((t) => t.dead) && !G.nexus[1 - team].dead;   // 적 타워가 모두 파괴 → 넥서스 직행 가능 (넥서스는 공격하지 않는다)
+const laneIsPushWindow = (s) => s.pushing || s.pushT > 0 || (s.has && s.foe.recall && s.hpP > 0.5) || (s.nexusOpen && s.hpP > 0.5 && (!s.has || s.fd > 10 || s.odds > 1));
+const lanePush = Seq(
+  Cond((s) => laneIsPushWindow(s) && s.hpP > 0.4),
+  Run((s) => {
+    const { h, dir } = s, st = laneEnemyStruct(h.team);
+    s.laneGo = true;
+    // 타워가 다 무너졌으면 주변 적 미니언만 정리하고 넥서스로 직행 (웨이브 교착에서 벗어나는 핵심)
+    if (s.nexusOpen && st && (!s.anyEnemyMin || dist(h, s.anyEnemyMin) > 5)) { s.tx = st.x - dir * (h.range - 0.8); s.tz = st.z; return OK; }
+    // 구조물이 아군 미니언 사거리 안에 있으면: 타워 앞에 서서 철거 (미니언이 탱킹)
+    if (st && allyMinionsNear(h.team, st, st.range + 2) >= 1) { s.tx = st.x - dir * (h.range - 0.8); s.tz = st.z; return OK; }
+    // 적 미니언이 앞을 막고 있으면: 가장 가까운 적 미니언을 정리하며 전진 (막타는 LaneAttack가 처리)
+    const f = s.LH.kill || s.LH.soon || s.anyEnemyMin;
+    if (f) { const dd = dist(h, f) || 1, k = Math.max(0.6, h.range - 0.9); s.tx = f.x + (h.x - f.x) / dd * k; s.tz = f.z + (h.z - f.z) / dd * k; return OK; }
+    // 적 미니언이 없으면: 웨이브 맨 앞을 따라 전진 (미니언 없이 홀로 가지 않는다)
+    if (s.front !== null) { s.tx = s.front + dir * 1.0; s.tz = s.B.lane * 0.4; return OK; }
+    s.laneGo = false; return FAIL;
+  }));
+// (a2) 방어: 아군 구조물(특히 넥서스)을 적 미니언이 공략 중이면 뒤로 빠지지 않고 가까운 적 미니언부터 정리한다
+function laneSieged(team) {
+  let best = null, bn = 0;
+  for (const q of [...G.towers[team], G.nexus[team]]) {
+    if (q.dead) continue;
+    let n = 0; for (const u of G.units) if (!u.dead && u.type === 'minion' && u.team !== team && Math.hypot(u.x - q.x, u.z - q.z) < q.range + 2) n++;
+    if (n > bn) { bn = n; best = q; }
+  }
+  return best;
+}
+const laneDefend = Seq(
+  Cond((s) => { if (s.hpP < 0.45 || (s.nexusOpen && s.pushT > 12)) return false; const q = laneSieged(s.h.team); if (!q) return false; s.sieged = q; return q.type === 'nexus' || (q.hp < q.maxhp * 0.6 && allyMinionsNear(s.h.team, q, q.range + 2) < 2); }),
+  Run((s) => {
+    const { h, sieged: q } = s; let f = null, bd = 1e9;
+    for (const u of G.units) { if (u.dead || u.type !== 'minion' || u.team === h.team) continue; const d = Math.hypot(u.x - q.x, u.z - q.z); if (d < q.range + 3 && d < bd) { bd = d; f = u; } }
+    if (!f) return FAIL;
+    s.defending = true; s.laneGo = true;
+    const dd = dist(h, f) || 1, k = Math.max(0.6, h.range - 0.9); s.tx = f.x + (h.x - f.x) / dd * k; s.tz = f.z + (h.z - f.z) / dd * k; return OK;
+  }));
+// (b) 막타/파밍 위치: 사거리까지만 접근, 사거리 안이면 제자리
+const laneFarmPos = Act((s) => {
+  const { h, foe, LH } = s;
+  const focus = LH.kill || LH.soon || ((s.pushStance || s.melee) ? s.anyEnemyMin : null);
+  if (!focus || s.underTower || (s.has && s.fd < 6 && !s.melee && s.hpP < 0.5)) return;
+  const dd = dist(h, focus) || 1;
+  if (dd - focus.r * 0.6 <= h.range - 0.6) { s.tx = h.x; s.tz = h.z; return; }          // 이미 사거리 안: 제자리 (들락날락 방지)
+  const k = Math.max(0.6, h.range - 0.9), px = focus.x + (h.x - focus.x) / dd * k, pz = focus.z + (h.z - focus.z) / dd * k;
+  // 근접 영웅이 사거리 긴 적의 견제 범위 안으로 미니언을 따라 들어가지 않는다 (체력/진입기 충분할 때만 예외)
+  const poked = s.has && s.melee && s.foeRanged && Math.hypot(px - foe.x, pz - foe.z) < foe.range + (s.early ? 1.6 : 0.8);
+  if (!(poked && (s.early || !(s.hpP > 0.85 && s.ready)))) { s.tx = px; s.tz = pz; }
+});
+// (c) 후퇴: 미니언에게 맞는 중이거나 수적으로 밀리면 뒤로 빠진다. 일단 물러나면 0.8초 유지(전선 앞뒤 들락날락 방지)
+const laneBackoff = Act((s) => {
+  const { h, B } = s;
+  const hot = s.minHeat && s.dangerHere > s.hpAbs * (s.melee ? 0.5 : 0.2) && B.mode !== 'engage' && !s.underTower;
+  const out = s.enN >= s.alN + 2 && !s.pushStance && !s.underTower;
+  if (hot || out) B.backT = G.t + 0.8;
+  if (G.t < (B.backT || 0) && !s.laneGo && !s.underTower) { s.tx = h.x - s.dir * (out ? 5 : 4); s.tz = B.lane * 0.4; }
+});
+// (d) 웨이브 홀드: 적 영웅이 살아 있고 근접이 불리(초반/저체력)하면 아군 웨이브 앞으로 나서지 않는다
+const laneHold = Act((s) => {
+  if (!s.has || !s.melee || !s.foeRanged || s.laneGo || !(s.early || s.hpP < 0.6)) return;
+  if (s.front !== null && (s.tx - s.front) * s.dir > -0.2) s.tx = s.front - s.dir * 0.8;
+});
+const LaneMove = Seq(
+  Act((s) => { s.laneGo = false; s.defending = false; s.pushT = enemyHeroDownT(s.h.team); s.nexusOpen = laneNexusOpen(s.h.team); }),
+  Sel(laneDefend, lanePush, laneFarmPos),
+  Par(laneBackoff, laneHold),
+);
+/* ---- TowerSafety: 타워 접근 제한 (tx,tz 후처리 필터). 아군 미니언 없이 적 타워 사거리에 들어가지 않는다 ---- */
+const TowerSafety = Act((s) => {
+  const { h, dir } = s, go = s.laneGo || s.pushing, need = go ? 1 : 2, th = towerThreat(s.tx, s.tz, h.team, 0.4);
+  if (th && allyMinionsNear(h.team, th, th.range + 1) < need) s.tx = th.x - dir * (th.range + 1.2);
+  if (s.underTower && allyMinionsNear(h.team, s.underTower, s.underTower.range + 1) < need) s.tx = h.x - dir * 4;
+});
+/* ---- LaneAttack: 미니언/구조물 공격 대상 선택 (영웅 대상은 다른 브랜치) ---- */
+const laneLastHit = Seq(Cond((s) => s.LH.kill), Act((s) => { s.h.in.atk = true; s.h.in.prefer = s.LH.kill; }));
+const laneWaveClear = Seq(Cond((s) => s.enemyMin && (s.pushStance || s.melee || allyMinionsNear(s.h.team, s.enemyMin, 9) === 0)),
+  Act((s) => { s.h.in.atk = true; s.h.in.prefer = s.enemyMin; }));
+const laneTowerDemo = Seq(Cond((s) => { const h = s.h, need = s.pushing || s.pushT > 0 ? 1 : 2; s.st = G.units.find((q) => q.structure && q.team !== h.team && !q.dead && !q.protected && dist(h, q) - q.r * 0.6 <= h.range);
+    return s.st && (s.st.type === 'nexus' || allyMinionsNear(h.team, s.st, s.st.range + 1) >= need); }),
+  Act((s) => { s.h.in.atk = true; s.h.in.prefer = s.st; }));
+const laneNexusHit = Seq(Cond((s) => { const n = G.nexus[1 - s.h.team]; s.st = n; return !n.dead && !n.protected && dist(s.h, n) - n.r * 0.6 <= s.h.range; }),
+  Act((s) => { s.h.in.atk = true; s.h.in.prefer = s.st; }));
+const LaneAttack = Sel(laneLastHit, laneNexusHit, laneWaveClear, laneTowerDemo);
+/* ====================== / 라인 관리 BT ====================== */
 /* ================= 루트 트리 =================
    우선순위(위가 높음):
    1 사망 → 구매만            2 제압당함 → 붙잡은 적 반격        3 스킬 회피
@@ -1438,7 +1542,7 @@ const nodeStateUpdate = Act((s) => {
   const lowHp = hpP < D.retreat || (s.has && fd < 11 && hpP < D.retreat + 0.12 && foe.hp / foe.maxhp > hpP + 0.15);
   if (B.state === 'lane') {
     if (lowHp || (h.mp < 25 && hpP < 0.6)) B.state = 'retreat';
-    else if (h.gold >= 360 * 2.4 && (!s.has || fd > 18) && G.t - B.lastRecall > 45 && !inB && Math.abs(h.x - baseX(h.team)) > 14) B.state = 'retreat';
+    else if (h.gold >= 360 * 2.4 && !(enemyHeroDownT(h.team) > 8 && hpP > 0.5) && (!s.has || fd > 18) && G.t - B.lastRecall > 45 && !inB && Math.abs(h.x - baseX(h.team)) > 14) B.state = 'retreat';
   } else if (B.state === 'base') {
     if (inB) botBuy(h);
     if (!inB || (hpP > 0.93 && mpP > 0.75)) B.state = 'lane';
@@ -1461,10 +1565,7 @@ function botEscape(s) { const t = s.h.def.tree; if (t && t.escape) t.escape(s); 
 /* 라인 전투 채널 */
 const nodeSafetyFilter = Act((s) => {   // 타워 접근 제한 + 근접 금지 구역 (모든 모드 공통)
   const { h, B, dir, foe, hpP } = s; let { tx, tz } = s;
-  const th = towerThreat(tx, tz, h.team, 0.4), underTower = s.underTower, pushing = s.pushing;
-  if (pushing) { const st0 = G.units.find((q) => q.structure && q.team !== h.team && !q.dead && !q.protected); if (st0 && allyMinionsNear(h.team, st0, st0.range + 2) >= 1) { tx = st0.x - dir * (h.range - 0.8); tz = st0.z; } else if (th && allyMinionsNear(h.team, th, th.range + 1) < 1) { tx = th.x - dir * (th.range + 1.2); } }
-  else if (th && allyMinionsNear(h.team, th, th.range + 1) < 2) { tx = th.x - dir * (th.range + 1.2); }
-  if (underTower && allyMinionsNear(h.team, underTower, underTower.range + 1) < (pushing ? 1 : 2)) { tx = h.x - dir * 4; }
+  s.tx = tx; s.tz = tz; TowerSafety(s); tx = s.tx; tz = s.tz;
   if (s.has && s.melee && s.foeRanged && B.mode !== 'engage' && (s.early || hpP < 0.6) && !h.hold && !h.drain) {   // 금지 구역
     const zr = foe.range + (s.early ? 1.4 : 0.8), zx = tx - foe.x, zz = tz - foe.z, zd = Math.hypot(zx, zz) || 1;
     if (zd < zr) { tx = foe.x + zx / zd * zr; tz = foe.z + zz / zd * zr; }
@@ -1498,8 +1599,11 @@ function botUpdate(h, dt) {
   let foe = null, fd = 1e9;
   for (const e of G.heroes) { if (e.team === h.team || e.dead) continue; const d = dist(h, e); if (d < fd) { fd = d; foe = e; } }
   const hpP = h.hp / h.maxhp;
+  if (B.px === undefined || Math.hypot(h.x - B.px, h.z - B.pz) > 0.03 || B.atkPrev) B.actT = G.t;
+  B.px = h.x; B.pz = h.z;
   const S = botSense(h, foe, fd, hpP); S.dt = dt;
   botRoot(S);
+  B.atkPrev = !!I.atk;
   if (B.mode !== S.ran) B.mode = null;         // 이번 틱에 실행되지 않은 모드는 해제
   for (const k in B.dly) if (!S.seen[k]) delete B.dly[k];
 }
