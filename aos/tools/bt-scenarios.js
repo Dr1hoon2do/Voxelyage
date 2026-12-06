@@ -594,6 +594,80 @@ async function bench(page, N, D) {
   }
 }
 
+// ==== control scenarios ====
+// Human-player basic-attack targeting (hold-to-chase, last-hit preference, joystick override, tap lock).
+const CTRL_SETUP = `window.CT = async (s) => {
+  const G = await T.start({ blue: [{ def: 'vanguard', player: true }], red: [{ def: 'beta' }], diff: 1, auto: false }, s);
+  const p = G.player, bot = T.hero(G, 'beta');
+  T.place(p, 0, 0); p.rank = [1, 1, 1, 1];
+  return { G, p, bot };
+};`;
+async function ctrlChaseAndAttack(page, { seeds }) {
+  await page.evaluate(CTRL_SETUP);
+  const rows = [];
+  for (let s = 1; s <= Math.min(seeds, 3); s++) rows.push(await page.evaluate(async (s) => {
+    const { G, p, bot } = await CT(s);
+    T.place(bot, p.range + 3.5, 0); const bx = bot.x, d0 = bx - p.x;
+    const hp0 = bot.hp; let firstHit = -1, t = 0;
+    T.run(8, () => { T.drive(p, { atk: true }); T.place(bot, bx, 0); if (bot.hp < hp0 && firstHit < 0) firstHit = t; t++; });
+    const chased = p.x > 0.5, hit = bot.hp < hp0;
+    // release: stop chasing
+    T.place(bot, p.x + p.range + 4, 0); const x1 = p.x; const bx2 = bot.x;
+    T.run(1.5, () => { T.drive(p, { atk: false }); T.place(bot, bx2, 0); });
+    const stoppedOnRelease = Math.abs(p.x - x1) < 0.05;
+    // joystick override: strong push away while attack held -> moves away, no chasing
+    T.place(bot, p.x + p.range + 3, 0); const x2 = p.x, bx3 = bot.x;
+    T.run(1.5, () => { T.drive(p, { atk: true, mx: -1 }); T.place(bot, bx3, 0); });
+    const overridden = p.x < x2 - 2;
+    return { chased, hit, d0, stoppedOnRelease, overridden, firstHitT: firstHit / 30 };
+  }, s));
+  const bad = rows.filter((r) => !(r.chased && r.hit && r.stoppedOnRelease && r.overridden));
+  return { pass: bad.length === 0, info: rows.map((r) => JSON.stringify(r)), summary: `${rows.length - bad.length}/${rows.length} seeds chase+attack, stop on release, joystick overrides` };
+}
+async function ctrlLastHitMinion(page, { seeds }) {
+  await page.evaluate(CTRL_SETUP);
+  const rows = [];
+  for (let s = 1; s <= Math.min(seeds, 3); s++) rows.push(await page.evaluate(async (s) => {
+    const { G, p, bot } = await CT(s);
+    T.place(bot, 40, 0);                                   // keep the enemy hero far away
+    let t = 0; while (t++ < 3000 && G.units.filter((u) => u.type === 'minion' && u.team !== p.team && !u.dead).length < 2) { T.run(0.2); }
+    const ms = G.units.filter((u) => u.type === 'minion' && u.team !== p.team && !u.dead).slice(0, 2);
+    if (ms.length < 2) return { skipped: true };
+    const [full, weak] = ms; T.place(p, 0, 0); weak.hp = 1; full.hp = full.maxhp; const fh = full.hp;
+    const pos = [[2.5, 0], [4, 0.5]];
+    let weakDeadFirst = false;
+    T.run(1.2, () => { T.drive(p, { atk: true }); T.place(full, 2.5, 0); T.place(weak, 4, 0.5); weak.hp = weak.dead ? 0 : 1; full.dead || (full.hp = Math.min(full.hp, full.maxhp));
+      for (const m of ms) { m.vx = m.vz = 0; m.atkCd = 9; } });
+    return { weakDead: weak.dead, fullHurt: full.dead || full.hp < fh };
+  }, s));
+  const ran = rows.filter((r) => !r.skipped), bad = ran.filter((r) => !(r.weakDead && !r.fullHurt));
+  return { pass: ran.length > 0 && bad.length === 0, info: rows.map((r) => JSON.stringify(r)), summary: `${ran.length - bad.length}/${ran.length} seeds last-hit the near-dead minion before the healthy nearer one` };
+}
+async function ctrlTapLock(page, { seeds }) {
+  await page.evaluate(CTRL_SETUP);
+  const r = await page.evaluate(async () => {
+    const { G, p, bot } = await CT(1);
+    T.place(bot, 4, 0); bot.hp = bot.maxhp;
+    // a second enemy (the lock target) hero-priority is lowest hp; lock the healthier one via h.lock
+    let t = 0; while (t++ < 3000 && G.units.filter((u) => u.type === 'minion' && u.team !== p.team && !u.dead).length < 1) T.run(0.2);
+    const m = G.units.find((u) => u.type === 'minion' && u.team !== p.team && !u.dead); if (!m) return { skipped: true };
+    p.lock = m; T.place(p, 0, 0); T.place(m, 3, 0); m.hp = m.maxhp; T.place(bot, 4, 1); const hp0 = bot.hp, m0 = m.hp;
+    T.run(1, () => { T.drive(p, { atk: true }); T.place(m, 3, 0); T.place(bot, 4, 1); m.vx = m.vz = 0; m.atkCd = 9; bot.atkCd = 9; });
+    const lockedHit = m.hp < m0 && bot.hp >= hp0;
+    p.lock = null; m.hp = m.maxhp; T.run(1, () => { T.drive(p, { atk: true }); T.place(m, 3, 0); T.place(bot, 4, 1); bot.atkCd = 9; m.atkCd = 9; });
+    const unlockedHeroFirst = bot.hp < hp0;
+    // lock persists out of range -> dropped past range+6
+    p.lock = m; T.place(m, p.x + p.range + 8, 0); T.run(0.1, () => T.drive(p, { atk: false })); const dropped = p.lock === null;
+    return { lockedHit, unlockedHeroFirst, dropped };
+  });
+  return { pass: !r.skipped && r.lockedHit && r.unlockedHeroFirst && r.dropped, info: [JSON.stringify(r)], summary: 'tap-lock beats hero priority, unlocked prefers hero, lock drops out of sight' };
+}
+SCENARIOS.push(
+  { name: 'ctrl-attack-chase', fn: ctrlChaseAndAttack },
+  { name: 'ctrl-last-hit-minion', fn: ctrlLastHitMinion },
+  { name: 'ctrl-tap-lock', fn: ctrlTapLock },
+);
+
 /* ------------------------------ main ------------------------------ */
 (async () => {
   const browser = await chromium.launch({ args: LAUNCH_ARGS });

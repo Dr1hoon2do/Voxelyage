@@ -970,6 +970,15 @@ function pickAttackTarget(h) {
   const I = h.in;
   const inR = (u) => dist(h, u) - u.r * 0.6 <= h.range;
   if (I.prefer && targetable(I.prefer) && inR(I.prefer)) return I.prefer;
+  if (h.isPlayer) {                                // 사람: 탭으로 고정한 대상 > 영웅 > 막타 가능한 미니언 > 가까운/약한 대상
+    const lk = validLock(h); if (lk && inR(lk)) return lk;
+    let b = null, bs2 = 1e9;
+    for (const u of G.units) { if (u.team === h.team || !targetable(u) || u.type !== 'hero' || !inR(u)) continue; if (u.hp < bs2) { bs2 = u.hp; b = u; } }
+    if (b) return b;
+    const hit = h.ad * (h.adMul || 1); bs2 = 1e9;
+    for (const u of G.units) { if (u.team === h.team || !targetable(u) || u.type !== 'minion' || !inR(u) || u.hp > hit * 100 / (100 + (u.armor || 0))) continue; const d = dist(h, u); if (d < bs2) { bs2 = d; b = u; } }
+    if (b) return b;
+  }
   let best = null, bs = 1e9;
   for (const u of G.units) { if (u.team === h.team || !targetable(u) || u.type !== 'hero' || !inR(u)) continue; if (u.hp < bs) { bs = u.hp; best = u; } }
   if (best) return best;
@@ -978,6 +987,25 @@ function pickAttackTarget(h) {
   if (best) return best;
   bs = 1e9;
   for (const u of G.units) { if (u.team === h.team || !targetable(u) || !u.structure || !inR(u)) continue; const d = dist(h, u); if (d < bs) { bs = d; best = u; } }
+  return best;
+}
+// 사람 플레이어 평타 대상 고정(탭) / 자동 추적
+function validLock(h) {
+  const t = h.lock; if (!t) return null;
+  if (!targetable(t) || dist(h, t) - t.r * 0.6 > h.range + 6) { h.lock = null; return null; }
+  return t;
+}
+function acquireTarget(h) {                        // 사거리 밖: 고정 대상 > 시야 방향 가중 가장 가까운 적 (사거리+5 이내)
+  const lk = validLock(h); if (lk) return lk;
+  const I = h.in, m = Math.hypot(I.mx, I.mz), fa = m > 0.08 ? Math.atan2(I.mx, I.mz) : h.face;
+  let best = null, bs = 1e9;
+  for (const u of G.units) {
+    if (u.team === h.team || !targetable(u)) continue;
+    const d = dist(h, u) - u.r * 0.6; if (d > h.range + 5) continue;
+    const a = Math.abs(angDiff(fa, Math.atan2(u.x - h.x, u.z - h.z)));
+    const sc = Math.max(d, 0.5) * (1 + 0.8 * a / Math.PI) * (u.type === 'hero' ? 0.85 : 1);
+    if (sc < bs) { bs = sc; best = u; }
+  }
   return best;
 }
 function updateHero(h, dt) {
@@ -1000,9 +1028,21 @@ function updateHero(h, dt) {
   if (inFountain(h, 1 - h.team, 3.6)) damage(null, h, h.maxhp * 0.5 * dt, { pure: true });
   giveGold(h, 1.6 * dt);
   const I = h.in;
+  if (h.isPlayer) validLock(h);
   let moved = 0;
-  const mag = Math.min(1, Math.hypot(I.mx, I.mz));
-  const wantsMove = mag > 0.08, rooted = isRooted(h);
+  let mag = Math.min(1, Math.hypot(I.mx, I.mz));
+  const rooted = isRooted(h);
+  let mvx = I.mx, mvz = I.mz;
+  if (h.isPlayer && I.atk) {                       // 공격 유지 중: 약한 조이스틱은 무시, 사거리 밖이면 자동 추적
+    if (mag < 0.3) {
+      mag = 0; mvx = mvz = 0;
+      if (!h.aw && !h.cast && !h.dash && h.stunT <= 0 && !rooted && !pickAttackTarget(h)) {
+        const t = acquireTarget(h);
+        if (t) { const dx = t.x - h.x, dz = t.z - h.z, l = Math.hypot(dx, dz) || 1; mvx = dx / l; mvz = dz / l; mag = 1; }
+      }
+    }
+  }
+  const wantsMove = mag > 0.08;
   if (h.stunT > 0) {                              // 기절/공중: 모든 행동 불가
     h.aw = null; h.cast = null; h.dash = null; h.rec = null; h.vx = h.vz = 0;
   } else if (h.cast) {                            // 시전 중: 이동·평타 불가, 취소 불가
@@ -1027,10 +1067,10 @@ function updateHero(h, dt) {
     if (wantsMove && !rooted && !(h.aw && h.bot)) {
       cancelRecall(h); if (h.rec) h.rec.t = Math.max(h.rec.t, h.rec.dur - 0.1);   // 이동으로 후딜 취소
       const sp = h.baseMs * msMul(h) * mag;
-      const nx = I.mx / Math.hypot(I.mx, I.mz), nz = I.mz / Math.hypot(I.mx, I.mz);
+      const nx = mvx / Math.hypot(mvx, mvz), nz = mvz / Math.hypot(mvx, mvz);
       h.vx = nx * sp; h.vz = nz * sp; h.x += h.vx * dt; h.z += h.vz * dt; moved = sp; boundsClamp(h);
       faceTo(h, nx, nz);
-    } else { h.vx = h.vz = 0; if (wantsMove && rooted && !h.aw) faceTo(h, I.mx, I.mz); }
+    } else { h.vx = h.vz = 0; if (wantsMove && rooted && !h.aw) faceTo(h, mvx, mvz); }
     if (!h.aw && I.atk && h.atkCd <= 0 && (h.bot || !wantsMove || rooted)) {
       const t = pickAttackTarget(h);
       if (t) { h.aw = { t: 0, dur: clamp(0.26 * (0.78 / h.as), 0.12, 0.28), tgt: t }; h.rec = null; faceTo(h, t.x - h.x, t.z - h.z); }
@@ -1932,6 +1972,11 @@ function setupInput() {
   });
   window.addEventListener('keyup', (e) => { keys[e.key.toLowerCase()] = false; });
   canvas.addEventListener('pointermove', (e) => { if (e.pointerType !== 'mouse') return; const g = screenToGround(e.clientX, e.clientY); if (g) { mouse.x = g.x; mouse.z = g.z; mouse.has = true; } });
+  canvas.addEventListener('pointerdown', (e) => {
+    const h = G.player, g = h && !h.dead && !G.paused ? screenToGround(e.clientX, e.clientY) : null; if (!g) return;
+    let best = null, bd = 1e9; for (const u of G.units) { if (u.team === h.team || !targetable(u)) continue; const d = Math.hypot(u.x - g.x, u.z - g.z) - u.r; if (d < 1.4 && d < bd) { bd = d; best = u; } }
+    h.lock = best;                                 // 적 탭 = 고정, 빈 곳 탭 = 해제
+  });
   canvas.addEventListener('pointerdown', (e) => { if (e.pointerType === 'mouse') { mouse.down = true; ac(); AC && AC.resume && AC.resume(); } });
   window.addEventListener('pointerup', (e) => { if (e.pointerType === 'mouse') mouse.down = false; });
   window.addEventListener('contextmenu', (e) => e.preventDefault());
@@ -2021,6 +2066,27 @@ function drawMini() {
 }
 const _p = new THREE.Vector3();
 function proj(x, y, z) { _p.set(x, y, z).project(camera); return _p.z > 1 ? null : { x: UI.vx + (_p.x * 0.5 + 0.5) * UI.vw, y: UI.vy + (-_p.y * 0.5 + 0.5) * UI.vh }; }
+function drawLockRing(c, sc) {
+  const h = G.player, t = h && !h.dead ? validLock(h) : null; if (!t) return;
+  const p = proj(t.x, 0.06, t.z), px = proj(t.x + t.r + 0.5, 0.06, t.z), pz = proj(t.x, 0.06, t.z + t.r + 0.5); if (!p || !px || !pz) return;
+  c.save(); c.strokeStyle = 'rgba(255,90,90,.9)'; c.lineWidth = 2 * sc; c.setLineDash([6 * sc, 4 * sc]); c.lineDashOffset = -G.t * 20;
+  c.beginPath(); c.ellipse(p.x, p.y, Math.abs(px.x - p.x) || 6, Math.abs(pz.y - p.y) || 4, 0, 0, 7); c.stroke(); c.restore();
+}
+// 플레이어 본인의 시전 시간 바 (화면 하단 중앙, 롤 스타일)
+function drawCastBar(c, sc) {
+  const h = G.player; if (!h || h.dead || !h.cast || h.cast.dur < 0.15) return;
+  const S = skS(h, h.cast.i), pr = clamp(h.cast.t / h.cast.dur, 0, 1);
+  const w = 190 * sc, bh = 11 * sc, cx = UI.vx + UI.vw / 2, x = cx - w / 2, y = UI.vy + UI.vh - 74 * sc;
+  c.save(); c.textBaseline = 'middle';
+  c.fillStyle = 'rgba(8,12,22,.78)'; c.fillRect(x - 3, y - 3, w + 6, bh + 6);
+  c.fillStyle = 'rgba(255,255,255,.12)'; c.fillRect(x, y, w, bh);
+  const g = c.createLinearGradient(x, 0, x + w, 0); g.addColorStop(0, '#ffb43a'); g.addColorStop(1, '#ffe27a'); c.fillStyle = g; c.fillRect(x, y, w * pr, bh);
+  c.strokeStyle = 'rgba(255,226,122,.9)'; c.lineWidth = 1; c.strokeRect(x - 3.5, y - 3.5, w + 7, bh + 7);
+  c.fillStyle = '#fff'; c.font = `bold ${11 * sc}px sans-serif`; c.textAlign = 'center'; c.strokeStyle = '#000'; c.lineWidth = 3;
+  const label = `${S.ic} ${S.name}`; c.strokeText(label, cx, y - 11 * sc); c.fillText(label, cx, y - 11 * sc);
+  c.textAlign = 'right'; c.font = `bold ${10 * sc}px sans-serif`; const tm = Math.max(0, h.cast.dur - h.cast.t).toFixed(1); c.strokeText(tm, x + w - 3, y + bh / 2); c.fillText(tm, x + w - 3, y + bh / 2);
+  c.restore();
+}
 function drawUI() {
   const c = UI.ctx; c.setTransform(UI.dpr, 0, 0, UI.dpr, 0, 0); c.clearRect(0, 0, UI.w, UI.h);
   const sc = clamp(UI.h / 420, 0.8, 1.6);
@@ -2033,7 +2099,6 @@ function drawUI() {
     c.fillStyle = 'rgba(0,0,0,.65)'; c.fillRect(x - 1, y - 1, w + 2, hh + 2);
     c.fillStyle = u.protected ? '#888' : (u === G.player ? '#4de07a' : CSS[u.team]); c.fillRect(x, y, w * clamp(u.hp / u.maxhp, 0, 1), hh);
     if (u.shield > 0) { c.fillStyle = 'rgba(255,255,255,.85)'; c.fillRect(x, y, w * clamp(u.shield / u.maxhp, 0, 1), hh * 0.35); }
-    if (u.cast || u.aw) { const pr = u.cast ? u.cast.t / u.cast.dur : u.aw.t / u.aw.dur; c.fillStyle = 'rgba(0,0,0,.6)'; c.fillRect(x, y + hh + 2, w, 4 * sc); c.fillStyle = u.cast ? '#ffd24a' : '#ffffff'; c.fillRect(x, y + hh + 2, w * clamp(pr, 0, 1), 4 * sc); }
     if (u.type === 'hero') {
       c.fillStyle = 'rgba(0,0,0,.8)'; c.beginPath(); c.arc(x - 9 * sc, y + hh / 2, 9 * sc, 0, 7); c.fill();
       c.fillStyle = '#fff'; c.font = `bold ${11 * sc}px sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(u.level, x - 9 * sc, y + hh / 2 + 1);
@@ -2046,6 +2111,7 @@ function drawUI() {
     if (u.type === 'hero' || u.structure) { /* 마나/구분선 생략 */ }
   }
   for (const hh of G.heroes) if (hh.drain && !hh.dead) { const a = proj(hh.x, 1.4, hh.z), b2 = proj(hh.drain.tgt.x, 1.4, hh.drain.tgt.z); if (a && b2) { c.strokeStyle = 'rgba(255,90,130,.85)'; c.lineWidth = 4 * sc; c.setLineDash([8 * sc, 5 * sc]); c.lineDashOffset = -G.t * 40; c.beginPath(); c.moveTo(a.x, a.y); c.lineTo(b2.x, b2.y); c.stroke(); c.setLineDash([]); } }
+  drawLockRing(c, sc); drawCastBar(c, sc);
   // 대미지 숫자
   c.textAlign = 'center'; c.textBaseline = 'middle';
   for (const f of FX.floaters) {
