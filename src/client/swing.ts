@@ -75,10 +75,11 @@ export class SwingController {
   private hit(sim: Sim, p: PlayerState, t: Target | null, eye: THREE.Vector3, d: THREE.Vector3): void {
     // 전투: 칼 같은 무기를 들었거나 생명체를 조준했으면 공격이다 (블록 캐기 대신)
     const weapon = sim.combat.weaponOf(p);
-    if (weapon?.def.kind === 'melee' || t?.kind === 'entity') {
+    const foe = sim.room.pvp ? sim.combat.meleeTarget(eye.x, eye.y, eye.z, d.x, d.y, d.z, sim.combat.reachOf(p), p.id) : null;
+    if (weapon?.def.kind === 'melee' || t?.kind === 'entity' || foe?.kind === 'player') {
       if (this.remote) {
         // 맞았는지는 때리는 쪽 화면이 보는 대로 정해 알린다 (호스트는 거리만 확인한다)
-        const h = sim.combat.meleeTarget(eye.x, eye.y, eye.z, d.x, d.y, d.z, sim.combat.reachOf(p), p.id);
+        const h = foe ?? sim.combat.meleeTarget(eye.x, eye.y, eye.z, d.x, d.y, d.z, sim.combat.reachOf(p), p.id);
         const claim: HitClaim | undefined = h?.kind === 'entity' ? { kind: 'entity', id: h.entity.id } : h?.kind === 'player' ? { kind: 'player', id: h.player.id } : undefined;
         this.remote({ type: 'attack', dir: [d.x, d.y, d.z], hit: claim });
         this.kick = claim ? -0.03 : -0.008;
