@@ -47,19 +47,37 @@ const BOLT = fromRows(
   ],
   { X: OUT, Y: 0xb8e44a },
 );
-const DROP = fromRows(
+/** 수분: 물이 담긴 컵 */
+const CUP = fromRows(
   [
-    '.....XX.....',
-    '....XCCX....',
-    '...XCCCCX...',
-    '..XCWCCCCX..',
-    '.XCWCCCCCCX.',
+    '.XXXXXXXXXX.',
+    '.XGGGGGGGGX.',
+    '.XGGGGGGGGX.',
     '.XCCCCCCCCX.',
-    '.XCCCCCCDDX.',
+    '.XCWCCCCCCX.',
+    '.XCWCCCCCDX.',
+    '..XCCCCCDX..',
+    '..XCCCCCDX..',
     '..XCCCCDDX..',
     '...XXXXXX...',
   ],
-  { X: OUT, C: 0x4fb4e8, W: 0xc8f0ff, D: 0x2a78b8 },
+  { X: OUT, G: 0xd8e6ee, C: 0x4fb4e8, W: 0xc8f0ff, D: 0x2a78b8 },
+);
+/** 포만감: 포크와 나이프 */
+const CUTLERY = fromRows(
+  [
+    'X.X.X...XX.',
+    'XSXSX..XSSX',
+    'XSXSX..XSSX',
+    'XSSSX..XSSX',
+    '.XSX...XSSX',
+    '.XSX...XSSX',
+    '.XSX...XSSX',
+    '.XSX...XSSX',
+    '.XSX...XHSX',
+    '.XXX...XXXX',
+  ],
+  { X: OUT, S: 0xd0d6e2, H: 0x9aa4b8 },
 );
 const BUBBLE = fromRows(
   [
@@ -246,7 +264,7 @@ export function installPixelTheme(): void {
   style.textContent =
     face('Galmuri11', '400', GALMURI11) +
     face('Galmuri11', '700', GALMURI11_BOLD) +
-    `:root { --ic-hp: url(${url(HEART)}); --ic-st: url(${url(BOLT)}); --ic-hg: url(${url(itemIcon(Item.CookedMeat))}); --ic-th: url(${url(DROP)}); --ic-wt: url(${url(itemIcon(Item.Backpack))}); --ic-br: url(${url(BUBBLE)}); }` +
+    `:root { --ic-hp: url(${url(HEART)}); --ic-st: url(${url(BOLT)}); --ic-hg: url(${url(CUTLERY)}); --ic-th: url(${url(CUP)}); --ic-wt: url(${url(itemIcon(Item.Backpack))}); --ic-br: url(${url(BUBBLE)}); }` +
     CSS;
   document.head.appendChild(style);
 }
