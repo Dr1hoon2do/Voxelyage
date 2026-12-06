@@ -1636,6 +1636,7 @@ function botSense(h, foe, fd, hpP) {
   };
   S.hpAbs = h.hp + h.shield;
   S.dangerHere = S.danger(h.x, h.z);
+  S.W = laneWaveEval(S);                                                     // 웨이브 상태 (라인 전략 계층이 읽는다)
   S.quick = laneQuickKill(S);                                                 // 거의 부서진 적 타워 (미니언 없이 달려가 마무리)
   S.finish = laneFinish(S);                                                  // 적 넥서스를 곧 부술 수 있다 (라인 관리 트리의 마무리 판단, 후퇴 억제)
   S.retaliate = G.t - (h.lastHeroHitT || -99) < 2.5;                      // 최근 적 영웅에게 맞았다
@@ -1729,6 +1730,10 @@ const botAttackTree = Sel(
                     dangerHere minHeat early ready foeRanged B        W: tx tz, laneGo(푸시/방어 중), pushT(적 영웅 복귀까지 초), nexusOpen(적 타워 전멸), defending/sieged(방어), B.backT
      TowerSafety R: h dir pushing underTower tx tz laneGo                          W: tx tz
      LaneAttack  R: h melee pushing pushT pushStance LH enemyMin                  W: h.in.atk h.in.prefer, st(공격할 구조물)
+     라인 전략 계층(Strat)  R: W(웨이브 상태, laneWaveEval 참고) pushT finish quick nexusOpen hpP has foe tripWant(생존 쪽)   W: lstrat(이번 틱 전략), B.lm/B.lmT(전략 슬롯), tx tz laneGo
+     트리:  Sel( Siege/Finish > Defend(laneDefend: 공략당하는 구조물) > Intercept(밀려오는 웨이브 선제 요격) > Convert(적 영웅 부재 창에서 웨이브 밀기·타워 철거)
+              > Crash(귀환 전 웨이브를 적 타워에 박기) > Ride(웨이브와 동행 전진) > Push(기존 푸시 창) > Par(Freeze, Farm) )  →  Par(Backoff, Hold, FreezeClamp)
+     생존 연동(survPrep): Convert/Intercept 중이거나 적 웨이브가 타워에 붙었으면 상점 귀환 금지, 웨이브가 박혔거나(crashed) 안전할 때만 귀환
    ====================================================================== */
 const laneEnemyStruct = (team) => G.units.find((q) => q.structure && q.team !== team && !q.dead && !q.protected);   // 지금 부술 수 있는 가장 가까운 적 구조물
 /* 적 영웅(들)이 전선에 돌아오기까지 남은 시간(초). 살아있는 적이 있으면 0. 부활 + 기지에서 라인까지 이동 시간 포함 */
@@ -1744,20 +1749,62 @@ function laneFinish(s) {
   const dps = heroDps(h, n) + allyMinionsNear(h.team, n, n.range + 2) * 12 + 1;
   const ttk = Math.max(0, dist(h, n) - n.r - h.range) / (h.baseMs || 6) + n.hp / dps;
   const foeDps = s.has ? heroDps(s.foe, h) * 1.4 : 0, surv = s.hpAbs / (foeDps + s.dangerHere / 3 + 1);
-  return ttk < 30 && ttk < surv * 0.85;
+  return ttk < Math.max(30, enemyHeroDownT(h.team) * 0.9) && ttk < surv * 0.85 && ttk < s.W.tLose * 0.8;     // 적 영웅 부재 시간이 길면 그 동안은 더 오래 매달린다
 }
 /* 거의 부서진 적 타워: 몇 초 안에 부술 수 있고 그 시간 동안 버틸 수 있으면 미니언 없이도 달려들어 끝낸다 (타워가 웨이브를 계속 갉아먹는 교착 방지) */
 function laneQuickKill(s) {
-  const h = s.h;
+  const h = s.h, down = enemyHeroDownT(h.team), tmax = down > 0 ? clamp(down * 0.85, 7, 30) : 7;   // 적 영웅이 죽어 있으면 그 시간만큼 매달려 타워를 끝낸다 (전환 계획)
   for (const q of G.towers[1 - h.team]) {
-    if (q.dead || q.protected || q.hp > q.maxhp * 0.4) continue;
+    if (q.dead || q.protected || (q.hp > q.maxhp * 0.4 && down <= 0)) continue;
     const dps = heroDps(h, q) + allyMinionsNear(h.team, q, q.range + 1) * 8 + 1;
     const ttk = Math.max(0, dist(h, q) - q.r - h.range) / (h.baseMs || 6) + q.hp / dps;
     const incoming = 100 + (s.has && dist(s.foe, q) < q.range + 8 ? heroDps(s.foe, h) * 1.4 : 0);
-    if (ttk < 7 && s.hpAbs > ttk * incoming * 1.5 + 200) return q;
+    if (ttk < tmax && s.hpAbs > ttk * incoming * 1.5 + 200) return q;
   }
   return null;
 }
+/* ---- 웨이브 상태 평가 (라인 전략 계층의 입력) ----
+   좌표는 모두 '팀 상대 x' (rx = x*dir):  자기 넥서스 -56 … 적 넥서스 +56, 자기 타워 -21/-39, 적 타워 +21/+39.
+   S.W = { aN eN        : 아군/적 미니언 수          aHp eHp : 체력 가중 규모(시즈=2.5, 체력비율 반영)   adv = aHp-eHp
+           aFront eFront: 가장 전진한 아군 rx / 가장 전진한(= rx 최소) 적 rx (없으면 null)    clash: 웨이브 충돌 지점 rx
+           oTw eTw      : 가장 바깥의 살아 있는 아군/적 구조물(타워 → 넥서스)   oRx eRx : 그 rx
+           eNear aNear  : 우리 타워 앞(rx < oRx+9, 타워 사거리 부근)의 적/아군 미니언 수 (= 타워를 압박하는 웨이브)   eNear14 aNear14: 같은 값, 경계 rx < oRx+14 (접근 중)
+           aAtE eAtE    : 적 타워 근처(rx > eRx-9)의 아군 미니언 수 / 우리 타워 사거리 안의 적 미니언 수
+           eAssault aAssault: 공세 구역(우리 첫 구조물 앞 26/넥서스면 40) 안 적/아군 규모  eDps: 그 적들의 구조물 DPS  eta: 적 선두 도착까지  tLose: 우리 구조물 전멸까지(대략)
+           assault: 마지막 방어선(넥서스)에 적 공세가 압도적   heroTravel: 영웅이 방어선까지 돌아가는 시간
+           foeRx        : 적 영웅 rx (없으면 null)   crashed: 아군 웨이브가 적 타워에 박혔다(≥3)  dEnemyTower: clash 에서 적 타워까지 거리 } */
+function laneWaveEval(s) {
+  const h = s.h, dir = s.dir, t = h.team;
+  const oTw = G.towers[t].find((q) => !q.dead) || G.nexus[t], eTw = G.towers[1 - t].find((q) => !q.dead) || G.nexus[1 - t];
+  const W = { aN: 0, eN: 0, aHp: 0, eHp: 0, aFront: null, eFront: null, eNear: 0, aNear: 0, eNear14: 0, aNear14: 0, aAtE: 0, eAtE: 0, oTw, eTw, oRx: oTw.x * dir, eRx: eTw.x * dir, foeRx: s.has ? s.foe.x * dir : null, eAssault: 0, aAssault: 0, eDps: 0 };
+  W.zone = W.oRx + (oTw.type === 'nexus' ? 40 : 26);   // 우리 방어선 앞쪽 '공세 구역' (rx < zone 인 미니언이 곧 우리 구조물을 때린다)
+  for (const u of G.units) {
+    if (u.dead || u.type !== 'minion') continue;
+    const rx = u.x * dir, v = (u.siege ? 2.5 : 1) * u.hp / u.maxhp;
+    if (u.team === t) { W.aN++; W.aHp += v; if (W.aFront === null || rx > W.aFront) W.aFront = rx; if (rx < W.zone) W.aAssault += v; if (rx < W.oRx + 9) W.aNear++; if (rx < W.oRx + 14) W.aNear14++; if (rx > W.eRx - 9) W.aAtE++; }
+    else { W.eN++; W.eHp += v; if (W.eFront === null || rx < W.eFront) W.eFront = rx; if (rx < W.zone) { W.eAssault += v; W.eDps += u.dmg * u.as * (u.siege ? 2.4 : 1) * 100 / (100 + oTw.armor); } if (rx < W.oRx + 9) W.eNear++; if (rx < W.oRx + 14) W.eNear14++; if (Math.hypot(u.x - oTw.x, u.z - oTw.z) < oTw.range + 1) W.eAtE++; }
+  }
+  W.adv = W.aHp - W.eHp;
+  const chain = [...G.towers[t], G.nexus[t]].reduce((a, q) => a + (q.dead ? 0 : q.hp), 0);
+  W.eta = W.eFront === null ? 99 : Math.max(0, W.eFront - W.oRx) / 3.1;                       // 적 선두가 우리 방어선에 닿기까지(초)
+  W.tLose = W.eFront === null ? 999 : W.eta + chain / Math.max(5, W.eDps * 0.7);              // 적 공세가 우리 구조물을 모두 부수는 데 걸리는 대략 시간
+  W.assault = oTw.type === 'nexus' && W.eAssault - W.aAssault >= 3;                     // 적 웨이브가 압도적으로 밀려온다 (선제 방어 필요)
+  W.heroTravel = Math.max(0, h.x * dir - W.oRx) / (h.baseMs || 6);                           // 영웅이 방어선까지 돌아가는 시간
+  W.clash = W.aFront !== null && W.eFront !== null ? (W.aFront + W.eFront) / 2 : (W.aFront !== null ? W.aFront : W.eFront !== null ? W.eFront : 0);
+  W.dEnemyTower = W.eRx - W.clash; W.crashed = W.aAtE >= 3;
+  return W;
+}
+/* Strat: Mode 와 같은 히스테리시스 노드(최소 유지시간/쿨다운)이지만 전투 Mode(B.mode)와 별개 슬롯(B.lm)을 쓴다.
+   전투/생존 노드가 이동을 가져가도 라인 전략은 유지되어 교전 후 곧바로 복귀한다. act 가 FAIL 이면 실행되지 않은 것으로 본다. */
+const Strat = (name, enter, keep, minT, cool, act) => (s) => {
+  const B = s.B, key = 'L' + name;
+  if (B.lm === name) {
+    if (((G.t - B.lmT < minT && !s.abort) || keep(s)) && act(s) !== FAIL) { s.lstrat = name; return RUN; }
+    B.lm = null; B.cd[key] = G.t + cool; return FAIL;
+  }
+  if ((B.cd[key] || 0) <= G.t && enter(s) && act(s) !== FAIL) { B.lm = name; B.lmT = G.t; s.lstrat = name; return RUN; }
+  return FAIL;
+};
 /* ---- LaneMove 하위 트리 ---- */
 // (a) 푸시: 적 영웅이 죽었거나(리스폰 대기) 귀환 중/멀리 있을 때, 아군 웨이브와 함께 적 구조물까지 전진한다
 const laneNexusOpen = (team) => G.towers[1 - team].every((t) => t.dead) && !G.nexus[1 - team].dead;   // 적 타워가 모두 파괴 → 넥서스 직행 가능 (넥서스는 공격하지 않는다)
@@ -1768,23 +1815,23 @@ function laneSiegeEval(s) {
   const lead = foe ? (h.kills - h.deaths) - (foe.kills - foe.deaths) + (h.level - foe.level) * 0.7 : 0;
   return s.nexusOpen || (!ownLow && (lead >= 2 || s.pushT > 6));
 }
-const lanePush = Seq(
-  Cond((s) => laneIsPushWindow(s) && s.hpP > 0.4),
-  Run((s) => {
-    const { h, dir } = s, st = laneEnemyStruct(h.team);
-    s.laneGo = true;
-    if (s.quick) { s.tx = s.quick.x - dir * (h.range - 0.8); s.tz = s.quick.z; return OK; }
-    // 타워가 다 무너졌으면 주변 적 미니언만 정리하고 넥서스로 직행 (웨이브 교착에서 벗어나는 핵심)
-    if (s.nexusOpen && st && (!s.anyEnemyMin || dist(h, s.anyEnemyMin) > 5 || s.hpP > 0.6 || s.finish)) { s.tx = st.x - dir * (h.range - 0.8); s.tz = st.z; return OK; }
-    // 구조물이 아군 미니언 사거리 안에 있으면: 타워 앞에 서서 철거 (미니언이 탱킹)
-    if (st && allyMinionsNear(h.team, st, st.range + 2) >= 1) { s.tx = st.x - dir * (h.range - 0.8); s.tz = st.z; return OK; }
-    // 적 미니언이 앞을 막고 있으면: 가장 가까운 적 미니언을 정리하며 전진 (막타는 LaneAttack가 처리)
-    const f = s.LH.kill || s.LH.soon || s.anyEnemyMin;
-    if (f) { const dd = dist(h, f) || 1, k = Math.max(0.6, h.range - 0.9); s.tx = f.x + (h.x - f.x) / dd * k; s.tz = f.z + (h.z - f.z) / dd * k; return OK; }
-    // 적 미니언이 없으면: 웨이브 맨 앞을 따라 전진 (미니언 없이 홀로 가지 않는다)
-    if (s.front !== null) { s.tx = s.front + dir * 1.0; s.tz = s.B.lane * 0.4; return OK; }
-    s.laneGo = false; return FAIL;
-  }));
+/* 전진 동작(공용 리프): 타워/넥서스 철거 위치 → 앞을 막는 적 미니언 정리 → 웨이브 맨 앞 추종 */
+const laneAdvance = Run((s) => {
+  const { h, dir } = s, st = laneEnemyStruct(h.team);
+  s.laneGo = true;
+  if (s.quick) { s.tx = s.quick.x - dir * (h.range - 0.8); s.tz = s.quick.z; return OK; }
+  // 타워가 다 무너졌으면 주변 적 미니언만 정리하고 넥서스로 직행 (웨이브 교착에서 벗어나는 핵심)
+  if (s.nexusOpen && st && (!s.anyEnemyMin || dist(h, s.anyEnemyMin) > 5 || s.hpP > 0.6 || s.finish)) { s.tx = st.x - dir * (h.range - 0.8); s.tz = st.z; return OK; }
+  // 구조물이 아군 미니언 사거리 안에 있으면: 타워 앞에 서서 철거 (미니언이 탱킹)
+  if (st && allyMinionsNear(h.team, st, st.range + 2) >= 1) { s.tx = st.x - dir * (h.range - 0.8); s.tz = st.z; return OK; }
+  // 적 미니언이 앞을 막고 있으면: 가장 가까운 적 미니언을 정리하며 전진 (막타는 LaneAttack가 처리)
+  const f = s.LH.kill || s.LH.soon || s.anyEnemyMin;
+  if (f) { const dd = dist(h, f) || 1, k = Math.max(0.6, h.range - 0.9); s.tx = f.x + (h.x - f.x) / dd * k; s.tz = f.z + (h.z - f.z) / dd * k; return OK; }
+  // 적 미니언이 없으면: 웨이브 맨 앞을 따라 전진 (미니언 없이 홀로 가지 않는다)
+  if (s.front !== null) { s.tx = s.front + dir * 1.0; s.tz = s.B.lane * 0.4; return OK; }
+  s.laneGo = false; return FAIL;
+});
+const lanePush = Seq(Cond((s) => laneIsPushWindow(s) && s.hpP > 0.4), laneAdvance);
 // (a2) 방어: 아군 구조물(특히 넥서스)을 적 미니언이 공략 중이면 뒤로 빠지지 않고 가까운 적 미니언부터 정리한다
 function laneSieged(team) {
   let best = null, bn = 0;
@@ -1829,10 +1876,58 @@ const laneHold = Act((s) => {
   if (!s.has || !s.melee || !s.foeRanged || s.laneGo || !(s.early || s.hpP < 0.6)) return;
   if (s.front !== null && (s.tx - s.front) * s.dir > -0.2) s.tx = s.front - s.dir * 0.8;
 });
+/* ---- 라인 전략 계층 (Lane Strategy): 웨이브 상태 S.W + 적 영웅 부재 타이머(pushT)로 거시 모드를 고른다 ----
+   Sel( Siege/Finish > Defend(구조물 공략 중) > Intercept(밀고 오는 웨이브 선제 정리) > Convert(킬/부재 창 전환) > Push > Freeze+Farm )
+   B.lm = 현재 전략 모드(Strat 슬롯)  s.lstrat = 이번 틱 실행된 전략 이름 */
+const laneBehind = (s) => (s.W.adv <= -2.5 && s.W.clash < 6) || (s.has && s.foe.level >= s.h.level + 2);
+const stratSiege = Seq(Cond((s) => s.finish || (s.quick && !s.W.assault) || (s.nexusOpen && s.hpP > 0.4 && !s.W.assault)), laneAdvance, Act((s) => { s.lstrat = 'siege'; }));
+// Intercept: 적 웨이브가 우리 타워 쪽으로 밀고 올 때(아군보다 많음) 도착 전에 타워 아래에서 맞아 정리한다. 이미 사거리 안이면 가장 가까운 적부터.
+const stratIntercept = Strat('intercept',
+  (s) => !s.finish && !s.quick && s.hpP >= 0.5 && !(s.nexusOpen && s.pushT > 12)
+    && ((s.W.eNear >= 3 && s.W.eNear >= s.W.aNear + 2) || (s.W.eNear14 >= 4 && s.W.aNear14 <= 1) || (s.W.assault && s.W.heroTravel + 4 >= s.W.eta)),
+  (s) => !s.finish && !s.quick && s.hpP > 0.4 && ((s.W.eNear14 >= 2 && s.W.aNear14 < s.W.eNear14 + 3) || (s.W.assault && s.W.heroTravel + 4 >= s.W.eta)),
+  1.5, 1.0,
+  (s) => {
+    const { h, dir, W } = s, q = W.oTw; let f = null, bd = 1e9;
+    for (const u of G.units) { if (u.dead || u.type !== 'minion' || u.team === h.team) continue; const d = Math.hypot(u.x - q.x, u.z - q.z); if (d < bd) { bd = d; f = u; } }
+    if (!f) return FAIL;
+    s.laneGo = true; s.defending = true;
+    if (bd < q.range + 4) { const dd = dist(h, f) || 1, k = Math.max(0.6, h.range - 0.9); s.tx = f.x + (h.x - f.x) / dd * k; s.tz = f.z + (h.z - f.z) / dd * k; }
+    else { s.tx = q.x + dir * 3.0; s.tz = s.B.lane * 0.4; }     // 도착 전: 타워 사거리 안쪽에서 대기
+    return OK;
+  });
+// Convert: 적 영웅이 죽었거나 부재(부활 타이머 pushT)인 동안 웨이브를 밀어 타워를 철거한다. 타이머가 끝날 때까지 유지하고 그 사이 귀환하지 않는다(생존 쪽 trip 차단)
+const stratConvert = Strat('convert',
+  (s) => s.pushT >= 4 && s.hpP > 0.45,
+  (s) => s.pushT > 0 && s.hpP > 0.3,
+  2.0, 0.5,
+  (s) => laneAdvance(s));
+// Ride: 웨이브 규모가 열세가 아니고 체력이 충분하면 웨이브와 함께 전진해 타워를 친다 (센터에서 멍하니 파밍하지 않는다)
+const stratRide = Strat('ride',
+  (s) => s.hpP > 0.6 && s.W.aN >= 3 && s.W.adv >= -0.5 && !laneBehind(s),
+  (s) => s.hpP > 0.45 && s.W.aN >= 2 && s.W.adv >= -2.5 && !laneBehind(s),
+  3.0, 1.0, (s) => {
+    const r = laneAdvance(s);
+    // 적 영웅이 살아 있는 동안엔 아군 웨이브 선두보다 3 이상 앞서 나가지 않는다 (미니언 없이 홀로 전진/추격 금지)
+    if (r !== FAIL && s.front !== null && s.has && s.pushT <= 0 && !s.nexusOpen && !s.quick && (s.tx - s.front) * s.dir > 3) s.tx = s.front + s.dir * 3;
+    return r;
+  });
+// Crash: 귀환(상점)할 골드가 모였는데 아직 웨이브가 적 타워에 박히지 않았다면, 웨이브를 타워까지 밀어 넣은 뒤(crashed) 귀환한다 (survPrep 의 recallGood)
+const stratCrash = Strat('crash',
+  (s) => s.tripWant && !s.W.crashed && s.W.aN >= 3 && s.hpP > 0.6 && !laneBehind(s),
+  (s) => s.tripWant && !s.W.crashed && s.W.aN >= 2 && s.hpP > 0.5,
+  3.0, 5.0, (s) => laneAdvance(s));
+const stratPush = Seq(lanePush, Act((s) => { s.lstrat = 'push'; }));
+// Freeze: 웨이브/영웅 열세일 때 웨이브 앞으로 나서지 않고 우리 타워 쪽에서 파밍 (laneFarmClamp 가 목표 위치를 제한)
+const stratFreeze = Strat('freeze', (s) => s.pushT <= 0 && laneBehind(s), (s) => s.pushT <= 0 && (s.W.adv <= -1 || laneBehind(s)), 4.0, 2.0, () => OK);
+const laneFreezeClamp = Act((s) => {
+  if (s.B.lm !== 'freeze' || s.laneGo) return;
+  const lim = (s.W.oRx + 7) * s.dir; if (s.tx * s.dir > lim * s.dir) s.tx = lim;
+});
 const LaneMove = Seq(
-  Act((s) => { s.laneGo = false; s.defending = false; s.pushT = enemyHeroDownT(s.h.team); s.nexusOpen = laneNexusOpen(s.h.team); s.siege = laneSiegeEval(s); }),
-  Sel(laneDefend, lanePush, laneFarmPos),
-  Par(laneBackoff, laneHold),
+  Act((s) => { s.laneGo = false; s.defending = false; s.lstrat = null; s.pushT = enemyHeroDownT(s.h.team); s.nexusOpen = laneNexusOpen(s.h.team); s.siege = laneSiegeEval(s); }),
+  Sel(stratSiege, laneDefend, stratIntercept, stratConvert, stratCrash, stratRide, stratPush, Par(stratFreeze, laneFarmPos)),
+  Par(laneBackoff, laneHold, laneFreezeClamp),
 );
 /* ---- TowerSafety: 타워 접근 제한 (tx,tz 후처리 필터). 아군 미니언 없이 적 타워 사거리에 들어가지 않는다 ---- */
 const TowerSafety = Act((s) => {
@@ -1912,8 +2007,11 @@ const survPrep = Act((s) => {
   s.recentHit = G.t - h.lastDmgT < 2.5;
   s.hunted = s.has && fd < 15 && !foe.recall;
   // 상점 방문 사유: 골드가 쌓였고 안전하며, 푸시 창(적 영웅 오래 사망)이 아니고, 직전 방문 후 시간이 지났다
-  s.trip = h.gold >= survTripGold(s) && (!s.has || fd > 18) && G.t - B.lastRecall > 45 && s.baseD > 14
-    && !(s.foeDownT > 8 && hpP > 0.5 && h.gold < 1500);
+  // 라인 전략 연동: 전환(convert)/요격(intercept) 중이거나 적 웨이브가 타워에 붙었으면 귀환하지 않는다. 크래시(웨이브가 적 타워에 박힘) 또는 안전할 때가 귀환 적기
+  const laneBusy = B.lm === 'convert' || B.lm === 'intercept' || s.W.eAtE >= 2 || s.W.eNear14 >= 4;
+  const recallGood = s.W.crashed || s.W.eNear14 === 0 || h.gold >= survTripGold(s) * 1.8;
+  s.tripWant = h.gold >= survTripGold(s) && (!s.has || fd > 18) && G.t - B.lastRecall > 45 && s.baseD > 14 && !(s.foeDownT > 8 && hpP > 0.5 && h.gold < 1500);   // 귀환 의사 (라인 전략 'crash' 가 읽는다)
+  s.trip = s.tripWant && !laneBusy && recallGood;
   const pushWin = s.foeDownT > 5 && s.dangerHere < s.hpAbs * 0.4;   // 적 영웅이 한참 못 돌아옴 → 웬만하면 라인 유지
   s.lowHp = (hpP < D.retreat * (pushWin ? 0.6 : 1))
     || (s.has && fd < 11 && hpP < D.retreat + 0.12 && s.fp > hpP + 0.15)
