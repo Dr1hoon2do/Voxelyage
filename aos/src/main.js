@@ -480,7 +480,7 @@ const HERO_DEFS = {
 
   harin: {
     id: 'harin', name: '하린', title: '근접 마법사 · 제어·흡수', model: 'girl', melee: true, pspeed: 0, proj: [0xffa8e0, 0xffc08a],
-    base: { hp: 590, hpg: 92, mp: 380, mpg: 45, ad: 56, adg: 3.3, ap: 60, apg: 9, armor: 27, armorg: 3.5, as: 0.66, asg: 0.02, ms: 340, range: 2.7, hr: 1.3 },
+    base: { hp: 590, hpg: 92, mp: 380, mpg: 45, ad: 56, adg: 3.3, ap: 60, apg: 9, armor: 27, armorg: 3.5, as: 0.66, asg: 0.02, ms: 345, range: 2.7, hr: 1.3 },
     lw: [2, 2, 1.2, 0], buy: ['ad', 'as', 'boots', 'ap', 'hp', 'ap', 'armor', 'as', 'ap', 'hp', 'mp', 'ap'],
     passive: {
       name: '속삭이는 저주 · 흡혈의 의식', ic: '❄',
@@ -491,8 +491,8 @@ const HERO_DEFS = {
         let cc = false; for (const e of G.heroes) if (e.team !== h.team && !e.dead && e.ccSrc === h && (isRooted(e) || e.stunT > 0)) { cc = true; break; }
         if (!cc) return;
         const rate = 8 + 0.35 * h.ap;
-        if (h.eT > 0) { h.hp = Math.min(h.maxhp, h.hp + rate * healRatio(h) * dt); }        // E 지속 중: 보호막 → 체력 회복으로 전환
-        else if (h.shield < rate * 2.5) { h.shield = Math.min(rate * 2.5, h.shield + rate * dt); h.shieldT = Math.max(h.shieldT, 2.5); }
+        if (h.eT > 0) h.hp = Math.min(h.maxhp, h.hp + rate * healRatio(h) * dt);          // E 지속 중: 보호막과 별개로 획득량의 일부만큼 체력 추가 회복
+        if (h.shield < rate * 2.5) { h.shield = Math.min(rate * 2.5, h.shield + rate * dt); h.shieldT = Math.max(h.shieldT, 2.5); }
       },
       onHit(h, t) { if (t.structure || t.dead) return; const dur = 0.7 + h.ap / 150; for (const e of t.slows) if (e.src === h) e.t = dur; applySlow(t, 0.07 + h.ap / 900, dur, h); },
       text(h) { return '드레인 ' + h.drainN + ' (주문력 +' + h.drainN + '%)'; },
@@ -520,7 +520,7 @@ const HERO_DEFS = {
           h.drain = { tgt: tg, t: 0, tick: 0, r: c.r }; SND.shield(h.x); decal('ring', tg.x, tg.z, 0.4, 1.6, 0xff5a7a, 0.5, 0.8);
         } },
       { name: '생명의 질주', ic: '👟', max: 5, cd: [18, 17, 16, 15, 14], mana: [40, 40, 40, 40, 40], aim: 'dash', range: 5.5, cast: 0.05, rec: 0.25, pose: 'e',
-        desc: '바라보는 방향으로 돌진하며(드래그로 거리 조절) 부딪힌 적에게 피해(40~120 + 주문력 40%)와 짧은 기절(0.3초 + 주문력/600)을 준다. 웨이브 푸시·추격용. 제압당한 중에는 돌진 없이 효과만 적용. 3초 동안 이동 속도가 증가한다(12~20% + 주문력 0.2%). 지속시간 동안은 보호막 대신 체력을 회복한다 (보호막으로 얻을 양 × (0.6 + 주문력/400)만큼 회복).',
+        desc: '바라보는 방향으로 돌진하며(드래그로 거리 조절) 부딪힌 적에게 피해(40~120 + 주문력 40%)와 짧은 기절(0.3초 + 주문력/600)을 준다. 웨이브 푸시·추격용. 제압당한 중에는 돌진 없이 효과만 적용. 3초 동안 이동 속도가 증가한다(12~20% + 주문력 0.2%). 지속시간 동안 보호막을 얻을 때마다 그 양의 일부(35% + 주문력/6 %)만큼 체력을 추가로 회복한다 (보호막은 그대로 얻는다).',
         fire(h, c) {
           if (!isRooted(h) && c.dist > 0.3) h.dash = { dx: c.dx, dz: c.dz, t: 0, dur: 0.3, sp: c.dist / 0.3, hit: new Set(), dmg: rk([40, 62, 84, 102, 120], c.r) + 0.4 * h.ap, onHit: (u) => { applyStun(u, 0.3 + h.ap / 600, false, h); } };
           h.msb.push({ amt: Math.min(0.6, rk([0.12, 0.14, 0.16, 0.18, 0.2], c.r) + h.ap * 0.002), t: 3 }); h.eT = 3; SND.dash(h.x); decal('ring', h.x, h.z, 0.4, 2.2, 0x9fffb0, 0.45, 0.7); burst(h.x, 0.6, h.z, 0x9fffb0, 10, 4, 0.5); } },
@@ -814,10 +814,10 @@ function explode(owner, x, z, radius, dmg, opt = {}) {
   burst(x, 1, z, 0xffa050, 26, 8, 0.8, 1.3); SND.boom(x); G.shake = Math.max(G.shake, 0.3);
 }
 /* ---- 하린: 드레인/치유 ---- */
-const healRatio = (h) => 0.6 + h.ap / 400;
+const healRatio = (h) => 0.35 + h.ap / 600;   // E 지속 중 보호막 획득량 대비 추가 체력 회복 비율
 const drainDmg = (h) => rk([60, 100, 140, 180, 220], h.rank[1] || 1) + 0.6 * h.ap + rk([40, 60, 80, 100, 120], h.rank[1] || 1) + 0.4 * h.ap;
 const drainEst = (h, t) => drainDmg(h) * 100 / (100 + Math.max(0, t.armor));
-function gainShield(h, amt) { if (h.eT > 0) h.hp = Math.min(h.maxhp, h.hp + amt * healRatio(h)); else { h.shield += amt; h.shieldT = Math.max(h.shieldT, 3); } }
+function gainShield(h, amt) { if (h.eT > 0) h.hp = Math.min(h.maxhp, h.hp + amt * healRatio(h)); h.shield += amt; h.shieldT = Math.max(h.shieldT, 3); }
 function addDrain(h, n) { h.drainN += n; recalc(h); floater(h.x, h.h + 1.2, h.z, '드레인 +' + n + ' (' + h.drainN + ')', '#ff7aa0', true); burst(h.x, 1.4, h.z, 0xff7aa0, 12, 4, 0.6); }
 function updateDrain(h, dt) {
   const d = h.drain; if (!d) return;
