@@ -480,7 +480,7 @@ const HERO_DEFS = {
 
   harin: {
     id: 'harin', name: '하린', title: '근접 마법사 · 제어·흡수', model: 'girl', melee: true, pspeed: 0, proj: [0xffa8e0, 0xffc08a],
-    base: { hp: 530, hpg: 80, mp: 380, mpg: 45, ad: 48, adg: 3, ap: 60, apg: 9, armor: 20, armorg: 3.1, as: 0.66, asg: 0.02, ms: 330, range: 2.7, hr: 1.3 },
+    base: { hp: 590, hpg: 92, mp: 380, mpg: 45, ad: 56, adg: 3.3, ap: 60, apg: 9, armor: 27, armorg: 3.5, as: 0.66, asg: 0.02, ms: 340, range: 2.7, hr: 1.3 },
     lw: [2, 2, 1.2, 0], buy: ['ad', 'as', 'boots', 'ap', 'hp', 'ap', 'armor', 'as', 'ap', 'hp', 'mp', 'ap'],
     passive: {
       name: '속삭이는 저주 · 흡혈의 의식', ic: '❄',
@@ -500,12 +500,13 @@ const HERO_DEFS = {
     sk: [
       { name: '압박 착석', ic: '🪑', max: 5, cd: [14, 13, 12, 11, 10], mana: [50, 50, 55, 55, 60], aim: 'line', range: 4, w: 1.6, auto: 4.5, cast: 0.35, rec: 0.35, pose: 'q',
         recast(h) { if (h.hold) { h.hold = null; return true; } return false; },
-        desc: '앞의 적에게 달라붙어 깔고 앉는다. 먼저 주문력 비례 기절(0.5초 + 주문력/300)을 건 뒤, 속박한다. 속박당한 적이 하린의 체력에 피해를 줄 때까지 풀리지 않는다(보호막이 막은 피해는 무효). 하린도 붙잡고 있는 동안 움직일 수 없다(공격·스킬 가능). Q를 다시 누르면 놓아준다. 피해 50~190 + 주문력 60%.',
+        desc: '앞의 적에게 달라붙어 깔고 앉는다. 먼저 주문력 비례 기절(0.5초 + 주문력/300)을 건 뒤, 속박한다. 속박당한 적이 하린의 체력에 피해를 줄 때까지 풀리지 않는다(보호막이 막은 피해는 무효). 하린도 붙잡고 있는 동안 움직일 수 없다(공격·스킬 가능). Q를 다시 누르면 놓아준다. 피해 50~190 + 주문력 60%. 적중 시 적 평타 약 1대를 버티는 보호막(패시브 보호막과 별개로 추가)을 얻는다.',
         fire(h, c) {
           const hits = foesRect(h, c.dx, c.dz, 4, 0.9, 0.2).sort((a, b) => (b.u.type === 'hero') - (a.u.type === 'hero') || a.along - b.along), tg = hits[0] && hits[0].u;
           if (!tg) { burst(h.x + c.dx * 2, 1, h.z + c.dz * 2, 0xffa8e0, 6, 3, 0.3); return; }
           damage(h, tg, rk([50, 85, 120, 155, 190], c.r) + 0.6 * h.ap); if (tg.dead) return;
           applyStun(tg, 0.5 + h.ap / 300, false, h); applyRoot(tg, 999, h);
+          { const hit = (tg.type === 'hero' ? tg.ad * (tg.adMul || 1) : tg.dmg || 0) * 100 / (100 + Math.max(0, h.armor)); const sh = hit * 1.15 + 0.15 * h.ap; h.shield += sh; h.shieldT = Math.max(h.shieldT, 4); floater(h.x, h.h + 0.9, h.z, '+' + Math.round(sh) + ' 보호막', '#9fe8ff', false); }   // 적 평타 1대쯤 버티는 추가 보호막
           const dd = Math.hypot(tg.x - h.x, tg.z - h.z), gap = dd - 1.15; if (gap > 0.2 && !isRooted(h)) h.dash = { dx: (tg.x - h.x) / dd, dz: (tg.z - h.z) / dd, t: 0, dur: 0.14, sp: gap / 0.14 };
           h.hold = tg;
           decal('ring', tg.x, tg.z, 0.4, 1.8, 0xd070ff, 0.6, 0.9); burst(tg.x, 1, tg.z, 0xd070ff, 12, 4, 0.5); floater(tg.x, tg.h + 0.9, tg.z, '속박!', '#e0a0ff', true); SND.q(h.x);
@@ -1207,7 +1208,16 @@ function botSense(h, foe, fd, hpP) {
     S.inFoeRange = fd < foe.range + 0.8;
     S.odds = engageOdds(h, foe);
   }
-  S.abort = !has || (S.underTower && hpP < 0.5);        // 위급하면 의지를 끊는다 (타워 밑 + 저체력)
+  // 주변 위협 평가: 지점 (x,z)에서 3초간 적 미니언·포탑에게 받을 예상 피해
+  S.danger = (x, z) => {
+    let dps = 0;
+    for (const u of G.units) { if (u.dead || u.team === h.team || u.type !== 'minion') continue; if (Math.hypot(u.x - x, u.z - z) < u.range + 1.0) dps += u.dmg * u.as * 100 / (100 + Math.max(0, h.armor)); }
+    if (towerThreat(x, z, h.team, 0.3)) dps += 110;
+    return dps * 3;
+  };
+  S.hpAbs = h.hp + h.shield;
+  S.dangerHere = S.danger(h.x, h.z);
+  S.abort = !has || (S.underTower && hpP < 0.5) || S.dangerHere > S.hpAbs * 0.55;        // 위급하면 의지를 끊는다 (타워 밑 + 저체력)
   return S;
 }
 /* 이동 트리 */
@@ -1217,10 +1227,10 @@ const botMoveTree = Sel(
     Act((s) => { s.tx = s.h.x - (s.foe.x - s.h.x) / s.fd * 5; s.tz = s.h.z - (s.foe.z - s.h.z) / s.fd * 5; })),
   // 2. 교전 (의지): 근접은 CC/돌진이 준비되고 승산이 있을 때, 원거리는 공격성/체력 우위일 때
   Mode('engage',
-    (s) => s.has && s.foeSafe && (s.melee
+    (s) => s.has && s.foeSafe && s.danger(s.foe.x, s.foe.z) < s.hpAbs * (s.melee ? 0.25 : 0.35) && (s.melee
       ? s.fd < 10 && s.hpP > 0.55 && (s.ready || s.fp < 0.5) && (s.odds > 0.9 || s.fp < 0.35)
       : s.fd < 15 && s.hpP > 0.5 && (s.fp < 0.55 || (s.B.aggr && s.hpP >= s.fp - 0.1))),
-    (s) => s.has && s.foeSafe && s.fd < 16 && s.hpP > 0.35 && (s.melee ? s.odds > 0.7 || s.h.hold || s.h.drain : s.fp < 0.6 || s.hpP >= s.fp - 0.25),
+    (s) => s.has && s.foeSafe && s.fd < 16 && s.hpP > 0.35 && s.danger(s.foe.x, s.foe.z) < s.hpAbs * 0.45 && s.dangerHere < s.hpAbs * 0.45 && (s.melee ? s.odds > 0.7 || s.h.hold || s.h.drain : s.fp < 0.6 || s.hpP >= s.fp - 0.25),
     1.8, 1.2,
     (s) => { const k = s.h.range * 0.85, f = s.foe; s.tx = f.x + (s.h.x - f.x) / s.fd * k; s.tz = f.z + (s.h.z - f.z) / s.fd * k; }),
   // 3. 후퇴 (의지): 근접이 원거리에게 사거리 안에서 계속 맞는 상황 → 사거리 밖으로 완전히 빠져서 회복/재진입 대기
