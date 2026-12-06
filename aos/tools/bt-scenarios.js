@@ -552,14 +552,15 @@ async function shopsWhenRichAndSafe(page, { seeds }) {
       const { G, bot, p, d } = await SV.make('vanguard', s % 2, s);
       T.place(bot, 14 * d * -1, 0); T.place(p, 38 * d, 0);
       bot.gold = 1500; bot.bot.lastRecall = -99;
-      const items0 = Object.values(bot.items).reduce((a, b) => a + b, 0);
+      const worth = () => bot.inv.reduce((a, id) => a + __aos.ITEM[id].cost, 0);
+      const items0 = worth();
       T.run(16, () => { T.drive(p, { atk: false }); bot.hp = bot.maxhp; });
-      const items1 = Object.values(bot.items).reduce((a, b) => a + b, 0);
+      const items1 = worth();
       return { s, bought: items1 - items0, gold: bot.gold };
     }, s);
     rows.push(r);
   }
-  const n = rows.filter((r) => r.bought >= 2).length;
+  const n = rows.filter((r) => r.bought >= 500).length;   // item-recipe model: bought = inventory worth gained
   return { pass: n === rows.length, info: rows.map((r) => `#${r.s}: bought=${r.bought} goldLeft=${f(r.gold, 0)}`), summary: `${n}/${rows.length} spent their gold when rich and safe` };
 }
 
@@ -571,6 +572,81 @@ SCENARIOS.push(
   { name: 'shops-when-rich-and-safe', fn: shopsWhenRichAndSafe },
 );
 // ==== /survival scenarios ====
+
+// ==== item scenarios ====
+/** 13. Recipe maths: buying consumes owned components and charges only the difference; sell refunds 70%; full inventory handled. */
+async function itemRecipeAndSell(page) {
+  const r = await page.evaluate(async () => {
+    const G = await T.start({ blue: [{ def: 'vanguard' }], red: [{ def: 'beta' }], diff: 1 }, 7);
+    const A = __aos, h = G.player || G.heroes[0];
+    h.inv.length = 0; h.gold = 5000; A.recalc(h);
+    const out = {};
+    A.buyItem(h, 'ad1'); A.buyItem(h, 'ad1');
+    const q = A.buyQuote(h, 'bfs'); out.q = [q.price, q.consumes.join(','), q.slotsAfter];
+    const g0 = h.gold; A.buyItem(h, 'bfs'); out.paid = g0 - h.gold; out.invAfter = h.inv.join(',');
+    out.expPaid = A.ITEM.bfs.cost - 2 * A.ITEM.ad1.cost;
+    // recursive: l_vamp needs bloodblade (ls1+ad1) + bfs; own bfs and ls1 -> consumes bfs, ls1 (ad1 bought fresh inside bloodblade)
+    A.buyItem(h, 'ls1');
+    const q2 = A.buyQuote(h, 'l_vamp'); out.q2 = [q2.price, q2.consumes.join(',')];
+    out.exp2 = A.ITEM.l_vamp.cost - A.ITEM.bfs.cost - A.ITEM.ls1.cost;
+    // sell refund
+    const gold0 = h.gold, idx = h.inv.indexOf('ls1'); A.sellItem(h, idx); out.refund = h.gold - gold0; out.expRefund = Math.floor(0.7 * A.ITEM.ls1.cost);
+    h.inv.length = 0; h.gold = 1000; A.buyItem(h, 'dsword'); const gs = h.gold; A.sellItem(h, 0); out.startRefund = h.gold - gs; out.expStart = Math.floor(0.7 * 350);
+    // full inventory
+    h.inv.length = 0; h.gold = 9000; for (let i = 0; i < 6; i++) A.buyItem(h, 'hp1');
+    const qf = A.buyQuote(h, 'ad1'); out.full = [qf.ok, qf.reason];
+    const qm = A.buyQuote(h, 'giant'); out.fullMerge = [qm.ok, qm.slotsAfter];   // consumes 2 hp1 -> fits
+    // recalc: stats from inventory
+    h.inv.length = 0; A.recalc(h); const hp0 = h.maxhp; A.buyItem(h, 'hp1'); out.hpGain = h.maxhp - hp0;
+    return out;
+  });
+  const ok = r.q[0] === r.expPaid && r.paid === r.expPaid && r.invAfter === 'bfs' && r.q2[0] === r.exp2 && r.refund === r.expRefund && r.startRefund === r.expStart
+    && r.full[0] === false && r.full[1] === '인벤토리가 가득 찼습니다' && r.fullMerge[0] === true && r.hpGain === 150;
+  return { pass: ok, info: [JSON.stringify(r)], summary: ok ? 'recipe discount, recursive consume, 70% refund, full inventory OK' : 'recipe/sell mismatch' };
+}
+/** 14. Boots movement speed does not stack (highest wins); other boots stats do; desc format. */
+async function itemBootsNoStack(page) {
+  const r = await page.evaluate(async () => {
+    const G = await T.start({ blue: [{ def: 'beta' }], red: [{ def: 'vanguard' }], diff: 1 }, 8);
+    const A = __aos, h = G.heroes[0];
+    h.inv.length = 0; h.gold = 9000; A.recalc(h);
+    const base = h.baseMs, ar0 = h.armor;
+    A.buyItem(h, 'boots1'); const b1 = h.baseMs;
+    A.buyItem(h, 'bArm'); const b2 = h.baseMs, ar2 = h.armor;     // consumes boots1
+    A.buyItem(h, 'boots1'); A.buyItem(h, 'bSwift'); // bSwift consumes boots1; now bArm + bSwift
+    const sw = h.baseMs, arB = h.armor;
+    h.inv.length = 0; A.buyItem(h, 'bArm'); A.buyItem(h, 'bAs'); const two = h.baseMs;
+    return { base, b1, b2, ar2: ar2 - ar0, sw, arB: arB - ar0, two, desc: A.itemDesc('bArm'), ups: A.itemUpgrades('boots1').length };
+  });
+  const near = (a, b) => Math.abs(a - b) < 1e-6;
+  const ok = near(r.b1 - r.base, 0.25) && near(r.b2 - r.base, 0.25) && r.ar2 === 22 && near(r.sw - r.base, 0.45) && r.arB === 22 && near(r.two - r.base, 0.25)
+    && r.desc[r.desc.length - 1] === '중복 불가 : 이동속도 +25' && r.desc[0].startsWith('방어력 +') && r.ups >= 5;
+  return { pass: ok, info: [JSON.stringify(r)], summary: ok ? 'boots ms = max, other stats stack, desc format OK' : 'boots rule broken' };
+}
+/** 15. Bots buy a starter item at t=0 and complete builds (legend items) over a long auto game; no page errors. */
+async function itemBotBuilds(page, { seeds }) {
+  const rows = [];
+  for (const def of ['vanguard', 'beta', 'harin']) {
+    const r = await page.evaluate(async (def) => {
+      const G = await T.start({ blue: [{ def }], red: [{ def: def === 'vanguard' ? 'beta' : 'vanguard' }], diff: 1, auto: true }, 21);
+      const b = G.heroes.find((h) => h.team === 0 && h.bot), A = __aos;
+      const startOk = b.inv.length === 1 && A.ITEM[b.inv[0]].tier === 'start';
+      let legendAt = null, items10 = 0;
+      for (let t = 0; t < 900 && !G.over; t++) { T.run(1); if (legendAt === null && b.inv.some((id) => A.ITEM[id].tier === 'legend')) legendAt = t; if (t === 660) items10 = b.inv.length; }
+      return { def, startOk, legendAt, inv: b.inv.join(','), n: b.inv.length, over: G.over, t: G.t, items10 };
+    }, def);
+    rows.push(r);
+  }
+  const n = rows.filter((r) => r.startOk && r.legendAt !== null && r.legendAt <= 720).length;
+  return { pass: n === rows.length, info: rows.map((r) => `${r.def}: start=${r.startOk} firstLegend@${r.legendAt}s inv=[${r.inv}] ended=${r.over}@${Math.round(r.t)}s`), summary: `${n}/${rows.length} bots bought a starter item at t=0 and a legend by ~12 min` };
+}
+SCENARIOS.push(
+  { name: 'item-recipe-and-sell', fn: itemRecipeAndSell },
+  { name: 'item-boots-no-stack', fn: itemBootsNoStack },
+  { name: 'item-bot-builds', fn: itemBotBuilds },
+);
+// ==== /item scenarios ====
+
 
 /* ------------------------------ bench ------------------------------ */
 /** N auto games per melee bot (alternating sides) vs the vanguard bot; prints W/D/L, CS and K/D. */
