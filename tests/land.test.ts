@@ -17,6 +17,14 @@ describe('육지 세계 v4', () => {
     expect(new Set(l.map((s) => s.biome)).size).toBeGreaterThanOrEqual(3);
     expect(gen.sites('dungeon', -3000, -3000, 3000, 3000).length).toBeGreaterThan(0);
   });
+  it('시작 자리는 어느 시드에서나 마른 땅이고 가까이에 마을이 선다', () => {
+    for (let seed = 1; seed <= 12; seed++) {
+      const g = createWorldGen(seed, 4), s = g.startSite()!;
+      expect(g.surfaceAt(s.x, s.z)).toBeGreaterThanOrEqual(41);
+      expect(g.isFreshColumn(s.x, s.z)).toBe(false);
+      expect(g.sites('village', s.x - 150, s.z - 150, s.x + 150, s.z + 150).length).toBeGreaterThan(0);
+    }
+  });
   it('보스 표는 바이옴마다 있다', () => {
     for (const id of Object.values(BOSS_OF)) expect(MONSTERS[id].boss).toBeTruthy();
   });

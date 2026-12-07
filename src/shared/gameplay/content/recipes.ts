@@ -79,6 +79,12 @@ defineRecipe({ id: 'gunpowder', name: '화약 빻기', station: 'hand', inputs: 
 defineRecipe({ id: 'bullet', name: '탄환 주조', station: 'forge', inputs: [[Item.IronIngot, 1]], output: [Item.Bullet, 8] });
 defineRecipe({ id: 'compass', name: '나침반 만들기', station: 'forge', inputs: [[Item.IronIngot, 1], [Item.Plank, 1]], output: [Item.Compass, 1] });
 defineRecipe({ id: 'cannonball', name: '포탄 주조', station: 'forge', inputs: [[Item.IronIngot, 2]], output: [Item.Cannonball, 1] });
+/* 보스 전용 무기: 보스가 떨어뜨리는 재료로 대장간에서 만든다 */
+defineRecipe({ id: 'gel_club', name: '젤 곤봉 만들기', station: 'forge', inputs: [[Item.RoyalGel, 3], [Item.IronIngot, 2], [Item.Plank, 2]], output: [Item.GelClub, 1] });
+defineRecipe({ id: 'venom_dagger', name: '독니 단검 벼리기', station: 'forge', inputs: [[Item.QueenFang, 3], [Item.IronIngot, 2], [Item.Plank, 1]], output: [Item.VenomDagger, 1] });
+defineRecipe({ id: 'frost_bow', name: '서리 활 만들기', station: 'forge', inputs: [[Item.FrostFang, 3], [Item.IronIngot, 1], [Item.GrassRope, 2], [Item.Plank, 2]], output: [Item.FrostBow, 1] });
+defineRecipe({ id: 'magma_blade', name: '용암 대검 벼리기', station: 'forge', inputs: [[Item.EmberCore, 3], [Item.IronIngot, 4], [Item.Plank, 1]], output: [Item.MagmaBlade, 1] });
+defineRecipe({ id: 'soul_revolver', name: '영혼 리볼버 만들기', station: 'forge', inputs: [[Item.WraithEssence, 3], [Item.IronIngot, 4], [Item.Gunpowder, 2], [Item.Plank, 2]], output: [Item.SoulRevolver, 1] });
 defineWoodGroup('cutlass', '커틀러스 벼리기', { station: 'forge' }, (wd) => ({ inputs: [[Item.IronIngot, 2], [wd.plank, 1]], output: [Item.Cutlass, 1] }));
 defineWoodGroup('pistol', '부싯돌 권총 만들기', { station: 'forge' }, (wd) => ({ inputs: [[Item.IronIngot, 3], [wd.plank, 2], [Item.Flint, 1]], output: [Item.Pistol, 1] }));
 defineWoodGroup('cannon', '대포 주조', { station: 'forge' }, (wd) => ({ inputs: [[Item.IronIngot, 8], [wd.plank, 3]], output: [Item.Cannon, 1] }));

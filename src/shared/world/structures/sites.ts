@@ -189,8 +189,8 @@ export class VillageType extends SiteType {
   plan(rx: number, rz: number, rand: (i: number) => number): StructureInstance | null {
     const cands: [number, number][] = [];
     if (rx === 0 && rz === 0 && this.start) {
-      for (let k = 0; k < 48; k++) {
-        const a = (k / 48) * Math.PI * 2, r = 55 + (k % 6) * 14;
+      for (let k = 0; k < 96; k++) {
+        const a = (k / 96) * Math.PI * 2, r = 50 + (k % 8) * 10;
         cands.push([Math.round(this.start.x + Math.cos(a) * r), Math.round(this.start.z + Math.sin(a) * r)]);
       }
     } else {
@@ -199,7 +199,7 @@ export class VillageType extends SiteType {
       for (let k = 0; k < 10; k++) cands.push([Math.floor(rx * S + base + rand(10 + k) * span), Math.floor(rz * S + base + rand(30 + k) * span)]);
     }
     const start = rx === 0 && rz === 0 && !!this.start; // 시작 마을은 어디든 지어야 하니 울퉁불퉁함을 더 받아 준다
-    const b = this.flattest(cands, FLAT - 4, start ? 22 : 9, SEA_LEVEL + 24);
+    const b = this.flattest(cands, FLAT - 4, start ? 40 : 9, SEA_LEVEL + (start ? 34 : 24));
     if (!b) return null;
     return this.instance(b.x, b.z, FLAT + BLEND, { kind: 'village', gh: b.gh, biome: landBiomeAt(this.seed, b.x, b.z), npcs: this.npcsAt(b.x, b.z, b.gh) } satisfies SiteData);
   }

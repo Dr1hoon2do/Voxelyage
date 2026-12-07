@@ -229,8 +229,31 @@ export class ContinentType extends StructureType {
         break;
       }
     }
-    const sr = this.land ? 40 : coastR - 16; // 섬이면 물가에서 16칸 안쪽, 육지 세계는 대륙 한가운데(안전 구역) 가까이
-    const sx = Math.round(inst.x + fx * sr), sz = Math.round(inst.z + fz * sr);
+    let sx: number, sz: number;
+    if (this.land) {
+      // 육지 세계: 대륙 한가운데 가까이에서 물(바다·강·호수)이 아닌 마른 땅을 안쪽부터 찾는다
+      let best = { x: inst.x, z: inst.z, miss: Infinity };
+      search: for (let r = 0; r <= 300; r += 12) {
+        const n = r === 0 ? 1 : Math.ceil((r * Math.PI * 2) / 12);
+        for (let k = 0; k < n; k++) {
+          const x = Math.round(inst.x + Math.cos((k / n) * Math.PI * 2) * r), z = Math.round(inst.z + Math.sin((k / n) * Math.PI * 2) * r);
+          let miss = 0; // 서 있기 좋은 높이(해수면 위 3~14칸)에서 얼마나 벗어났나, 물이면 크게
+          for (const [dx, dz] of [[0, 0], [8, 0], [-8, 0], [0, 8], [0, -8]] as const) {
+            const h = seabedHeight(this.seed, x + dx, z + dz);
+            if (!this.info(inst, x + dx, z + dz, h, o) || this.fresh(inst, x + dx, z + dz)) miss += 100;
+            else miss = Math.max(miss, SEA_LEVEL + 3 - o.top, o.top - (SEA_LEVEL + 14), 0);
+          }
+          if (miss < best.miss) best = { x, z, miss };
+          if (miss === 0) break search;
+        }
+      }
+      sx = best.x;
+      sz = best.z;
+    } else {
+      const sr = coastR - 16; // 물가에서 16칸 안쪽
+      sx = Math.round(inst.x + fx * sr);
+      sz = Math.round(inst.z + fz * sr);
+    }
     // 연못은 시작 자리에서 안쪽으로 26칸, 옆으로 8칸
     const px = Math.round(sx - fx * 26 - fz * 8), pz = Math.round(sz - fz * 26 + fx * 8);
     d.start = { x: sx, z: sz, pond: { x: px, z: pz } };
