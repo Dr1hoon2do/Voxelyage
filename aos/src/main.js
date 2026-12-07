@@ -793,7 +793,7 @@ function makeMinion(team, kind) {
     type: 'minion', kind, team, ranged, rig, obj: rig.grp, r: siege ? 0.85 : 0.6, h: siege ? 2.4 : 1.8,
     x: baseX(team) + teamDir(team) * 6.5 + rnd(-0.5, 0.5), z: rnd(-2.2, 2.2),
     hp: siege ? 800 + 30 * wv : (ranged ? 290 : 440) * (1 + 0.03 * wv), dmg: siege ? 40 + wv : (ranged ? 22 : 13) + 0.6 * wv, as: siege ? 0.55 : ranged ? 0.7 : 0.8, range: siege ? 6.6 : ranged ? 5.5 : 1.8,
-    siege, armor: siege ? 25 : ranged ? 0 : 6, ms: siege ? 2.9 : 3.1, gold: siege ? 55 : ranged ? 15 : 21, xp: siege ? 70 : ranged ? 26 : 38, thinkT: Math.random() * 0.2, tgt: null, lane: rnd(-2, 2),
+    siege, armor: 0, ms: siege ? 2.9 : 3.1, gold: siege ? 55 : ranged ? 15 : 21, xp: siege ? 70 : ranged ? 26 : 38, thinkT: Math.random() * 0.2, tgt: null, lane: rnd(-2, 2),
   });
   m.maxhp = m.hp; if (ranged) { // 원거리: 작은 보주
     const orb = new THREE.Mesh(new THREE.SphereGeometry(siege ? 0.3 : 0.16, 8, 6), new THREE.MeshBasicMaterial({ color: COL[team] }));
@@ -802,7 +802,7 @@ function makeMinion(team, kind) {
   scene.add(rig.grp); G.units.push(m); return m;
 }
 function spawnWave(team) {
-  const comp = ['melee', 'melee', 'melee', 'ranged', 'ranged']; if (G.waveN >= 6) comp.splice(2, 0, 'melee'); if (G.waveN >= 9 && G.waveN % 2 === 1) comp.push('siege');
+  const comp = ['melee', 'melee', 'melee', 'ranged', 'ranged', 'ranged']; if (G.waveN % 3 === 2) comp.push('siege');   // 롤: 근접3+원거리3, 3웨이브마다 대포
   comp.forEach((k, i) => G.queue.push({ t: G.t + i * 0.8, team, kind: k }));
 }
 
@@ -1231,8 +1231,8 @@ function dashPush(h, d, mx, mz) {   // 베타 Q: 돌진하며 피해 + 충돌한
 /* ---- 미니언/타워 ---- */
 function validTarget(m, t, leash) { return t && targetable(t) && Math.hypot(t.x - m.x, t.z - m.z) < leash; }
 function acquireMinionTarget(m) {
-  const aggro = m.ranged ? 8.2 : 6.8;
-  let best = null, bd = aggro + 1.5;
+  const aggro = m.ranged ? 6.2 : 4;   // 사거리 안팎만 인식 (멀리서 영웅에게 끌려가지 않게)
+  let best = null, bd = aggro + 1;
   for (const u of G.units) { if (u.type !== 'hero' || u.team === m.team || !targetable(u) || (u.drawT || 0) <= G.t || u.drawTeam !== m.team) continue; const d = dist(m, u); if (d < bd) { bd = d; best = u; } }
   if (best) return best;
   bd = aggro;
@@ -1249,7 +1249,7 @@ function acquireMinionTarget(m) {
 function updateMinion(m, dt) {
   m.atkCd -= dt; m.act = Math.max(0, m.act - dt * 3.5); m.thinkT -= dt;
   if (m.stunT > 0) { m.vx = m.vz = 0; m.spd += (0 - m.spd) * Math.min(1, dt * 10); return; }
-  if (m.thinkT <= 0 || !validTarget(m, m.tgt, 14)) { m.thinkT = 0.25; m.tgt = acquireMinionTarget(m); }
+  if (m.thinkT <= 0 || !validTarget(m, m.tgt, 9)) { m.thinkT = 0.25; m.tgt = acquireMinionTarget(m); }
   const t = m.tgt; let sp = 0;
   const dir = teamDir(m.team), msm = isRooted(m) ? 0 : msMul(m);
   if (t) {
