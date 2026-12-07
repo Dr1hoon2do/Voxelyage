@@ -51,7 +51,7 @@ export class TradePanel implements InteractionTarget {
     const rows = q.offers.map((o) => `<div class="irow"><span class="nm"><b>${esc(o.title)}</b><small>${esc(o.desc)} · 보상 ${o.reward.coins}냥</small></span><button class="mini" data-act="accept" data-offer="${o.id}">받기</button></div>`).join('');
     return `<div class="sect"><div class="shead"><b>의뢰</b><span>평판 ${Math.round(q.rep)} (${esc(q.repTitle)})</span></div>
       ${q.refuses ? '<small>상인 길드가 당신을 믿지 않는다</small>' : ''}
-      ${q.deliver > 0 ? `<div class="irow"><span class="nm">이 항구로 온 배달 ${q.deliver}건</span><button class="mini" data-act="turnin">배달 완료</button></div>` : ''}
+      ${q.deliver > 0 ? `<div class="irow"><span class="nm">전할 의뢰 ${q.deliver}건</span><button class="mini" data-act="turnin">전달</button></div>` : ''}
       ${rows || (q.refuses ? '' : '<div class="iempty">새 의뢰가 없다</div>')}</div>`;
   }
 

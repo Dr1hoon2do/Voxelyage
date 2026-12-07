@@ -100,6 +100,7 @@ const LINES: Record<string, string[]> = {
   player: ['선장님, 명령만 내리십시오.', '항해는 순조롭습니다.', '돛이든 노든 맡겨 주십시오.'],
   merchant: ['좋은 항해 되시오. 물건이 필요하면 항구에서 보자고.', '바람이 좋구려.', '우리는 싸울 생각이 없소.'],
   navy: ['바다의 질서는 우리가 지킨다.', '해적을 보면 알려 주시오.', '항해 중 문제 없소.'],
+  villager: ['요즘 밤마다 몬스터가 마을 가까이까지 와요.', '길드에 가 보세요, 일거리가 많답니다.', '북쪽 숲은 춥고 늑대가 많아요.', '남쪽 화산 근처는 위험하니 장비를 든든히 하세요.'],
   pirate: ['꺼져라, 애송이!', '여기서 뭘 어슬렁대는 거냐.', '목숨이 아깝거든 물러서라.'],
 };
 
@@ -112,7 +113,7 @@ defineInteraction({
     const w = e.worldPos(c.sim);
     if (Math.hypot(w.x - c.player.x, w.z - c.player.z) > 4.5) return { type: 'failed', text: '더 가까이 가야 한다', ok: false };
     if (e instanceof Npc && e.merchant) return { type: 'trade', text: `${e.name} (${e.def.title})`, ok: true, data: e.id };
-    const pool = LINES[e.team] ?? LINES.merchant;
+    const pool = LINES[e instanceof Npc && e.kind === 'villager' ? 'villager' : e.team] ?? LINES.merchant;
     return { type: 'talk', text: `${e.name}: ${pool[Math.floor(Math.abs(e.id * 7 + c.sim.time * 0.1)) % pool.length]}`, ok: true };
   },
 });

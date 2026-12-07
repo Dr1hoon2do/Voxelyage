@@ -297,7 +297,6 @@ const PAINT: Record<number, Painter> = {
   [Item.FrostFang](s) { fang(s, 0x9fd8f0); s.pts(0xffffff, [5, 5], [6, 6], [8, 9]); },
   [Item.EmberCore](s) { gem(s, 0xff7a1a); s.pts(0xffe28a, [7, 7], [8, 8], [8, 7]); },
   [Item.WraithEssence](s) { gem(s, 0xa8a0ff); s.pts(0xffffff, [7, 7], [8, 6]); },
-  [Item.GuildBadge](s) { s.rect(4, 3, 8, 10, 0xd9b24a).rect(5, 4, 6, 8, 0xf0d070).pts(0x8a6a20, [7, 6], [8, 7], [7, 8], [8, 9]).pts(0xb8902a, [4, 12], [11, 12]); },
   [Item.GelClub](s) { s.line(3, 13, 10, 6, 0x8a6a3a).line(4, 13, 11, 6, 0x6a4e2a); s.ellipse(11, 5, 3, 3, 0x3fb86a).pts(0x9af0b0, [10, 3], [11, 4]); },
   [Item.VenomDagger](s) { blade(s, 0xb04ae0, 0x5a3e24); },
   [Item.FrostBow](s) { s.line(5, 2, 10, 8, 0x9fd8f0).line(10, 8, 5, 14, 0x9fd8f0).line(6, 2, 11, 8, 0xffffff).line(5, 2, 5, 14, 0xd8e8f0); },

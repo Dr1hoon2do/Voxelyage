@@ -139,6 +139,15 @@ export class HumanoidModel implements EntityModel {
         px(body, 0x6a4a2a, 6, 8, 0.4, 0, 17, f); // 앞치마
         belt(0x4a3322);
         break;
+      case 'guild':
+        px(body, 0xd9b24a, 1.2, 10, 0.3, -2, 18.5, f); // 금빛 어깨띠
+        px(body, 0xd9b24a, 1.2, 10, 0.3, 2, 18.5, f);
+        belt(0x2a1a14);
+        break;
+      case 'smith':
+        px(body, 0x3a3030, 7, 10, 0.4, 0, 16.5, f); // 가죽 앞치마
+        belt(0x1a1a1a);
+        break;
       case 'crew':
         belt(0x3a2a1c);
         px(body, sh(look.shirt, 1.25), 8, 1, 0.3, 0, 22.5, f); // 옷깃

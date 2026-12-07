@@ -150,7 +150,6 @@ defineItem({ id: Item.QueenFang, name: '여왕의 독니', mass: 0.2, kind: 'mat
 defineItem({ id: Item.FrostFang, name: '서리 송곳니', mass: 0.2, kind: 'material', hex: 0x9fd8f0, value: 160 });
 defineItem({ id: Item.EmberCore, name: '불씨 핵', mass: 1, kind: 'material', hex: 0xff7a1a, value: 240 });
 defineItem({ id: Item.WraithEssence, name: '망령의 정수', mass: 0.1, kind: 'material', hex: 0xa8a0ff, value: 320 });
-defineItem({ id: Item.GuildBadge, name: '길드 증표', mass: 0.05, kind: 'material', hex: 0xd9b24a, value: 0 });
 defineItem({ id: Item.GelClub, name: '젤 곤봉', mass: 2.4, kind: 'tool', hex: 0x3fb86a, tool: 'hand', quality: 1, value: 220, weapon: { kind: 'melee', damage: 36, reach: 2.5, cooldown: 0.7 } });
 defineItem({ id: Item.VenomDagger, name: '독니 단검', mass: 0.8, kind: 'tool', hex: 0xb04ae0, tool: 'blade', quality: 1, value: 300, weapon: { kind: 'melee', damage: 34, reach: 2.2, cooldown: 0.4 } });
 defineItem({ id: Item.FrostBow, name: '서리 활', mass: 1.1, kind: 'tool', hex: 0x9fd8f0, tool: 'gun', quality: 1, value: 420, weapon: { kind: 'ranged', damage: 42, reach: 60, cooldown: 0.9, ammo: Item.Arrow, speed: 70, spread: 0.015 } });

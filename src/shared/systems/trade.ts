@@ -48,10 +48,10 @@ export class TradeSystem {
 
   /** 평판에 따른 값 배율: 살 때 / 팔 때 */
   private buyMul(p: PlayerState, npc: Npc): number {
-    return this.priceMul(p, npc) * this.sim.reputation.buyMul(p);
+    return this.priceMul(p, npc) * this.sim.reputation.buyMul(p, npc.def.faction);
   }
   private sellMul(p: PlayerState, npc: Npc): number {
-    return this.priceMul(p, npc) * this.sim.reputation.sellMul(p);
+    return this.priceMul(p, npc) * this.sim.reputation.sellMul(p, npc.def.faction);
   }
 
   /** 닳은 도구는 값이 깎인다: 내구도 비율 (개별 아이템이 아니거나 내구도가 없으면 1) */
@@ -94,12 +94,13 @@ export class TradeSystem {
     for (const b of inv.bags) scan(b.contents);
     const ship = this.sim.crew.shipOf(p);
     const hire = m.def.hires ? { cost: CREW_COST, crew: ship ? this.sim.crew.crewOf(ship.id).length : 0, max: MAX_CREW, onShip: !!ship } : null;
-    const rep = this.sim.reputation.get(p.id, 'merchants');
-    const deliver = this.sim.progress.of(p.id).quests.filter((q) => q.kind === 'delivery' && q.dest?.key === npc.key).length;
+    const rep = this.sim.reputation.get(p.id, npc.def.faction ?? 'merchants');
+    const refuses = this.sim.reputation.refuses(p, npc.def.faction);
+    const deliver = this.sim.progress.of(p.id).quests.filter((q) => (npc.kind === 'guildmaster' ? q.kind === 'gather' : q.kind === 'delivery' && q.dest?.key === npc.key)).length;
     return {
       npc: npc.id, name: npc.name, title: npc.def.title, coins: inv.count(Item.Coin), wares, sellable, hire,
-      offers: this.sim.reputation.refuses(p) ? [] : this.sim.quests.offers(npc, p),
-      deliver, rep, repTitle: repTitle(rep), refuses: this.sim.reputation.refuses(p),
+      offers: refuses ? [] : this.sim.quests.offers(npc, p),
+      deliver, rep, repTitle: repTitle(rep), refuses,
     };
   }
 
@@ -116,7 +117,7 @@ export class TradeSystem {
     const { npc, err } = this.partner(p, npcId);
     if (err) return err;
     const m = npc.merchant!;
-    if (this.sim.reputation.refuses(p)) return { ok: false, text: '상인 길드의 평판이 나빠 거래를 거절한다' };
+    if (this.sim.reputation.refuses(p, npc.def.faction)) return { ok: false, text: '평판이 나빠 거래를 거절한다' };
     const unit = Math.max(1, Math.round(m.buyPrice(item) * this.buyMul(p, npc)));
     if (!m.buyPrice(item) || n < 1) return { ok: false, text: '팔지 않는 물건이다' };
     if ((m.stock[item] ?? 0) < n) return { ok: false, text: '재고가 모자란다' };
@@ -141,7 +142,7 @@ export class TradeSystem {
     const inv = this.sim.inventoryOf(p);
     if (n < 1 || inv.count(key) < n) return { ok: false, text: '그만큼 갖고 있지 않다' };
     if (key === Item.Coin) return { ok: false, text: '금화는 팔 수 없다' };
-    if (this.sim.reputation.refuses(p)) return { ok: false, text: '상인 길드의 평판이 나빠 거래를 거절한다' };
+    if (this.sim.reputation.refuses(p, npc.def.faction)) return { ok: false, text: '평판이 나빠 거래를 거절한다' };
     const unit = Math.floor(m.sellPrice(key, this.sim.clock.hourStamp) * this.sellMul(p, npc) * this.wearMul(key));
     if (unit <= 0) return { ok: false, text: '이건 값을 쳐 주지 않는다' };
     inv.remove(key, n);

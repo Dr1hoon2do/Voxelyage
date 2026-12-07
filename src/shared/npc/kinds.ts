@@ -30,6 +30,8 @@ export interface NpcKindDef {
   /** 모습 색: 피부, 윗옷, 바지, 모자 */
   look: { skin: number; shirt: number; pants: number; hat?: number; hair?: number; style?: string };
   merchant?: MerchantDef;
+  /** 이 NPC 와의 거래·의뢰가 쌓는 평판 (기본 상인 길드) */
+  faction?: string;
 }
 
 export const NPC_KINDS: Record<string, NpcKindDef> = {};

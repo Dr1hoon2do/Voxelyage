@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Sim } from '../src/shared/sim';
+import { Npc } from '../src/shared/npc/npc';
+import { Item } from '../src/shared/gameplay/items';
 import { Monster } from '../src/shared/entity/monster';
 import { BOSS_OF, MONSTERS } from '../src/shared/entity/monsterDefs';
 import { createWorldGen } from '../src/shared/world/generators';
@@ -21,16 +23,63 @@ describe('육지 세계 v4', () => {
   it('둥지에 다가가면 보스가 나타나고, 쓰러뜨리면 정해진 날수 동안 다시 나오지 않는다', () => {
     const sim = new Sim(11, { genVersion: 4, autoGenerate: true });
     const lair = gen.sites('lair', -3000, -3000, 3000, 3000).find((s) => s.biome === 'start' || true)!;
-    const p = sim.addPlayer('a');
+    const p = sim.addPlayer();
     p.x = lair.x + 20; p.z = lair.z; p.y = lair.y + 2;
     for (let i = 0; i < 200; i++) sim.tick(0.1, []);
     const boss = sim.entities.ofType(Monster).find((m) => m.isBoss);
     expect(boss?.def.id).toBe(BOSS_OF[lair.biome]);
     boss!.health = 1;
-    boss!.takeDamage(9999, sim, null);
+    boss!.takeDamage(9999, sim, 'player', p.id);
     sim.tick(0.1, []);
     for (let i = 0; i < 100; i++) sim.tick(0.1, []);
     expect(sim.entities.ofType(Monster).some((m) => m.isBoss && !m.removed)).toBe(false);
     expect(landBiomeAt(11, 0, 0)).toBe('start');
+  });
+
+  it('시작 마을에 사람들이 서고, 길드 접수원이 사냥 의뢰를 내놓고, 해당 몬스터를 잡으면 보상을 받는다', () => {
+    const sim = new Sim(11, { genVersion: 4, autoGenerate: true });
+    const p = sim.startNewGame();
+    for (let i = 0; i < 60; i++) sim.tick(0.1, []);
+    const npcs = sim.entities.ofType(Npc);
+    const guild = npcs.find((n) => n.kind === 'guildmaster')!;
+    expect(guild).toBeTruthy();
+    expect(npcs.some((n) => n.kind === 'blacksmith') && npcs.some((n) => n.kind === 'villager')).toBe(true);
+    p.x = guild.x; p.z = guild.z + 1; p.y = guild.y;
+    const hunt = sim.quests.offers(guild, p).find((o) => o.kind === 'hunt')!;
+    expect(hunt.reward.coins).toBeGreaterThan(0);
+    expect(sim.acceptQuest(p, guild.id, hunt.id).ok).toBe(true);
+    const coins = sim.inventoryOf(p).count(Item.Coin);
+    for (let i = 0; i < hunt.kills!.need; i++) {
+      const m = sim.monsters.spawnAt(hunt.kills!.kind!, p.x + 2, p.y, p.z);
+      m.takeDamage(99999, sim, 'player', p.id);
+    }
+    expect(sim.progress.of(p.id).quests.some((q) => q.id === hunt.id)).toBe(false);
+    expect(sim.inventoryOf(p).count(Item.Coin)).toBeGreaterThan(coins);
+    expect(sim.reputation.get(p.id, 'guild')).toBeGreaterThan(0);
+  });
+
+  it('길드 납품 의뢰: 재료를 가져가 전달하면 보상을 받는다', () => {
+    const sim = new Sim(11, { genVersion: 4, autoGenerate: true });
+    const p = sim.startNewGame();
+    for (let i = 0; i < 60; i++) sim.tick(0.1, []);
+    const guild = sim.entities.ofType(Npc).find((n) => n.kind === 'guildmaster')!;
+    p.x = guild.x; p.z = guild.z + 1; p.y = guild.y;
+    const g = sim.quests.offers(guild, p).find((o) => o.kind === 'gather')!;
+    expect(sim.acceptQuest(p, guild.id, g.id).ok).toBe(true);
+    expect(sim.turnInQuests(p, guild.id).ok).toBe(false);
+    sim.inventoryOf(p).add(g.cargo!.item, g.cargo!.n);
+    expect(sim.turnInQuests(p, guild.id).ok).toBe(true);
+    expect(sim.inventoryOf(p).count(g.cargo!.item)).toBe(0);
+  });
+
+  it('쓰러지면 가장 가까운 마을에서 깨어난다', () => {
+    const sim = new Sim(11, { genVersion: 4, autoGenerate: true });
+    const p = sim.startNewGame();
+    for (let i = 0; i < 60; i++) sim.tick(0.1, []);
+    p.x += 300; p.z += 200;
+    sim.vitals.damage(p, 9999, '시험');
+    sim.respawn(p);
+    const g = sim.entities.ofType(Npc).find((n) => n.kind === 'guildmaster')!;
+    expect(Math.hypot(p.x - g.x, p.z - g.z)).toBeLessThan(80);
   });
 });

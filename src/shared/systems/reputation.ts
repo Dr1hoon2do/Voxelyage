@@ -15,7 +15,7 @@ export const REP_MAX = 100;
 /** 이 아래면 상인이 거래를 거절한다 */
 export const REFUSE_BELOW = -50;
 
-export const FACTION_NAME: Record<string, string> = { merchants: '상인 길드', pirates: '해적' };
+export const FACTION_NAME: Record<string, string> = { merchants: '상인 길드', pirates: '해적', guild: '모험가 길드' };
 
 export function repTitle(v: number): string {
   if (v >= 60) return '존경';
@@ -41,17 +41,17 @@ export class ReputationSystem {
   }
 
   /** 플레이어가 살 때 값 배율 (평판이 높으면 싸다) */
-  buyMul(p: PlayerState): number {
-    return Math.max(0.8, Math.min(1.35, 1 - this.get(p.id, 'merchants') * 0.002));
+  buyMul(p: PlayerState, faction = 'merchants'): number {
+    return Math.max(0.8, Math.min(1.35, 1 - this.get(p.id, faction) * 0.002));
   }
 
   /** 플레이어가 팔 때 값 배율 (평판이 높으면 더 쳐 준다) */
-  sellMul(p: PlayerState): number {
-    return Math.max(0.85, Math.min(1.2, 1 + this.get(p.id, 'merchants') * 0.0015));
+  sellMul(p: PlayerState, faction = 'merchants'): number {
+    return Math.max(0.85, Math.min(1.2, 1 + this.get(p.id, faction) * 0.0015));
   }
 
-  refuses(p: PlayerState): boolean {
-    return this.get(p.id, 'merchants') <= REFUSE_BELOW;
+  refuses(p: PlayerState, faction = 'merchants'): boolean {
+    return this.get(p.id, faction) <= REFUSE_BELOW;
   }
 
   /** 생명체가 죽었을 때: 죽인 플레이어(또는 그의 선원)의 평판에 반영한다 */

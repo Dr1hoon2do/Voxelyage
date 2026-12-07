@@ -116,7 +116,6 @@ export const Item = {
   FrostBow: 173,
   MagmaBlade: 174,
   SoulRevolver: 175,
-  GuildBadge: 176,
   /** 나무 종류별 잎과 묘목 (기존 Leaves 는 야자수 잎) */
   PineLeaf: 150,
   OakLeaf: 151,

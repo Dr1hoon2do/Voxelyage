@@ -34,7 +34,7 @@ export interface ProgressSnapshot {
 }
 
 export class PlayerProgress {
-  rep: Record<string, number> = { merchants: 0, pirates: 0 };
+  rep: Record<string, number> = { merchants: 0, pirates: 0, guild: 0 };
   quests: QuestData[] = [];
   doneQuests = 0;
   readonly explored = new Set<number>();
@@ -66,7 +66,7 @@ export class PlayerProgress {
 
   static from(s: ProgressSnapshot): PlayerProgress {
     const p = new PlayerProgress(s.player);
-    p.rep = { merchants: 0, pirates: 0, ...s.rep };
+    p.rep = { merchants: 0, pirates: 0, guild: 0, ...s.rep };
     p.quests = s.quests.map((q) => ({ ...q }));
     p.doneQuests = s.doneQuests ?? 0;
     for (const k of s.explored ?? []) p.explored.add(k);

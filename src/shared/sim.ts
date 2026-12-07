@@ -70,6 +70,7 @@ import { Item } from './gameplay/content/itemIds';
 import { EntitySystem } from './systems/entities';
 import { HarborSystem } from './systems/harbors';
 import { MonsterSystem } from './systems/monsters';
+import { TownSystem } from './systems/towns';
 import { Npc } from './npc/npc';
 import { Merchant } from './npc/merchant';
 import { NPC_KINDS } from './npc/kinds';
@@ -133,6 +134,7 @@ export interface SimSnapshot {
   progress?: ProgressSnapshot[];
   /** 상인을 이미 세운 항구 표식 */
   harbors?: string[];
+  towns?: string[];
   monsters?: { slain: Record<string, number>; filled: Record<string, number> };
 }
 
@@ -211,6 +213,7 @@ export class Sim implements PlayerContext {
   readonly entities = new EntitySystem(this);
   readonly harbors = new HarborSystem(this);
   readonly monsters = new MonsterSystem(this);
+  readonly towns = new TownSystem(this);
   readonly trade = new TradeSystem(this);
   /** 플레이어에게 알릴 소식 (클라이언트가 꺼내 토스트로 보여 준다) */
   readonly events = new SimEvents();
@@ -387,6 +390,7 @@ export class Sim implements PlayerContext {
     this.entities.update(dt);
     this.harbors.update(dt);
     this.monsters.update(dt);
+    this.towns.update(dt);
     this.recorder?.record(this, inputs[0]);
     // 가만히 놓인 잔해는 월드 블록으로 다시 굳는다
     for (const s of [...this.ships]) if (s.debris && s.asleep && !s.noSolidify && !s.floating) this.collapse.trySolidify(s);
@@ -615,6 +619,8 @@ export class Sim implements PlayerContext {
       }
     }
     if (best) return { ...best, ship: 0 };
+    const home = this.gen.version >= 4 ? (this.towns.nearest(p.x, p.z) ?? this.gen.startSite()) : null;
+    if (home) return { x: home.x, y: this.gen.surfaceAt(Math.floor(home.x), Math.floor(home.z)) + 2, z: home.z, ship: 0 };
     const s = this.findStart();
     return { x: s.x + 3.5, y: SEA_LEVEL + 3, z: s.z + 8, ship: 0 };
   }
@@ -819,6 +825,7 @@ export class Sim implements PlayerContext {
       progress: this.progress.snapshot(),
       harbors: this.harbors.snapshot(),
       monsters: this.monsters.snapshot(),
+      towns: this.towns.snapshot(),
       drops: this.drops.filter((d) => !d.ship).map((d) => ({ id: d.id, item: d.item, n: d.n, x: d.x, y: d.y, z: d.z, age: d.age })),
     };
   }
@@ -846,6 +853,7 @@ export class Sim implements PlayerContext {
     sim.entities.restore(s.entities, s.nextEntityId);
     sim.harbors.restore(s.harbors);
     sim.monsters.restore(s.monsters);
+    sim.towns.restore(s.towns);
     sim.crew.restore(s.crewOrders);
     sim.traffic.restore(s.traffic);
     sim.progress.restore(s.progress);
