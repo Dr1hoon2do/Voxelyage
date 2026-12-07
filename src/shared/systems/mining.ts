@@ -4,10 +4,14 @@
 import { Block, isLogBlock } from '../world/blocks';
 import { CONFIG } from '../core/config';
 import { reduceDamage } from '../world/damage';
-import { MATERIAL, SWING_TIME, damagePerSwing, toolDamage } from '../world/materials';
+import { MATERIAL, SWING_TIME, damagePerSwing, toolDamage, type BlockTag } from '../world/materials';
+import type { SkillId } from '../skills/skillDefs';
 import { ITEMS } from '../gameplay/items';
 import type { PlayerState } from '../player';
 import type { Sim, Target } from '../sim';
+
+/** 블록 분류별로 쌓이는 숙련 분야 */
+const WORK_SKILL: Partial<Record<BlockTag, SkillId>> = { wood: 'woodcutting', stone: 'mining', soil: 'digging', plant: 'gathering' };
 
 export class MiningSystem {
   constructor(private readonly sim: Sim) {}
@@ -63,11 +67,13 @@ export class MiningSystem {
       return { damage: 0, perSwing: 1, broken: r.broken, blocked: false };
     }
     const tool = inv.tool();
-    const per = damagePerSwing(id, tool.cls, tool.quality, t.kind === 'ship', tool.damage); // 구조물(선박·잔해)은 강도가 낮다
+    const skill = WORK_SKILL[MATERIAL[id]!.tag];
+    const per = damagePerSwing(id, tool.cls, tool.quality, t.kind === 'ship', tool.damage) * (skill ? this.sim.skills.mul(p, skill) : 1); // 구조물(선박·잔해)은 강도가 낮다
     // 도구도 같은 피해를 받는다: 계산 전 피해가 도구의 강도와 경도로 줄어든 만큼 닳는다 (상처도 못 낸 타격도 마찬가지)
     if (tool.instance) this.wearTool(p, tool.instance, toolDamage(tool.cls, MATERIAL[id]!.tag, tool.quality, tool.damage) * hits);
     if (per <= 0) return { damage: body.getDamage(t.x, t.y, t.z), perSwing: 0, broken: false, blocked: true };
     const r = this.hurt(t, per * hits, p);
+    if (skill) this.sim.skills.gain(p, skill, hits);
     return { damage: r.damage, perSwing: per, broken: r.broken, blocked: false };
   }
 
@@ -115,6 +121,7 @@ export class MiningSystem {
     if (id <= 0) return 0;
     if (!w.setBlock(t.x, t.y, t.z, Block.Air)) return 0;
     this.sim.dropSystem.spawnYield(id, t.kind === 'ship' ? t.ship : undefined, t.x, t.y, t.z);
+    if (by && MATERIAL[id]?.tag === 'plant' && this.sim.skills.roll(by, 'gathering', 0.05)) this.sim.dropSystem.spawnYield(id, undefined, t.x, t.y, t.z); // 채집 숙련: 두 배
     // 겹쳐 자란 풀은 아래 칸을 자르면 위 칸도 함께 부서진다 (사탕수수처럼)
     if (id === Block.TallGrass && w.getBlock(t.x, t.y + 1, t.z) === Block.TallGrass) this.breakTarget({ ...t, y: t.y + 1 }, by);
     if (t.kind === 'ship') this.sim.collapse.splitShip(t.ship!);

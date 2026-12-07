@@ -14,6 +14,7 @@ import { CONFIG } from '../../shared/core/config';
 import { CraftPanel } from './craftPanel';
 import { CreativePanel } from './creativePanel';
 import { enableDragScroll } from './dragScroll';
+import { SkillPanel } from './skillPanel';
 import { StationPanel, nearbyStations, type StationEntry } from './stationPanel';
 import { ITEM_BIGS, SUB_NAME, itemBig, itemSubs, itemCategory, ITEM_SUBS, type ItemBig, type ItemSub } from '../../shared/gameplay/itemCategories';
 import { cellWeight, fmtKg, itemTip } from './itemInfo';
@@ -74,6 +75,7 @@ export class InventoryScreen {
   private inited = false;
   private readonly craft = new CraftPanel();
   private readonly creative = new CreativePanel();
+  private readonly skillPanel = new SkillPanel();
   private readonly station = new StationPanel();
   private stations: StationEntry[] = [];
   private timer = 0;
@@ -174,6 +176,7 @@ export class InventoryScreen {
     const ground = sim.dropSystem.nearby(player, 4).length;
     const chips = this.target ? tabs.map((t) => this.chip('ctx', 'left', `tg:${t.id}`, t.label)).join('') : [
       this.chip('ctx', 'left', 'craft', '제작'),
+      this.chip('ctx', 'left', 'skills', '숙련'),
       ...(sim.creative ? [this.chip('ctx', 'left', 'creative', '전체 아이템', 0, 'st')] : []),
       this.chip('ctx', 'left', 'ground', '주변 바닥', ground),
       ...this.stations.map((s) => this.chip('ctx', 'left', `st:${s.id}`, s.title, 0, 'st')),
@@ -183,6 +186,7 @@ export class InventoryScreen {
     let leftHtml = '';
     if (this.target && this.left.startsWith('tg:')) leftHtml = this.target.render(this.left.slice(3), ctx);
     else if (this.left === 'creative') leftHtml = this.creative.render(ctx);
+    else if (this.left === 'skills') leftHtml = this.skillPanel.render(ctx);
     else if (this.left === 'ground') leftHtml = this.groundHtml(ctx);
     else if (this.left.startsWith('st:')) leftHtml = this.station.render(this.stations.find((s) => `st:${s.id}` === this.left)!, ctx);
     else leftHtml = this.craft.render(ctx);

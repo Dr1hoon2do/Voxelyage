@@ -387,6 +387,7 @@ export class GameGuest {
       inv.clock = sim.clock;
       sim.inventories.set(this.playerId, inv);
     }
+    if (m.skills) sim.skills.apply(this.playerId, m.skills);
     if (m.states) sim.blockStates.restoreWorld(m.states);
     if (m.cannons) sim.combat.setLoadedCannons(m.cannons);
     if (m.weather !== undefined) sim.weatherOverride = m.weather;

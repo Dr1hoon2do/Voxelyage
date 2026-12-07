@@ -45,7 +45,10 @@ export class BuildingSystem {
     const creative = this.sim.creative;
     if (!creative && !inv.has(d.id, d.perBlock!)) return 'short';
     if (!this.placeAt(t, d.block, p)) return this.placeReason === 'unsupported' ? 'unsupported' : this.placeReason === 'cartlimit' ? 'cartlimit' : 'blocked';
-    if (!creative) inv.remove(d.id, d.perBlock!);
+    if (!creative) {
+      if (!this.sim.skills.roll(p, 'building', 0.03)) inv.remove(d.id, d.perBlock!); // 건축 숙련: 가끔 재료가 안 든다
+      this.sim.skills.gain(p, 'building', 0.5);
+    }
     return 'ok';
   }
 

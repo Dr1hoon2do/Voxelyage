@@ -5,6 +5,7 @@
  */
 import { CONFIG } from '../core/config';
 import { baseOf } from '../gameplay/batch';
+import { COOK } from '../gameplay/content/cooking';
 import { ITEMS } from '../gameplay/items';
 import { isInstanceKey } from '../gameplay/itemInstances';
 import type { PlayerState } from '../player';
@@ -178,6 +179,7 @@ export class BlockStateSystem {
     if (there < 1) return { ok: false, text: '그만큼 들어 있지 않다', moved: 0 };
     const got = inv.add(key, Math.min(n, there));
     if (got < 1) return { ok: false, text: '가방에 자리가 없다', moved: 0 };
+    if (Object.values(COOK).some((r) => r.out[0] === baseOf(key))) this.sim.skills.gain(p, 'cooking', got); // 구운 것을 꺼내면 요리 경험치
     let left = got;
     for (const cc of cells) {
       const take = Math.min(left, cc[key] ?? 0);

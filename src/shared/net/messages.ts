@@ -16,6 +16,7 @@ import type { SimNote } from '../systems/events';
 import type { RoomRules } from '../room';
 import type { SimFx } from '../systems/effects';
 import type { BlockStateSnapshot } from '../world/blockStates';
+import type { SkillState } from '../skills/skillDefs';
 
 /** 메시지 형식이 바뀌면 올린다. 다르면 접속을 막고 새로 고침을 안내한다 */
 export const NET_VERSION = 1;
@@ -80,6 +81,8 @@ export interface StateMsg {
   blocks: { s: number; x: number; y: number; z: number; id: number }[];
   /** 바뀐 블록 피해(균열): ship 0 이 월드, v 는 누적 피해 (남이 캐는 균열도 보이게 한다) */
   dmg?: { s: number; x: number; y: number; z: number; v: number }[];
+  /** 내 숙련 (바뀌었을 때만) */
+  skills?: Record<string, SkillState>;
   /** 내 인벤토리와 개별 아이템 (바뀌었을 때만) */
   inv?: ReturnType<Inventory['snapshot']>;
   items?: ItemInstanceSnapshot[];

@@ -62,6 +62,7 @@ export class VitalsSystem {
     p.mounted = p.rope = p.oar = p.cart = 0;
     p.fly = false;
     // 사망 벌칙: 가진 것을 전부 그 자리에 떨어뜨린다
+    this.sim.skills.onDeath(p);
     const n = this.sim.dropSystem.dropAllOnDeath(p);
     this.sim.events.push(p.id, `${cause}(으)로 쓰러졌다` + (n > 0 ? ' — 가진 것을 모두 그 자리에 떨어뜨렸다' : ''), 'bad');
   }
@@ -95,8 +96,13 @@ export class VitalsSystem {
       const moving = Math.abs(input.moveX) + Math.abs(input.moveZ) > 0.1;
       // 기력
       let st = p.stamina;
-      if (p.inWater && !p.fly) st -= V.swimDrain * dt * (moving ? 1 : 0.4);
-      else if (input.sprint && moving && p.onGround) st -= V.sprintDrain * dt;
+      if (p.inWater && !p.fly) {
+        st -= V.swimDrain * dt * (moving ? 1 : 0.4) * this.sim.skills.cost(p, 'swimming');
+        if (moving) this.sim.skills.gain(p, 'swimming', dt * 0.5);
+      } else if (input.sprint && moving && p.onGround) {
+        st -= V.sprintDrain * dt * this.sim.skills.cost(p, 'running');
+        this.sim.skills.gain(p, 'running', dt * 0.5);
+      }
       else st += (moving ? V.staminaRegen.walk : V.staminaRegen.rest) * dt * (p.inWater ? 0 : 1) * this.sim.thirst.debuffMul(p);
       if (input.jump && prev?.ground && !p.onGround && !p.inWater) st -= V.jumpCost;
       p.stamina = Math.max(0, Math.min(V.maxStamina, st));

@@ -44,6 +44,7 @@ interface Session {
   cannonsJson: string;
   weatherJson: string;
   invJson: string;
+  skillsJson: string;
   statesJson: string;
   shipStatesJson: Map<number, string>;
   /** 입력이 안 온 연속 틱 수 */
@@ -156,7 +157,7 @@ export class GameHost {
 
   /** 접속자 한 명을 받는다 */
   accept(link: Link): void {
-    const s: Session = { link, nick: '', stage: 'hello', nonce: '', salt: '', account: null, isNew: false, queue: [], acked: -1, last: emptyInput(), look: { yaw: 0, pitch: 0 }, knownShips: new Set(), entJson: new Map(), shipJson: new Map(), ordersJson: new Map(), cannonsJson: '', weatherJson: '', invJson: '', statesJson: '', shipStatesJson: new Map(), idle: 0, lastRecv: Date.now() };
+    const s: Session = { link, nick: '', stage: 'hello', nonce: '', salt: '', account: null, isNew: false, queue: [], acked: -1, last: emptyInput(), look: { yaw: 0, pitch: 0 }, knownShips: new Set(), entJson: new Map(), shipJson: new Map(), ordersJson: new Map(), cannonsJson: '', weatherJson: '', invJson: '', skillsJson: '', statesJson: '', shipStatesJson: new Map(), idle: 0, lastRecv: Date.now() };
     this.sessions.add(s);
     this.send(s, { t: 'info', world: this.worldId, name: this.worldName, rules: this.rules });
     link.onMessage = (text) => {
@@ -443,6 +444,11 @@ export class GameHost {
         const inv = sim.inventoryOf(me);
         const snap = inv.snapshot();
         const json = JSON.stringify(snap);
+        const skillsJson = JSON.stringify(sim.progress.of(me.id).skills);
+        if (skillsJson !== s.skillsJson) {
+          s.skillsJson = skillsJson;
+          msg.skills = sim.progress.of(me.id).skills;
+        }
         if (json !== s.invJson) {
           s.invJson = json;
           msg.inv = snap;

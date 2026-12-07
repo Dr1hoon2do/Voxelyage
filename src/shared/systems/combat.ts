@@ -14,6 +14,7 @@ import type { WeaponDef } from '../gameplay/itemRegistry';
 import { Item } from '../gameplay/content/itemIds';
 import { baseOf } from '../gameplay/batch';
 import type { PlayerState } from '../player';
+import type { SkillId } from '../skills/skillDefs';
 import type { Ship } from '../ships/ship';
 import type { Sim, Target } from '../sim';
 import { BLOCK_SOLID, Block } from '../world/blocks';
@@ -202,13 +203,15 @@ export class CombatSystem {
     const def = w?.def;
     const spear = baseOf(inv.heldKey()) === Item.Spear;
     const reach = this.reachOf(p);
-    const base = spear && tool.damage ? tool.damage : def?.damage ?? (tool.cls === 'axe' ? 9 : tool.cls === 'pick' ? 7 : tool.cls === 'shovel' ? 6 : 4);
+    const skill: SkillId = spear || tool.cls === 'blade' ? 'blade' : 'blunt';
+    const base = (spear && tool.damage ? tool.damage : def?.damage ?? (tool.cls === 'axe' ? 9 : tool.cls === 'pick' ? 7 : tool.cls === 'shovel' ? 6 : 4)) * this.sim.skills.mul(p, skill);
     // 공격 대기는 휘두르는 시간에 맞춘다 (대기가 더 길면 이어 휘두를 때 두 번에 한 번 거절된다)
     p.swingCd = Math.min(def?.cooldown ?? Infinity, SWING_TIME[tool.cls]) * 0.9;
     const strong = this.sim.vitals.canWork(p);
     this.sim.vitals.spend(p, CONFIG.vitals.swingCost * 1.3);
     const h = (claim && this.claimedHit(p, claim, reach)) ?? this.meleeTarget(p.x, p.y + CONFIG.player.eye, p.z, dx, dy, dz, reach, p.id);
     if (h && h.kind === 'entity') {
+      this.sim.skills.gain(p, skill, 1);
       const killed = h.entity.takeDamage(base * (strong ? 1 : 0.5), this.sim, 'player', p.id);
       if (!killed) h.entity.knockback(dx, dz, spear ? 1.4 : tool.cls === 'axe' || tool.cls === 'pick' ? 1.2 : tool.cls === 'blade' ? 0.8 : 1);
       if (spear && tool.instance) this.sim.mining.wearTool(p, tool.instance, base);
@@ -297,7 +300,7 @@ export class CombatSystem {
     if (!key || baseOf(key) !== Item.Spear) return { ok: false, text: '작살을 들어야 던질 수 있다' };
     if (p.swingCd > 0.05) return { ok: false };
     const inst = this.sim.items.get(key);
-    const dmg = ((inst?.damage ?? 12) * 1.2) * (this.sim.vitals.canWork(p) ? 1 : 0.5);
+    const dmg = ((inst?.damage ?? 12) * 1.2) * (this.sim.vitals.canWork(p) ? 1 : 0.5) * this.sim.skills.mul(p, 'blade');
     p.swingCd = 0.8;
     this.sim.vitals.spend(p, CONFIG.vitals.swingCost * 1.5);
     const ex = p.x, ey = p.y + CONFIG.player.eye, ez = p.z;
@@ -306,6 +309,7 @@ export class CombatSystem {
     inv.remove(key, 1);
     let t = h ? Math.max(0, h.dist - 0.3) : len;
     if (h?.kind === 'entity') {
+      this.sim.skills.gain(p, 'blade', 1);
       h.entity.takeDamage(dmg, this.sim, 'player', p.id);
       this.sim.effects.push('hit', h.x, h.y, h.z, 1);
       if (inst) inst.durability -= 40; // 던져 맞히면 날이 상한다
@@ -327,7 +331,9 @@ export class CombatSystem {
     }
     if (def.ammo !== undefined) inv.remove(def.ammo, 1);
     p.swingCd = def.cooldown;
-    this.spawnBullet(def.damage, def.speed ?? 80, def.spread ?? 0.02, 'player', 0, p.id, p.groundShip, p.x, p.y + CONFIG.player.eye, p.z, dx, dy, dz);
+    const skill: SkillId = def.ammo === Item.Arrow ? 'bow' : 'gun';
+    this.sim.skills.gain(p, skill, 0.5);
+    this.spawnBullet(def.damage * this.sim.skills.mul(p, skill), def.speed ?? 80, def.spread ?? 0.02, 'player', 0, p.id, p.groundShip, p.x, p.y + CONFIG.player.eye, p.z, dx, dy, dz);
     return { ok: true, hit: false };
   }
 

@@ -52,8 +52,10 @@ export class FishingSystem {
     if (bobber.state === 'bite') {
       // 입질한 물고기가 있으면 그 물고기를 건진다 (큰 놈은 두 마리 몫). 없으면 운에 따라
       const fish = bobber.fish;
-      const n = fish && !fish.removed ? (fish.size > 1.2 ? 2 : 1) : hash2(this.seq++, Math.floor(this.sim.time * 7), this.sim.seed) < 0.2 ? 2 : 1;
+      let n = fish && !fish.removed ? (fish.size > 1.2 ? 2 : 1) : hash2(this.seq++, Math.floor(this.sim.time * 7), this.sim.seed) < 0.2 ? 2 : 1;
       if (fish && !fish.removed) fish.removed = true;
+      if (this.sim.skills.roll(p, 'fishing', 0.04)) n++; // 낚시 숙련: 한 마리 더
+      this.sim.skills.gain(p, 'fishing', 2);
       if (inv.add(Item.RawFish, n) < n) ev.push(p.id, '가방이 가득 차서 놓쳤다', 'bad');
       else ev.push(p.id, n > 1 ? `생선 ${n}마리를 건졌다!` : '생선을 건졌다!', 'good');
     } else if (bobber.state === 'waiting') ev.push(p.id, '줄을 감았다');

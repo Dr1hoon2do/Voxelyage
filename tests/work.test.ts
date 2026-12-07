@@ -112,6 +112,7 @@ describe('피해 누적', () => {
     const sim = flat();
     const p = sim.addPlayer();
     sim.inventoryOf(p).held = 0;
+    sim.skills.gain = () => undefined; // 숙련이 오르지 않는 기본 속도를 잰다
     const t = target(5, 39, 5, Block.Dirt);
     sim.world.ensureChunk(0, 2, 0);
     for (let i = 0; i < 300; i++) sim.workTarget(p, t, 0.1); // 30초

@@ -58,6 +58,7 @@ import { FaunaSystem } from './systems/fauna';
 import { applyCommand, type ClientCommand, type CommandResult } from './protocol';
 import { ProgressSystem } from './systems/progress';
 import { ReputationSystem } from './systems/reputation';
+import { SkillSystem } from './systems/skills';
 import { ExplorationSystem } from './systems/exploration';
 import { QuestSystem } from './systems/quests';
 import { TreasureSystem } from './systems/treasure';
@@ -196,6 +197,7 @@ export class Sim implements PlayerContext {
   /** 플레이어별 진행 기록과 그 규칙 (평판, 의뢰, 탐험, 보물) */
   readonly progress = new ProgressSystem(this);
   readonly reputation = new ReputationSystem(this);
+  readonly skills = new SkillSystem(this);
   readonly exploration = new ExplorationSystem(this);
   readonly quests = new QuestSystem(this);
   readonly treasure = new TreasureSystem(this);
@@ -644,9 +646,20 @@ export class Sim implements PlayerContext {
     const inv = this.inventoryOf(player);
     const pull = this.pullFromGround(player, recipe.inputs);
     const res = craft(inv, recipe);
-    if (res.ok) this.dropSystem.prune();
+    if (res.ok) {
+      this.dropSystem.prune();
+      this.craftSkill(player, recipe);
+    }
     else pull.revert();
     return res;
+  }
+
+  /** 조리(화덕)와 금속 제작(대장간)은 그 분야 경험치를 주고, 숙련이 높으면 결과가 하나 더 나온다 */
+  private craftSkill(p: PlayerState, recipe: Recipe): void {
+    const id = recipe.station === 'stove' ? 'cooking' : recipe.station === 'forge' ? 'smithing' : null;
+    if (!id) return;
+    this.skills.gain(p, id, 2);
+    if (this.skills.roll(p, id, 0.04)) this.inventoryOf(p).add(recipe.output[0], recipe.output[1]);
   }
 
   /** 가방, 가까운 바닥(약 4m), 가까운 보관함(약 3칸)을 합친 개수: 제작은 바닥과 보관함의 재료도 쓴다 */

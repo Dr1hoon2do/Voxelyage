@@ -3,6 +3,7 @@
  * 저장되는 순수 데이터다 (규칙은 ReputationSystem·QuestSystem·ExplorationSystem 이 가진다).
  */
 import type { QuestData } from '../quests/quest';
+import type { SkillState } from '../skills/skillDefs';
 
 export interface LogEntry {
   /** 월드 시간 (초) */
@@ -28,6 +29,8 @@ export interface ProgressSnapshot {
   harbors: Record<string, string>;
   log: LogEntry[];
   treasure: Treasure | null;
+  /** 숙련 분야별 레벨과 진행 경험치 */
+  skills?: Record<string, SkillState>;
 }
 
 export class PlayerProgress {
@@ -38,6 +41,7 @@ export class PlayerProgress {
   harbors: Record<string, string> = {};
   log: LogEntry[] = [];
   treasure: Treasure | null = null;
+  skills: Record<string, SkillState> = {};
 
   constructor(readonly player: number) {}
 
@@ -56,6 +60,7 @@ export class PlayerProgress {
       harbors: { ...this.harbors },
       log: this.log.map((l) => ({ ...l })),
       treasure: this.treasure ? { ...this.treasure } : null,
+      skills: Object.fromEntries(Object.entries(this.skills).map(([k, v]) => [k, { ...v }])),
     };
   }
 
@@ -68,6 +73,7 @@ export class PlayerProgress {
     p.harbors = { ...(s.harbors ?? {}) };
     p.log = (s.log ?? []).map((l) => ({ ...l }));
     p.treasure = s.treasure ? { ...s.treasure } : null;
+    for (const [k, v] of Object.entries(s.skills ?? {})) p.skills[k] = { ...v };
     return p;
   }
 }
