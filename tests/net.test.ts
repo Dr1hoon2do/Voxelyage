@@ -7,6 +7,7 @@ import { LandAnimal } from '../src/shared/entity/landAnimal';
 import { FishingBobber } from '../src/shared/entity/fishingBobber';
 import { Ship } from '../src/shared/ships/ship';
 import { Npc } from '../src/shared/npc/npc';
+import { Monster } from '../src/shared/entity/monster';
 import { emptyInput } from '../src/shared/player';
 import { GameHost } from '../src/shared/net/host';
 import { GameGuest, JoinFailed } from '../src/shared/net/guest';
@@ -417,6 +418,20 @@ describe('멀티플레이: 가까운 것만, 바뀐 것만 보내기', () => {
     sim.entities.list = sim.entities.list.filter((e) => e !== near);
     await pump(host, 3);
     expect(ids()).not.toContain(near.id);
+  });
+
+  it('몬스터는 종류와 둥지 표식 그대로 접속자에게 보인다', async () => {
+    const { sim, host } = room();
+    const g = await join(host, '철수');
+    await pump(host, 3);
+    const me = sim.players.find((p) => p.id === g.playerId)!;
+    const boss = sim.monsters.spawnAt('slime_king', me.x + 8, me.y, me.z);
+    boss.site = 'lair:1,2';
+    await pump(host, 3);
+    const copy = g.sim.entities.list.find((e) => e.id === boss.id) as Monster;
+    expect(copy.def.id).toBe('slime_king');
+    expect(copy.site).toBe('lair:1,2');
+    expect(copy.maxHealth).toBe(boss.maxHealth);
   });
 
   it('달라지지 않은 엔티티는 다시 보내지 않는다', async () => {

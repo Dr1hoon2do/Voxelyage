@@ -90,4 +90,16 @@ describe('육지 세계 v4', () => {
     const g = sim.entities.ofType(Npc).find((n) => n.kind === 'guildmaster')!;
     expect(Math.hypot(p.x - g.x, p.z - g.z)).toBeLessThan(80);
   });
+
+  it('저장하고 다시 열어도 마을 사람은 두 번 서지 않고, 쓰러뜨린 보스는 날수가 찰 때까지 안 나온다', () => {
+    const sim = new Sim(11, { genVersion: 4, autoGenerate: true });
+    sim.startNewGame();
+    for (let i = 0; i < 60; i++) sim.tick(0.1, []);
+    const count = sim.entities.ofType(Npc).filter((n) => n.kind === 'guildmaster').length;
+    sim.monsters.restore({ slain: { 'lair:x': sim.clock.day }, filled: {} });
+    const back = Sim.restore(JSON.parse(JSON.stringify(sim.snapshot())), { autoGenerate: true });
+    for (let i = 0; i < 60; i++) back.tick(0.1, []);
+    expect(back.entities.ofType(Npc).filter((n) => n.kind === 'guildmaster').length).toBe(count);
+    expect(back.monsters.snapshot().slain['lair:x']).toBe(sim.clock.day);
+  });
 });
