@@ -4,8 +4,9 @@
  */
 import { CONFIG } from '../../shared/core/config';
 import { headingOf } from '../../shared/core/math3d';
-import { ITEMS, type Inventory } from '../../shared/gameplay/items';
+import { ITEMS, Item, type Inventory } from '../../shared/gameplay/items';
 import { formatAmount } from '../../shared/gameplay/units';
+import { bearingOf } from '../../shared/systems/compass';
 import { sailForce } from '../../shared/ships/sail';
 import { restTrim } from '../../shared/ships/sailRig';
 import type { PlayerState } from '../../shared/player';
@@ -19,6 +20,7 @@ const SAIL_TMP = new Float64Array(2);
 export class HudPresenter {
   private hotSig = '';
   private t = 0;
+  private hasCompass = false;
 
   constructor(private readonly hud: Hud) {}
 
@@ -51,6 +53,7 @@ export class HudPresenter {
 
   /** 상태줄·가방 무게·핫바·배 패널 (0.1초에 한 번) */
   update(now: number, sim: Sim, p: PlayerState, showHeel: boolean): void {
+    this.hud.setCompass(this.hasCompass ? bearingOf(p.yaw) : null); // 방향은 매 프레임 따라간다
     if (now - this.t < 100) return;
     this.t = now;
     const mounted = p.mounted ? sim.getShip(p.mounted) : undefined;
@@ -67,6 +70,7 @@ export class HudPresenter {
     this.hud.setJumpMode(!!mounted || !!p.rope || !!p.oar);
     const inv = sim.inventoryOf(p);
     this.hud.setLoad(inv.overloadTier());
+    this.hasCompass = inv.count(Item.Compass) > 0;
     this.syncHotbar(sim, inv);
     const rigged = mounted ?? (p.rope ? sim.getShip(p.rope) : undefined);
     if (!rigged) {

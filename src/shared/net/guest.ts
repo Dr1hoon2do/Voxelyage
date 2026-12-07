@@ -370,6 +370,11 @@ export class GameGuest {
       }
     }
     for (const s of touchedShips) s.refresh();
+    // 남이 캐고 있는 블록의 균열 (같은 틱에 부서진 블록이면 위에서 이미 피해가 지워졌다)
+    for (const d of m.dmg ?? []) {
+      if (d.s === 0) sim.world.setDamage(d.x, d.y, d.z, d.v);
+      else sim.ships.find((s) => s.id === d.s)?.body.setDamage(d.x, d.y, d.z, d.v);
+    }
     // 엔티티: 호스트는 가까운 것 중 바뀐 것만 보내므로, 받은 것을 모아 둔 목록에 합쳐서 세계를 다시 맞춘다
     for (const id of m.entGone) this.entCache.delete(id);
     for (const e of m.entities) this.entCache.set(e.id, e);

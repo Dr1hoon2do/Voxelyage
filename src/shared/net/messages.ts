@@ -78,6 +78,8 @@ export interface StateMsg {
   anchors: AnchorSnapshot[];
   /** 바뀐 블록: ship 0 이 월드, 아니면 그 배의 칸 */
   blocks: { s: number; x: number; y: number; z: number; id: number }[];
+  /** 바뀐 블록 피해(균열): ship 0 이 월드, v 는 누적 피해 (남이 캐는 균열도 보이게 한다) */
+  dmg?: { s: number; x: number; y: number; z: number; v: number }[];
   /** 내 인벤토리와 개별 아이템 (바뀌었을 때만) */
   inv?: ReturnType<Inventory['snapshot']>;
   items?: ItemInstanceSnapshot[];

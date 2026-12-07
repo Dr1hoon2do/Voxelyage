@@ -66,6 +66,8 @@ export class World {
   onBlockChange: ((x: number, y: number, z: number, oldId: number, newId: number) => void) | null = null;
   /** 블록이 바뀔 때마다 알림을 받는 곳 (멀티플레이 호스트가 바뀐 블록을 접속자에게 전한다) */
   readonly watchers: ((x: number, y: number, z: number, newId: number) => void)[] = [];
+  /** 블록의 누적 피해가 바뀔 때마다 알림을 받는 곳 (호스트가 다른 사람의 채굴 균열을 접속자에게 전한다) */
+  readonly damageWatchers: ((x: number, y: number, z: number, total: number) => void)[] = [];
 
   private readonly gen: ((cx: number, cy: number, cz: number) => Uint8Array) | undefined;
   private readonly auto: boolean;
@@ -144,6 +146,7 @@ export class World {
     if (c.damage && c.damage[i] !== 0) {
       c.damage[i] = 0; // 블록이 바뀌면 피해는 사라진다
       this.damageDirty.add(c.k);
+      for (const w of this.damageWatchers) w(x, y, z, 0);
     }
     this.dirty.add(c.k);
     this.touched.add(c);
@@ -206,7 +209,24 @@ export class World {
     c.damage[i] = after;
     this.damageDirty.add(c.k);
     if (crackStage(after) !== crackStage(before)) this.touched.add(c);
+    for (const w of this.damageWatchers) w(x, y, z, after);
     return after;
+  }
+
+  /** 누적 피해를 그 값으로 맞춘다 (접속자가 호스트가 알려 준 값을 받아들일 때) */
+  setDamage(x: number, y: number, z: number, total: number): void {
+    const c = this.chunks.get(chunkKey(x >> 4, y >> 4, z >> 4));
+    if (!c) return;
+    if (!c.damage) {
+      if (total <= 0) return;
+      c.damage = new Float32Array(CHUNK_VOLUME);
+    }
+    const i = (x & 15) + ((z & 15) << 4) + ((y & 15) << 8);
+    const before = c.damage[i];
+    if (before === total) return;
+    c.damage[i] = total;
+    this.damageDirty.add(c.k);
+    if (crackStage(total) !== crackStage(before)) this.touched.add(c);
   }
 
   /** 블록의 누적 피해를 모두 지운다 (수리). 지울 것이 있었으면 true */
@@ -218,6 +238,7 @@ export class World {
     c.damage[i] = 0;
     this.damageDirty.add(c.k);
     this.touched.add(c);
+    for (const w of this.damageWatchers) w(x, y, z, 0);
     return true;
   }
 

@@ -135,3 +135,4 @@ defineItem({ id: Item.CuredMeat, name: '향신료 고기', mass: 0.5, kind: 'mat
 defineItem({ id: Item.PirateMark, name: '해적 표식', mass: 0.2, kind: 'material', hex: 0x2b2b30, value: 60 });
 defineItem({ id: Item.Bow, name: '활', mass: 0.9, kind: 'tool', hex: 0x8a6a3a, tool: 'gun', quality: 1, value: 28, weapon: { kind: 'ranged', damage: 16, reach: 45, cooldown: 1.1, ammo: Item.Arrow, speed: 55, spread: 0.03 } });
 defineItem({ id: Item.Arrow, name: '화살', mass: 0.05, kind: 'material', hex: 0xb8a070, value: 2 });
+defineItem({ id: Item.Compass, name: '나침반', mass: 0.2, kind: 'material', hex: 0xb9a36a, value: 30 });

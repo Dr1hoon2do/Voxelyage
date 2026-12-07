@@ -2,6 +2,7 @@
 import { iconImg } from './itemIconUi';
 import { CONFIG } from '../../shared/core/config';
 import { needLevel } from '../../shared/systems/needLevel';
+import { CompassBar } from './compassBar';
 import { CrewWheel, type CrewKind, type CrewWheelState } from './crewWheel';
 
 const $ = (id: string) => document.getElementById(id) as HTMLElement;
@@ -40,6 +41,7 @@ export class Hud {
   private readonly needRows: Record<'hg' | 'th' | 'wt' | 'sa' | 'ex' | 'rg' | 'we', { row: HTMLElement; level: number }> = { hg: this.needRow('hg', '배고픔'), th: this.needRow('th', '갈증'), wt: this.needRow('wt', '무거운 짐'), sa: this.needRow('sa', '바닷물 갈증'), ex: this.needRow('ex', '기력 고갈'), rg: this.needRow('rg', '체력 재생'), we: this.needRow('we', '젖음') };
   private pickText = '';
   private mineShown = -1;
+  private readonly compassBar = new CompassBar($('compass'));
 
   private pickSig = '';
 
@@ -193,6 +195,11 @@ export class Hud {
   }
 
   /** 부서진 정도 막대. at이 있으면 그 화면 좌표(-1~1)에, 없으면 화면 중앙(십자선 아래)에 둔다 */
+  /** 나침반 띠 (null 이면 숨긴다) */
+  setCompass(bearing: number | null): void {
+    this.compassBar.update(bearing);
+  }
+
   setMine(frac: number, at?: { x: number; y: number }): void {
     const f = Math.round(frac * 50);
     const style = this.el.mine.style;

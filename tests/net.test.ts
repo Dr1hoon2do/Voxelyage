@@ -604,3 +604,63 @@ describe('멀티플레이: PvP 켜고 끄기', () => {
     expect(g.sim.room.pvp).toBe(false);
   });
 });
+
+describe('멀티플레이: 남이 캐는 블록의 균열', () => {
+  it('호스트가 캐는 블록의 피해가 접속자 월드에 보이고, 부서지면 지워진다', async () => {
+    const sim = new Sim(1337, { autoGenerate: true, genVersion: 3 });
+    const host = new GameHost(sim, { build: BUILD, sendEvery: 1 });
+    const g = await join(host, '철수');
+    await pump(host, 3);
+    const p = sim.players[0];
+    const x = Math.floor(p.x) + 3, y = Math.floor(p.y) - 1, z = Math.floor(p.z);
+    sim.world.ensureChunk(x >> 4, y >> 4, z >> 4);
+    g.sim.world.ensureChunk(x >> 4, y >> 4, z >> 4);
+    sim.world.setBlock(x, y, z, Block.Stone);
+    await pump(host, 2);
+    sim.world.addDamage(x, y, z, 0.4);
+    await pump(host, 2);
+    expect(g.sim.world.getDamage(x, y, z)).toBeCloseTo(0.4, 2);
+    sim.world.setBlock(x, y, z, Block.Air);
+    await pump(host, 2);
+    expect(g.sim.world.getDamage(x, y, z)).toBe(0);
+  });
+
+  it('배 블록의 피해도 접속자 배에 보인다', async () => {
+    const { sim, host } = room();
+    const g = await join(host, '철수');
+    await pump(host, 3);
+    const p = sim.players[0];
+    const ship = new Ship(sim.nextShipId++);
+    ship.body.setBlock(0, 0, 0, Block.Planks);
+    ship.refresh();
+    ship.placeAt(p.x + 5, p.y, p.z);
+    sim.ships.push(ship);
+    await pump(host, 3);
+    const gs = g.sim.ships.find((s) => s.id === ship.id);
+    expect(gs).toBeDefined();
+    ship.body.addDamage(0, 0, 0, 0.5);
+    await pump(host, 2);
+    expect(gs!.body.getDamage(0, 0, 0)).toBeCloseTo(0.5, 2);
+  });
+});
+
+describe('멀티플레이: 거래 재고', () => {
+  it('한 접속자가 사면 다른 접속자 화면의 상인 재고와 시세가 바로 줄어든다', async () => {
+    const { sim, host } = room();
+    const a = await join(host, '철수');
+    const b = await join(host, '영희');
+    await pump(host, 3);
+    const pa = sim.players.find((p) => p.id === a.playerId)!;
+    const pb = sim.players.find((p) => p.id === b.playerId)!;
+    pb.x = pa.x + 0.5; pb.y = pa.y; pb.z = pa.z;
+    const npc = sim.spawnNpc('merchant', pa.x + 1.5, pa.y, pa.z, 0);
+    sim.inventoryOf(pa).add(Item.Coin, 200);
+    await pump(host, 4);
+    const before = b.sim.tradeQuote(b.me, npc.id)!.wares.find((w) => w.item === Item.Plank)!.stock;
+    expect(before).toBeGreaterThan(2);
+    const r = await (async () => { const p = a.command({ type: 'buy', npc: npc.id, item: Item.Plank, n: 2 }); await later(); await pump(host, 3); return p; })();
+    expect(r.ok).toBe(true);
+    await pump(host, 2);
+    expect(b.sim.tradeQuote(b.me, npc.id)!.wares.find((w) => w.item === Item.Plank)!.stock).toBe(before - 2);
+  });
+});

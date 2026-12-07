@@ -56,6 +56,13 @@
       #hurt { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse at center, rgba(160,10,20,0), rgba(160,10,20,.75)); opacity: 0; }
       #wind { display: flex; align-items: center; gap: 8px; }
       #windArrow { width: 0; height: 0; border-left: 7px solid transparent; border-right: 7px solid transparent; border-bottom: 18px solid var(--accent); transition: transform .12s linear; }
+      #compass { position: absolute; left: 50%; top: 52px; width: 240px; height: 22px; margin-left: -120px; overflow: hidden; pointer-events: none; background: rgba(17,20,28,.55); border: 2px solid var(--line, #444); box-sizing: border-box; }
+      .cstrip { position: absolute; left: 0; top: 0; height: 100%; will-change: transform; }
+      .cstrip span { position: absolute; top: 0; transform: translateX(-50%); color: var(--mist, #ccc); font-size: 13px; line-height: 18px; text-shadow: 1px 1px 0 #000; }
+      .cstrip .ctick { width: 2px; height: 6px; top: 4px; background: rgba(255,255,255,.5); }
+      .cstrip .clabel { color: #fff; }
+      #compassMark { position: absolute; left: 50%; bottom: 0; width: 2px; height: 5px; margin-left: -1px; background: var(--gold, #f0bd62); z-index: 1; }
+      body.touch #compass { top: 48px; }
       #cross { position: absolute; left: 50%; top: 50%; width: 0; height: 0; }
       #cross::before, #cross::after { content: ''; position: absolute; background: rgba(255,255,255,.85); mix-blend-mode: difference; }
       #cross::before { left: -7px; top: -1px; width: 14px; height: 2px; }
@@ -303,6 +310,7 @@
           <div class="row"><span>바람</span><b id="wnd">100%</b></div>
           <div id="wind"><div id="windArrow"></div><small id="wndTxt" style="color:var(--mist)">화살표는 바람이 오는 쪽</small></div>
         </section>
+        <div id="compass" aria-label="나침반" hidden><i id="compassMark"></i></div>
         <div id="cross"></div>
         <div id="mine"><div id="mp"></div></div>
         <div id="toasts"></div>

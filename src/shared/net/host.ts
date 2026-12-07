@@ -79,6 +79,8 @@ export class GameHost {
   private readonly sessions = new Set<Session>();
   private readonly pendingBlocks: StateMsg['blocks'] = [];
   private pendingFx: StateMsg['fx'] = [];
+  /** 이번 틱에 바뀐 블록 피해: 같은 칸은 마지막 값 하나만 보낸다 */
+  private readonly pendingDamage = new Map<string, NonNullable<StateMsg['dmg']>[number]>();
   private readonly watchedShips = new Set<Ship>();
   private tick = 0;
   /** 접속하지 않은 사람의 캐릭터: 세계에서는 빠져 있고(보이지도 맞지도 않는다) 저장에는 들어간다 */
@@ -98,7 +100,12 @@ export class GameHost {
     this.sendEvery = opts.sendEvery ?? 2;
     for (const a of opts.accounts ?? []) this.accounts.set(a.nick, a);
     sim.world.watchers.push((x, y, z, id) => this.pendingBlocks.push({ s: 0, x, y, z, id }));
+    sim.world.damageWatchers.push((x, y, z, v) => this.noteDamage(0, x, y, z, v));
     sim.effects.watchers.push((f) => this.pendingFx.push(f));
+  }
+
+  private noteDamage(s: number, x: number, y: number, z: number, v: number): void {
+    this.pendingDamage.set(`${s},${x},${y},${z}`, { s, x, y, z, v: Math.round(v * 100) / 100 });
   }
 
   /** 방장 자신의 플레이어를 닉네임에 묶는다 (이 계정으로는 다른 사람이 접속할 수 없다: 검증값이 없다) */
@@ -303,6 +310,7 @@ export class GameHost {
       if (this.watchedShips.has(ship)) continue;
       this.watchedShips.add(ship);
       ship.body.watchers.push((x, y, z, id) => this.pendingBlocks.push({ s: ship.id, x, y, z, id }));
+      ship.body.damageWatchers.push((x, y, z, v) => this.noteDamage(ship.id, x, y, z, v));
     }
   }
 
@@ -324,6 +332,8 @@ export class GameHost {
     const sim = this.sim;
     this.watchShips();
     const blocks = this.pendingBlocks.splice(0);
+    const dmg = [...this.pendingDamage.values()];
+    this.pendingDamage.clear();
     const notes = sim.events.drain();
     const fx = this.pendingFx;
     this.pendingFx = [];
@@ -352,6 +362,7 @@ export class GameHost {
       nextEntityId: sim.entities.nextId,
       anchors: sim.anchorSystem.snapshot(),
       blocks,
+      dmg,
     };
     for (const [pid, s] of byPlayer) {
       const me = sim.players.find((q) => q.id === pid);

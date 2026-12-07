@@ -77,6 +77,7 @@ defineRecipe({ id: 'copper_ingot', name: '구리 녹이기', station: 'forge', i
 defineRecipe({ id: 'iron_ingot', name: '철 녹이기', station: 'forge', inputs: [[Item.IronOre, 2], [Item.Charcoal, 150]], output: [Item.IronIngot, 1] });
 defineRecipe({ id: 'gunpowder', name: '화약 빻기', station: 'hand', inputs: [[Item.CharcoalPowder, 20], [Item.Sulfur, 1], [Item.Salt, 1]], output: [Item.Gunpowder, 3] });
 defineRecipe({ id: 'bullet', name: '탄환 주조', station: 'forge', inputs: [[Item.IronIngot, 1]], output: [Item.Bullet, 8] });
+defineRecipe({ id: 'compass', name: '나침반 만들기', station: 'forge', inputs: [[Item.IronIngot, 1], [Item.Plank, 1]], output: [Item.Compass, 1] });
 defineRecipe({ id: 'cannonball', name: '포탄 주조', station: 'forge', inputs: [[Item.IronIngot, 2]], output: [Item.Cannonball, 1] });
 defineWoodGroup('cutlass', '커틀러스 벼리기', { station: 'forge' }, (wd) => ({ inputs: [[Item.IronIngot, 2], [wd.plank, 1]], output: [Item.Cutlass, 1] }));
 defineWoodGroup('pistol', '부싯돌 권총 만들기', { station: 'forge' }, (wd) => ({ inputs: [[Item.IronIngot, 3], [wd.plank, 2], [Item.Flint, 1]], output: [Item.Pistol, 1] }));
