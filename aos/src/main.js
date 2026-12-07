@@ -492,7 +492,8 @@ const HERO_DEFS = {
         if (!cc) return;
         const rate = 8 + 0.35 * h.ap;
         if (h.eT > 0) h.hp = Math.min(h.maxhp, h.hp + rate * healRatio(h) * dt);          // E 지속 중: 보호막과 별개로 획득량의 일부만큼 체력 추가 회복
-        if (h.shield < rate * 2.5) { h.shield = Math.min(rate * 2.5, h.shield + rate * dt); h.shieldT = Math.max(h.shieldT, 2.5); }
+        if (h.shield < rate * 2.5) h.shield = Math.min(rate * 2.5, h.shield + rate * dt);
+        if (h.shield > 0) h.shieldT = Math.max(h.shieldT, 2.5);   // CC를 거는 동안은 보호막이 시간으로 사라지지 않게 유지 (Q 보호막이 상한을 넘어도 갱신)
       },
       onHit(h, t) { if (t.structure || t.dead) return; const dur = 0.7 + h.ap / 150; for (const e of t.slows) if (e.src === h) e.t = dur; applySlow(t, 0.07 + h.ap / 900, dur, h); },
       text(h) { return '드레인 ' + h.drainN + ' (주문력 +' + h.drainN + '%)'; },
