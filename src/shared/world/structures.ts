@@ -93,10 +93,10 @@ export class StructurePlanner {
     return inst;
   }
 
-  /** 사각형 [x0,x1]×[z0,z1] 와 겹치는 인스턴스를 out 에 담고 개수를 돌려준다 */
-  query(x0: number, z0: number, x1: number, z1: number, out: StructureInstance[]): number {
+  /** 사각형 [x0,x1]×[z0,z1] 와 겹치는 인스턴스를 out 에 담고 개수를 돌려준다 (앞의 typeCount 종류만: 뒤 종류가 앞 종류의 높이를 물을 때 되돌아 부르지 않게) */
+  query(x0: number, z0: number, x1: number, z1: number, out: StructureInstance[], typeCount = this.types.length): number {
     let n = 0;
-    for (let ti = 0; ti < this.types.length; ti++) {
+    for (let ti = 0; ti < typeCount; ti++) {
       const t = this.types[ti];
       const S = t.spacing;
       const H = S / 2;

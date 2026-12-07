@@ -136,3 +136,23 @@ defineItem({ id: Item.PirateMark, name: '해적 표식', mass: 0.2, kind: 'mater
 defineItem({ id: Item.Bow, name: '활', mass: 0.9, kind: 'tool', hex: 0x8a6a3a, tool: 'gun', quality: 1, value: 28, weapon: { kind: 'ranged', damage: 16, reach: 45, cooldown: 1.1, ammo: Item.Arrow, speed: 55, spread: 0.03 } });
 defineItem({ id: Item.Arrow, name: '화살', mass: 0.05, kind: 'material', hex: 0xb8a070, value: 2 });
 defineItem({ id: Item.Compass, name: '나침반', mass: 0.2, kind: 'material', hex: 0xb9a36a, value: 30 });
+
+/* ---------- 육지 몬스터 드랍 ---------- */
+defineItem({ id: Item.SlimeGel, name: '슬라임 젤', mass: 0.1, kind: 'material', hex: 0x6fd08a, value: 4 });
+defineItem({ id: Item.GoblinTooth, name: '도깨비 이빨', mass: 0.05, kind: 'material', hex: 0xe8e0c0, value: 5 });
+defineItem({ id: Item.SpiderFang, name: '거미 독니', mass: 0.05, kind: 'material', hex: 0x9a5ac0, value: 9 });
+defineItem({ id: Item.WolfFang, name: '늑대 송곳니', mass: 0.05, kind: 'material', hex: 0xdfe6ee, value: 8 });
+defineItem({ id: Item.MagmaShard, name: '용암 조각', mass: 0.3, kind: 'material', hex: 0xe8602a, value: 14 });
+defineItem({ id: Item.SoulDust, name: '영혼 가루', mass: 0.02, kind: 'material', hex: 0xb8c8f0, value: 16 });
+/* ---------- 보스 전용 재료와 그 무기 ---------- */
+defineItem({ id: Item.RoyalGel, name: '왕의 젤', mass: 0.4, kind: 'material', hex: 0x3fb86a, value: 80 });
+defineItem({ id: Item.QueenFang, name: '여왕의 독니', mass: 0.2, kind: 'material', hex: 0xb04ae0, value: 120 });
+defineItem({ id: Item.FrostFang, name: '서리 송곳니', mass: 0.2, kind: 'material', hex: 0x9fd8f0, value: 160 });
+defineItem({ id: Item.EmberCore, name: '불씨 핵', mass: 1, kind: 'material', hex: 0xff7a1a, value: 240 });
+defineItem({ id: Item.WraithEssence, name: '망령의 정수', mass: 0.1, kind: 'material', hex: 0xa8a0ff, value: 320 });
+defineItem({ id: Item.GuildBadge, name: '길드 증표', mass: 0.05, kind: 'material', hex: 0xd9b24a, value: 0 });
+defineItem({ id: Item.GelClub, name: '젤 곤봉', mass: 2.4, kind: 'tool', hex: 0x3fb86a, tool: 'hand', quality: 1, value: 220, weapon: { kind: 'melee', damage: 36, reach: 2.5, cooldown: 0.7 } });
+defineItem({ id: Item.VenomDagger, name: '독니 단검', mass: 0.8, kind: 'tool', hex: 0xb04ae0, tool: 'blade', quality: 1, value: 300, weapon: { kind: 'melee', damage: 34, reach: 2.2, cooldown: 0.4 } });
+defineItem({ id: Item.FrostBow, name: '서리 활', mass: 1.1, kind: 'tool', hex: 0x9fd8f0, tool: 'gun', quality: 1, value: 420, weapon: { kind: 'ranged', damage: 42, reach: 60, cooldown: 0.9, ammo: Item.Arrow, speed: 70, spread: 0.015 } });
+defineItem({ id: Item.MagmaBlade, name: '용암 대검', mass: 3.2, kind: 'tool', hex: 0xe8602a, tool: 'blade', quality: 1, value: 620, weapon: { kind: 'melee', damage: 62, reach: 2.8, cooldown: 0.75 } });
+defineItem({ id: Item.SoulRevolver, name: '영혼 리볼버', mass: 1.4, kind: 'tool', hex: 0x8a82e8, tool: 'gun', quality: 1, value: 800, weapon: { kind: 'ranged', damage: 78, reach: 80, cooldown: 1.0, ammo: Item.Bullet, speed: 110, spread: 0.01 } });

@@ -69,6 +69,15 @@ export const CONFIG = {
       height: [26, 46] as [number, number],
       origin: { radius: 320, height: 34 }, // 시작 대륙 (월드 중심 고정)
     },
+    // 월드 생성 v4: 넓은 땅. 대륙이 가까이 붙어 이어지고, 바다는 큰 만과 강, 호수 정도로 줄어든다
+    land: {
+      spacing: 1500,
+      margin: 330,
+      chance: 1,
+      radius: [780, 1000] as [number, number],
+      height: [30, 52] as [number, number],
+      origin: { radius: 840, height: 38 },
+    },
     waterFillPerTick: 64, // 물이 번지는 속도 (틱당 칸 수)
   },
 

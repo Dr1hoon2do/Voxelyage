@@ -8,6 +8,7 @@ import { CHUNK_SIZE as N, CHUNK_VOLUME, SEA_LEVEL, SEA_Y } from '../core/constan
 import { fbm2, smoothstep } from '../core/noise';
 import { StructurePlanner, type BlockWriter, type StructureInstance } from './structures';
 import { IslandType, type HarborSite } from './structures/island';
+import type { SiteInfo, SiteKind } from './structures/sites';
 
 /** 구조물 영향 전 해저 높이: 깊은 바다 마스크와 여울 (월드 생성 v1, v2 공통) */
 export function seabedHeight(seed: number, x: number, z: number): number {
@@ -36,6 +37,8 @@ export interface WorldGenerator {
   startSite(): { x: number; z: number } | null;
   /** (x,z) 의 물이 마실 수 있는 민물(개울, 호수)인가. 바다는 false */
   isFreshColumn(x: number, z: number): boolean;
+  /** 사각형 안(과 겹치는)의 보스 둥지, 마을, 던전 자리 (월드 생성 v4 부터. 그 전에는 없다) */
+  sites(kind: SiteKind, x0: number, z0: number, x1: number, z1: number): SiteInfo[];
 }
 
 export class WorldGen implements WorldGenerator {
@@ -56,6 +59,9 @@ export class WorldGen implements WorldGenerator {
   }
   isFreshColumn(): boolean {
     return false;
+  }
+  sites(): SiteInfo[] {
+    return [];
   }
 
   /** 사각형 안(과 겹치는 섬)의 항구 자리들 */

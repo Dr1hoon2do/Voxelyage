@@ -31,6 +31,23 @@ function sapling(s: Sprite, leaf: number, stem: number): void {
   s.ellipse(8, 7, 4, 3, leaf).ellipse(7, 6, 2, 1, sh(leaf, 1.25)).ellipse(5, 10, 2, 1, leaf).ellipse(11, 10, 2, 1, leaf);
 }
 
+
+/** 몬스터 드랍과 보스 재료의 도트 */
+function blob(s: Sprite, c: number): void {
+  s.ellipse(8, 10, 5, 4, c).ellipse(8, 8, 4, 3, sh(c, 1.2)).pts(sh(c, 1.6), [6, 7], [7, 6]).pts(sh(c, 0.7), [5, 12], [10, 13], [11, 11]);
+}
+function fang(s: Sprite, c: number): void {
+  s.line(5, 4, 9, 13, c).line(6, 4, 10, 13, c).line(7, 4, 10, 12, sh(c, 1.25)).line(4, 4, 8, 4, sh(c, 0.8)).pts(sh(c, 0.7), [9, 13], [10, 13]);
+}
+function gem(s: Sprite, c: number): void {
+  s.rect(5, 5, 6, 7, c).rect(4, 6, 8, 5, c).rect(6, 3, 4, 2, sh(c, 1.3)).pts(sh(c, 1.7), [6, 6], [7, 5], [5, 7]).pts(sh(c, 0.65), [10, 10], [9, 11], [11, 9]);
+}
+function blade(s: Sprite, c: number, grip: number, long = false): void {
+  s.line(3, 13, 12, 4, c).line(4, 13, 13, 4, sh(c, 1.25)).line(3, 12, 11, 4, sh(c, 0.75));
+  if (long) s.line(2, 14, 13, 3, sh(c, 0.9));
+  s.line(2, 11, 5, 14, grip).pts(sh(grip, 0.7), [1, 14], [2, 14]);
+}
+
 const PAINT: Record<number, Painter> = {
   [Item.Axe](s, o) {
     const head = o.head ?? 0x6a6a72, h = o.handle ?? WOOD;
@@ -269,6 +286,23 @@ const PAINT: Record<number, Painter> = {
   [Item.Fur](s) {
     s.rect(3, 4, 10, 8, 0x7a5a3a).rect(2, 6, 12, 4, 0x7a5a3a).pts(0x9a7a52, [4, 5], [8, 4], [11, 6], [6, 9], [10, 10]).pts(0x5a3e24, [5, 7], [9, 8], [12, 9], [4, 11], [8, 11]).pts(0x7a5a3a, [2, 4], [13, 4], [2, 11], [13, 11], [7, 3], [8, 12]);
   },
+  [Item.SlimeGel](s) { blob(s, 0x6fd08a); },
+  [Item.GoblinTooth](s) { fang(s, 0xe8e0c0); },
+  [Item.SpiderFang](s) { fang(s, 0x9a5ac0); },
+  [Item.WolfFang](s) { fang(s, 0xdfe6ee); },
+  [Item.MagmaShard](s) { gem(s, 0xe8602a); },
+  [Item.SoulDust](s) { s.pts(0xb8c8f0, [5, 6], [9, 5], [7, 9], [11, 8], [6, 12], [10, 12]).pts(0xeef2ff, [7, 7], [10, 10], [5, 10]); },
+  [Item.RoyalGel](s) { blob(s, 0x3fb86a); s.pts(0xf2c230, [6, 3], [8, 2], [10, 3], [6, 4], [8, 4], [10, 4]); },
+  [Item.QueenFang](s) { fang(s, 0xb04ae0); s.pts(0xe9b0ff, [5, 5], [6, 6]); },
+  [Item.FrostFang](s) { fang(s, 0x9fd8f0); s.pts(0xffffff, [5, 5], [6, 6], [8, 9]); },
+  [Item.EmberCore](s) { gem(s, 0xff7a1a); s.pts(0xffe28a, [7, 7], [8, 8], [8, 7]); },
+  [Item.WraithEssence](s) { gem(s, 0xa8a0ff); s.pts(0xffffff, [7, 7], [8, 6]); },
+  [Item.GuildBadge](s) { s.rect(4, 3, 8, 10, 0xd9b24a).rect(5, 4, 6, 8, 0xf0d070).pts(0x8a6a20, [7, 6], [8, 7], [7, 8], [8, 9]).pts(0xb8902a, [4, 12], [11, 12]); },
+  [Item.GelClub](s) { s.line(3, 13, 10, 6, 0x8a6a3a).line(4, 13, 11, 6, 0x6a4e2a); s.ellipse(11, 5, 3, 3, 0x3fb86a).pts(0x9af0b0, [10, 3], [11, 4]); },
+  [Item.VenomDagger](s) { blade(s, 0xb04ae0, 0x5a3e24); },
+  [Item.FrostBow](s) { s.line(5, 2, 10, 8, 0x9fd8f0).line(10, 8, 5, 14, 0x9fd8f0).line(6, 2, 11, 8, 0xffffff).line(5, 2, 5, 14, 0xd8e8f0); },
+  [Item.MagmaBlade](s) { blade(s, 0xe8602a, 0x3a2a2a, true); s.pts(0xffd070, [8, 8], [10, 6]); },
+  [Item.SoulRevolver](s) { s.rect(3, 6, 9, 3, 0x6a62c0).rect(10, 5, 3, 2, 0x8a82e8).rect(4, 9, 3, 4, 0x4a3e78).pts(0xe0e0ff, [4, 6], [7, 6]).pts(0x2b2840, [6, 8]); },
   [Item.PirateMark](s) {
     s.rect(3, 3, 10, 10, 0x2b2b30).rect(3, 3, 10, 1, 0x4a4a52).rect(3, 12, 10, 1, 0x1a1a1e);
     s.rect(6, 5, 4, 4, 0xece8da).pts(0x2b2b30, [7, 6], [9, 6], [8, 8]).rect(7, 9, 2, 1, 0xece8da).line(5, 11, 11, 11, 0xece8da).line(5, 11, 4, 10, 0xece8da);

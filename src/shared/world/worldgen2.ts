@@ -17,10 +17,12 @@ import { CONFIG } from '../core/config';
 import { CHUNK_SIZE as N, CHUNK_VOLUME, SEA_LEVEL, SEA_Y } from '../core/constants';
 import { fbm2, hash2, smoothstep } from '../core/noise';
 import { StructurePlanner, StructureType, type BlockWriter, type StructureInstance } from './structures';
+import { DungeonType, LairType, VillageType, type SiteInfo, type SiteKind } from './structures/sites';
 import { palm, pine, oak } from './trees';
 import { buildStall, harborSiteOf, type HarborSite, type IslandData } from './structures/island';
 import { seabedHeight, type WorldGenerator } from './worldgen';
 import { seaBiomeAt, type SeaBiomeId } from './seaBiomes';
+import { landBiomeAt } from './landBiomes';
 
 /** 땅 표면 종류 */
 export const SURF_GRASS = 0;
@@ -72,17 +74,20 @@ export class ContinentType extends StructureType {
   private seed = 0;
   /** 규칙 v3: 바다 바이옴에 따라 대륙의 기후, 지표, 광물이 달라진다 */
   private readonly biomes: boolean;
+  /** 규칙 v4: 넓은 땅. 대륙이 크고 가까이 붙으며, 바이옴이 대륙이 아니라 땅의 위치(육지 바이옴 조각)마다 정해진다 */
+  private readonly land: boolean;
 
-  constructor(biomes = false) {
+  constructor(biomes = false, land = false) {
     super('continent');
     this.biomes = biomes;
+    this.land = land;
     this.salt = 1;
     this.usesSurface = true;
     this.usesBuild = true;
   }
 
   configure(seed: number): void {
-    const c = CONFIG.world.continent;
+    const c = this.land ? CONFIG.world.land : CONFIG.world.continent;
     this.seed = seed;
     this.spacing = c.spacing;
     this.margin = c.margin;
@@ -92,7 +97,7 @@ export class ContinentType extends StructureType {
 
   plan(rx: number, rz: number, rand: (i: number) => number): StructureInstance | null {
     if (rx === 0 && rz === 0) {
-      const o = CONFIG.world.continent.origin;
+      const o = (this.land ? CONFIG.world.land : CONFIG.world.continent).origin;
       const inst = this.make(0, 0, o.radius, o.height, 4321, 0.7, 2.1, 0);
       (inst.data as ContinentData).harborAngle = Math.PI / 2; // 시작은 북쪽 해안, 항구는 반대쪽(남쪽)
       return inst;
@@ -101,7 +106,7 @@ export class ContinentType extends StructureType {
   }
 
   create(x: number, z: number, rand: (i: number) => number): StructureInstance {
-    const c = CONFIG.world.continent;
+    const c = this.land ? CONFIG.world.land : CONFIG.world.continent;
     const R = c.radius[0] + (c.radius[1] - c.radius[0]) * rand(3);
     const H = c.height[0] + (c.height[1] - c.height[0]) * rand(4);
     return this.make(x, z, R, H, Math.floor(rand(5) * 1e6), rand(6) * 6.28, rand(7) * 6.28, rand(8) < 0.5 ? 0 : 1);
@@ -165,12 +170,22 @@ export class ContinentType extends StructureType {
     return this.info(inst, x, z, h, o) ? o.top : h;
   }
 
+  /** 이 자리의 바이옴: v4 는 땅의 위치마다(육지 바이옴 조각), 그 전에는 대륙마다 정해진다 */
+  private biomeOf(d: ContinentData, x: number, z: number): SeaBiomeId {
+    return this.land ? landBiomeAt(this.seed, x, z) : d.biome;
+  }
+
+  /** 이 자리의 기후: 바이옴이 정하면 그것을, 아니면 대륙의 기후를 쓴다 */
+  private climateOf(d: ContinentData, biome: SeaBiomeId): Climate {
+    return this.land ? BIOME_CLIMATE[biome] ?? d.climate : d.climate;
+  }
+
   /** 이 칸의 땅 표면 종류. h 는 최종 지표 높이 */
   surfaceKind(inst: StructureInstance, x: number, z: number, h: number): number {
     if (h <= SEA_LEVEL + 1) return hash2(Math.floor(x / 5), Math.floor(z / 5), this.seed + 61) > 0.78 ? SURF_GRAVEL : SURF_SAND; // 해변과 해저
     const o = newInfo();
     if (!this.info(inst, x, z, SEA_LEVEL, o)) return SURF_GRASS;
-    const biome = (inst.data as ContinentData).biome;
+    const biome = this.biomeOf(inst.data as ContinentData, x, z);
     if (biome === 'volcano') return fbm2(x * 0.04, z * 0.04, this.seed + 69, 2) > 0.82 ? SURF_GRASS : SURF_BASALT; // 검은 암석 지대, 풀은 드문 얼룩
     if (biome === 'reef') return fbm2(x * 0.05, z * 0.05, this.seed + 69, 2) > 0.45 ? SURF_STONE : SURF_GRAVEL; // 바위와 자갈뿐인 암초 섬
     if (h >= SEA_LEVEL + 20) return fbm2(x * 0.05, z * 0.05, this.seed + 63, 2) > 0.7 ? SURF_GRAVEL : SURF_STONE;
@@ -197,7 +212,7 @@ export class ContinentType extends StructureType {
     });
   }
 
-  /** 시작 자리: 시작 대륙의 북쪽 해안에서 안쪽으로 들어간 땅. 처음 불렀을 때 정해 기억한다 */
+  /** 시작 자리: 시작 대륙의 북쪽 해안에서 안쪽으로 들어간 땅 (육지 세계는 중심 가까이). 처음 불렀을 때 정해 기억한다 */
   startSite(inst: StructureInstance): { x: number; z: number; pond: { x: number; z: number } } {
     const d = inst.data as ContinentData;
     if (d.start) return d.start;
@@ -214,7 +229,7 @@ export class ContinentType extends StructureType {
         break;
       }
     }
-    const sr = coastR - 16; // 물가에서 16칸 안쪽
+    const sr = this.land ? 40 : coastR - 16; // 섬이면 물가에서 16칸 안쪽, 육지 세계는 대륙 한가운데(안전 구역) 가까이
     const sx = Math.round(inst.x + fx * sr), sz = Math.round(inst.z + fz * sr);
     // 연못은 시작 자리에서 안쪽으로 26칸, 옆으로 8칸
     const px = Math.round(sx - fx * 26 - fz * 8), pz = Math.round(sz - fz * 26 + fx * 8);
@@ -265,7 +280,9 @@ export class ContinentType extends StructureType {
         if (w.get(fx, fh, fz) > 0 && w.get(fx, fh, fz) !== Block.Water) set(fx, fh + 1, fz, Block.FlintStone);
       }
     }
-    if (this.biomeFeatures(d, w, x, z, h, kind, o, rnd)) return;
+    const biome = this.biomeOf(d, x, z);
+    const climate = this.climateOf(d, biome);
+    if (this.biomeFeatures(biome, w, x, z, h, kind, o, rnd)) return;
     if (kind === SURF_STONE) return;
     // 황철석: 돌 언덕 바깥의 뭍에 가끔, 한두 칸이 붙어 있다
     if (h > SEA_LEVEL + 2 && rnd(5) < 0.018) {
@@ -274,7 +291,7 @@ export class ContinentType extends StructureType {
     }
     if (kind === SURF_SAND && o.t < 0.2) {
       // 해변의 야자수 (열대)
-      if (d.climate === 0 && rnd(7) < 0.28) palm(w, x, z, h, rnd);
+      if (climate === 0 && rnd(7) < 0.28) palm(w, x, z, h, rnd);
       return;
     }
     if (kind !== SURF_GRASS) return;
@@ -289,7 +306,7 @@ export class ContinentType extends StructureType {
     const treeChance = o.mount > 0.5 ? 0.06 : 0.3;
     if (rnd(9) < treeChance && h <= SEA_LEVEL + 18) {
       const pick = rnd(11);
-      if (d.climate === 0) {
+      if (climate === 0) {
         if (!inner) {
           if (hash2(Math.floor(x / 24), Math.floor(z / 24), seed + 71) > 0.62) this.bamboo(w, x, z, h, rnd);
           else palm(w, x, z, h, rnd);
@@ -312,10 +329,10 @@ export class ContinentType extends StructureType {
    * 바이옴 특산: 광석, 황, 산호, 향신료 덤불, 난파선. 이 칸에 나무와 풀을 더 심지 않으면 true.
    * 광석은 지표 블록을 바꿔 놓아 걸어 다니다 바로 눈에 띈다.
    */
-  private biomeFeatures(d: ContinentData, w: BlockWriter, x: number, z: number, h: number, kind: number, o: Info, rnd: (k: number) => number): boolean {
+  private biomeFeatures(biome: SeaBiomeId, w: BlockWriter, x: number, z: number, h: number, kind: number, o: Info, rnd: (k: number) => number): boolean {
     if (h < SEA_LEVEL + 1) return false;
     const y = Math.round(h);
-    switch (d.biome) {
+    switch (biome) {
       case 'tropic':
         // 해변의 산호(진주가 가끔 나온다)와 안쪽 풀밭의 향신료 덤불
         if (kind === SURF_SAND && o.t < 0.25 && rnd(14) < 0.07) w.set(x, y, z, Block.Coral);
@@ -412,19 +429,29 @@ export class WorldGen2 implements WorldGenerator {
   private readonly columns = new Map<number, { h: Int16Array; k: Uint8Array }>();
   private readonly continents: ContinentType;
   private start: { x: number; z: number } | null = null;
+  private readonly land: boolean;
+  private readonly lairs = new LairType();
+  private readonly villages = new VillageType();
+  private readonly dungeons = new DungeonType();
+  private readonly groundTmp: StructureInstance[] = [];
 
   /** biomes: 규칙 v3. 바다 바이옴마다 대륙의 기후, 지표, 광물이 다르다 */
-  constructor(readonly seed: number, biomes = false) {
-    this.version = biomes ? 3 : 2;
-    this.continents = new ContinentType(biomes);
-    this.planner = new StructurePlanner([this.continents], seed);
-    // 시작 자리는 연못이 지표에 영향을 주기 전에 정해야 한다 (한 번만, 결정적)
+  constructor(readonly seed: number, biomes = false, land = false) {
+    this.version = land ? 4 : biomes ? 3 : 2;
+    this.land = land;
+    this.continents = new ContinentType(biomes, land);
+    const types: StructureType[] = [this.continents];
+    if (land) types.push(this.lairs, this.villages, this.dungeons);
+    this.planner = new StructurePlanner(types, seed);
+    if (land) for (const t of [this.lairs, this.villages, this.dungeons]) t.setGround((x, z) => this.groundAt(x, z));
+    // 시작 자리는 연못이 지표에 영향을 주기 전에 정해야 한다 (한 번만, 결정적). 대륙만 먼저 훑는다 (마을은 시작 자리가 정해진 뒤에 자리를 잡는다)
     const origin: StructureInstance[] = [];
-    this.planner.query(0, 0, 0, 0, origin);
-    const inst = origin.find((i) => i.x === 0 && i.z === 0);
+    this.planner.query(0, 0, 0, 0, origin, 1);
+    const inst = origin.find((i) => i.type === this.continents && i.x === 0 && i.z === 0);
     if (inst) {
       const s = this.continents.startSite(inst);
       this.start = { x: s.x, z: s.z };
+      this.villages.setStart(this.start);
     }
   }
 
@@ -446,6 +473,26 @@ export class WorldGen2 implements WorldGenerator {
     return Math.round(hf);
   }
 
+  /** 대륙만 반영한 지표 높이 (마을이 땅을 고르기 전): 마을·던전·둥지의 자리를 찾을 때 쓴다 */
+  private groundAt(x: number, z: number): number {
+    const n = this.planner.query(x, z, x, z, this.groundTmp, 1);
+    return this.heightIn(this.groundTmp, n, x, z);
+  }
+
+  sites(kind: SiteKind, x0: number, z0: number, x1: number, z1: number): SiteInfo[] {
+    if (!this.land) return [];
+    const type = kind === 'lair' ? this.lairs : kind === 'village' ? this.villages : this.dungeons;
+    const list: StructureInstance[] = [];
+    const n = this.planner.query(x0, z0, x1, z1, list);
+    const out: SiteInfo[] = [];
+    for (let i = 0; i < n; i++) {
+      if (list[i].type !== type) continue;
+      const s = type.info(list[i]);
+      if (s.x >= x0 && s.x <= x1 && s.z >= z0 && s.z <= z1) out.push(s);
+    }
+    return out;
+  }
+
   surfaceAt(x: number, z: number): number {
     const n = this.planner.query(x, z, x, z, this.tmp);
     return this.heightIn(this.tmp, n, x, z);
@@ -453,7 +500,7 @@ export class WorldGen2 implements WorldGenerator {
 
   isFreshColumn(x: number, z: number): boolean {
     const n = this.planner.query(x, z, x, z, this.tmp);
-    for (let i = 0; i < n; i++) if (this.continents.fresh(this.tmp[i], x, z)) return true;
+    for (let i = 0; i < n; i++) if (this.tmp[i].type === this.continents && this.continents.fresh(this.tmp[i], x, z)) return true;
     return false;
   }
 
@@ -462,6 +509,7 @@ export class WorldGen2 implements WorldGenerator {
     const list: StructureInstance[] = [];
     const n = this.planner.query(x0, z0, x1, z1, list);
     for (let i = 0; i < n; i++) {
+      if (list[i].type !== this.continents) continue;
       const s = this.continents.harborSite(list[i], (x, z) => this.surfaceAt(x, z));
       if (s && s.x >= x0 && s.x <= x1 && s.z >= z0 && s.z <= z1) out.push(s);
     }
@@ -472,7 +520,7 @@ export class WorldGen2 implements WorldGenerator {
   private kindIn(list: StructureInstance[], n: number, x: number, z: number, h: number): number {
     for (let i = 0; i < n; i++) {
       const s = list[i];
-      if (s.type.usesSurface && x >= s.minX && x <= s.maxX && z >= s.minZ && z <= s.maxZ) return this.continents.surfaceKind(s, x, z, h);
+      if (s.type === this.continents && x >= s.minX && x <= s.maxX && z >= s.minZ && z <= s.maxZ) return this.continents.surfaceKind(s, x, z, h);
     }
     return SURF_SAND;
   }
@@ -493,6 +541,15 @@ export class WorldGen2 implements WorldGenerator {
       this.columns.set(key, col);
     }
     return col;
+  }
+
+  /** 땅속: 돌 속에 구리(얕게)와 철(깊게) 광맥이 박혀 있다 (v4) */
+  private underground(x: number, y: number, z: number, h: number): number {
+    const r = hash2(x * 31 + y * 7919, z, this.seed + 7001);
+    const depth = h - y;
+    if (depth >= 6 && depth <= 26 && r < 0.012) return Block.CopperOre;
+    if (depth >= 12 && r > 0.992) return Block.IronOre;
+    return Block.Stone;
   }
 
   generate(cx: number, cy: number, cz: number): Uint8Array {
@@ -517,7 +574,7 @@ export class WorldGen2 implements WorldGenerator {
             id = Block.Water;
           } else if (y === h) id = top;
           else if (y >= h - 3) id = sub;
-          else id = Block.Stone;
+          else id = this.land ? this.underground(x0 + lx, y, z0 + lz, h) : Block.Stone;
           data[lx + (lz << 4) + (ly << 8)] = id;
         }
       }

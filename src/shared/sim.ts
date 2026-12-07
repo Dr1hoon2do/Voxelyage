@@ -69,6 +69,7 @@ import './entity/crewMember';
 import { Item } from './gameplay/content/itemIds';
 import { EntitySystem } from './systems/entities';
 import { HarborSystem } from './systems/harbors';
+import { MonsterSystem } from './systems/monsters';
 import { Npc } from './npc/npc';
 import { Merchant } from './npc/merchant';
 import { NPC_KINDS } from './npc/kinds';
@@ -132,6 +133,7 @@ export interface SimSnapshot {
   progress?: ProgressSnapshot[];
   /** 상인을 이미 세운 항구 표식 */
   harbors?: string[];
+  monsters?: { slain: Record<string, number>; filled: Record<string, number> };
 }
 
 /** 접속한 플레이어가 시작하는 곳: 시작 자리에서 이 거리(m) 안 */
@@ -208,6 +210,7 @@ export class Sim implements PlayerContext {
   /** 월드를 돌아다니는 모든 엔티티 (NPC, 이후 동물·물고기 …) */
   readonly entities = new EntitySystem(this);
   readonly harbors = new HarborSystem(this);
+  readonly monsters = new MonsterSystem(this);
   readonly trade = new TradeSystem(this);
   /** 플레이어에게 알릴 소식 (클라이언트가 꺼내 토스트로 보여 준다) */
   readonly events = new SimEvents();
@@ -383,6 +386,7 @@ export class Sim implements PlayerContext {
     this.crew.update(dt);
     this.entities.update(dt);
     this.harbors.update(dt);
+    this.monsters.update(dt);
     this.recorder?.record(this, inputs[0]);
     // 가만히 놓인 잔해는 월드 블록으로 다시 굳는다
     for (const s of [...this.ships]) if (s.debris && s.asleep && !s.noSolidify && !s.floating) this.collapse.trySolidify(s);
@@ -814,6 +818,7 @@ export class Sim implements PlayerContext {
       traffic: this.traffic.snapshot(),
       progress: this.progress.snapshot(),
       harbors: this.harbors.snapshot(),
+      monsters: this.monsters.snapshot(),
       drops: this.drops.filter((d) => !d.ship).map((d) => ({ id: d.id, item: d.item, n: d.n, x: d.x, y: d.y, z: d.z, age: d.age })),
     };
   }
@@ -840,6 +845,7 @@ export class Sim implements PlayerContext {
     sim.anchorSystem.restore(s.anchors);
     sim.entities.restore(s.entities, s.nextEntityId);
     sim.harbors.restore(s.harbors);
+    sim.monsters.restore(s.monsters);
     sim.crew.restore(s.crewOrders);
     sim.traffic.restore(s.traffic);
     sim.progress.restore(s.progress);

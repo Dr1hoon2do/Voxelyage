@@ -7,15 +7,17 @@
  *   navy_h      플레이어에게 공격받아 적대가 된 해군
  *   merchant    상인·상선 (중립: 먼저 건드리지 않는다)
  *   wild        야생 동물
+ *   monster     육지 몬스터와 보스 (플레이어만 노린다)
  */
 const HOSTILE: Record<string, string[]> = {
-  player: ['pirate', 'navy_h'],
+  player: ['pirate', 'navy_h', 'monster'],
   pirate: ['player', 'merchant', 'navy', 'navy_h'],
   pirate_n: ['navy'],
   navy: ['pirate', 'pirate_n'],
   navy_h: ['player', 'pirate', 'pirate_n'],
   merchant: [],
   wild: [],
+  monster: ['player'],
 };
 
 /** a 편이 b 편을 적으로 보나 (대칭이 아니다: 해적은 상인을 노리지만 상인은 먼저 덤비지 않는다) */
