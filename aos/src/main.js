@@ -1578,17 +1578,18 @@ function botSense(h, foe, fd, hpP) {
   for (const u of G.units) { if (u.dead || u.type !== 'minion' || u.team !== h.team) continue; if (front === null || u.x * dir > front * dir) front = u.x; }
   const ot = G.towers[h.team][0];
   const stand = front !== null ? front - dir * (melee ? (h.level < 3 ? 2.0 : 0.8) : 2.6) : (ot.dead ? baseX(h.team) + dir * 14 : ot.x + dir * 3);
-  let enemyMin = null, bms = 1e9, anyEnemyMin = null, mind = 1e9, enN = 0, alN = 0;
+  let enemyMin = null, bms = 1e9, anyEnemyMin = null, mind = 1e9, enN = 0, alN = 0, enD = 0;
   for (const u of G.units) {
     if (u.dead || u.type !== 'minion') continue;
     const d = dist(h, u);
     if (d < 9) { if (u.team === h.team) alN++; else enN++; }
+    if (u.team !== h.team && d < 7.5) enD++;   // 어그로 반경 안의 적 미니언 (영웅을 때리면 이들이 나를 노린다)
     if (u.team === h.team) continue;
     const sc = u.hp + d * 8; if (d - u.r * 0.6 <= h.range && sc < bms) { bms = sc; enemyMin = u; }
     if (d < mind) { mind = d; anyEnemyMin = u; }
   }
   if (G.t >= (B.hrT || 0)) { B.hrT = G.t + 1; B.hr = Math.random() < D.harass * 0.9 + 0.1; }   // 견제 의지: 매 프레임이 아니라 1초 단위로 갱신
-  const S = { h, B, D, dir, foe, fd, hpP, melee, has, front, stand, enemyMin, anyEnemyMin, enN, alN, tx: stand, tz: B.lane * 0.4, ran: null, abort: false, seen: {} };
+  const S = { h, B, D, dir, foe, fd, hpP, melee, has, front, stand, enemyMin, anyEnemyMin, enN, alN, enD, tx: stand, tz: B.lane * 0.4, ran: null, abort: false, seen: {} };
   S.underTower = towerThreat(h.x, h.z, h.team, 0.5);
   S.LH = botLastHit(h);
   S.pushStance = hpP > 0.45 && (!has || fd > 20 || !!foe.recall);
@@ -1597,6 +1598,9 @@ function botSense(h, foe, fd, hpP) {
   // 근접 초반 교리: 진입 스킬이 없거나 레벨이 낮으면(<4) 사거리 긴 적에게 얻어맞기만 하므로 몸을 사리며 미니언 뒤에서 파밍한다
   S.idle = G.t - (B.actT || 0);   // 아무것도 안 하고(이동·공격 없이) 버틴 시간
   S.early = melee && (h.level < 3 || (h.level < 5 && !S.ready)) && S.idle < 5;   // 5초 이상 교착되면 몸사리기 해제 (라인 정지 방지)
+  // 초반 체력 관리(sustain): 55% 이하로 떨어지면 70% 회복할 때까지 귀환 대신 웨이브 뒤/타워 쪽에서 버틴다 (히스테리시스)
+  B.sus = h.level < 8 && (hpP < 0.55 || (B.sus && hpP < 0.7));
+  S.sustain = B.sus;
   if (has) {
     S.fp = foe.hp / foe.maxhp;
     S.foeSafe = !towerThreat(foe.x, foe.z, h.team, 0.8) && !S.underTower;
@@ -1604,6 +1608,7 @@ function botSense(h, foe, fd, hpP) {
     S.inFoeRange = fd < foe.range + (S.early && !foe.def.melee ? 1.6 : 0.8);
     S.foeBeyondWave = front === null ? (G.t > 30) : (foe.x - front) * dir > 5.5;   // 적이 우리 웨이브 앞쪽 깊숙이 있음 → 쫓아가면 적 웨이브에 노출
     S.odds = engageOdds(h, foe);
+    S.foeNearMin = 0; for (const u of G.units) if (!u.dead && u.type === 'minion' && u.team !== h.team && Math.hypot(u.x - foe.x, u.z - foe.z) < 7.5) S.foeNearMin++;
     S.foeReady = 0; for (let i = 0; i < 4; i++) if (foe.rank[i] > 0 && foe.cd[i] <= 0.5 && foe.mp >= skMana(foe, i)) S.foeReady++;   // 적의 사용 가능한 스킬 수 (상대 쿨타임 추적)
     if (B.pReady !== undefined && S.foeReady < B.pReady) B.foeCastT = G.t;                                                       // 적이 스킬을 방금 썼다 → 그 직후가 파고들 틈
     B.pReady = S.foeReady;
@@ -1622,12 +1627,16 @@ function botSense(h, foe, fd, hpP) {
       for (let i = 0; i < 4; i++) if (h.rank[i] > 0 && h.cd[i] <= 0.4 && h.mp >= skMana(h, i)) sk += i === 3 ? 100 + 100 * h.rank[3] + h.ad * 0.8 : 40 + h.level * 12 + h.ad * 0.3;
       S.myBurst = heroDps(h, foe) * 2 + sk * mult; }
     S.killable = foe.hp + foe.shield <= S.myBurst * 0.9 && (D.skillProb >= 0.7 || !!B.aggr);   // 쉬움 난이도는 콤보 킬 판단을 공격성 롤이 켜진 때만 한다                           // 지금 콤보로 잡을 수 있다
+    // 열세 판단: 적이 레벨/승산/스킬 준비에서 앞서면 무리한 교환 대신 안전하게 파밍한다
+    { let my = 0; for (let i = 0; i < 4; i++) if (h.rank[i] > 0 && h.cd[i] <= 0.5 && h.mp >= skMana(h, i)) my++;
+      S.disadv = h.level < 8 && !S.killable && (foe.level > h.level || S.odds < 0.8 || S.foeReady > my + 1); }
     // 후퇴 공간: 내 기지 쪽/측면 벽까지의 여유 → 카이팅 중 구석에 몰리는지 판단
     S.wallZ = HALF_W - Math.abs(h.z); S.backRoom = Math.abs(h.x - baseX(h.team)) - 6;
     S.cornered = S.wallZ < 2.2 || S.backRoom < 5;
     // 아군 타워 방어: 적 영웅이 우리 타워 사거리 안(= 타워가 같이 때려 준다)이면 근접도 과감히 붙을 수 있다
     S.foeAtOwnTower = false; for (const tw of G.towers[h.team]) if (!tw.dead && Math.hypot(foe.x - tw.x, foe.z - tw.z) < tw.range + 1.2) { S.foeAtOwnTower = true; break; }
   }
+  S.cau = h.level < 9 && (S.sustain || !!S.disadv || hpP < 0.7);   // 신중 모드: 체력이 깎였거나 열세일 때만 라인 피해 회피 규칙을 켠다 (평소엔 공세 유지)
   // 주변 위협 평가: 지점 (x,z)에서 3초간 적 미니언·포탑에게 받을 예상 피해
   S.danger = (x, z) => {
     let dps = 0;
@@ -1662,12 +1671,14 @@ const oddsOK = (s) => {
   const need = 0.9 + 0.12 * Math.max(0, s.foeReady - 1) - (s.foeReady === 0 ? 0.3 : 0) - (s.foeWindow ? 0.25 : 0) - (s.foeAtOwnTower ? 0.35 : 0);
   return s.odds > need || s.fp < 0.35 || (s.killable && s.odds > 0.55);
 };
-const canTrade = (s) => s.has && s.foeSafe && (!s.foeBeyondWave || (s.killable && s.hpP > 0.6))
+/* 어그로 판단: 적 미니언이 가까울 때 영웅을 때리면 그 미니언들이 약 2.2초간 나를 때린다. 확정 킬이거나 압도적 승산일 때만 감수한다 */
+const drawOK = (s) => s.enD === 0 || !(s.disadv || s.hpP < 0.65) || s.killable || (s.odds > 1.6 && s.hpP > 0.7 && s.foeReady === 0);
+const canTrade = (s) => s.has && s.foeSafe && drawOK(s) && !(s.disadv && !s.retaliate) && (!s.foeBeyondWave || (s.killable && s.hpP > 0.6))
   && foeHeroDanger(s) < s.hpAbs * (s.melee ? 0.25 : 0.35) * (s.h.level <= 4 ? 0.6 : 1)
   && (s.melee
     ? s.fd < (s.foeFleeing || s.killable ? 11 : 10) && s.hpP > (s.killable ? 0.4 : 0.55) && (!s.early || s.foeAtOwnTower || (s.ready && (s.retaliate || (s.hpP > 0.8 && s.fp < 0.6 && s.h.level >= 3)))) && (s.ready || s.fp < 0.5) && oddsOK(s)
     : s.fd < 15 && s.hpP > 0.5 && (s.fp < 0.55 || (s.B.aggr && s.hpP >= s.fp - 0.1) || (s.killable && s.hpP > 0.4)));
-const keepTrade = (s) => s.has && s.foeSafe && !(s.foeBeyondWave && s.hpP < 0.8 && !s.killable) && s.fd < 16 && s.hpP > (s.killable ? 0.25 : s.foeAtOwnTower ? 0.28 : 0.35)
+const keepTrade = (s) => s.has && s.foeSafe && (s.enD < 2 || s.killable || s.odds > 1.2) && !(s.foeBeyondWave && s.hpP < 0.8 && !s.killable) && s.fd < 16 && s.hpP > (s.killable ? 0.25 : s.foeAtOwnTower ? 0.28 : 0.35)
   && foeHeroDanger(s) < s.hpAbs * 0.45 && s.dangerHere < s.hpAbs * 0.45
   && (s.melee ? s.odds > 0.7 || s.h.hold || s.h.drain || s.killable || s.foeFleeing : s.fp < 0.6 || s.hpP >= s.fp - 0.25 || s.killable);
 const mustFallBack = (s) => s.has && s.melee && s.foeRanged && s.inFoeRange && !s.underTower && !s.LH.kill && !s.h.hold && !s.h.drain && !s.killable && !(s.foeAtOwnTower && s.hpP > 0.4) && (s.hpP < 0.6 || !s.ready || s.early);
@@ -1710,8 +1721,8 @@ const botMoveTree = Sel(
 );
 /* 공격 서브트리 술어 */
 const canHitFoe = (s) => s.has && s.fd - s.foe.r * 0.6 <= s.h.range && !towerThreat(s.h.x, s.h.z, s.h.team, 0.3);
-const harassRetaliate = (s) => s.retaliate;                                                           // 영웅에게 맞으면 반격이 최우선
-const harassOK = (s) => !s.early && !s.minHeat && s.dangerHere < s.hpAbs * (s.melee ? 0.35 : 0.15)       // 미니언에게 맞는 중엔 영웅 견제로 어그로를 더 끌지 않는다
+const harassRetaliate = (s) => s.retaliate && (s.enD === 0 || s.odds > 0.9 || s.killable);                                                          // 영웅에게 맞으면 반격이 최우선
+const harassOK = (s) => !s.early && !s.minHeat && drawOK(s) && !(s.sustain && !s.killable && s.enD > 0) && s.dangerHere < s.hpAbs * (s.melee ? 0.35 : 0.15)       // 미니언에게 맞는 중엔 영웅 견제로 어그로를 더 끌지 않는다
   && (s.fp < s.hpP + 0.25 || s.B.hr || trading(s) || s.killable)
   && !(s.LH.kill && s.fp > 0.3 && !(s.foe.atkCd > 0.3 || dist(s.foe, s.LH.kill) < s.foe.range + 1));   // 적이 막타를 먹으러 접근하면 미니언 대신 적을 견제
 const AttackFoe = Act((s) => { s.h.in.atk = true; s.h.in.prefer = s.foe; });
@@ -1858,6 +1869,8 @@ const laneFarmPos = Act((s) => {
   const focus = LH.kill || LH.soon || ((s.pushStance || s.melee) ? s.anyEnemyMin : null);
   if (!focus || s.underTower || (s.has && s.fd < 6 && !s.melee && s.hpP < 0.5)) return;
   const dd = dist(h, focus) || 1;
+  // 아군 미니언 없이(또는 위험이 큰 곳으로) 적 웨이브 안에 혼자 들어가 맞지 않는다. 막타 직전 목표만 예외
+  if (s.cau && !LH.kill && dd - focus.r * 0.6 > h.range - 0.6 && (allyMinionsNear(h.team, focus, 6) === 0 || s.danger(focus.x - (focus.x - h.x) / dd * (h.range - 0.9), focus.z - (focus.z - h.z) / dd * (h.range - 0.9)) > s.hpAbs * (s.early ? 0.12 : 0.2))) return;
   if (dd - focus.r * 0.6 <= h.range - 0.6) { s.tx = h.x; s.tz = h.z; return; }          // 이미 사거리 안: 제자리 (들락날락 방지)
   const k = Math.max(0.6, h.range - 0.9), px = focus.x + (h.x - focus.x) / dd * k, pz = focus.z + (h.z - focus.z) / dd * k;
   // 근접 영웅이 사거리 긴 적의 견제 범위 안으로 미니언을 따라 들어가지 않는다 (체력/진입기 충분할 때만 예외)
@@ -1867,10 +1880,21 @@ const laneFarmPos = Act((s) => {
 // (c) 후퇴: 미니언에게 맞는 중이거나 수적으로 밀리면 뒤로 빠진다. 일단 물러나면 0.8초 유지(전선 앞뒤 들락날락 방지)
 const laneBackoff = Act((s) => {
   const { h, B } = s;
-  const hot = s.minHeat && s.dangerHere > s.hpAbs * (s.melee ? 0.5 : 0.2) && B.mode !== 'engage' && !s.underTower;
+  const hot = s.minHeat && s.dangerHere > s.hpAbs * (s.cau ? (s.melee ? 0.3 : 0.12) : (s.melee ? 0.5 : 0.2)) && B.mode !== 'engage' && !s.underTower;
   const out = s.enN >= s.alN + 2 && !s.pushStance && !s.underTower;
   if (hot || out) B.backT = G.t + 0.8;
   if (G.t < (B.backT || 0) && !s.laneGo && !s.underTower) { s.tx = h.x - s.dir * (out ? 5 : 4); s.tz = B.lane * 0.4; }
+});
+// (c2) 체력 관리(sustain): 초반 55% 이하 → 귀환하지 않고 아군 웨이브 뒤에서 미니언 사거리 밖으로 물러나 회복. 막타는 제자리에서 계속 먹는다
+const laneSustain = Act((s) => {
+  if (!s.sustain || s.pushT > 0 || s.finish || s.quick || s.defending || s.lstrat === 'siege' || s.lstrat === 'convert' || s.B.mode === 'engage') return;
+  if (s.front !== null) { const lim = s.front - s.dir * (s.melee ? 1.5 : 3); if ((s.tx - lim) * s.dir > 0) s.tx = lim; }
+  if (s.enD > 0 && !s.LH.kill) { const bx = s.h.x - s.dir * 3; if ((s.tx - bx) * s.dir > 0) s.tx = bx; }
+});
+// (c3) 전선 제한: 초반 라인전엔 아군 웨이브 선두보다 크게 앞서 서 있지 않는다 (앞에서 적 미니언·타워에게 맞는 피해의 주원인). 막타/웨이브 밀기 창은 예외
+const laneFrontClamp = Act((s) => {
+  if (!s.cau || s.front === null || s.laneGo || s.pushT > 0 || s.finish || s.quick || s.LH.kill) return;
+  const lim = s.front + s.dir * (s.melee ? 1.3 : -0.3); if ((s.tx - lim) * s.dir > 0) s.tx = lim;
 });
 // (d) 웨이브 홀드: 적 영웅이 살아 있고 근접이 불리(초반/저체력)하면 아군 웨이브 앞으로 나서지 않는다
 const laneHold = Act((s) => {
@@ -1905,12 +1929,12 @@ const stratConvert = Strat('convert',
   (s) => laneAdvance(s));
 // Ride: 웨이브 규모가 열세가 아니고 체력이 충분하면 웨이브와 함께 전진해 타워를 친다 (센터에서 멍하니 파밍하지 않는다)
 const stratRide = Strat('ride',
-  (s) => s.hpP > 0.6 && s.W.aN >= 3 && s.W.adv >= -0.5 && !laneBehind(s),
+  (s) => s.hpP > 0.6 && s.W.aN >= 3 && s.W.adv >= (s.cau ? 2 : -0.5) && !laneBehind(s) && !s.sustain,   // 초반엔 웨이브가 확실히 앞설 때만 (타워·미니언 어그로를 홀로 떠안지 않는다)
   (s) => s.hpP > 0.45 && s.W.aN >= 2 && s.W.adv >= -2.5 && !laneBehind(s),
   3.0, 1.0, (s) => {
     const r = laneAdvance(s);
     // 적 영웅이 살아 있는 동안엔 아군 웨이브 선두보다 3 이상 앞서 나가지 않는다 (미니언 없이 홀로 전진/추격 금지)
-    if (r !== FAIL && s.front !== null && s.has && s.pushT <= 0 && !s.nexusOpen && !s.quick && (s.tx - s.front) * s.dir > 3) s.tx = s.front + s.dir * 3;
+    if (r !== FAIL && s.front !== null && s.has && s.pushT <= 0 && !s.nexusOpen && !s.quick && (s.tx - s.front) * s.dir > 3) s.tx = s.front + s.dir * (s.cau ? 1.5 : 3);
     return r;
   });
 // Crash: 귀환(상점)할 골드가 모였는데 아직 웨이브가 적 타워에 박히지 않았다면, 웨이브를 타워까지 밀어 넣은 뒤(crashed) 귀환한다 (survPrep 의 recallGood)
@@ -1928,7 +1952,7 @@ const laneFreezeClamp = Act((s) => {
 const LaneMove = Seq(
   Act((s) => { s.laneGo = false; s.defending = false; s.lstrat = null; s.pushT = enemyHeroDownT(s.h.team); s.nexusOpen = laneNexusOpen(s.h.team); s.siege = laneSiegeEval(s); }),
   Sel(stratSiege, laneDefend, stratIntercept, stratConvert, stratCrash, stratRide, stratPush, Par(stratFreeze, laneFarmPos)),
-  Par(laneBackoff, laneHold, laneFreezeClamp),
+  Par(laneBackoff, laneSustain, laneFrontClamp, laneHold, laneFreezeClamp),
 );
 /* ---- TowerSafety: 타워 접근 제한 (tx,tz 후처리 필터). 아군 미니언 없이 적 타워 사거리에 들어가지 않는다 ---- */
 const TowerSafety = Act((s) => {
@@ -2014,10 +2038,11 @@ const survPrep = Act((s) => {
   s.tripWant = h.gold >= survTripGold(s) && (!s.has || fd > 18) && G.t - B.lastRecall > 45 && s.baseD > 14 && !(s.foeDownT > 8 && hpP > 0.5 && h.gold < 1500);   // 귀환 의사 (라인 전략 'crash' 가 읽는다)
   s.trip = s.tripWant && !laneBusy && recallGood;
   const pushWin = s.foeDownT > 5 && s.dangerHere < s.hpAbs * 0.4;   // 적 영웅이 한참 못 돌아옴 → 웬만하면 라인 유지
-  s.lowHp = (hpP < D.retreat * (pushWin ? 0.6 : 1))
-    || (s.has && fd < 11 && hpP < D.retreat + 0.12 && s.fp > hpP + 0.15)
-    || (s.has && s.lethal && fd < 12 && hpP < 0.5)
-    || (h.mp < 25 && hpP < 0.6 && !pushWin);
+  const ea = h.level < 8 && s.has && fd < 28 ? 0.7 : 1;   // 초반엔 귀환 문턱을 낮춘다: 라인에서 버티며(sustain) CS/XP 를 지킨다
+  s.lowHp = (hpP < D.retreat * ea * (pushWin ? 0.6 : 1))
+    || (s.has && fd < 11 && hpP < D.retreat * ea + 0.1 && s.fp > hpP + 0.15)
+    || (s.has && s.lethal && fd < 12 && hpP < 0.5 * ea)
+    || (h.mp < 25 && hpP < 0.6 * ea && !pushWin);
   s.wantHome = (s.lowHp && !s.finish) || s.trip;   // 넥서스를 먼저 부술 수 있으면(finish) 저체력이어도 귀환하지 않는다
   s.needHeal = hpP < 0.7 || s.mpP < 0.3;
   s.siegeQ = laneSieged(h.team);
@@ -2063,6 +2088,10 @@ const nodeSafetyFilter = Act((s) => {   // 타워 접근 제한 + 근접 금지 
   s.tx = tx; s.tz = tz; TowerSafety(s); tx = s.tx; tz = s.tz;
   if (s.has && s.melee && s.foeRanged && B.mode !== 'engage' && (s.early || hpP < 0.6) && !h.hold && !h.drain) {   // 금지 구역
     const zr = foe.range + (s.early ? 1.4 : 0.8), zx = tx - foe.x, zz = tz - foe.z, zd = Math.hypot(zx, zz) || 1;
+    if (zd < zr) { tx = foe.x + zx / zd * zr; tz = foe.z + zz / zd * zr; }
+  }
+  if (s.has && s.sustain && B.mode !== 'engage' && !s.killable && !h.hold && !h.drain) {   // 열세/저체력: 적 사거리(+스킬 사거리 여유) 안으로 들어가지 않는다
+    const zr = foe.range + 1.0 + (s.foeReady > 0 ? 1.8 : 0.3), zx = tx - foe.x, zz = tz - foe.z, zd = Math.hypot(zx, zz) || 1;
     if (zd < zr) { tx = foe.x + zx / zd * zr; tz = foe.z + zz / zd * zr; }
   }
   s.tx = tx; s.tz = tz;
