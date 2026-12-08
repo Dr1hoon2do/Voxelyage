@@ -581,26 +581,26 @@ async function itemRecipeAndSell(page) {
     const A = __aos, h = G.player || G.heroes[0];
     h.inv.length = 0; h.gold = 5000; A.recalc(h);
     const out = {};
-    A.buyItem(h, 'ad1'); A.buyItem(h, 'ad1');
-    const q = A.buyQuote(h, 'bfs'); out.q = [q.price, q.consumes.join(','), q.slotsAfter];
-    const g0 = h.gold; A.buyItem(h, 'bfs'); out.paid = g0 - h.gold; out.invAfter = h.inv.join(',');
-    out.expPaid = A.ITEM.bfs.cost - 2 * A.ITEM.ad1.cost;
-    // recursive: l_vamp needs bloodblade (ls1+ad1) + bfs; own bfs and ls1 -> consumes bfs, ls1 (ad1 bought fresh inside bloodblade)
-    A.buyItem(h, 'ls1');
-    const q2 = A.buyQuote(h, 'l_vamp'); out.q2 = [q2.price, q2.consumes.join(',')];
-    out.exp2 = A.ITEM.l_vamp.cost - A.ITEM.bfs.cost - A.ITEM.ls1.cost;
+    A.buyItem(h, 'ingot'); A.buyItem(h, 'ingot');
+    const q = A.buyQuote(h, 'ironsword'); out.q = [q.price, q.consumes.join(','), q.slotsAfter];
+    const g0 = h.gold; A.buyItem(h, 'ironsword'); out.paid = g0 - h.gold; out.invAfter = h.inv.join(',');
+    out.expPaid = A.ITEM.ironsword.cost - 2 * A.ITEM.ingot.cost;
+    // recursive: l_storm needs twinfeather (feather x2) + ironsword; own ironsword and one feather -> consumes both (second feather bought fresh)
+    A.buyItem(h, 'feather');
+    const q2 = A.buyQuote(h, 'l_storm'); out.q2 = [q2.price, q2.consumes.join(',')];
+    out.exp2 = A.ITEM.l_storm.cost - A.ITEM.ironsword.cost - A.ITEM.feather.cost;
     // sell refund
-    const gold0 = h.gold, idx = h.inv.indexOf('ls1'); A.sellItem(h, idx); out.refund = h.gold - gold0; out.expRefund = Math.floor(0.7 * A.ITEM.ls1.cost);
+    const gold0 = h.gold, idx = h.inv.indexOf('feather'); A.sellItem(h, idx); out.refund = h.gold - gold0; out.expRefund = Math.floor(0.7 * A.ITEM.feather.cost);
     h.inv.length = 0; h.gold = 1000; A.buyItem(h, 'dsword'); const gs = h.gold; A.sellItem(h, 0); out.startRefund = h.gold - gs; out.expStart = Math.floor(0.7 * 350);
     // full inventory
-    h.inv.length = 0; h.gold = 9000; for (let i = 0; i < 6; i++) A.buyItem(h, 'hp1');
-    const qf = A.buyQuote(h, 'ad1'); out.full = [qf.ok, qf.reason];
-    const qm = A.buyQuote(h, 'giant'); out.fullMerge = [qm.ok, qm.slotsAfter];   // consumes 2 hp1 -> fits
+    h.inv.length = 0; h.gold = 9000; for (let i = 0; i < 6; i++) A.buyItem(h, 'fruit');
+    const qf = A.buyQuote(h, 'ingot'); out.full = [qf.ok, qf.reason];
+    const qm = A.buyQuote(h, 'heart'); out.fullMerge = [qm.ok, qm.slotsAfter];   // consumes 2 fruit -> fits
     // recalc: stats from inventory
-    h.inv.length = 0; A.recalc(h); const hp0 = h.maxhp; A.buyItem(h, 'hp1'); out.hpGain = h.maxhp - hp0;
+    h.inv.length = 0; A.recalc(h); const hp0 = h.maxhp; A.buyItem(h, 'fruit'); out.hpGain = h.maxhp - hp0;
     return out;
   });
-  const ok = r.q[0] === r.expPaid && r.paid === r.expPaid && r.invAfter === 'bfs' && r.q2[0] === r.exp2 && r.refund === r.expRefund && r.startRefund === r.expStart
+  const ok = r.q[0] === r.expPaid && r.paid === r.expPaid && r.invAfter === 'ironsword' && r.q2[0] === r.exp2 && r.refund === r.expRefund && r.startRefund === r.expStart
     && r.full[0] === false && r.full[1] === '인벤토리가 가득 찼습니다' && r.fullMerge[0] === true && r.hpGain === 150;
   return { pass: ok, info: [JSON.stringify(r)], summary: ok ? 'recipe discount, recursive consume, 70% refund, full inventory OK' : 'recipe/sell mismatch' };
 }
@@ -637,7 +637,7 @@ async function itemBotBuilds(page, { seeds }) {
     }, def);
     rows.push(r);
   }
-  const n = rows.filter((r) => r.startOk && ((r.legendAt !== null && r.legendAt <= 800) || (r.over && r.n >= 3))).length;
+  const n = rows.filter((r) => r.startOk && ((r.legendAt !== null && r.legendAt <= 780) || (r.over && r.n >= 3))).length;
   return { pass: n === rows.length, info: rows.map((r) => `${r.def}: start=${r.startOk} firstLegend@${r.legendAt}s inv=[${r.inv}] ended=${r.over}@${Math.round(r.t)}s`), summary: `${n}/${rows.length} bots bought a starter item at t=0 and a legend by ~12 min` };
 }
 SCENARIOS.push(
@@ -645,6 +645,210 @@ SCENARIOS.push(
   { name: 'item-boots-no-stack', fn: itemBootsNoStack },
   { name: 'item-bot-builds', fn: itemBotBuilds },
 );
+/** 16. Recipe graph: every `from` id exists, tier counts, every epic used by a legend, every basic used by an epic/legend; shop UI lists every tier. */
+async function itemRecipeGraph(page) {
+  const r = await page.evaluate(async () => {
+    const G = await T.start({ blue: [{ def: 'vanguard', player: true }], red: [{ def: 'beta' }], diff: 1, auto: false }, 3);
+    const A = __aos, o = { missing: [], cnt: {} };
+    for (const it of A.ITEMS) { o.cnt[it.tier] = (o.cnt[it.tier] || 0) + 1; for (const f of it.from) if (!A.ITEM[f]) o.missing.push(it.id + '<-' + f); }
+    const used = (tiers) => new Set(A.ITEMS.filter((i) => tiers.includes(i.tier)).flatMap((i) => i.from));
+    o.epicUnused = A.ITEMS.filter((i) => i.tier === 'epic' && !used(['legend']).has(i.id)).map((i) => i.id);
+    o.basicUnused = A.ITEMS.filter((i) => i.tier === 'basic' && !used(['epic', 'legend']).has(i.id)).map((i) => i.id);
+    o.costs = A.ITEMS.filter((i) => i.tier === 'legend').map((i) => i.cost);
+    o.noText = A.ITEMS.filter((i) => i.tier === 'legend' && (!i.passive || !i.pos || !i.sit)).map((i) => i.id);
+    // shop UI: render each tab / filter and count grid cells
+    o.tabs = {};
+    for (const t of ['basic', 'epic', 'legend', 'boots', 'start']) o.tabs[t] = A.shopView(t);
+    o.pos = A.shopView('legend', 'pos:원딜'); o.sit = A.shopView('legend', 'sit:생존'); o.def = A.shopView('legend', 'def'); A.shopView('rec');
+    return o;
+  });
+  const ok = !r.missing.length && !r.epicUnused.length && !r.basicUnused.length && !r.noText.length && r.cnt.basic === 10 && r.cnt.epic === 13 && r.cnt.legend === 22 && r.cnt.start === 3
+    && r.tabs.basic === 10 && r.tabs.epic === 13 && r.tabs.legend === 22 && r.tabs.boots === 8 && r.tabs.start === 3 && r.pos === 4 && r.sit >= 5 && Math.min(...r.costs) >= 1400 && Math.max(...r.costs) <= 2000;
+  return { pass: ok, info: [JSON.stringify(r)], summary: ok ? '10/13/22 items, recipes resolve, every basic/epic is used, shop tabs list all tiers' : 'recipe graph / shop listing broken' };
+}
+/** 17. cdr stat shortens cooldowns when they start, capped at 40%. */
+async function itemCdr(page) {
+  const r = await page.evaluate(async () => {
+    const G = await T.start({ blue: [{ def: 'vanguard', player: true }], red: [{ def: 'beta' }], diff: 1, auto: false }, 4);
+    const A = __aos, p = G.player; p.rank = [1, 1, 1, 0]; const o = {};
+    const base = A.skS(p, 0).cd[0];
+    const cast = () => { p.cd = [0, 0, 0, 0]; p.mp = p.maxmp; p.cast = null; p.dash = null; p.stunT = 0; A.castSkill(p, 0, 1, 0); return p.cd[0]; };
+    p.inv = []; A.recalc(p); o.none = cast() / base;
+    p.inv = ['glass', 'clockglove']; A.recalc(p); o.cdr30 = p.cdr; o.r30 = cast() / base;
+    p.inv = ['clockglove', 'clockglove', 'glass']; A.recalc(p); o.cap = p.cdr; o.rcap = cast() / base;
+    return o;
+  });
+  const ok = Math.abs(r.none - 1) < 1e-6 && Math.abs(r.cdr30 - 0.3) < 1e-6 && Math.abs(r.r30 - 0.7) < 1e-6 && Math.abs(r.cap - 0.4) < 1e-6 && Math.abs(r.rcap - 0.6) < 1e-6;
+  return { pass: ok, info: [JSON.stringify(r)], summary: ok ? 'cooldowns scale by (1 - cdr), cdr capped at 40%' : 'cdr broken' };
+}
+const FX_SETUP = `window.FX = async (def, foeDef, inv, s) => {
+  const G = await T.start({ blue: [{ def, player: true }], red: [{ def: foeDef }], diff: 1, auto: false }, s);
+  const p = G.player, foe = T.hero(G, foeDef), A = __aos;
+  foe.bot = null; foe.in.mx = foe.in.mz = 0; foe.in.atk = false;
+  p.inv = inv.slice(); p.level = 6; A.recalc(p); p.hp = p.maxhp; T.place(p, 0, 0); T.place(foe, 2, 0);
+  return { G, p, foe, A };
+};
+window.FXminions = (G) => { let n = 0; while (n++ < 3000 && G.units.filter((u) => u.type === 'minion' && !u.dead).length < 4) T.run(0.2); };`;
+/** 18. Effect checks: 성벽 깃발 aura, 잿불 갑옷 aura ticks, 쐐기 도끼 shred, 폭풍 시위 ramp. */
+async function itemEffects(page) {
+  await page.evaluate(FX_SETUP);
+  const r = await page.evaluate(async () => {
+    const o = {};
+    { // 성벽 깃발: near ally minion -20% damage taken and +15% ms, far one unaffected
+      const { G, p, A } = await FX('harin', 'vanguard', ['l_banner'], 5); FXminions(G);
+      const al = G.units.filter((u) => u.type === 'minion' && u.team === p.team && !u.dead), fo = G.units.filter((u) => u.type === 'minion' && u.team !== p.team && !u.dead);
+      const near = al[0], far = al[1] || fo[0]; far.team = p.team;
+      for (const u of G.units) if (u.type === 'minion' && u !== near && u !== far) u.dead = true;
+      for (const m of [near, far]) { m.hp = m.maxhp = 99999; m.atkCd = 99; m.armor = 0; }
+      T.run(1, () => { T.place(near, 3, 0); T.place(far, 30, 0); T.place(p, 0, 0); near.vx = near.vz = far.vx = far.vz = 0; });
+      const e = G.heroes.find((h) => h.team !== p.team); e.armorPen = 0;
+      const hn = near.hp, hf = far.hp; A.damage(e, near, 100); A.damage(e, far, 100);
+      o.dmgNear = hn - near.hp; o.dmgFar = hf - far.hp; o.msNear = A.msMul(near); o.msFar = A.msMul(far);
+    }
+    { // 잿불 갑옷: 1 s next to an enemy minion and the enemy hero
+      const { G, p, foe, A } = await FX('beta', 'vanguard', ['l_ember'], 6); FXminions(G);
+      const m = G.units.find((u) => u.type === 'minion' && u.team !== p.team && !u.dead);
+      for (const u of G.units) if (u.type === 'minion' && u !== m) u.dead = true;
+      m.hp = m.maxhp = 2000; m.atkCd = 99; foe.hp = foe.maxhp = 5000;
+      const m0 = m.hp, f0 = foe.hp;
+      T.run(2, () => { T.place(m, 2, 1); T.place(foe, -2, 0); p.hp = p.maxhp; m.atkCd = 99; foe.atkCd = 99; foe.in.atk = false; });
+      o.emberM = (m0 - m.hp) / 2; o.emberH = (f0 - foe.hp) / 2; o.expM = 2 * (0.01 * m.maxhp + 0.03 * p.armor); o.expH = 0.01 * foe.maxhp + 0.03 * p.armor; o.mHp = m.hp;
+      T.place(m, 9, 0); T.place(foe, 9, 2); m.hp = m.maxhp; const m1 = m.hp; T.run(1, () => { T.place(m, 9, 0); m.atkCd = 99; p.hp = p.maxhp; T.place(foe, 9, 2); foe.atkCd = 99; }); o.outside = m1 - m.hp;
+    }
+    { // 쐐기 도끼: armor shred stacks from every 3rd basic hit, reduces effective armor
+      const { G, p, foe, A } = await FX('beta', 'vanguard', ['l_axe'], 7);
+      foe.maxhp = foe.hp = 99999; foe.armor = 100; foe.atkCd = 99; p.asBase *= 2;
+      const hits = []; let last = 0;
+      T.run(16, () => { T.drive(p, { atk: true }); T.place(foe, 1.5, 0); foe.hp = foe.maxhp; foe.atkCd = 99; hits.push(foe.shred || 0); });
+      o.shred = Math.max(...hits); o.shredNow = foe.shred; o.shredT = foe.shredT > G.t;
+      p.in.atk = false; foe.shredT = 0; const d0 = A.damage(p, foe, 100); foe.shred = 3; foe.shredT = G.t + 6; const d3 = A.damage(p, foe, 100);
+      o.d0 = d0; o.d3 = d3; o.exp3 = 100 * 100 / (100 + 100 * 0.7);
+      T.run(7, () => { T.drive(p, { atk: false }); T.place(foe, 30, 0); foe.atkCd = 99; }); o.expired = !(foe.shredT > G.t);
+    }
+    { // 폭풍 시위: attack speed ramps +5% per consecutive hit up to +30%, resets after 3 s idle
+      const { G, p, foe, A } = await FX('vanguard', 'beta', ['l_storm'], 8);
+      foe.maxhp = foe.hp = 99999; foe.atkCd = 99; const base = p.asBase * (1 + p.asItem);
+      let max = 0; T.run(10, () => { T.drive(p, { atk: true }); T.place(foe, 4, 0); foe.hp = foe.maxhp; foe.atkCd = 99; max = Math.max(max, p.fxAs); });
+      o.stMax = max; o.asRatio = p.as / base;
+      T.run(5, () => { T.drive(p, { atk: false }); T.place(foe, 30, 0); foe.atkCd = 99; for (const u of G.units) if (u.type === 'minion') u.dead = true; }); o.stIdle = p.fxAs; o.dbg = [G.t, p.stT, p.stN, p.in.atk, p.atkCd, foe.x];
+    }
+    return o;
+  });
+  const near = (a, b, e = 0.06) => Math.abs(a - b) <= Math.abs(b) * e + 1e-6;
+  const bad = [];
+  if (!(near(r.dmgNear, 80, 0.01) && near(r.dmgFar, 100, 0.01))) bad.push('banner dmg ' + r.dmgNear + '/' + r.dmgFar);
+  if (!(r.msNear - r.msFar > 0.14 && r.msNear - r.msFar < 0.16)) bad.push('banner ms ' + r.msNear + '/' + r.msFar);
+  if (!(near(r.emberM, r.expM, 0.2) && r.emberH > 0 && r.emberH <= r.expH * 1.1 && r.outside === 0)) bad.push(`ember ${r.emberM.toFixed(1)}~${r.expM.toFixed(1)} hero ${r.emberH.toFixed(1)}~${r.expH.toFixed(1)} outside ${r.outside}`);
+  if (!(r.shred === 3 && r.shredT && near(r.d3, r.exp3, 0.01) && near(r.d0, 50, 0.01) && r.expired)) bad.push('axe ' + JSON.stringify([r.shred, r.shredT, r.d0, r.d3, r.exp3, r.expired]));
+  if (!(near(r.stMax, 0.3, 0.001) && r.asRatio > 1.2 && r.stIdle === 0)) bad.push('storm ' + JSON.stringify([r.stMax, r.asRatio, r.stIdle]));
+  return { pass: bad.length === 0, info: bad.concat([JSON.stringify(r)]), summary: bad.length ? bad[0] : 'banner aura, ember ticks, axe shred stacks, storm ramp OK' };
+}
+SCENARIOS.push(
+  { name: 'item-recipe-graph', fn: itemRecipeGraph },
+  { name: 'item-cdr', fn: itemCdr },
+  { name: 'item-effects', fn: itemEffects },
+);
+/** 19. Smoke: each legend equipped on a hero that fights (basic attacks + all skills) for 6 s: no page errors, stats stay finite. */
+async function itemLegendSmoke(page) {
+  await page.evaluate(FX_SETUP);
+  const e0 = page.errors.length;
+  const r = await page.evaluate(async () => {
+    const bad = [];
+    for (const it of __aos.ITEMS.filter((i) => i.tier === 'legend')) {
+      for (const def of ['harin', 'vanguard']) {
+        const { G, p, foe, A } = await FX(def, def === 'harin' ? 'vanguard' : 'beta', [it.id], 11);
+        p.rank = [2, 2, 2, 1]; foe.maxhp = foe.hp = 20000; foe.atkCd = 99;
+        T.run(6, (G, k) => { T.drive(p, { atk: true }); T.place(foe, 2.5, 0); foe.hp = Math.min(foe.maxhp, foe.hp); foe.atkCd = 99; p.mp = p.maxmp; if (k % 20 === 0) A.castSkill(p, (k / 20) % 3, 1, 0); });
+        for (const k of ['hp', 'ap', 'armor', 'mr', 'as', 'maxhp']) if (!Number.isFinite(p[k])) bad.push(it.id + ':' + k);
+      }
+    }
+    return bad;
+  });
+  const errs = page.errors.slice(e0);
+  return { pass: !r.length && !errs.length, info: r.concat(errs), summary: r.length || errs.length ? 'legend smoke failed' : 'all 22 legends fight for 6 s without errors' };
+}
+SCENARIOS.push({ name: 'item-legend-smoke', fn: itemLegendSmoke });
+/** 20. mr / magicPen item stats: cloak adds mr (reduces magic damage), a magicPen item stat reduces the target's effective mr. */
+async function itemMrPen(page) {
+  const r = await page.evaluate(async () => {
+    const G = await T.start({ blue: [{ def: 'beta', player: true }], red: [{ def: 'vanguard' }], diff: 1, auto: false }, 12);
+    const A = __aos, p = G.player, foe = T.hero(G, 'vanguard'), o = {};
+    p.inv = []; A.recalc(p); const mr0 = p.mr;
+    p.inv = ['cloak', 'cloak']; A.recalc(p); o.mrGain = p.mr - mr0;
+    p.inv = ['mantle']; A.recalc(p); o.mantle = p.mr - mr0;
+    A.ITEM.t_pen = { id: 't_pen', name: 't', ic: 't', tier: 'basic', cost: 1, from: [], stats: { magicPen: 0.3 }, uniq: null, passive: null };
+    foe.inv = ['t_pen']; A.recalc(foe); o.pen = foe.magicPen; delete A.ITEM.t_pen;
+    const loss = () => { p.shield = 0; p.protected = false; p.hp = p.maxhp; A.damage(foe, p, 100, { type: 'magic' }); return p.maxhp - p.hp; };
+    p.mr = 100; foe.magicPen = 0; o.noPen = loss(); foe.magicPen = 0.3; o.withPen = loss();
+    p.armor = 100; foe.armorPen = 0; foe.magicPen = 0.3; p.hp = p.maxhp; A.damage(foe, p, 100); o.physIgnoresMagicPen = p.maxhp - p.hp;
+    return o;
+  });
+  const ok = r.mrGain === 30 && r.mantle === 38 && Math.abs(r.pen - 0.3) < 1e-6 && Math.abs(r.noPen - 50) < 0.01 && Math.abs(r.withPen - 100 * 100 / 170) < 0.01 && Math.abs(r.physIgnoresMagicPen - 50) < 0.01;
+  return { pass: ok, info: [JSON.stringify(r)], summary: ok ? 'mr from items, magicPen shrinks effective mr, phys unaffected' : 'mr/magicPen broken' };
+}
+/** 21. More legend effects: scythe heal, moon/guardrune shields, thornaxe reflect+AS stacks, oath AP, undying scaling, fuse burn, thunder burst, pioneer AS, quiver ms, blood lifesteal, clock buffs, hat/pierce stats. */
+async function itemEffects2(page) {
+  await page.evaluate(FX_SETUP);
+  const r = await page.evaluate(async () => {
+    const o = {};
+    { // 수확의 낫 / 개척 활: kill a minion
+      const { G, p, A } = await FX('beta', 'vanguard', ['l_scythe', 'l_pioneer'], 31); FXminions(G);
+      const m = G.units.find((u) => u.type === 'minion' && u.team !== p.team && !u.dead); p.hp = p.maxhp * 0.5; p.mp = 0; const h0 = p.hp;
+      m.hp = 1; T.place(m, 1, 0); A.damage(p, m, 50); o.scytheHp = p.hp - h0; o.scytheMp = p.mp; o.pioFx = (T.run(0.05), p.fxAs);
+    }
+    { // 달빛 부적 / 수호 룬 갑옷: shields; guardrune also heals half
+      const { G, p, foe, A } = await FX('beta', 'vanguard', ['l_moon'], 32); p.shield = 0; p.hp = p.maxhp * 0.2; A.damage(foe, p, 1); o.moon = p.shield; const sh1 = p.shield; p.hp = p.maxhp * 0.2; A.damage(foe, p, 1); o.moonCd = p.shield - sh1;
+      const F2 = await FX('beta', 'vanguard', ['l_guardrune'], 33); const q = F2.p; q.shield = 0; q.hp = q.maxhp * 0.5; const hb = q.hp; F2.A.damage(F2.foe, q, 1); o.gr = [q.shield, q.hp - hb];
+    }
+    { // 가시 도끼: reflects 15% of physical damage, AS stacks on hit
+      const { G, p, foe, A } = await FX('beta', 'vanguard', ['l_thornaxe'], 34); foe.maxhp = foe.hp = 9999; foe.armor = 0; foe.armorPen = 0; p.armor = 0; const f0 = foe.hp;
+      A.damage(foe, p, 100); T.run(0.1); o.thornRefl = f0 - foe.hp; o.thornAs = p.fxAs;
+    }
+    { // 서약의 부적: magic hit -> AP +15%
+      const { G, p, foe, A } = await FX('harin', 'vanguard', ['l_oath', 'sage'], 35); const a0 = p.apB; A.damage(foe, p, 10, { type: 'magic' }); T.run(0.1); o.oath = p.ap / a0; T.run(3.5); o.oathEnd = p.ap / a0;
+    }
+    { // 불굴의 인장: hp 50% lost -> +20% armor/mr
+      const { G, p, A } = await FX('beta', 'vanguard', ['l_undying', 'hide'], 36); p.hp = p.maxhp; T.run(0.1); const a1 = p.armor; p.hp = p.maxhp * 0.5; T.run(0.1); o.undying = p.armor / a1; T.run(0.1);
+    }
+    { // 화염 도화선: cast -> nearby enemy minions burn (and lose hp)
+      const { G, p, A } = await FX('harin', 'vanguard', ['l_fuse', 'sage'], 37); FXminions(G); p.rank = [1, 1, 1, 0];
+      const ms = G.units.filter((u) => u.type === 'minion' && u.team !== p.team && !u.dead); for (const u of ms) { T.place(u, 2, 0); u.hp = u.maxhp = 9999; u.atkCd = 99; }
+      p.mp = p.maxmp; A.castSkill(p, 0, 1, 0); T.run(1.2); o.burn = ms.length ? ms[0].burnT > 0 : null; const hb = ms[0].hp; T.run(1); o.burnLoss = hb - ms[0].hp;
+    }
+    { // 벼락 지팡이: 3rd skill hit -> burst on neighbours
+      const { G, p, foe, A } = await FX('harin', 'vanguard', ['l_thunder', 'sage'], 38); foe.hp = foe.maxhp = 99999; foe.mr = 0; const f0 = foe.hp;
+      for (let i = 0; i < 3; i++) { A.damage(p, foe, 10, { type: 'magic' }); } o.thunderN = p.thN; o.thunderDmg = f0 - foe.hp; o.thunderSlow = foe.slows.length;
+    }
+    { // 폭풍 시위 이외 AS/MS 효과: quiver (hp<=40% -> +15% ms), clock (cast -> +25% AS +15% ms), blood (lifesteal x2 under 50% hp)
+      const { G, p, foe, A } = await FX('vanguard', 'beta', ['l_quiver', 'l_clock', 'l_blood'], 39); p.rank = [1, 1, 1, 0]; p.hp = p.maxhp; const ms0 = A.msMul(p); p.hp = p.maxhp * 0.3; o.quiver = A.msMul(p) / ms0;
+      p.hp = p.maxhp; p.mp = p.maxmp; A.castSkill(p, 0, 1, 0); T.run(0.5); o.clockAs = p.fxAs; o.clockMs = A.msMul(p) / ms0;
+      p.ls = 0.2; p.omni = 0; foe.armor = 0; foe.hp = foe.maxhp = 99999; p.hp = p.maxhp * 0.8; const a = p.hp; (A.ST.statBasic = true, A.damage(p, foe, 100), A.ST.statBasic = false); const g1 = p.hp - a; p.hp = p.maxhp * 0.3; const b = p.hp; (A.ST.statBasic = true, A.damage(p, foe, 100), A.ST.statBasic = false); o.bloodRatio = (p.hp - b) / g1;
+    }
+    { // 마녀의 모자 / 관통 파쇄창 / 서리 성채 / 서리 룬 방패
+      const { G, p, foe, A } = await FX('harin', 'vanguard', ['l_hat', 'l_pierce'], 40); o.hatAp = p.ap; o.pierce = p.armorPen;
+      const H = await FX('beta', 'vanguard', ['l_citadel'], 41); H.foe.hp = H.foe.maxhp = 99999; T.place(H.foe, 2, 0); const ms0 = H.A.msMul(H.foe), as0 = H.foe.asBase * (1 + H.foe.asItem); T.run(1.2, () => { T.place(H.foe, 2, 0); H.foe.atkCd = 99; });
+      o.citMs = H.A.msMul(H.foe) / ms0; o.citAs = H.foe.as / as0;
+      const R = await FX('beta', 'vanguard', ['l_runeshield', 'sage'], 42); R.foe.hp = R.foe.maxhp = 99999; R.foe.mr = 0; const m1 = R.A.msMul(R.foe); R.A.damage(R.p, R.foe, 10, { type: 'magic' }); o.runeSlow = 1 - R.A.msMul(R.foe) / m1;
+    }
+    return o;
+  });
+  const bad = [], chk = (c, m) => { if (!c) bad.push(m); }, nr = (a, b, e = 0.05) => Math.abs(a - b) <= Math.abs(b) * e + 1e-6;
+  chk(r.scytheHp > 15 && r.scytheMp === 12, 'scythe ' + r.scytheHp + '/' + r.scytheMp);
+  chk(nr(r.pioFx, 0.2, 0.01), 'pioneer ' + r.pioFx);
+  chk(r.moon >= 80 && r.moonCd <= 0 && r.gr[0] > 40 && r.gr[1] > r.gr[0] * 0.45, 'shields ' + JSON.stringify([r.moon, r.moonCd, r.gr]));
+  chk(nr(r.thornRefl, 15, 0.1) && nr(r.thornAs, 0.04, 0.01), 'thornaxe ' + r.thornRefl + '/' + r.thornAs);
+  chk(nr(r.oath, 1.15, 0.01) && nr(r.oathEnd, 1, 0.01), 'oath ' + r.oath + '/' + r.oathEnd);
+  chk(nr(r.undying, 1.2, 0.02), 'undying ' + r.undying);
+  chk(r.burn === true && r.burnLoss > 5, 'fuse ' + r.burn + '/' + r.burnLoss);
+  chk(r.thunderN === 0 && r.thunderDmg > 30 + 40 && r.thunderSlow >= 1, 'thunder ' + r.thunderN + '/' + r.thunderDmg);
+  chk(nr(r.quiver, 1.15 / 1, 0.02) && nr(r.clockAs, 0.25, 0.01) && r.clockMs > 1.14, 'quiver/clock ' + [r.quiver, r.clockAs, r.clockMs]);
+  chk(nr(r.bloodRatio, 2, 0.02), 'blood ' + r.bloodRatio);
+  chk(nr(r.citMs, 0.85, 0.02) && nr(r.citAs, 0.9, 0.02), 'citadel ' + r.citMs + '/' + r.citAs);
+  chk(r.runeSlow > 0.19 && r.runeSlow < 0.36, 'runeshield ' + r.runeSlow);
+  chk(nr(r.pierce, 0.3, 0.01) && nr(r.hatAp, 82 * 1.2, 0.01), 'pierce/hat ' + r.pierce + '/' + r.hatAp);
+  return { pass: bad.length === 0, info: bad.concat([JSON.stringify(r)]), summary: bad.length ? bad[0] : 'scythe/pioneer/moon/guardrune/thornaxe/oath/undying/fuse/thunder/quiver/clock/blood/citadel/runeshield OK' };
+}
+SCENARIOS.push({ name: 'item-mr-magicpen', fn: itemMrPen }, { name: 'item-effects-2', fn: itemEffects2 });
 // ==== /item scenarios ====
 
 
@@ -873,12 +1077,12 @@ async function harinApZero(page) {
     const A = __aos, o = { base: {} };
     for (const k of Object.keys(A.HERO_DEFS)) o.base[k] = [A.HERO_DEFS[k].base.ap, A.HERO_DEFS[k].base.apg];
     const G = await T.start({ blue: [{ def: 'harin', player: true }], red: [{ def: 'vanguard' }], diff: 1, auto: false }, 1); const p = G.player;
-    o.l1 = p.ap; p.level = 12; A.recalc(p); o.l12 = p.ap; p.inv = ['apstaff']; A.recalc(p); o.item = p.ap; p.inv = ['dshield', 'bArm', 'dshield2', 'apdring', 'l_font', 'chain']; A.recalc(p); o.full = p.ap;
+    o.l1 = p.ap; p.level = 12; A.recalc(p); o.l12 = p.ap; p.inv = ['sage']; A.recalc(p); o.item = p.ap; p.inv = ['dshield', 'bArm', 'heart', 'herbal', 'l_guardrune', 'hide']; A.recalc(p); o.full = p.ap;
     o.build = A.HERO_DEFS.harin.build.every((id) => !!A.ITEM[id]);
     return o;
   });
   const bad = Object.entries(r.base).filter(([, v]) => v[0] !== 0 || v[1] !== 0).map(([k]) => k);
-  const ok = bad.length === 0 && r.l1 === 0 && r.l12 === 0 && r.item === 48 && r.full > 0 && r.build;
+  const ok = bad.length === 0 && r.l1 === 0 && r.l12 === 0 && r.item === 44 && r.full > 0 && r.build;
   return { pass: ok, info: [JSON.stringify(r)], summary: ok ? 'base AP 0 / growth 0 for all heroes; level 12 harin AP 0; items still add AP' : 'AP rule broken ' + bad.join(',') };
 }
 /** Bot harin: uses Q/W/E in the lane vs minions (clear / last-hit / sustain) and the full kit on a champion. */
