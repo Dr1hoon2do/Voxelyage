@@ -5,10 +5,12 @@
 import * as THREE from 'three';
 import type { Entity } from '../../../shared/entity/entity';
 import { Monster } from '../../../shared/entity/monster';
-import { MONSTERS, type MonsterDef } from '../../../shared/entity/monsterDefs';
+import { MONSTERS, type AttackKind, type MonsterDef } from '../../../shared/entity/monsterDefs';
 import type { EntityModel } from './entityModel';
 import { GaitAnimator, Limb, Oscillator, hangLimb } from './gait';
 import { disposePixels, pbox } from './pixelBox';
+import { ATTACK_POSES } from './poses';
+import { NEUTRAL, type Phase, type Pose } from './poses/attackPose';
 
 const EYE = 0xffe070;
 
@@ -19,8 +21,6 @@ function pivotAt(parent: THREE.Object3D, x: number, y: number, z: number): THREE
   return g;
 }
 
-interface Pose { armL: number; armR: number; lean: number; crouch: number; lunge: number; squash: number; shrink: number; jit: number }
-const NEUTRAL: Pose = { armL: 0, armR: 0, lean: 0, crouch: 0, lunge: 0, squash: 0, shrink: 1, jit: 0 };
 const POSE_KEYS = Object.keys(NEUTRAL) as (keyof Pose)[];
 
 export class MonsterModel implements EntityModel {
@@ -154,49 +154,18 @@ export class MonsterModel implements EntityModel {
       this.last = action;
       this.t0 = time;
     }
-    const [kind, ph] = action.split(':');
+    const [kind, ph] = action.split(':') as [AttackKind, Phase];
     const a = this.def.attacks.find((x) => x.kind === kind);
     if (!a) return null;
     const dur = Math.max(0.05, ph === 'wind' ? a.wind : ph === 'act' ? a.act : a.rec);
     const p = Math.max(0, Math.min(1, (time - this.t0) / dur));
-    // up: 힘을 모은 정도(준비에서 1 로 오르고, 실행에서 풀린다), go: 내지른 정도(실행에서 1, 마무리에서 풀린다)
     const e = p * p * (3 - 2 * p);
-    const up = ph === 'wind' ? e : ph === 'act' ? Math.max(0, 1 - p * 3) : 0;
-    const go = ph === 'wind' ? 0 : ph === 'act' ? Math.min(1, p * 4) : 1 - e;
-    const z: Pose = { ...NEUTRAL };
-    switch (kind) {
-      case 'swing':
-        z.armR = 2.7 * up + 0.7 * go; z.armL = 0.4 * up; z.lean = -0.25 * up + 0.35 * go;
-        break;
-      case 'thrust':
-        z.armR = -0.9 * up + 1.57 * go; z.lean = -0.2 * up + 0.3 * go; z.lunge = go;
-        break;
-      case 'bite':
-        z.lunge = go; z.lean = 0.25 * go; z.crouch = 0.1 * up;
-        break;
-      case 'leap':
-        z.crouch = 0.35 * up; z.squash = ph === 'act' ? 0.3 : 0; z.lean = 0.3 * up;
-        break;
-      case 'charge':
-        z.crouch = 0.1 * up; z.lean = 0.45 * Math.max(up, go); z.jit = 0.05 * up;
-        break;
-      case 'slam':
-        z.armR = z.armL = 2.8 * up + 0.5 * go; z.crouch = 0.2 * go; z.lean = -0.2 * up + 0.4 * go;
-        break;
-      case 'throw': case 'rip':
-        z.armR = z.armL = 2.7 * up + 1.2 * go; z.lean = -0.3 * up + 0.3 * go;
-        break;
-      case 'meteor': case 'summon':
-        z.armR = z.armL = 2.8 * (ph === 'rec' ? 1 - p : 1) * (ph === 'wind' ? p : 1); z.lean = -0.15;
-        break;
-      case 'shoot': case 'fan':
-        z.armR = 1.57 * Math.max(up, go); z.armL = 1.3 * Math.max(up, go); z.lean = 0.1 * go;
-        break;
-      case 'blink':
-        z.shrink = ph === 'wind' ? Math.max(0.05, 1 - p * 0.95) : ph === 'act' ? Math.max(0.05, p) : 1;
-        break;
-    }
-    return z;
+    return ATTACK_POSES[kind].at({
+      ph,
+      p,
+      up: ph === 'wind' ? e : ph === 'act' ? Math.max(0, 1 - p * 3) : 0,
+      go: ph === 'wind' ? 0 : ph === 'act' ? Math.min(1, p * 4) : 1 - e,
+    });
   }
 
   dispose(): void {
