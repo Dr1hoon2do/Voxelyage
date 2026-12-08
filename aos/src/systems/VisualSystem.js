@@ -1,0 +1,31 @@
+import { G } from '../core/state.js';
+import { angDiff, clamp } from '../util/math.js';
+import { MODELS } from '../render/assets.js';
+import { BLUE } from '../util/constants.js';
+import { setRigAnim } from '../render/RigFactory.js';
+import { poseOverlay } from '../render/Poses.js';
+
+/* ------------------------------ 시각 동기화 ------------------------------ */
+export function syncVisual(dt) {
+  for (const u of G.units) {
+    if (!u.obj) continue;
+    if (u.rig) {
+      const rg = u.rig;
+      // 방향 보간
+      const tf = u.faceT !== undefined ? u.faceT : u.face;
+      u.face += angDiff(u.face, tf) * Math.min(1, dt * 16);
+      rg.grp.position.set(u.x, u.airY || 0, u.z); rg.grp.rotation.y = u.face;
+      if (u.dead) {
+        rg.mixer.update(0);
+        const k = Math.min(1, u.deadT / 0.5);
+        rg.obj.rotation.x = -k * Math.PI / 2 * 0.97; rg.obj.position.y = (-MODELS[u.type === 'hero' ? u.def.model : (u.team === BLUE ? 'soldier' : 'xbot')].minY * rg.scale) * (1 - k) + 0.15 * k;
+        if (u.type === 'minion') { const s = clamp(1.1 - u.deadT, 0.0001, 1); rg.grp.scale.setScalar(s * 0 + (u.deadT > 0.7 ? clamp((1.1 - u.deadT) / 0.4, 0.01, 1) : 1)); }
+        if (u.type === 'hero' && u.deadT > 1.6) rg.grp.visible = false;
+      } else {
+        if (Math.abs(u.x - G.cam.x) < 46) { setRigAnim(u, u.spd, dt); poseOverlay(u); }
+      }
+      if (rg.vrm) rg.vrm.update(dt);
+    } else { u.obj.position.set(u.x, 0, u.z); }
+  }
+}
+
