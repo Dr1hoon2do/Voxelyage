@@ -247,7 +247,7 @@ let uid = 0;
 function mkUnit(o) {
   return Object.assign({
     id: ++uid, x: 0, z: 0, vx: 0, vz: 0, r: 0.6, hp: 1, maxhp: 1, armor: 0, dead: false, deadT: 0, face: 0, atkCd: 0, act: 0, shield: 0, shieldT: 0,
-    slows: [], msb: [], eT: 0, drain: null, drainN: 0, ccSrc: null, rootT: 0, rootPerm: false, rootBy: null, rootThr: 0, stunT: 0, airDur: 0, airY: 0, pull: null, dr: 0, drT: 0, asbT: 0, asbAmt: 0, adMul: 1, lastDealT: -99, spd: 0, lastDmgT: -99, lastHeroHitT: -99, lastHeroAtk: null, protected: false, obj: null, h: 1.5,
+    slows: [], msb: [], rootT: 0, bind: 0, bindT: -99, bindDec: 0, bindSrc: null, poison: 0, silT: 0, charmT: 0, charmBy: null, freezeT: 0, freezeBy: null, sock: null, mummy: null, stunT: 0, airDur: 0, airY: 0, pull: null, dr: 0, drT: 0, asbT: 0, asbAmt: 0, adMul: 1, lastDealT: -99, spd: 0, lastDmgT: -99, lastHeroHitT: -99, lastHeroAtk: null, protected: false, obj: null, h: 1.5,
   }, o);
 }
 
@@ -479,90 +479,77 @@ const HERO_DEFS = {
   },
 
   harin: {
-    id: 'harin', name: '하린', title: '근접 마법사 · 제어·흡수', model: 'girl', melee: true, pspeed: 0, proj: [0xffa8e0, 0xffc08a],
+    id: 'harin', name: '하린', title: '근접 마법사 · 매혹·결박 — 매혹과 결박의 마녀', model: 'girl', melee: true, pspeed: 0, proj: [0xffa8e0, 0xffc08a],
     base: { hp: 590, hpg: 92, mp: 380, mpg: 45, ad: 56, adg: 3.3, ap: 60, apg: 9, armor: 27, armorg: 3.5, as: 0.66, asg: 0.02, ms: 345, range: 2.7, hr: 1.3 },
     lw: [2, 2, 1.2, 0], build: ['dring', 'bMag', 'apdring', 'apstaff', 'l_soul', 'giant', 'chain', 'apmana', 'l_wiz', 'l_guard'],
     passive: {
-      name: '속삭이는 저주 · 흡혈의 의식', ic: '❄',
-      desc: '① 기본 공격이 둔화를 건다(겹마다 둔화량 합산·상한 없음, 맞을 때마다 모든 겹의 지속시간이 처음 시간으로 초기화). ② 적 영웅에게 하드 CC(속박·기절 등)를 넣고 있는 동안 주문력에 비례한 보호막을 계속 얻는다(최대치 = 2.5초 동안 얻는 양). ③ 드레인 영구 스택: 스택 1개당 주문력 +1% (죽어도 유지).',
-      tick(h, dt) {
-        if (h.eT > 0) h.eT -= dt;
-        updateDrain(h, dt);
-        let cc = false; for (const e of G.heroes) if (e.team !== h.team && !e.dead && e.ccSrc === h && (isRooted(e) || e.stunT > 0)) { cc = true; break; }
-        if (!cc) return;
-        const rate = 8 + 0.35 * h.ap;
-        if (h.eT > 0) h.hp = Math.min(h.maxhp, h.hp + rate * healRatio(h) * dt);          // E 지속 중: 보호막과 별개로 획득량의 일부만큼 체력 추가 회복
-        if (h.shield < rate * 2.5) h.shield = Math.min(rate * 2.5, h.shield + rate * dt);
-        if (h.shield > 0) h.shieldT = Math.max(h.shieldT, 2.5);   // CC를 거는 동안은 보호막이 시간으로 사라지지 않게 유지 (Q 보호막이 상한을 넘어도 갱신)
+      name: '양말 결박', ic: '🧦',
+      desc: '적 영웅에게 기본 공격을 3번 적중시킬 때마다(대상이 바뀌면 초기화) 양말 결박 +1 (최대 5중첩). 하린과 교전 중(14 이내이거나 최근 6초 안에 서로 피해를 주고받음)에는 유지되고, 아니면 4초마다 1중첩씩 줄어든다. 5중첩이 되면 대상이 죽을 때까지 풀리지 않는다. '
+        + '1중첩: 이동 속도 -(8% + 주문력/1500, 최대 20%). 2중첩: 주는 피해 -(10% + 주문력/1500, 최대 25%). '
+        + '3중첩: 이동 스킬(돌진·도약) 사용 불가, 이동 속도 -(20% + 주문력/1200, 최대 40%)로 증가. 4중첩: 모든 스킬 사용 불가(침묵), 주는 피해 -(35% + 주문력/800, 최대 65%). '
+        + '5중첩: 주는 피해 0, 영구 매혹(하린을 졸졸 따라가며 공격·스킬·귀환 불가, 공격은 받음). '
+        + '양말냄새 중독은 영구 중첩(죽어도 사라지지 않음)이며 Q의 추가 효과와 R의 처형 창 길이를 결정한다.',
+      tick(h, dt) { updateSock(h, dt); if (h.mummy && h.mummy.freezeT <= 0) h.mummy = null; },
+      onHit(h, t) {
+        if (t.type !== 'hero' || t.dead) return;
+        const P = h.pst; if (P.tg !== t) { P.tg = t; P.n = 0; }
+        if (++P.n >= 3) { P.n = 0; addBind(t, h, 1); }
       },
-      onHit(h, t) { if (t.structure || t.dead) return; const dur = 0.7 + h.ap / 150; for (const e of t.slows) if (e.src === h) e.t = dur; applySlow(t, 0.07 + h.ap / 900, dur, h); },
-      text(h) { return '드레인 ' + h.drainN + ' (주문력 +' + h.drainN + '%)'; },
+      text(h) { const P = h.pst, t = P.tg; return t && !t.dead && t.type === 'hero' ? '평타 ' + P.n + '/3 · 결박 ' + t.bind + '/5 · 중독 ' + t.poison : ''; },
     },
     sk: [
-      { name: '압박 착석', ic: '🪑', max: 5, cd: [14, 13, 12, 11, 10], mana: [50, 50, 55, 55, 60], aim: 'line', range: 4, w: 1.6, auto: 4.5, cast: 0.35, rec: 0.35, pose: 'q',
-        recast(h) { if (h.hold) { h.hold = null; return true; } return false; },
-        desc: '앞의 적에게 달라붙어 깔고 앉는다. 먼저 주문력 비례 기절(0.5초 + 주문력/300)을 건 뒤, 속박한다. 속박당한 적이 하린의 체력에 피해를 줄 때까지 풀리지 않는다(보호막이 막은 피해는 무효). 하린도 붙잡고 있는 동안 움직일 수 없다(공격·스킬 가능). Q를 다시 누르면 놓아준다. 피해 50~190 + 주문력 60%. 적중 시 적 평타 약 1대를 버티는 보호막(패시브 보호막과 별개로 추가)을 얻는다.',
+      { name: '양말 투척', ic: '🧦', max: 5, cd: [10, 9.5, 9, 8.5, 8], mana: [45, 47, 49, 51, 53], aim: 'line', range: 7.5, w: 1.2, auto: 8.5, cast: 0.15, rec: 0.25, pose: 'q',
+        desc: '양말을 던져 경로상의 모든 적(관통)에게 피해(35~135 + 주문력 45%, 미니언에겐 30%)를 주고, 적 영웅이면 양말 결박 +1. 대상의 양말냄새 중독이 N중첩이면 추가 효과(모두 적용, 지속시간은 N×0.25초): N≥1 둔화 50%, N≥5 침묵, N≥10 매혹(하린에게 끌려가며 공격·스킬 불가).',
         fire(h, c) {
-          const hits = foesRect(h, c.dx, c.dz, 4, 0.9, 0.2).sort((a, b) => (b.u.type === 'hero') - (a.u.type === 'hero') || a.along - b.along), tg = hits[0] && hits[0].u;
-          if (!tg) { burst(h.x + c.dx * 2, 1, h.z + c.dz * 2, 0xffa8e0, 6, 3, 0.3); return; }
-          damage(h, tg, rk([50, 85, 120, 155, 190], c.r) + 0.6 * h.ap); if (tg.dead) return;
-          applyStun(tg, 0.5 + h.ap / 300, false, h); applyRoot(tg, 999, h);
-          { const hit = (tg.type === 'hero' ? tg.ad * (tg.adMul || 1) : tg.dmg || 0) * 100 / (100 + Math.max(0, h.armor)); const sh = hit * 1.15 + 0.15 * h.ap; h.shield += sh; h.shieldT = Math.max(h.shieldT, 4); floater(h.x, h.h + 0.9, h.z, '+' + Math.round(sh) + ' 보호막', '#9fe8ff', false); }   // 적 평타 1대쯤 버티는 추가 보호막
-          const dd = Math.hypot(tg.x - h.x, tg.z - h.z), gap = dd - 1.15; if (gap > 0.2 && !isRooted(h)) h.dash = { dx: (tg.x - h.x) / dd, dz: (tg.z - h.z) / dd, t: 0, dur: 0.14, sp: gap / 0.14 };
-          h.hold = tg;
-          decal('ring', tg.x, tg.z, 0.4, 1.8, 0xd070ff, 0.6, 0.9); burst(tg.x, 1, tg.z, 0xd070ff, 12, 4, 0.5); floater(tg.x, tg.h + 0.9, tg.z, '속박!', '#e0a0ff', true); SND.q(h.x);
+          const dmg = rk([35, 60, 85, 110, 135], c.r) + 0.45 * h.ap;
+          addProj({ line: true, len: 1.1, rad: 0.2, x: h.x + c.dx * 0.8, y: 1.4, z: h.z + c.dz * 0.8, dx: c.dx, dz: c.dz, speed: 22, range: 7.5, width: 0.8, team: h.team, owner: h, color: 0xffa8e0,
+            onHit: (p, u) => { damage(h, u, u.type === 'hero' ? dmg : dmg * 0.3); if (!u.dead && u.type === 'hero') { addBind(u, h, 1); poisonFx(u, h); } burst(u.x, 1.2, u.z, 0xffa8e0, 8, 4, 0.5); return false; } });   // 관통: 경로상의 모든 적에게 적중
+          SND.q(h.x);
         } },
-      { name: '생명 흡수', ic: '🩸', max: 5, cd: [14, 13, 12, 11, 10], mana: [60, 60, 65, 65, 70], aim: 'line', range: 3.6, w: 1.8, auto: 4, cast: 0.1, rec: 0.2, pose: 'w',
-        desc: '2초 동안 붙어 있는 적의 체력을 흡수한다(60~220 + 주문력 60%). 흡수한 양만큼 보호막을 얻는다. 적이 사거리(+1)를 벗어나거나 하린이 제압당하면 끊긴다. 끊기지 않고 2초가 지나면 추가 흡수(40~120 + 주문력 40%)와 함께 드레인 영구 스택 +1(적 영웅 대상).',
+      { name: '양말 올가미', ic: '🪢', max: 5, cd: [13, 12, 11, 10, 9], mana: [50, 52, 54, 56, 58], aim: 'line', range: 7.5, w: 1.2, auto: 8.5, cast: 0.25, rec: 0.3, pose: 'w',
+        desc: '긴 양말 올가미를 던져 처음 맞은 적에게 피해(40~160 + 주문력 50%)를 주고 하린의 앞으로 끌어당긴다(0.4초 기절). 적 영웅이면 양말 결박 +1.',
         fire(h, c) {
-          let tg = h.hold && !h.hold.dead ? h.hold : null;
-          if (!tg) { const hits = foesRect(h, c.dx, c.dz, 3.6, 0.9, 0.2).sort((a, b) => (b.u.type === 'hero') - (a.u.type === 'hero') || a.along - b.along); tg = hits[0] && hits[0].u; }
-          if (!tg) { h.cd[1] = 1.2; h.mp += skMana(h, 1); return; }                       // 대상이 없으면 거의 소모하지 않음
-          h.drain = { tgt: tg, t: 0, tick: 0, r: c.r }; SND.shield(h.x); decal('ring', tg.x, tg.z, 0.4, 1.6, 0xff5a7a, 0.5, 0.8);
+          const dmg = rk([40, 70, 100, 130, 160], c.r) + 0.5 * h.ap;
+          addProj({ line: true, len: 1.8, rad: 0.14, x: h.x + c.dx * 0.8, y: 1.4, z: h.z + c.dz * 0.8, dx: c.dx, dz: c.dz, speed: 20, range: 7.5, width: 0.85, team: h.team, owner: h, color: 0xff9ad8,
+            onHit: (p, u) => {
+              damage(h, u, dmg);
+              if (!u.dead) { pullToFront(h, u); if (u.type === 'hero') addBind(u, h, 1); }
+              burst(u.x, 1.2, u.z, 0xff9ad8, 10, 4, 0.5); return true;
+            } });
+          SND.q(h.x);
         } },
-      { name: '생명의 질주', ic: '👟', max: 5, cd: [18, 17, 16, 15, 14], mana: [40, 40, 40, 40, 40], aim: 'dash', range: 5.5, cast: 0.05, rec: 0.25, pose: 'e',
-        desc: '바라보는 방향으로 돌진하며(드래그로 거리 조절) 부딪힌 적에게 피해(40~120 + 주문력 40%)와 짧은 기절(0.3초 + 주문력/600)을 준다. 웨이브 푸시·추격용. 제압당한 중에는 돌진 없이 효과만 적용. 3초 동안 이동 속도가 증가한다(12~20% + 주문력 0.2%). 지속시간 동안 보호막을 얻을 때마다 그 양의 일부(35% + 주문력/6 %)만큼 체력을 추가로 회복한다 (보호막은 그대로 얻는다).',
+      { name: '냄새 묻히기', ic: '👃', max: 5, cd: [6, 5.5, 5, 4.5, 4], mana: [50, 55, 60, 65, 70], aim: 'line', range: 3.5, w: 2.4, auto: 4, cast: 0.1, rec: 0.2, pose: 'e',
+        recast(h) { if (h.sock) { endSock(h, false); return true; } return false; },
+        desc: '3.5 이내의 가장 가까운 적 영웅에게 달라붙는다. 붙어 있는 동안 0.5초마다 대상에게 양말냄새 중독 +1(영구). 대상이 거리 4.5 밖으로 벗어나거나, 하린이 기절·속박·매혹·공중·끌려감 상태가 되거나, 대상이 죽거나, E를 다시 누르면 해제된다. 붙어 있어도 이동·공격·다른 스킬은 자유. 쿨타임은 해제된 뒤부터 흐른다. 대상이 없으면 마나를 돌려받는다.',
         fire(h, c) {
-          if (!isRooted(h) && c.dist > 0.3) h.dash = { dx: c.dx, dz: c.dz, t: 0, dur: 0.3, sp: c.dist / 0.3, hit: new Set(), dmg: rk([40, 62, 84, 102, 120], c.r) + 0.4 * h.ap, onHit: (u) => { applyStun(u, 0.3 + h.ap / 600, false, h); } };
-          h.msb.push({ amt: Math.min(0.6, rk([0.12, 0.14, 0.16, 0.18, 0.2], c.r) + h.ap * 0.002), t: 3 }); h.eT = 3; SND.dash(h.x); decal('ring', h.x, h.z, 0.4, 2.2, 0x9fffb0, 0.45, 0.7); burst(h.x, 0.6, h.z, 0x9fffb0, 10, 4, 0.5); } },
-      { name: '구속의 마법', ic: '⛓', max: 3, cd: [100, 90, 80], mana: [100, 110, 120], aim: 'line', range: 9, w: 1.2, auto: 10, cast: 0.55, rec: 0.5, pose: 'r',
-        desc: '마법으로 적 영웅을 묶는다(1.4~2.0초 + 주문력/200). 결박 중 대상 체력이 30/35/40% 이하가 되면(맞은 순간이든 결박 도중이든) 사망할 때까지 움직일 수 없고, 하린은 드레인 영구 스택 +3을 얻는다. 피해 90~190 + 주문력 70%.',
+          const hits = foesRect(h, c.dx, c.dz, 3.5, 1.2, 0.2).filter((o) => o.u.type === 'hero').sort((a, b) => a.along - b.along);
+          const tg = (hits[0] && hits[0].u) || nearestFoe(h, 3.5, (u) => u.type === 'hero');
+          if (!tg) { h.cd[2] = 1.2; h.mp += skMana(h, 2); return; }
+          h.sock = { tgt: tg, tick: 0 }; SND.shield(h.x); decal('ring', tg.x, tg.z, 0.4, 1.6, 0xa8d84a, 0.5, 0.8); floater(tg.x, tg.h + 0.9, tg.z, '냄새 묻힘!', '#c8e86a', false);
+        } },
+      { name: '양말 미라', ic: '🧟', max: 3, cd: [100, 90, 80], mana: [100, 110, 120], aim: 'line', range: 8.5, w: 1.2, auto: 9.5, cast: 0.4, rec: 0.4, pose: 'r',
+        recast(h) { return mummyExec(h); },
+        desc: '8.5 거리의 직선상 첫 적 영웅을 양말로 둘둘 만다: 양말 결박 +2. 이로써 결박이 5중첩이 되고 대상의 양말냄새 중독이 1 이상이면 "처형 창"이 열린다. 중독×2초 동안 대상의 체력이 줄어들지 않으며(받는 피해 0), 이 동안 R을 다시 눌러 즉시 처형할 수 있다(보호막 무시). 시간이 지나면 체력 고정이 풀리고 R이 쿨타임에 들어간다. 창이 열리지 않으면 바로 쿨타임. (R 레벨당 쿨타임 100/90/80초)',
         fire(h, c) {
-          const r = c.r, dur = rk([1.4, 1.7, 2.0], r) + h.ap / 200, thr = rk([0.3, 0.35, 0.4], r), dmg = rk([90, 140, 190], r) + 0.7 * h.ap;
-          addProj({ line: true, heroOnly: true, len: 1.8, rad: 0.26, x: h.x + c.dx * 0.8, y: 1.5, z: h.z + c.dz * 0.8, dx: c.dx, dz: c.dz, speed: 24, range: 9, width: 0.85, team: h.team, owner: h, color: 0xd070ff,
-            onHit: (p, u) => { damage(h, u, dmg); if (!u.dead) { applyRoot(u, dur, null, thr, h); decal('ring', u.x, u.z, 0.5, 2, 0xd070ff, 0.7, 0.9); floater(u.x, u.h + 0.9, u.z, '결박!', '#e0a0ff', true); } burst(u.x, 1.2, u.z, 0xd070ff, 16, 5, 0.6); return true; } });
+          addProj({ line: true, heroOnly: true, len: 1.8, rad: 0.3, x: h.x + c.dx * 0.8, y: 1.5, z: h.z + c.dz * 0.8, dx: c.dx, dz: c.dz, speed: 22, range: 8.5, width: 0.9, team: h.team, owner: h, color: 0xe8d8ff,
+            onHit: (p, u) => {
+              addBind(u, h, 2); burst(u.x, 1.2, u.z, 0xe8d8ff, 16, 5, 0.6); decal('ring', u.x, u.z, 0.5, 2, 0xe8d8ff, 0.7, 0.9);
+              if (u.bind >= BIND_MAX && u.poison > 0) { const w = u.poison * 2; u.freezeT = w; u.freezeBy = h; h.mummy = u; floater(u.x, u.h + 1.2, u.z, '처형 창 ' + w + '초!', '#fff0a0', true); }
+              return true;
+            } });
           SND.q(h.x);
         } },
     ],
-    ready(h) { return canCast(h, 0); },
-    // 영구 결박한 적을 일부러 살려 두고 W로 드레인 스택을 쌓는다
-    stance(h, foe, fd, hpP) {
-      const pf = foe && !foe.dead && foe.rootPerm && foe.ccSrc === h ? foe : null; if (!pf) return null;
-      if (h.drainN >= 25 || hpP < 0.4 || towerThreat(h.x, h.z, h.team, 0.4) || towerThreat(pf.x, pf.z, h.team, 0.4)) return null;    // 충분히 쌓았거나 위험하면 처형
-      if (h.drain) return { mode: 'w', pf };
-      const ready = h.rank[1] > 0 && h.cd[1] < 1.2 && h.mp >= skMana(h, 1) && pf.hp > drainEst(h, pf) * 1.3;
-      return { mode: ready ? 'w' : 'minions', pf };
-    },
+    ready(h) { return canCast(h, 0) || canCast(h, 1); },
     bot(h, c) {
-      const { foe, fd, fp, roll, ang, hpP, S } = c, dx = Math.sin(ang), dz = Math.cos(ang), thr = h.rank[3] ? rk([0.3, 0.35, 0.4], h.rank[3]) : 0;
-      const held = h.hold === foe, ccd = isRooted(foe) || foe.stunT > 0;
-      const dangerAt = S ? S.danger(foe.x, foe.z) : 0, safeQ = !S || (dangerAt < S.hpAbs * 0.3 && !S.underTower);     // Q는 하린도 묶이므로 미니언·포탑 한복판에선 쓰지 않는다
-      // 1) 붙어 있으면 흡수 (W) — 제압/기절 중이거나 아주 가까울 때
-      if (canCast(h, 1) && fd < 3.3 && (held || ccd || fd < 2.8)) castSkill(h, 1, dx, dz, 1);
-      // 2) R: 처형 구간이거나, 도주하는 저체력 적을 붙잡을 때
-      if (roll && fd < 8.6 && canCast(h, 3) && !foe.rootPerm && (fp <= thr + 0.1 || (fp < 0.5 && fd > 4 && hpP > 0.4))) castSkill(h, 3, dx, dz, 1);
-      // 3) Q: 돌진(E) 직후 또는 사거리 안에서 제압 개시
-      else if ((roll || h.bot.justDashed > G.t) && fd < 3.9 && canCast(h, 0) && !ccd && !h.hold && safeQ) castSkill(h, 0, dx, dz, 1);
-      // 4) E: 붙잡은 채 체력이 깎였으면 회복 효과, 교전 시작/추격이면 돌진으로 간격 좁히기 (돌진 후 Q 연계)
-      if (h.hold && hpP < 0.85 && canCast(h, 2)) castSkill(h, 2, dx, dz, 0.35);
-      else if (roll && fd > 3.5 && fd < 8.5 && canCast(h, 2) && !h.hold && (fp < 0.5 || h.bot.mode === 'engage') && (!S || dangerAt < S.hpAbs * 0.35)) { castSkill(h, 2, dx, dz, Math.min(1, (fd - 1.5) / 5.5)); h.bot.justDashed = G.t + 0.9; }
+      const { foe, fd, roll, ang } = c, dx = Math.sin(ang), dz = Math.cos(ang);
+      if (mummyLive(h)) { castSkill(h, 3, null, null, null); return; }
+      if (roll && fd < 8 && canCast(h, 3) && foe.bind >= 3 && foe.bind < BIND_MAX) castSkill(h, 3, dx, dz, 1);
+      if (roll && fd < 7 && foe.bind < BIND_MAX && canCast(h, 0)) castSkill(h, 0, dx, dz, 1);
+      else if (roll && fd > 3 && fd < 7 && foe.bind < BIND_MAX && canCast(h, 1)) castSkill(h, 1, dx, dz, 1);
+      if (roll && fd < 3.4 && !h.sock && canCast(h, 2)) castSkill(h, 2, dx, dz, 1);
     },
-    pushSkill(h, S) {   // 라인 푸시: 적 웨이브가 뭉쳐 있고 위험이 낮으면 돌진으로 한 번에 휩쓴다
-      if (!canCast(h, 2) || !S.pushStance || S.underTower || h.hold || S.hpP < 0.6) return;
-      let n = 0; for (const u of G.units) { if (u.dead || u.team === h.team || u.type !== 'minion') continue; const rx = (u.x - h.x) * S.dir; if (rx > 0.5 && rx < 6 && Math.abs(u.z - h.z) < 1.8) n++; }
-      if (n >= 3 && S.danger(h.x + S.dir * 5, h.z) < S.hpAbs * 0.3) castSkill(h, 2, S.dir, 0, 1);
-    },
-    esc(h, foe, dir) { if (h.hold) { castSkill(h, 0, null, null, null); return; } if (canCast(h, 2)) castSkill(h, 2, -dir, 0, 1); },
+    esc(h, foe, dir) { if (canCast(h, 0)) castSkill(h, 0, foe.x - h.x, foe.z - h.z, 1); },
   },
 };
 const HERO_KEYS = ['vanguard', 'beta', 'harin'];
@@ -748,7 +735,7 @@ function recalc(h) {
   h.maxhp = Math.round(B.hp + B.hpg * L + S.hp);
   h.maxmp = Math.round(B.mp + B.mpg * L + S.mp);
   h.ad = B.ad + B.adg * L + S.ad;
-  h.ap = (B.ap + B.apg * L + S.ap) * (1 + S.apMul) * (1 + 0.01 * (h.drainN || 0));
+  h.ap = (B.ap + B.apg * L + S.ap) * (1 + S.apMul);
   h.armor = B.armor + B.armorg * L + S.armor;
   h.baseMs = B.ms / 100 + S.ms / 100;
   h.asBase = B.as * (1 + B.asg * L); h.asItem = S.as;
@@ -817,6 +804,9 @@ function popText(src, tgt, amount, crit) {
 }
 function damage(src, tgt, raw, opt = {}) {
   if (tgt.dead || tgt.protected) return 0;
+  if (tgt.freezeT > 0 && !opt.exec) return 0;   // 하린 R: 처형 창 동안 체력 고정
+  if (src && src.type === 'hero' && src.bind >= 2) raw *= bindOut(src);   // 양말 결박: 주는 피해 감소
+  if (src && tgt.bind > 0 && src === tgt.bindSrc) tgt.bindT = G.t; if (src && src.bind > 0 && tgt === src.bindSrc) src.bindT = G.t;   // 결박 교전 타이머
   if (tgt.type === 'hero' && src && src.type !== 'hero') tgt.lastMinHitT = G.t;   // 미니언·포탑에게 맞은 시각 (봇의 대응 판단용)
   if (statBasic && src && src.onHit && !opt.thorn) raw += src.onHit;   // ITEM-HOOK: 평타 추가 피해
   let d = opt.pure ? raw : raw * 100 / (100 + Math.max(0, tgt.armor * (src && src.armorPen ? 1 - src.armorPen : 1)));   // ITEM-HOOK: 방어 관통
@@ -828,7 +818,6 @@ function damage(src, tgt, raw, opt = {}) {
   if (statBasic && src && src.onHitSlow && tgt.hp > 0) applySlow(tgt, src.onHitSlow, 1.2, src);
   if (tgt.thorns && src && !src.structure && !src.dead && d > 0 && !opt.thorn) damage(tgt, src, d * tgt.thorns, { pure: true, thorn: true });
   if (tgt.lowShield && tgt.hp > 0 && tgt.hp < tgt.maxhp * 0.3 && G.t >= (tgt.lowShieldCd || 0)) { tgt.lowShieldCd = G.t + 60; tgt.shield += 200 + 0.12 * tgt.maxhp; tgt.shieldT = Math.max(tgt.shieldT, 3); }
-  if (src && src.rootBy === tgt && d > 0) { src.rootT = 0; src.rootBy = null; if (tgt.hold === src) tgt.hold = null; }           // 하린 Q: 속박 대상이 하린에게 피해를 주면 해제
   if (tgt.type === 'hero') { cancelRecall(tgt); if (src && src.type === 'hero') { tgt.lastHeroHitT = G.t; } if (src && tgt.def.passive.onHurt) tgt.def.passive.onHurt(tgt, src, d); }
   if (src && src.type === 'hero' && tgt.type === 'hero') { src.towerAggro = G.t + 3.2; src.drawT = G.t + 2.2; src.drawTeam = tgt.team; }   // 영웅을 때리면 피해자 팀 미니언이 그 영웅을 노린다(어그로)
   if (src && src.type === 'hero' && tgt.type !== 'hero') tgt.lastHeroHitBy = src;
@@ -906,21 +895,24 @@ const fmtT = (t) => Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padSta
 
 function faceTo(u, dx, dz) { u.faceT = Math.atan2(dx, dz); }
 /* ---- 상태 이상 / 버프 ---- */
-const isRooted = (u) => u.rootT > 0 || u.rootPerm || !!u.hold;
-const slowSum = (u) => { let s = 0; for (const e of u.slows) s += e.amt; return s; };   // 둔화는 합산(상한 없음, 이동속도는 0 아래로 내려가지 않음)
+const isRooted = (u) => u.rootT > 0;
+const slowSum = (u) => { let s = bindSlow(u); for (const e of u.slows) s += e.amt; return s; };   // 둔화는 합산(상한 없음, 이동속도는 0 아래로 내려가지 않음)
 const msMul = (u) => { let b = 0; for (const e of u.msb) b += e.amt; if (u.oocMs && G.t - Math.max(u.lastDmgT || -99, u.lastDealT || -99) > 5) b += u.oocMs; /* ITEM-HOOK */ return (1 + b) * Math.max(0, 1 - slowSum(u)); };
 function applySlow(u, amt, t, src) { if (u.structure || u.dead) return; if (u.slowRes) amt *= 1 - u.slowRes; /* ITEM-HOOK */ if (u.slows.length < 12) u.slows.push({ amt, t, src }); }
-function applyRoot(u, t, by, thr, src) { if (u.structure || u.dead) return; u.rootT = Math.max(u.rootT, t); if (by) u.rootBy = by; if (src || by) u.ccSrc = src || by; if (thr) u.rootThr = Math.max(u.rootThr, thr); if (u.type === 'hero') u.dash = null; }
-function applyStun(u, t, air, src) { if (u.structure || u.dead) return; u.stunT = Math.max(u.stunT, t); if (src) u.ccSrc = src; if (air) u.airDur = u.stunT; if (u.type === 'hero') { u.aw = null; u.cast = null; u.dash = null; u.rec = null; } cancelRecall(u); }
-function clearStatus(u) { u.slows.length = 0; u.msb.length = 0; u.rootT = 0; u.rootPerm = false; u.rootBy = null; u.rootThr = 0; u.hold = null; u.stunT = 0; u.airDur = 0; u.airY = 0; u.pull = null; u.dr = 0; u.drT = 0; u.asbT = 0; u.shield = 0; u.shieldT = 0; u.eT = 0; u.drain = null; u.ccSrc = null; if (u.pst) { u.pst.n = 0; u.pst.t = 0; } }
+function applyStun(u, t, air, src) { if (u.structure || u.dead) return; u.stunT = Math.max(u.stunT, t); if (air) u.airDur = u.stunT; if (u.type === 'hero') { u.aw = null; u.cast = null; u.dash = null; u.rec = null; } cancelRecall(u); }
+function clearStatus(u) { u.slows.length = 0; u.msb.length = 0; u.rootT = 0; u.stunT = 0; u.airDur = 0; u.airY = 0; u.pull = null; u.dr = 0; u.drT = 0; u.asbT = 0; u.shield = 0; u.shieldT = 0; u.bind = 0; u.bindSrc = null; u.bindDec = 0; u.silT = 0; u.charmT = 0; u.charmBy = null; u.freezeT = 0; u.freezeBy = null; u.sock = null; u.mummy = null; /* 중독(poison)은 영구 */ if (u.pst) { u.pst.n = 0; u.pst.t = 0; u.pst.tg = null; } }
 function tickStatus(u, dt) {
   for (let i = u.slows.length - 1; i >= 0; i--) if ((u.slows[i].t -= dt) <= 0) u.slows.splice(i, 1);
   for (let i = u.msb.length - 1; i >= 0; i--) if ((u.msb[i].t -= dt) <= 0) u.msb.splice(i, 1);
-  if (u.hold) { const g = u.hold; if (g.dead || u.dead || g.rootBy !== u || u.stunT > 0 || Math.hypot(g.x - u.x, g.z - u.z) > 3.4) { if (g.rootBy === u) { g.rootBy = null; g.rootT = 0; } u.hold = null; } }
-  if (u.rootT > 0) { u.rootT -= dt; if (u.rootBy && (u.rootBy.dead || u.rootBy.hold !== u)) u.rootT = 0; }
-  if (u.rootThr && (u.rootT > 0 || u.rootPerm) && !u.rootPerm && u.hp <= u.maxhp * u.rootThr) { u.rootPerm = true; const sr = u.ccSrc; if (sr && sr.type === 'hero' && !sr.dead && sr.addDrainOnExec !== false) { addDrain(sr, 3); floater(u.x, u.h + 0.9, u.z, '영구 결박!', '#ff9aff', true); } }
-  if (u.rootT <= 0 && !u.rootPerm) { u.rootT = 0; u.rootBy = null; u.rootThr = 0; }
-  if (!isRooted(u) && u.stunT <= 0) u.ccSrc = null;
+  if (u.rootT > 0) u.rootT -= dt;
+  if (u.silT > 0) u.silT -= dt;
+  if (u.charmT > 0 && ((u.charmBy && u.charmBy.dead) || (u.charmT -= dt) <= 0)) { u.charmT = 0; u.charmBy = null; }
+  if (u.freezeT > 0 && ((u.freezeBy && u.freezeBy.dead) || (u.freezeT -= dt) <= 0)) { u.freezeT = 0; u.freezeBy = null; }
+  if (u.bind > 0 && u.bind < BIND_MAX) {   // 양말 결박 감소: 하린과 교전 중이면 유지, 아니면 4초마다 1중첩
+    const hs = u.bindSrc;
+    if ((hs && !hs.dead && Math.hypot(hs.x - u.x, hs.z - u.z) < BIND_COMBAT_R) || G.t - u.bindT < BIND_COMBAT_T) u.bindDec = 0;
+    else if ((u.bindDec += dt) >= BIND_DECAY) { u.bindDec = 0; u.bind--; }
+  }
   if (u.stunT > 0) { u.stunT -= dt; if (u.stunT <= 0) { u.stunT = 0; u.airDur = 0; } }
   if (u.pull) { const p = u.pull; p.t += dt; const k = ease(p.t / p.dur); u.x = p.sx + (p.tx - p.sx) * k; u.z = p.sz + (p.tz - p.sz) * k; if (p.t >= p.dur) u.pull = null; }
   u.airY = u.airDur > 0 && u.stunT > 0 ? 2.2 * Math.sin(Math.PI * clamp(1 - u.stunT / u.airDur, 0, 1)) : 0;
@@ -951,22 +943,48 @@ function explode(owner, x, z, radius, dmg, opt = {}) {
   decal('beam', x, z, 1.2, radius * 1.2, 0xff9a4a, 0.5, 0.7); decal('ring', x, z, 1, radius * 1.3, 0xffffff, 0.5, 0.9); decal('disc', x, z, radius, radius, 0xff7a3a, 0.35, 0.4);
   burst(x, 1, z, 0xffa050, 26, 8, 0.8, 1.3); SND.boom(x); G.shake = Math.max(G.shake, 0.3);
 }
-/* ---- 하린: 드레인/치유 ---- */
-const healRatio = (h) => 0.35 + h.ap / 600;   // E 지속 중 보호막 획득량 대비 추가 체력 회복 비율
-const drainDmg = (h) => rk([60, 100, 140, 180, 220], h.rank[1] || 1) + 0.6 * h.ap + rk([40, 60, 80, 100, 120], h.rank[1] || 1) + 0.4 * h.ap;
-const drainEst = (h, t) => drainDmg(h) * 100 / (100 + Math.max(0, t.armor));
-function gainShield(h, amt) { if (h.hsp) amt *= 1 + h.hsp; /* ITEM-HOOK */ if (h.eT > 0) h.hp = Math.min(h.maxhp, h.hp + amt * healRatio(h)); h.shield += amt; h.shieldT = Math.max(h.shieldT, 3); }
-function addDrain(h, n) { h.drainN += n; recalc(h); floater(h.x, h.h + 1.2, h.z, '드레인 +' + n + ' (' + h.drainN + ')', '#ff7aa0', true); burst(h.x, 1.4, h.z, 0xff7aa0, 12, 4, 0.6); }
-function updateDrain(h, dt) {
-  const d = h.drain; if (!d) return;
-  const tg = d.tgt, R = 3.6 + 1.0;
-  if (tg.dead || !targetable(tg) || h.stunT > 0 || Math.hypot(tg.x - h.x, tg.z - h.z) - tg.r * 0.5 > R) { h.drain = null; floater(h.x, h.h + 0.6, h.z, '흡수 끊김', '#ffb0b0', false); return; }
-  d.t += dt; d.tick += dt; const per = (rk([60, 100, 140, 180, 220], d.r) + 0.6 * h.ap) / 8;
-  while (d.tick >= 0.25 && d.t < 2) { d.tick -= 0.25; gainShield(h, damage(h, tg, per)); burst(tg.x, 1.2, tg.z, 0xff5a7a, 3, 3, 0.4, 0.8); if (tg.dead) { h.drain = null; return; } }
-  if (d.t >= 2) {
-    h.drain = null; gainShield(h, damage(h, tg, rk([40, 60, 80, 100, 120], d.r) + 0.4 * h.ap)); decal('ring', tg.x, tg.z, 0.5, 2.2, 0xff5a7a, 0.5, 0.9); burst(tg.x, 1.2, tg.z, 0xff5a7a, 16, 5, 0.6);
-    if (tg.type === 'hero') addDrain(h, 1);
-  }
+/* ---- 하린: 양말 결박(bind, 0~5) / 양말냄새 중독(poison, 영구) ---- */
+const BIND_MAX = 5, BIND_COMBAT_R = 14, BIND_COMBAT_T = 6, BIND_DECAY = 4;
+const bindAp = (u) => (u.bindSrc ? u.bindSrc.ap : 60);
+const bindSlow = (u) => { const n = u.bind; if (!n) return 0; const a = bindAp(u); return n >= 3 ? Math.min(0.4, 0.2 + a / 1200) : Math.min(0.2, 0.08 + a / 1500); };   // 이동 속도 감소
+const bindOut = (u) => { const n = u.bind; if (n < 2) return 1; if (n >= BIND_MAX) return 0; const a = bindAp(u); return 1 - (n >= 4 ? Math.min(0.65, 0.35 + a / 800) : Math.min(0.25, 0.1 + a / 1500)); };   // 주는 피해 배율
+const isCharmed = (u) => u.charmT > 0 || u.bind >= BIND_MAX;
+const isSilenced = (u) => u.silT > 0 || u.bind >= 4 || isCharmed(u);
+const charmTarget = (u) => { const s = u.charmT > 0 ? u.charmBy : u.bind >= BIND_MAX ? u.bindSrc : null; return s && !s.dead ? s : null; };
+function addBind(u, src, n) {
+  if (u.type !== 'hero' || u.dead) return;
+  const b0 = u.bind; u.bindSrc = src; u.bindT = G.t; u.bindDec = 0; u.bind = Math.min(BIND_MAX, b0 + n);
+  if (u.bind === b0) return;
+  floater(u.x, u.h + 0.9, u.z, '🧦 ' + u.bind + '/' + BIND_MAX, '#ffb0e8', true); burst(u.x, 1, u.z, 0xffa8e0, 8, 4, 0.5);
+  if (u.bind >= 4) u.cast = null;
+  if (u.bind >= BIND_MAX) { cancelRecall(u); u.aw = null; u.cast = null; u.dash = null; floater(u.x, u.h + 1.3, u.z, '매혹!', '#ff8ae0', true); decal('ring', u.x, u.z, 0.5, 2.2, 0xff8ae0, 0.8, 0.9); }
+}
+function poisonFx(u, h) {   // Q: 양말냄새 중독 N중첩 보너스
+  const N = u.poison; if (N < 1) return; const d = N * 0.25;
+  applySlow(u, 0.5, d, h);
+  if (N >= 5) { u.silT = Math.max(u.silT, d); u.cast = null; }
+  if (N >= 10) { u.charmT = Math.max(u.charmT, d); u.charmBy = h; u.aw = null; u.cast = null; cancelRecall(u); }
+  floater(u.x, u.h + 0.5, u.z, N >= 10 ? '매혹 ' + d + '초' : N >= 5 ? '침묵 ' + d + '초' : '둔화 ' + d + '초', '#c8e86a', false);
+}
+function pullToFront(h, u) {   // W: 하린 앞으로 끌어당김 (0.4초 기절)
+  const dx = u.x - h.x, dz = u.z - h.z, d = Math.hypot(dx, dz) || 1, d0 = 1.5 + u.r * 0.5; if (d <= d0 + 0.2) return;
+  u.pull = { sx: u.x, sz: u.z, tx: h.x + dx / d * d0, tz: clamp(h.z + dz / d * d0, -HALF_W, HALF_W), t: 0, dur: 0.4 };
+  applyStun(u, 0.4, false, h); if (u.type === 'hero') u.airDur = 0;
+}
+const harinCC = (h) => h.stunT > 0 || h.rootT > 0 || h.pull || h.airDur > 0 || isCharmed(h);
+function endSock(h, broke) { h.sock = null; h.cd[2] = h.cdMax[2] = skCd(h, 2); if (broke) floater(h.x, h.h + 0.6, h.z, '냄새 끊김', '#ffb0b0', false); }
+function updateSock(h, dt) {   // E: 붙어 있는 동안 0.5초마다 중독 +1
+  const s = h.sock; if (!s) return; const tg = s.tgt;
+  if (tg.dead || !targetable(tg) || harinCC(h) || Math.hypot(tg.x - h.x, tg.z - h.z) - tg.r * 0.5 > 3.5 + 1) { endSock(h, true); return; }
+  s.tick += dt;
+  while (s.tick >= 0.5) { s.tick -= 0.5; tg.poison++; floater(tg.x, tg.h + 0.3, tg.z, '☠' + tg.poison, '#c8e86a', false); burst(tg.x, 1.2, tg.z, 0xa8d84a, 3, 3, 0.4, 0.8); }
+}
+const mummyLive = (h) => !!h.mummy && !h.mummy.dead && h.mummy.freezeT > 0;
+function mummyExec(h) {   // R 재시전: 처형 창 안이면 즉시 처치 (보호막 무시)
+  if (!mummyLive(h)) return false;
+  const t = h.mummy; h.mummy = null; t.freezeT = 0; t.freezeBy = null; t.shield = 0;
+  floater(t.x, t.h + 1.2, t.z, '처형!', '#ff6a6a', true); decal('ring', t.x, t.z, 0.5, 2.6, 0xe8d8ff, 0.7, 0.9); burst(t.x, 1.2, t.z, 0xe8d8ff, 22, 6, 0.7); SND.boom(t.x);
+  t.hp = 0; t.lastDmgT = G.t; h.lastDealT = G.t; t.lastHeroHitT = G.t; t.lastHeroAtk = h; die(t, h); return true;
 }
 function foesRect(h, dx, dz, len, hw, backoff = 0.4) {
   const out = [];
@@ -1033,7 +1051,7 @@ function updateProjs(dt) {
 }
 
 /* ---- 영웅 스킬 ---- */
-function canCast(h, i) { const S = skS(h, i); return !h.dead && h.rank[i] > 0 && h.cd[i] <= 0 && h.mp >= skMana(h, i) && !h.dash && !h.cast && h.stunT <= 0 && !(S.mv && isRooted(h)); }
+function canCast(h, i) { const S = skS(h, i); return !h.dead && h.rank[i] > 0 && h.cd[i] <= 0 && h.mp >= skMana(h, i) && !h.dash && !h.cast && h.stunT <= 0 && !isSilenced(h) && !(S.mv && (isRooted(h) || h.bind >= 3)); }
 function nearestFoe(h, maxD, pred) {
   let best = null, bd = maxD;
   for (const u of G.units) { if (u.team === h.team || !targetable(u) || (pred && !pred(u))) continue; const d = dist(h, u) - u.r * 0.5; if (d < bd) { bd = d; best = u; } }
@@ -1058,7 +1076,7 @@ function aimPoint(h, S, dx, dz, power) {
 function castSkill(h, i, dx, dz, power, fire) {
   const S = skS(h, i);
   if (!fire) {
-    if (S.recast && h.rank[i] > 0 && !h.dead && h.stunT <= 0 && S.recast(h)) return true;
+    if (S.recast && h.rank[i] > 0 && !h.dead && h.stunT <= 0 && !isSilenced(h) && S.recast(h)) return true;
     if (canCast(h, i)) {
       h.cd[i] = h.cdMax[i] = skCd(h, i); h.mp -= skMana(h, i); h.aw = null; h.rec = null; cancelRecall(h);
       let fx = null, fz = null;
@@ -1086,7 +1104,7 @@ function castSkill(h, i, dx, dz, power, fire) {
 
 /* ---- 귀환 ---- */
 function startRecall(h) {
-  if (h.dead || h.recall || inFountain(h, h.team)) return;
+  if (h.dead || h.recall || isCharmed(h) || inFountain(h, h.team)) return;
   h.recall = { t: 0 }; SND.recall();
 }
 function cancelRecall(h) { if (h.recall) { h.recall = null; } }
@@ -1146,7 +1164,7 @@ function updateHero(h, dt) {
     }
     return;
   }
-  for (let i = 0; i < 4; i++) h.cd[i] = Math.max(0, h.cd[i] - dt);
+  for (let i = 0; i < 4; i++) { if ((i === 2 && h.sock) || (i === 3 && mummyLive(h))) continue; h.cd[i] = Math.max(0, h.cd[i] - dt); }   // E 부착 중 / R 처형 창 동안은 쿨타임 정지
   h.shieldT -= dt; if (h.shieldT <= 0) h.shield = 0;
   h.as = Math.min(2.5, h.asBase * (1 + h.asItem + (h.asbT > 0 ? h.asbAmt : 0)));
   const PS = h.def.passive; if (PS.tick) PS.tick(h, dt);
@@ -1161,6 +1179,12 @@ function updateHero(h, dt) {
   let mag = Math.min(1, Math.hypot(I.mx, I.mz));
   const rooted = isRooted(h);
   let mvx = I.mx, mvz = I.mz;
+  if (isCharmed(h)) {   // 매혹: 하린을 따라 걷고, 공격·귀환 불가 (사람 입력도 무시)
+    I.atk = false; h.aw = null; h.recall = null;
+    const cs = charmTarget(h), cx = cs ? cs.x - h.x : 0, cz = cs ? cs.z - h.z : 0, cd = Math.hypot(cx, cz);
+    if (cs && cd > 2.2) { mvx = cx / cd; mvz = cz / cd; mag = 1; } else { mvx = mvz = 0; mag = 0; }
+  }
+  if (h.cast && isSilenced(h)) h.cast = null;
   if (h.isPlayer && I.atk) {                       // 공격 유지 중: 약한 조이스틱은 무시, 사거리 밖이면 자동 추적
     if (mag < 0.3) {
       mag = 0; mvx = mvz = 0;
@@ -1543,43 +1567,22 @@ HERO_DEFS.beta.tree = {
   escape: CastIf(1),
 };
 {
-  const held = (s) => s.h.hold === s.foe, ccd = (s) => isRooted(s.foe) || s.foe.stunT > 0;
+  // 투사체(Q/W)가 앞의 적 미니언에 막히는가
+  const blocked = (s) => foesRect(s.h, s.dx, s.dz, Math.max(0, s.fd - 0.8), 0.7).some((o) => o.u.type === 'minion');
   const dangerAt = (s) => s.danger(s.foe.x, s.foe.z);
-  const safeQ = (s) => dangerAt(s) < s.hpAbs * 0.3 && !s.underTower;      // Q는 하린도 묶이므로 미니언·포탑 한복판에선 쓰지 않는다
-  const execThr = (s) => (s.h.rank[3] ? rk([0.3, 0.35, 0.4], s.h.rank[3]) : 0);
-  // 영구 결박한 적을 일부러 살려 두고 W로 드레인 스택을 쌓는다: 'w'(붙어서 흡수) / 'minions'(결박된 적은 무시하고 라인 관리) / null
-  const stance = (s) => {
-    const h = s.h, foe = s.foe, pf = s.has && foe.rootPerm && foe.ccSrc === h ? foe : null; if (!pf) return null;
-    if (h.drainN >= 25 || s.hpP < 0.4 || towerThreat(h.x, h.z, h.team, 0.4) || towerThreat(pf.x, pf.z, h.team, 0.4)) return null;
-    if (h.drain) return 'w';
-    return h.rank[1] > 0 && h.cd[1] < 1.2 && h.mp >= skMana(h, 1) && pf.hp > drainEst(h, pf) * 1.3 ? 'w' : 'minions';
-  };
+  const free = (s) => s.foe.bind < BIND_MAX;   // 이미 매혹된 적에겐 Q/W를 낭비하지 않는다
   HERO_DEFS.harin.tree = {
-    hasOverride: true,
-    override: Sel(
-      Seq(Cond((s) => stance(s) === 'w'), Run((s) => {
-        const h = s.h, I = h.in, foe = s.foe; I.atk = false; I.prefer = null;
-        if (h.drain) { I.mx = I.mz = 0; return OK; }
-        if (canCast(h, 1) && s.fd < 3.2) { castSkill(h, 1, (foe.x - h.x) / s.fd, (foe.z - h.z) / s.fd, 1); I.mx = I.mz = 0; return OK; }
-        botMove(h, foe.x, foe.z, 2.0); return OK; })),
-      Seq(Cond((s) => stance(s) === 'minions'), Act((s) => { s.ignoreFoe = true; }), Cond(NEVER))),   // 대기 중: 적을 없는 것으로 취급 (FAIL로 일반 트리 계속)
+    override: NEVER,
     skills: Par(
-      CastIf(1, (s) => s.fd < 3.3 && (held(s) || ccd(s) || s.fd < 2.8), AIM(1)),                           // Drain(W): 붙어 있으면 흡수
+      Seq(Cond((s) => mummyLive(s.h)), Act((s) => castSkill(s.h, 3, null, null, null))),                                                     // R 재시전: 처형 창이 열리면 즉시 처형
       Sel(
-        CastIf(3, (s) => s.roll && s.fd < 8.6 && !s.foe.rootPerm && (s.fp <= execThr(s) + 0.1 || (s.fp < 0.5 && s.fd > 4 && s.hpP > 0.4)), AIM(1)),   // Execute(R)
-        CastIf(0, (s) => (s.roll || s.B.justDashed > G.t) && s.fd < 3.9 && !ccd(s) && !s.h.hold && safeQ(s), AIM(1))),                                // Opener(Q)
-      Sel(
-        CastIf(2, (s) => s.h.hold && s.hpP < 0.85, AIM(0.35)),                                              // Heal(E while holding)
-        CastIf(2, (s) => s.roll && s.fd > 3.5 && s.fd < 8.5 && !s.h.hold && (s.fp < 0.5 || s.B.mode === 'engage' || s.foeFleeing || s.killable) && dangerAt(s) < s.hpAbs * 0.35,
-          AIM((s) => Math.min(1, (s.fd - 1.5) / 5.5)), (s) => { s.B.justDashed = G.t + 0.9; }))),         // Dash-in(E)
-    push: Seq(     // 라인 푸시: 적 웨이브가 뭉쳐 있고 위험이 낮으면 돌진으로 한 번에 휩쓴다
-      Cond((s) => canCast(s.h, 2) && s.pushStance && !s.underTower && !s.h.hold && s.hpP >= 0.6),
-      Cond((s) => { let n = 0; for (const u of G.units) { if (u.dead || u.team === s.h.team || u.type !== 'minion') continue; const rx = (u.x - s.h.x) * s.dir; if (rx > 0.5 && rx < 6 && Math.abs(u.z - s.h.z) < 1.8) n++; }
-        return n >= 3 && s.danger(s.h.x + s.dir * 5, s.h.z) < s.hpAbs * 0.3; }),
-      Act((s) => castSkill(s.h, 2, s.dir, 0, 1))),
-    escape: Sel(
-      Seq(Cond((s) => s.h.hold), Act((s) => castSkill(s.h, 0, null, null, null))),
-      CastIf(2, null, (s) => [-s.dir, 0, 1])),
+        CastIf(3, (s) => s.roll && s.fd < 8 && (s.foe.bind >= 3 && free(s) || s.foe.bind >= BIND_MAX && s.foe.poison >= 1 && (s.fp < 0.6 || s.killable || s.foe.poison >= 4)), AIM(1)),   // R: 결박 5 만들기 / 처형 창 열기
+        CastIf(1, (s) => s.roll && s.fd > 3 && s.fd < 7 && free(s) && !blocked(s) && !s.underTower && dangerAt(s) < s.hpAbs * 0.4
+          && (s.B.mode === 'engage' || s.foeFleeing || s.killable || s.foe.bind >= 2 || towerThreat(s.foe.x, s.foe.z, 1 - s.h.team, 0.5)), AIM(1)),   // W: 끌어당겨 교전 개시 / 타워 밑 적 끌어내기
+        CastIf(0, (s) => s.roll && s.fd < 7 && free(s), AIM(1))),                                                                 // Q: 견제 + 결박/중독 효과
+      CastIf(2, (s) => s.roll && !s.h.sock && s.fd < 3.4 && s.hpP > 0.45 && dangerAt(s) < s.hpAbs * 0.4 && (!s.lethal || s.foe.bind >= 3), AIM(1))),   // E: 안전할 때 중독 쌓기
+    push: NEVER,
+    escape: CastIf(0, (s) => s.has && s.fd < 7, (s) => { const a = Math.atan2(s.foe.x - s.h.x, s.foe.z - s.h.z); return [Math.sin(a), Math.cos(a), 1]; }),   // 후퇴 중 Q(둔화)
   };
 }
 /* ==================================================================
@@ -1605,22 +1608,27 @@ function clearBestDir(h, len, hw, reach) {
 function waveClearSkills(s) {
   const h = s.h, B = s.B, id = h.def.id; if (!h.def.melee) return FAIL;
   if (G.t < (B.clearT || 0)) return FAIL; B.clearT = G.t + 0.25;
-  if (h.dash || h.cast || h.stunT > 0 || h.hold || s.underTower || s.hpP < 0.5 || (s.has && s.fd < 13) || s.dangerHere > s.hpAbs * 0.5) return FAIL;
+  if (h.dash || h.cast || h.stunT > 0 || s.underTower || s.hpP < 0.5 || (s.has && s.fd < 13) || s.dangerHere > s.hpAbs * 0.5) return FAIL;
   const resv = (s.has && s.fd < 28 ? 0.3 : 0.1) * h.maxmp, can = (k) => canCast(h, k) && h.mp - skMana(h, k) >= resv, cast = (k, d, pw) => { castSkill(h, k, d.dx, d.dz, pw === undefined ? 1 : pw); return OK; };
   if (id === 'beta') {
     if (can(3) && s.hpP > 0.7 && (!s.has || s.fd > 20)) { const d = clearBestDir(h, 10, 2.1, 9); if (d && d.n >= 5) return cast(3, d); }   // R: 큰 웨이브를 끌어당겨 한 번에 (적 영웅은 멀 때만)
     if (can(2)) { const d = clearBestDir(h, 3.8, 1.7, 4); if (d && d.v >= 3) return cast(2, d); }                                  // E: 앞의 뭉친 미니언 띄우기
     if (can(0)) { const d = clearBestDir(h, 6.5, 1.2, 7); if (d && d.v >= 3.5 && s.danger(h.x + d.dx * 6, h.z + d.dz * 6) < s.hpAbs * 0.3) return cast(0, d); }   // Q: 일직선으로 휩쓸기
   } else if (id === 'harin') {
-    if (can(2) && s.hpP >= 0.6) { const d = clearBestDir(h, 5.5, 1.8, 6); if (d && d.v >= 3 && (d.dx * s.dir) > 0.3 && s.danger(h.x + d.dx * 5, h.z + d.dz * 5) < s.hpAbs * 0.3) return cast(2, d); }   // E: 돌진으로 휩쓸기
-    if (can(1) && !h.drain) {   // W: 가장 큰(또는 포격) 미니언을 흡수 → 보호막/드레인 피해
-      let tg = null, ts = 0; for (const u of G.units) { if (u.dead || u.team === h.team || u.type !== 'minion' || !targetable(u)) continue; const d = Math.hypot(u.x - h.x, u.z - h.z); if (d > 3.1) continue; const sc = u.hp + (u.siege ? 400 : 0); if (u.hp > 220 && sc > ts) { ts = sc; tg = u; } }
-      if (tg) { const d = Math.hypot(tg.x - h.x, tg.z - h.z) || 1; return cast(1, { dx: (tg.x - h.x) / d, dz: (tg.z - h.z) / d }); }
-    }
-    if (can(0) && !h.hold) {   // Q: 포격/원거리 미니언 마무리 (속박은 미니언이 하린을 때리면 풀린다)
-      let tg = null, ts = 1e9; for (const u of G.units) { if (u.dead || u.team === h.team || u.type !== 'minion' || !targetable(u) || !(u.siege || u.ranged)) continue; const d = Math.hypot(u.x - h.x, u.z - h.z); if (d > 3.4) continue; const sc = u.siege ? -1000 : u.hp; if (sc < ts) { ts = sc; tg = u; } }
-      if (tg && (tg.siege || tg.hp > 150)) { const d = Math.hypot(tg.x - h.x, tg.z - h.z) || 1; return cast(0, { dx: (tg.x - h.x) / d, dz: (tg.z - h.z) / d }); }
-    }
+    const pick = (maxD, killDmg, pierce) => {   // 우선 대상: 포격 > 원거리 > 한 방에 잡히는 미니언(막타). 앞에 다른 미니언이 있어 투사체가 막히면 제외
+      let tg = null, ts = -1e9;
+      for (const u of G.units) {
+        if (u.dead || u.team === h.team || u.type !== 'minion' || !targetable(u)) continue; const d = Math.hypot(u.x - h.x, u.z - h.z); if (d > maxD || d < 0.3) continue;
+        const kill = killDmg > 0 && u.hp <= killDmg * 0.3 * 100 / (100 + (u.armor || 0)); if (!(u.siege || u.ranged ? u.hp > 150 || u.siege : kill)) continue;
+        const sc = (u.siege ? 3000 : u.ranged ? 1500 : 0) + (kill ? 1000 : 0) + u.hp - d * 10; if (sc > ts) { ts = sc; tg = u; }
+      }
+      if (!tg) return null; const d = Math.hypot(tg.x - h.x, tg.z - h.z) || 1, dx = (tg.x - h.x) / d, dz = (tg.z - h.z) / d;
+      if (!pierce && foesRect(h, dx, dz, d - 0.8, 0.7).some((o) => o.u !== tg && o.u.type === 'minion')) return null;
+      return { dx, dz, tg };
+    };
+    if (can(1) && s.hpP >= 0.6) { const r = pick(7, rk([40, 70, 100, 130, 160], h.rank[1]) + 0.5 * h.ap); if (r && (r.tg.siege || r.tg.ranged || s.hpP > 0.8)) return cast(1, r); }   // W: 끌어당겨 처치 (포격·원거리 우선, 막타)
+    if (can(0)) { const d = clearBestDir(h, 7, 0.9, 7); if (d && d.v >= 3) return cast(0, d); }   // Q: 관통 — 일직선에 3+ 몰린 웨이브
+    if (can(0)) { const r = pick(6.5, rk([35, 60, 85, 110, 135], h.rank[0]) + 0.45 * h.ap, true); if (r) return cast(0, r); }   // Q: 포격/원거리 마무리 + 막타
   }
   return FAIL;
 }
@@ -1767,7 +1775,7 @@ function botUtility(S) {
 // ---- 공용 술어 ----
 const kiteRadius = (s) => Math.min(4.2, s.h.range * 0.66);
 const tooClose = (s) => s.has && !s.melee && !s.underTower && s.fd < kiteRadius(s);                      // 원거리: 적이 너무 붙음
-const lethalThreat = (s) => s.has && s.lethal && s.fd < s.foe.range + 3.5 && !s.LH.kill && !s.h.hold && !s.h.drain && !(s.fp < 0.25 && !s.foeCC) && !(s.killable && s.odds > 1.3 && s.hpP > 0.6);   // 내가 먼저 잡을 수 있으면 도망 대신 맞교환
+const lethalThreat = (s) => s.has && s.lethal && s.fd < s.foe.range + 3.5 && !s.LH.kill && !(s.fp < 0.25 && !s.foeCC) && !(s.killable && s.odds > 1.3 && s.hpP > 0.6);   // 내가 먼저 잡을 수 있으면 도망 대신 맞교환
 const foeHeroDanger = (s) => s.danger(s.foe.x, s.foe.z);
 const trading = (s) => s.B.mode === 'engage';
 /* 교전 가능 판단: 위치(안전/웨이브 앞쪽 아님) + 승산(odds/스킬 쿨 추적) + 체력. 확정 킬이면 승산 문턱을 낮춘다 */
@@ -1784,9 +1792,9 @@ const canTrade = (s) => s.has && s.foeSafe && drawOK(s) && !(s.disadv && !s.reta
     : s.fd < 15 && s.hpP > 0.5 && (s.fp < 0.55 || (s.B.aggr && s.hpP >= s.fp - 0.1) || (s.killable && s.hpP > 0.4)));
 const keepTrade = (s) => s.has && s.foeSafe && (s.enD < 2 || s.killable || s.odds > 1.2) && !(s.foeBeyondWave && s.hpP < 0.8 && !s.killable) && s.fd < 16 && s.hpP > (s.killable ? 0.25 : s.foeAtOwnTower ? 0.28 : 0.35)
   && foeHeroDanger(s) < s.hpAbs * 0.45 && s.dangerHere < s.hpAbs * 0.45
-  && (s.melee ? s.odds > 0.7 || s.h.hold || s.h.drain || s.killable || s.foeFleeing : s.fp < 0.6 || s.hpP >= s.fp - 0.25 || s.killable);
-const mustFallBack = (s) => s.has && s.melee && s.foeRanged && s.inFoeRange && !s.underTower && !s.LH.kill && !s.h.hold && !s.h.drain && !s.killable && !(s.foeAtOwnTower && s.hpP > 0.4) && (s.hpP < 0.6 || !s.ready || s.early);
-const keepFallBack = (s) => s.has && s.melee && s.foeRanged && (s.fd < s.foe.range + 2.2) && (s.hpP < 0.9 || !s.ready || s.early) && !s.h.hold && !s.killable && !(s.foeAtOwnTower && s.hpP > 0.4);
+  && (s.melee ? s.odds > 0.7 || s.killable || s.foeFleeing : s.fp < 0.6 || s.hpP >= s.fp - 0.25 || s.killable);
+const mustFallBack = (s) => s.has && s.melee && s.foeRanged && s.inFoeRange && !s.underTower && !s.LH.kill && !s.killable && !(s.foeAtOwnTower && s.hpP > 0.4) && (s.hpP < 0.6 || !s.ready || s.early);
+const keepFallBack = (s) => s.has && s.melee && s.foeRanged && (s.fd < s.foe.range + 2.2) && (s.hpP < 0.9 || !s.ready || s.early) && !s.killable && !(s.foeAtOwnTower && s.hpP > 0.4);
 const strafeOK = (s) => s.has && !s.melee && !s.underTower && s.fd < s.h.range + 0.5 && s.fd > kiteRadius(s) && s.h.atkCd > 0 && s.danger(s.h.x, s.h.z) < s.hpAbs * 0.2;
 // 사람 같은 반응 지연: 조건이 처음 참이 된 뒤 D.react*(lo~hi)초가 지나야 true (난이도가 낮을수록 굼뜸). Mode enter에서 사용
 const reacted = (key, lo, hi) => (s) => { const B = s.B; s.seen[key] = 1; let d = B.dly[key]; if (!d) d = B.dly[key] = { at: G.t + s.D.react * rnd(lo, hi) }; return G.t >= d.at; };
@@ -2092,15 +2100,10 @@ const LaneAttack = Sel(laneLastHit, laneNexusHit, laneWaveClear, laneTowerDemo);
 /* ====================== / 라인 관리 BT ====================== */
 /* ================= 루트 트리 =================
    우선순위(위가 높음):
-   1 사망 → 구매만            2 제압당함 → 붙잡은 적 반격        3 스킬 회피
-   4 영웅 전용 오버라이드(하린: 영구 결박한 적을 살려 W 스택 쌓기)
+   1 사망 → 구매만            2 스킬 회피
+   3 영웅 전용 오버라이드
    5 생존 상태(후퇴·귀환·베이스)  6 라인 전투 = Par( 이동 · 안전필터 · 공격 · 스킬 · 마무리 ) */
 const nodeDead = Seq(Cond((s) => s.h.dead), Act((s) => { s.B.state = 'base'; s.B.mode = null; s.h.in.mx = s.h.in.mz = 0; botBuy(s.h); }));
-const nodeRootedFight = Run((s) => {
-  const h = s.h, I = h.in;
-  if (isRooted(h) && h.rootBy && !h.rootBy.dead && dist(h, h.rootBy) - h.rootBy.r * 0.6 <= h.range) { I.mx = I.mz = 0; I.atk = true; I.prefer = h.rootBy; return OK; }
-  return FAIL;
-});
 const nodeDodge = Run((s) => {
   const { h, B, D, dir, foe, fd } = s, I = h.in;
   if (D.dodge > 0 && B.dodgeT <= 0) {   // 직선형 스킬
@@ -2120,20 +2123,11 @@ const nodeDodge = Run((s) => {
   if (B.dodgeT > 0) { I.mx = B.dodgeDir[0]; I.mz = B.dodgeDir[1]; if (s.has && fd < h.range + 1) { I.atk = true; I.prefer = foe; } return OK; }
   return FAIL;
 });
-/* 영웅 전용 오버라이드: def.tree.override 가 있으면 그것을, 없으면 기존 stance 를 사용 */
+/* 영웅 전용 오버라이드: def.tree.override (없으면 FAIL) */
 const nodeHeroOverride = Run((s) => {
   const { h, foe, fd, hpP } = s, I = h.in, t = h.def.tree;
   if (t && t.override) { const rr = t.override(s); if (rr === FAIL && s.ignoreFoe) botResense(s); return rr; }
-  const SP = h.def.stance && s.has ? h.def.stance(h, foe, fd, hpP) : null;
-  if (!SP) return FAIL;
-  if (SP.mode === 'w') {
-    I.atk = false; I.prefer = null;
-    if (h.drain) { I.mx = I.mz = 0; return OK; }
-    const ex = foe.x - h.x, ez = foe.z - h.z;
-    if (canCast(h, 1) && fd < 3.2) { castSkill(h, 1, ex / fd, ez / fd, 1); I.mx = I.mz = 0; return OK; }
-    botMove(h, foe.x, foe.z, 2.0); return OK;
-  }
-  s.ignoreFoe = true; botResense(s); return FAIL;     // W 대기 중: 결박된 적은 건드리지 않고 미니언/라인 관리
+  return FAIL;
 });
 function botResense(s) { const n = botSense(s.h, null, 1e9, s.hpP); n.seen = s.seen; n.dt = s.dt; n.ignoreFoe = true; for (const k of Object.keys(s)) delete s[k]; Object.assign(s, n); }   // 적을 없는 것으로 보고 블랙보드 재계산
 /* ============ 생존 서브트리 (Survival BT) ============
@@ -2203,11 +2197,11 @@ function botEscape(s) { const t = s.h.def.tree; if (t && t.escape) t.escape(s); 
 const nodeSafetyFilter = Act((s) => {   // 타워 접근 제한 + 근접 금지 구역 (모든 모드 공통)
   const { h, B, dir, foe, hpP } = s; let { tx, tz } = s;
   s.tx = tx; s.tz = tz; TowerSafety(s); tx = s.tx; tz = s.tz;
-  if (s.has && s.melee && s.foeRanged && B.mode !== 'engage' && (s.early || hpP < 0.6) && !h.hold && !h.drain) {   // 금지 구역
+  if (s.has && s.melee && s.foeRanged && B.mode !== 'engage' && (s.early || hpP < 0.6)) {   // 금지 구역
     const zr = foe.range + (s.early ? 1.4 : 0.8), zx = tx - foe.x, zz = tz - foe.z, zd = Math.hypot(zx, zz) || 1;
     if (zd < zr) { tx = foe.x + zx / zd * zr; tz = foe.z + zz / zd * zr; }
   }
-  if (s.has && s.sustain && B.mode !== 'engage' && !s.killable && !h.hold && !h.drain) {   // 열세/저체력: 적 사거리(+스킬 사거리 여유) 안으로 들어가지 않는다
+  if (s.has && s.sustain && B.mode !== 'engage' && !s.killable) {   // 열세/저체력: 적 사거리(+스킬 사거리 여유) 안으로 들어가지 않는다
     const zr = foe.range + 1.0 + (s.foeReady > 0 ? 1.8 : 0.3), zx = tx - foe.x, zz = tz - foe.z, zd = Math.hypot(zx, zz) || 1;
     if (zd < zr) { tx = foe.x + zx / zd * zr; tz = foe.z + zz / zd * zr; }
   }
@@ -2215,7 +2209,7 @@ const nodeSafetyFilter = Act((s) => {   // 타워 접근 제한 + 근접 금지 
 });
 const nodeSkills = Run((s) => {   // 스킬: 결정 주기마다(+사람 같은 반응 지연), 미사일 비행 중엔 매 틱
   const { h, B, D, foe, fd } = s, t = h.def.tree;
-  s.missileLive = !!(h.missile && !h.missile.finished);
+  s.missileLive = !!(h.missile && !h.missile.finished) || mummyLive(h);   // 재시전 가능한 스킬(미사일 기폭 / 하린 R 처형)은 매 틱 판단
   if (!s.has) return FAIL;
   const decide = B.think <= 0;
   if (!decide && !s.missileLive) return FAIL;
@@ -2230,7 +2224,7 @@ const nodeSkills = Run((s) => {   // 스킬: 결정 주기마다(+사람 같은 
 const nodePushSkill = Run((s) => { const t = s.h.def.tree; if (t && t.clear && t.clear(s) === OK) return OK; if (s.h.in.atk) return FAIL; if (t && t.push) return t.push(s); if (s.h.def.pushSkill) { s.h.def.pushSkill(s.h, s); return OK; } return FAIL; });
 const nodeFinalize = Act((s) => { if (s.esc) botEscape(s); botMove(s.h, s.tx, s.tz, 0.7); });
 const botLane = Par(botMoveTree, nodeSafetyFilter, nodeSkills, botAttackTree, nodePushSkill, nodeFinalize);
-const botRoot = Sel(nodeDead, nodeRootedFight, nodeDodge, nodeHeroOverride, nodeSurvival, botLane);
+const botRoot = Sel(nodeDead, nodeDodge, nodeHeroOverride, nodeSurvival, botLane);
 function botUpdate(h, dt) {
   const B = h.bot, D = DIFF[G.diff], I = h.in;
   I.atk = false; I.prefer = null; B.t += dt; B.think -= dt; B.dodgeT -= dt; B.aggrT = (B.aggrT || 0) - dt;
@@ -2558,10 +2552,10 @@ function updateHud() {
     const lrn = canLearn(h, i); const up = b.querySelector('.up'); if (up) up.classList.toggle('show', !!G.player && lrn);
     const pips = '●'.repeat(rk) + '○'.repeat(skS(h, i).max - rk); if (b.__pv !== pips) { b.__pv = pips; b.querySelector('.rk').textContent = pips; }
     if (!b.__ct) b.__ct = b.querySelector('.ct');
-    const ctxt = cd > 0 ? (cd > 9.9 ? String(Math.ceil(cd)) : cd.toFixed(1)) : '';
+    const ctxt = cd > 0 && !((i === 3 && mummyLive(h)) || (i === 2 && h.sock)) ? (cd > 9.9 ? String(Math.ceil(cd)) : cd.toFixed(1)) : '';
     if (b.__ctv !== ctxt) { b.__ctv = ctxt; b.__ct.textContent = ctxt; }
     b.classList.toggle('nomana', rk > 0 && h.mp < skMana(h, i) && cd <= 0);
-    const rc2 = i === 3 && !!h.missile; b.classList.toggle('recast', rc2); const nmv = rc2 ? '폭파!' : skS(h, i).name; if (b.__nm !== nmv) { b.__nm = nmv; b.querySelector('.nm').textContent = nmv; }
+    const rc2 = (i === 3 && (!!h.missile || mummyLive(h))) || (i === 2 && !!h.sock); b.classList.toggle('recast', rc2); const nmv = rc2 ? (i === 3 ? (h.missile ? '폭파!' : '처형!') : '떼어내기') : skS(h, i).name; if (b.__nm !== nmv) { b.__nm = nmv; b.querySelector('.nm').textContent = nmv; }
   }
   const inF = inFountain(h, h.team); const canShop = inF || h.dead; $('shopb').classList.toggle('pulse', canShop && h.gold >= 300); if (h.inv.length) $('shopnudge').classList.remove('show'); $('shopb').classList.toggle('dim', !canShop);
   const dm = $('deadmsg'); if (h.dead) { dm.style.display = 'block'; dm.textContent = '부활까지 ' + Math.ceil(h.respawn) + '초'; } else dm.style.display = 'none';
@@ -2571,7 +2565,12 @@ function updateHud() {
 function fxList(u) {
   const a = [];
   if (u.stunT > 0) a.push([u.airDur > 0 ? '⬆' : '💫', 1, u.stunT]);
-  if (isRooted(u)) a.push(['⛓', 1, u.rootT > 0 && !u.rootPerm ? u.rootT : 0]);
+  if (isRooted(u)) a.push(['⛓', 1, u.rootT]);
+  if (isCharmed(u)) a.push(['💘', 1, u.charmT > 0 ? u.charmT : 0]); else if (isSilenced(u)) a.push(['🤐', 1, u.silT > 0 ? u.silT : 0]);
+  if (u.bind > 0) a.push(['🧦' + u.bind, 1, 0]);
+  if (u.poison > 0) a.push(['☠' + u.poison, 1, 0]);
+  if (u.freezeT > 0) a.push(['⏳', 1, u.freezeT]);
+  if (u.sock) a.push(['👃', 0, 0]);
   if (slowSum(u) > 0) a.push(['❄', 1, 0]);
   if (u.shield > 0) a.push(['🛡', 0, u.shieldT || 0]);
   if (u.drT > 0) a.push(['🔰', 0, u.drT]);
@@ -2638,13 +2637,17 @@ function drawUI() {
       c.fillStyle = 'rgba(0,0,0,.8)'; c.beginPath(); c.arc(x - 9 * sc, y + hh / 2, 9 * sc, 0, 7); c.fill();
       c.fillStyle = '#fff'; c.font = `bold ${11 * sc}px sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(u.level, x - 9 * sc, y + hh / 2 + 1);
       c.font = `bold ${11 * sc}px sans-serif`; c.fillStyle = CSS[u.team]; c.fillText(u.name, p.x, y - 8 * sc);
-      const ic = []; if (u.stunT > 0) ic.push(u.airDur > 0 ? '⬆' : '💫'); if (isRooted(u)) ic.push('⛓'); if (slowSum(u) > 0) ic.push('❄'); if (u.shield > 0) ic.push('🛡'); if (u.drT > 0) ic.push('🔰');  if (u.asbT > 0) ic.push('⏩'); if (u.msb.length) ic.push('👟');
+      if (u.bind > 0 || u.poison > 0 || u.freezeT > 0) {   // 하린: 양말 결박 n/5 · 양말냄새 중독 · 처형 창 남은 시간
+        const t = (u.bind > 0 ? '🧦' + u.bind + '/' + BIND_MAX + ' ' : '') + (u.poison > 0 ? '☠' + u.poison : '') + (u.freezeT > 0 ? ' ⏳' + u.freezeT.toFixed(1) + 's' : '');
+        c.font = `bold ${10 * sc}px sans-serif`; c.strokeStyle = '#000'; c.lineWidth = 3; c.strokeText(t, p.x, y - 21 * sc); c.fillStyle = u.freezeT > 0 ? '#fff0a0' : '#ffd0f0'; c.fillText(t, p.x, y - 21 * sc);
+      }
+      const ic = []; if (u.stunT > 0) ic.push(u.airDur > 0 ? '⬆' : '💫'); if (isRooted(u)) ic.push('⛓'); if (isCharmed(u)) ic.push('💘'); else if (isSilenced(u)) ic.push('🤐'); if (u.bind > 0) ic.push('🧦' + u.bind); if (u.poison > 0) ic.push('☠' + u.poison); if (u.freezeT > 0) ic.push('⏳'); if (slowSum(u) > 0) ic.push('❄'); if (u.shield > 0) ic.push('🛡'); if (u.drT > 0) ic.push('🔰');  if (u.asbT > 0) ic.push('⏩'); if (u.msb.length) ic.push('👟');
       c.font = `${12 * sc}px sans-serif`; if (ic.length && u !== G.player) c.fillText(ic.join(''), p.x, y + hh + 15 * sc);
       if (u === G.player && u.def.passive.text) { const t = u.def.passive.text(u); if (t) { c.font = `bold ${10 * sc}px sans-serif`; c.fillStyle = '#ffe27a'; c.strokeStyle = '#000'; c.lineWidth = 3; c.strokeText(t, p.x, y + hh + 28 * sc); c.fillText(t, p.x, y + hh + 28 * sc); } }
     }
     if (u.type === 'hero' || u.structure) { /* 마나/구분선 생략 */ }
   }
-  for (const hh of G.heroes) if (hh.drain && !hh.dead) { const a = proj(hh.x, 1.4, hh.z), b2 = proj(hh.drain.tgt.x, 1.4, hh.drain.tgt.z); if (a && b2) { c.strokeStyle = 'rgba(255,90,130,.85)'; c.lineWidth = 4 * sc; c.setLineDash([8 * sc, 5 * sc]); c.lineDashOffset = -G.t * 40; c.beginPath(); c.moveTo(a.x, a.y); c.lineTo(b2.x, b2.y); c.stroke(); c.setLineDash([]); } }
+  for (const hh of G.heroes) if (hh.sock && !hh.dead) { const a = proj(hh.x, 1.4, hh.z), b2 = proj(hh.sock.tgt.x, 1.4, hh.sock.tgt.z); if (a && b2) { c.strokeStyle = 'rgba(168,216,74,.85)'; c.lineWidth = 4 * sc; c.setLineDash([8 * sc, 5 * sc]); c.lineDashOffset = -G.t * 40; c.beginPath(); c.moveTo(a.x, a.y); c.lineTo(b2.x, b2.y); c.stroke(); c.setLineDash([]); } }
   drawLockRing(c, sc); drawCastBar(c, sc);
   // 대미지 숫자
   c.textAlign = 'center'; c.textBaseline = 'middle';
@@ -2777,7 +2780,7 @@ async function boot() {
   await Promise.all([loadModel('soldier', soldierBin), loadModel('xbot', xbotBin)]);
   const touch = matchMedia('(pointer:coarse)').matches; Q.level = touch ? 1 : 2; applyQuality();
   requestAnimationFrame(frame);
-  window.__aos = { update, endGame, HERO_DEFS, G, newGame, stepSim, castSkill, startRecall, DIFF, skS, scene, camera, renderer, THREE, MODELS, makeRig, syncVisual, updateCamera, buildHeroRig, learnSkill, ITEMS, ITEM, itemUpgrades, itemDesc, itemFull, buyQuote, buyItem, sellItem, sellValue, startItemsFor, recalc, botBuy, botPlan };
+  window.__aos = { damage, canCast, msMul, slowSum, addBind, bindOut, bindSlow, isCharmed, isSilenced, update, endGame, HERO_DEFS, G, newGame, stepSim, castSkill, startRecall, DIFF, skS, scene, camera, renderer, THREE, MODELS, makeRig, syncVisual, updateCamera, buildHeroRig, learnSkill, ITEMS, ITEM, itemUpgrades, itemDesc, itemFull, buyQuote, buyItem, sellItem, sellValue, startItemsFor, recalc, botBuy, botPlan };
   const qs = new URLSearchParams(location.search);
   if (qs.has('auto')) { G.diff = +(qs.get('d') ?? 1); await newGame({ blue: [{ def: qs.get('a') || 'vanguard' }], red: [{ def: qs.get('b') || 'beta' }], diff: G.diff, auto: true }); return; }
   // 메뉴
