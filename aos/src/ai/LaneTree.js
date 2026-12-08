@@ -5,6 +5,7 @@ import { clamp, dist } from '../util/math.js';
 import { Act, Cond, FAIL, OK, Par, RUN, Run, Sel, Seq } from './bt.js';
 import { safestPoint, threatAt, towerThreat } from './ThreatMap.js';
 import { HALF_W, baseX } from '../util/constants.js';
+import { openStructs, outerStruct } from '../world/Lane.js';
 
 /* ======================================================================
    라인 관리 행동 트리 (Lane Management BT)  -  LaneMove / TowerSafety / LaneAttack
@@ -18,7 +19,8 @@ import { HALF_W, baseX } from '../util/constants.js';
               > Crash(귀환 전 웨이브를 적 타워에 박기) > Ride(웨이브와 동행 전진) > Push(기존 푸시 창) > Par(Freeze, Farm) )  →  Par(Backoff, Hold, FreezeClamp)
      생존 연동(survPrep): Convert/Intercept 중이거나 적 웨이브가 타워에 붙었으면 상점 귀환 금지, 웨이브가 박혔거나(crashed) 안전할 때만 귀환
    ====================================================================== */
-export const laneEnemyStruct = (team) => G.units.find((q) => q.structure && q.team !== team && !q.dead && !q.protected);   // 지금 부술 수 있는 가장 가까운 적 구조물
+export const laneEnemyStruct = (team) => { const o = openStructs(1 - team); return o.find((q) => q.type !== 'inhib') || o[0]; };   // 지금 부술 수 있는 구조물 (부활한 억제기보다 넥서스/쌍둥이 우선)
+const isLastLine = (q) => q.type === 'nexus' || q.twin;   // 마지막 방어선: 쌍둥이 포탑/넥서스   // 지금 부술 수 있는 가장 가까운 적 구조물
 /* 적 영웅(들)이 전선에 돌아오기까지 남은 시간(초). 살아있는 적이 있으면 0. 부활 + 기지에서 라인까지 이동 시간 포함 */
 export function enemyHeroDownT(team) {
   let t = 1e9;
@@ -28,7 +30,7 @@ export function enemyHeroDownT(team) {
 /* 마무리 판단: 적 타워가 모두 무너졌고 넥서스를 부수는 데 걸리는 시간(이동+공격)이 내가 버틸 시간보다 짧으면 후퇴하지 않고 끝낸다 */
 export function laneFinish(s) {
   const h = s.h, n = G.nexus[1 - h.team];
-  if (n.dead || n.protected || !G.towers[1 - h.team].every((t) => t.dead)) return false;
+  if (n.dead || n.protected) return false;
   const dps = heroDps(h, n) + allyMinionsNear(h.team, n, n.range + 2) * 12 + 1;
   const ttk = Math.max(0, dist(h, n) - n.r - h.range) / (h.baseMs || 6) + n.hp / dps;
   const foeDps = s.has ? heroDps(s.foe, h) * 1.4 : 0, surv = s.hpAbs / (foeDps + s.dangerHere / 3 + 1);
@@ -37,8 +39,8 @@ export function laneFinish(s) {
 /* 거의 부서진 적 타워: 몇 초 안에 부술 수 있고 그 시간 동안 버틸 수 있으면 미니언 없이도 달려들어 끝낸다 (타워가 웨이브를 계속 갉아먹는 교착 방지) */
 export function laneQuickKill(s) {
   const h = s.h, down = enemyHeroDownT(h.team), tmax = down > 0 ? clamp(down * 0.85, 7, 30) : 7;   // 적 영웅이 죽어 있으면 그 시간만큼 매달려 타워를 끝낸다 (전환 계획)
-  for (const q of G.towers[1 - h.team]) {
-    if (q.dead || q.protected || (q.hp > q.maxhp * 0.4 && down <= 0)) continue;
+  for (const q of G.chain[1 - h.team]) {
+    if (q.type === 'nexus' || q.dead || q.protected || (q.hp > q.maxhp * 0.4 && down <= 0)) continue;
     const dps = heroDps(h, q) + allyMinionsNear(h.team, q, q.range + 1) * 8 + 1;
     const ttk = Math.max(0, dist(h, q) - q.r - h.range) / (h.baseMs || 6) + q.hp / dps;
     const incoming = 100 + (s.has && dist(s.foe, q) < q.range + 8 ? heroDps(s.foe, h) * 1.4 : 0);
@@ -58,9 +60,9 @@ export function laneQuickKill(s) {
            foeRx        : 적 영웅 rx (없으면 null)   crashed: 아군 웨이브가 적 타워에 박혔다(≥3)  dEnemyTower: clash 에서 적 타워까지 거리 } */
 export function laneWaveEval(s) {
   const h = s.h, dir = s.dir, t = h.team;
-  const oTw = G.towers[t].find((q) => !q.dead) || G.nexus[t], eTw = G.towers[1 - t].find((q) => !q.dead) || G.nexus[1 - t];
+  const oTw = outerStruct(t), eTw = outerStruct(1 - t);
   const W = { aN: 0, eN: 0, aHp: 0, eHp: 0, aFront: null, eFront: null, eNear: 0, aNear: 0, eNear14: 0, aNear14: 0, aAtE: 0, eAtE: 0, oTw, eTw, oRx: oTw.x * dir, eRx: eTw.x * dir, foeRx: s.has ? s.foe.x * dir : null, eAssault: 0, aAssault: 0, eDps: 0 };
-  W.zone = W.oRx + (oTw.type === 'nexus' ? 40 : 26);   // 우리 방어선 앞쪽 '공세 구역' (rx < zone 인 미니언이 곧 우리 구조물을 때린다)
+  W.zone = W.oRx + (isLastLine(oTw) ? 40 : 26);   // 우리 방어선 앞쪽 '공세 구역' (rx < zone 인 미니언이 곧 우리 구조물을 때린다)
   for (const u of G.units) {
     if (u.dead || u.type !== 'minion') continue;
     const rx = u.x * dir, v = (u.siege ? 2.5 : 1) * u.hp / u.maxhp;
@@ -68,10 +70,10 @@ export function laneWaveEval(s) {
     else { W.eN++; W.eHp += v; if (W.eFront === null || rx < W.eFront) W.eFront = rx; if (rx < W.zone) { W.eAssault += v; W.eDps += u.dmg * u.as * (u.siege ? 2.4 : 1) * 100 / (100 + oTw.armor); } if (rx < W.oRx + 9) W.eNear++; if (rx < W.oRx + 14) W.eNear14++; if (Math.hypot(u.x - oTw.x, u.z - oTw.z) < oTw.range + 1) W.eAtE++; }
   }
   W.adv = W.aHp - W.eHp;
-  const chain = [...G.towers[t], G.nexus[t]].reduce((a, q) => a + (q.dead ? 0 : q.hp), 0);
+  const chain = G.chain[t].reduce((a, q) => a + (q.dead ? 0 : q.hp), 0);
   W.eta = W.eFront === null ? 99 : Math.max(0, W.eFront - W.oRx) / 3.1;                       // 적 선두가 우리 방어선에 닿기까지(초)
   W.tLose = W.eFront === null ? 999 : W.eta + chain / Math.max(5, W.eDps * 0.7);              // 적 공세가 우리 구조물을 모두 부수는 데 걸리는 대략 시간
-  W.assault = oTw.type === 'nexus' && W.eAssault - W.aAssault >= 3;                     // 적 웨이브가 압도적으로 밀려온다 (선제 방어 필요)
+  W.assault = isLastLine(oTw) && W.eAssault - W.aAssault >= 3;                     // 적 웨이브가 압도적으로 밀려온다 (선제 방어 필요)
   W.heroTravel = Math.max(0, h.x * dir - W.oRx) / (h.baseMs || 6);                           // 영웅이 방어선까지 돌아가는 시간
   W.clash = W.aFront !== null && W.eFront !== null ? (W.aFront + W.eFront) / 2 : (W.aFront !== null ? W.aFront : W.eFront !== null ? W.eFront : 0);
   W.dEnemyTower = W.eRx - W.clash; W.crashed = W.aAtE >= 3;
@@ -90,11 +92,11 @@ export const Strat = (name, enter, keep, minT, cool, act) => (s) => {
 };
 /* ---- LaneMove 하위 트리 ---- */
 // (a) 푸시: 적 영웅이 죽었거나(리스폰 대기) 귀환 중/멀리 있을 때, 아군 웨이브와 함께 적 구조물까지 전진한다
-export const laneNexusOpen = (team) => G.towers[1 - team].every((t) => t.dead) && !G.nexus[1 - team].dead;   // 적 타워가 모두 파괴 → 넥서스 직행 가능 (넥서스는 공격하지 않는다)
+export const laneNexusOpen = (team) => !G.nexus[1 - team].dead && !G.nexus[1 - team].protected;   // 적 타워가 모두 파괴 → 넥서스 직행 가능 (넥서스는 공격하지 않는다)
 export const laneIsPushWindow = (s) => s.pushing || s.pushT > 0 || (s.has && s.foe.recall && s.hpP > 0.5) || (s.nexusOpen && s.hpP > 0.4) || s.finish || s.quick || (s.siege && s.hpP > 0.55);
 /* 공성(siege) 판단: 적 타워가 모두 무너졌거나, 킬/레벨 우위이거나, 적 영웅이 오래 죽어 있으면 기지 공략에 전념한다. 아군 구조물이 위태로우면(방어 우선) 하지 않는다 */
 export function laneSiegeEval(s) {
-  const h = s.h, foe = s.foe, ownLow = G.towers[h.team].filter((t) => t.dead).length >= 2 || G.nexus[h.team].hp < G.nexus[h.team].maxhp * 0.7;
+  const h = s.h, foe = s.foe, ownLow = G.towers[h.team].filter((t) => t.dead).length >= 3 || G.nexus[h.team].hp < G.nexus[h.team].maxhp * 0.7;
   const lead = foe ? (h.kills - h.deaths) - (foe.kills - foe.deaths) + (h.level - foe.level) * 0.7 : 0;
   return s.nexusOpen || (!ownLow && (lead >= 2 || s.pushT > 6));
 }
@@ -118,7 +120,7 @@ export const lanePush = Seq(Cond((s) => laneIsPushWindow(s) && s.hpP > 0.4), lan
 // (a2) 방어: 아군 구조물(특히 넥서스)을 적 미니언이 공략 중이면 뒤로 빠지지 않고 가까운 적 미니언부터 정리한다
 export function laneSieged(team) {
   let best = null, bn = 0;
-  for (const q of [...G.towers[team], G.nexus[team]]) {
+  for (const q of G.chain[team]) {
     if (q.dead) continue;
     let n = 0; for (const u of G.units) if (!u.dead && u.type === 'minion' && u.team !== team && Math.hypot(u.x - q.x, u.z - q.z) < q.range + 2) n++;
     if (n > bn) { bn = n; best = q; }

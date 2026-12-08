@@ -3,6 +3,7 @@ import { SL_MAX, isSilenced } from './harinKit.js';
 import { isRooted } from '../units/StatusEffects.js';
 import { nearestFoe } from '../world/Queries.js';
 import { clamp } from '../util/math.js';
+import { clampMap } from '../world/Lane.js';
 import { BLUE, FOUNTAIN_R, HALF_W, LANE_HALF, baseX } from '../util/constants.js';
 import { faceTo } from '../combat/Combat.js';
 import { G } from '../core/state.js';
@@ -26,7 +27,7 @@ export function aimPoint(h, S, dx, dz, power) {
     if (t) { tx = t.x + (t.vx || 0) * 0.5; tz = t.z + (t.vz || 0) * 0.5; } else { tx = h.x + Math.sin(h.face) * rng * 0.7; tz = h.z + Math.cos(h.face) * rng * 0.7; }
   } else { const l = Math.hypot(dx, dz) || 1, dd = rng * clamp(power == null ? 0.7 : power, 0.15, 1); tx = h.x + dx / l * dd; tz = h.z + dz / l * dd; }
   const dd = Math.hypot(tx - h.x, tz - h.z); if (dd > rng) { tx = h.x + (tx - h.x) / dd * rng; tz = h.z + (tz - h.z) / dd * rng; }
-  return [clamp(tx, -LANE_HALF, LANE_HALF), clamp(tz, -HALF_W - 1, HALF_W + 1)];
+  const p = clampMap({ x: tx, z: tz }, 1); return [p.x, p.z];
 }
 export function castSkill(h, i, dx, dz, power, fire) {
   const S = skS(h, i);

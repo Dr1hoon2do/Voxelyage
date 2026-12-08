@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { $ } from '../util/dom.js';
-import { CSS, LANE_HALF } from '../util/constants.js';
+import { BLUE, CSS, FOUNTAIN_R, HALF_W, MAP_R, RED, baseX, worldToView } from '../util/constants.js';
+import { LANE_PATH } from '../world/Lane.js';
 import { G } from '../core/state.js';
 import { UI, camera } from './Renderer.js';
 import { skS, validLock } from '../units/Hero.js';
@@ -10,18 +11,30 @@ import { isRooted, slowSum } from '../units/StatusEffects.js';
 import { FX } from './Fx.js';
 
 export const mini = $('mini'), mctx = mini.getContext('2d');
+/* 미니맵: 화면과 같은 45° 회전(블루 기지 좌하 → 레드 기지 우상). 정사각형 캔버스에 마름모 플레이 영역이 꽉 찬다 */
 export function drawMini() {
   const W = mini.width, H = mini.height; mctx.clearRect(0, 0, W, H);
-  const X = (x) => (x + LANE_HALF) / (LANE_HALF * 2) * (W - 28) + 14, ZS = 5, Z = (z) => H / 2 + z * ZS;
-  mctx.fillStyle = 'rgba(255,255,255,.16)'; mctx.fillRect(14, H / 2 - 8.2 * ZS, W - 28, 16.4 * ZS);
-  mctx.strokeStyle = 'rgba(255,255,255,.12)'; mctx.strokeRect(1, 1, W - 2, H - 2);
-  for (const u of G.units) {
-    if (u.dead) continue;
-    mctx.fillStyle = CSS[u.team];
-    if (u.structure) { const s = u.type === 'nexus' ? 22 : 14; mctx.fillRect(X(u.x) - s / 2, Z(u.z) - s / 2, s, s); mctx.strokeStyle = u.protected ? 'rgba(255,255,255,.6)' : 'rgba(0,0,0,0)'; mctx.strokeRect(X(u.x) - s / 2, Z(u.z) - s / 2, s, s); }
-    else if (u.type === 'minion') { mctx.beginPath(); mctx.arc(X(u.x), Z(u.z), 3, 0, 7); mctx.fill(); }
+  const k = (W / 2 - 5) / (MAP_R * Math.SQRT1_2), M = (x, z) => { const [vx, vy] = worldToView(x, z); return [W / 2 + vx * k, H / 2 + vy * k]; };
+  mctx.fillStyle = 'rgba(40,78,38,.92)'; mctx.fillRect(0, 0, W, H);
+  mctx.strokeStyle = 'rgba(255,255,255,.25)'; mctx.lineWidth = 2; mctx.strokeRect(1, 1, W - 2, H - 2);
+  // 라인 (폴리라인)
+  mctx.lineCap = 'round'; mctx.lineJoin = 'round'; mctx.strokeStyle = 'rgba(214,200,150,.75)'; mctx.lineWidth = HALF_W * 2 * k * 0.8; mctx.beginPath();
+  LANE_PATH.forEach((p, i) => { const [px, py] = M(p.x, p.z); if (i) mctx.lineTo(px, py); else mctx.moveTo(px, py); }); mctx.stroke();
+  for (const t of [BLUE, RED]) { const [px, py] = M(baseX(t) + (t === BLUE ? 2 : -2), 0); mctx.fillStyle = t === BLUE ? 'rgba(53,167,255,.35)' : 'rgba(255,75,75,.35)'; mctx.beginPath(); mctx.arc(px, py, FOUNTAIN_R * k, 0, 7); mctx.fill(); }
+  for (const c of G.camps || []) {   // 정글 캠프: 살아 있음 = 색 채움, 처치됨 = 속 빈 회색 (곧 부활하면 점선 링)
+    const [px, py] = M(c.x, c.z), r = c.kind === 'boss' ? 8 : c.buff ? 6 : 5;
+    if (c.alive) { mctx.fillStyle = c.ic; mctx.beginPath(); mctx.arc(px, py, r, 0, 7); mctx.fill(); mctx.lineWidth = 1.5; mctx.strokeStyle = 'rgba(0,0,0,.6)'; mctx.stroke(); }
+    else { mctx.lineWidth = 2; mctx.strokeStyle = G.t > c.respawnAt - 10 ? 'rgba(255,226,122,.9)' : 'rgba(200,200,200,.45)'; mctx.beginPath(); mctx.arc(px, py, r, 0, 7); mctx.stroke(); }
   }
-  for (const h of G.heroes) { if (h.dead) continue; mctx.fillStyle = CSS[h.team]; mctx.beginPath(); mctx.arc(X(h.x), Z(h.z), h === G.player ? 9 : 7, 0, 7); mctx.fill(); mctx.lineWidth = 3; mctx.strokeStyle = h === G.player ? '#fff' : 'rgba(0,0,0,.6)'; mctx.stroke(); }
+  for (const u of G.units) {
+    if (u.structure) {
+      const [px, py] = M(u.x, u.z), s = u.type === 'nexus' ? 13 : u.type === 'inhib' ? 9 : 8; mctx.fillStyle = CSS[u.team]; mctx.strokeStyle = u.protected ? 'rgba(255,255,255,.7)' : 'rgba(0,0,0,.7)'; mctx.lineWidth = 2;
+      if (u.type === 'inhib') { mctx.beginPath(); mctx.moveTo(px, py - s / 2 - 1); mctx.lineTo(px + s / 2 + 1, py); mctx.lineTo(px, py + s / 2 + 1); mctx.lineTo(px - s / 2 - 1, py); mctx.closePath(); if (u.dead) { mctx.strokeStyle = CSS[u.team]; mctx.stroke(); } else { mctx.fill(); mctx.stroke(); } }
+      else if (!u.dead) { mctx.fillRect(px - s / 2, py - s / 2, s, s); mctx.strokeRect(px - s / 2, py - s / 2, s, s); }
+    } else if (u.type === 'minion' && !u.dead) { const [px, py] = M(u.x, u.z); mctx.fillStyle = CSS[u.team]; mctx.beginPath(); mctx.arc(px, py, 2.6, 0, 7); mctx.fill(); }
+  }
+  if (G.player) { const [px, py] = M(G.cam.x, G.cam.z), w = 26 * k, hh = 13 * k; mctx.strokeStyle = 'rgba(255,255,255,.5)'; mctx.lineWidth = 1; mctx.strokeRect(px - w / 2, py - hh / 2, w, hh); }
+  for (const h of G.heroes) { if (h.dead) continue; const [px, py] = M(h.x, h.z); mctx.fillStyle = CSS[h.team]; mctx.beginPath(); mctx.arc(px, py, h === G.player ? 8 : 6.5, 0, 7); mctx.fill(); mctx.lineWidth = 3; mctx.strokeStyle = h === G.player ? '#fff' : 'rgba(0,0,0,.6)'; mctx.stroke(); }
 }
 export const _p = new THREE.Vector3();
 export function proj(x, y, z) { _p.set(x, y, z).project(camera); return _p.z > 1 ? null : { x: UI.vx + (_p.x * 0.5 + 0.5) * UI.vw, y: UI.vy + (-_p.y * 0.5 + 0.5) * UI.vh }; }
@@ -52,9 +65,10 @@ export function drawUI() {
   const sc = clamp(UI.h / 420, 0.8, 1.6);
   for (const u of G.units) {
     if (u.dead || (u.type === 'hero' && false)) continue;
-    if (Math.abs(u.x - G.cam.x) > 36) continue;
+    if (Math.hypot(u.x - G.cam.x, u.z - G.cam.z) > 38) continue;
+    if (u.type === 'monster' && u.hp >= u.maxhp - 1 && !u.boss) continue;   // 정글 몬스터는 맞은 뒤에만 체력바 (보스는 항상)
     const p = proj(u.x, u.h + 0.35 + (u.airY || 0), u.z); if (!p) continue;
-    const w = (u.type === 'hero' ? 74 : u.structure ? 82 : 38) * sc, hh = (u.type === 'hero' ? 9 : u.structure ? 10 : 5) * sc;
+    const w = (u.type === 'hero' ? 74 : u.structure ? 82 : u.boss ? 80 : u.type === 'monster' ? 44 : 38) * sc, hh = (u.type === 'hero' ? 9 : u.structure ? 10 : 5) * sc;
     const x = p.x - w / 2, y = p.y - hh;
     c.fillStyle = 'rgba(0,0,0,.65)'; c.fillRect(x - 1, y - 1, w + 2, hh + 2);
     c.fillStyle = u.protected ? '#888' : (u === G.player ? '#4de07a' : CSS[u.team]); c.fillRect(x, y, w * clamp(u.hp / u.maxhp, 0, 1), hh);
@@ -67,7 +81,7 @@ export function drawUI() {
         const t = '🟢' + u.sl + '/' + SL_MAX + (u.sl >= SL_MAX ? ' 이동기 봉인' : '');
         c.font = `bold ${10 * sc}px sans-serif`; c.strokeStyle = '#000'; c.lineWidth = 3; c.strokeText(t, p.x, y - 21 * sc); c.fillStyle = u.sl >= SL_MAX ? '#6fe8b0' : '#c8f8e0'; c.fillText(t, p.x, y - 21 * sc);
       }
-      const ic = []; if (u.stunT > 0) ic.push(u.airDur > 0 ? '⬆' : '💫'); if (isRooted(u)) ic.push('⛓'); if (isSilenced(u)) ic.push('🤐'); if (u.sl > 0) ic.push('🟢' + u.sl); if (slowSum(u) > 0) ic.push('❄'); if (u.shield > 0) ic.push('🛡'); if (u.drT > 0) ic.push('🔰');  if (u.asbT > 0) ic.push('⏩'); if (u.msb.length) ic.push('👟');
+      const ic = []; if (u.bfMana > G.t) ic.push('💧'); if (u.bfPow > G.t) ic.push('🔥'); if (u.stunT > 0) ic.push(u.airDur > 0 ? '⬆' : '💫'); if (isRooted(u)) ic.push('⛓'); if (isSilenced(u)) ic.push('🤐'); if (u.sl > 0) ic.push('🟢' + u.sl); if (slowSum(u) > 0) ic.push('❄'); if (u.shield > 0) ic.push('🛡'); if (u.drT > 0) ic.push('🔰');  if (u.asbT > 0) ic.push('⏩'); if (u.msb.length) ic.push('👟');
       c.font = `${12 * sc}px sans-serif`; if (ic.length && u !== G.player) c.fillText(ic.join(''), p.x, y + hh + 15 * sc);
       if (u === G.player && u.def.passive.text) { const t = u.def.passive.text(u); if (t) { c.font = `bold ${10 * sc}px sans-serif`; c.fillStyle = '#ffe27a'; c.strokeStyle = '#000'; c.lineWidth = 3; c.strokeText(t, p.x, y + hh + 28 * sc); c.fillText(t, p.x, y + hh + 28 * sc); } }
     }

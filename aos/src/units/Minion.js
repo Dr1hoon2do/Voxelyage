@@ -3,6 +3,7 @@ import { G } from '../core/state.js';
 import { makeRig } from '../render/RigFactory.js';
 import { BLUE, COL, HALF_W, baseX, teamDir } from '../util/constants.js';
 import { mkUnit } from './Unit.js';
+import { laneAt, projectToLane } from '../world/Lane.js';
 import { clamp, dist, rnd } from '../util/math.js';
 import { scene } from '../render/Renderer.js';
 import { targetable } from '../world/Queries.js';
@@ -12,13 +13,13 @@ import { doAttack } from '../combat/Attack.js';
 
 /* ------------------------------ 미니언 ------------------------------ */
 export function makeMinion(team, kind) {
-  const wv = G.waveN, siege = kind === 'siege', ranged = kind === 'ranged' || siege;
-  const rig = makeRig(team === BLUE ? 'soldier' : 'xbot', siege ? 1.9 : ranged ? 1.35 : 1.45, team, 0.55);
+  const wv = G.waveN, siege = kind === 'siege', sup = kind === 'super', ranged = kind === 'ranged' || siege;
+  const rig = makeRig(team === BLUE ? 'soldier' : 'xbot', siege ? 1.9 : sup ? 2.1 : ranged ? 1.35 : 1.45, team, sup ? 0.8 : 0.55);
   const m = mkUnit({
-    type: 'minion', kind, team, ranged, rig, obj: rig.grp, r: siege ? 0.85 : 0.6, h: siege ? 2.4 : 1.8,
+    type: 'minion', kind, team, ranged, rig, obj: rig.grp, r: siege ? 0.85 : sup ? 0.9 : 0.6, h: siege ? 2.4 : sup ? 2.7 : 1.8,
     x: baseX(team) + teamDir(team) * 6.5 + rnd(-0.5, 0.5), z: rnd(-2.2, 2.2),
-    hp: siege ? 800 + 30 * wv : (ranged ? 290 : 440) * (1 + 0.03 * wv), dmg: siege ? 40 + wv : (ranged ? 22 : 13) + 0.6 * wv, as: siege ? 0.55 : ranged ? 0.7 : 0.8, range: siege ? 6.6 : ranged ? 5.5 : 1.8,
-    siege, armor: 0, ms: siege ? 2.9 : 3.1, gold: siege ? 55 : ranged ? 15 : 21, xp: siege ? 70 : ranged ? 26 : 38, thinkT: Math.random() * 0.2, tgt: null, lane: rnd(-2, 2),
+    hp: siege ? 800 + 30 * wv : sup ? 1300 + 35 * wv : (ranged ? 290 : 440) * (1 + 0.03 * wv), dmg: siege ? 40 + wv : sup ? 55 + wv : (ranged ? 22 : 13) + 0.6 * wv, as: siege ? 0.55 : ranged ? 0.7 : sup ? 0.9 : 0.8, range: siege ? 6.6 : ranged ? 5.5 : sup ? 2.3 : 1.8,
+    siege, sup, armor: sup ? 25 : 0, mr: sup ? 25 : 0, ms: siege ? 2.9 : sup ? 3.3 : 3.1, gold: siege ? 55 : sup ? 45 : ranged ? 15 : 21, xp: siege ? 70 : sup ? 60 : ranged ? 26 : 38, thinkT: Math.random() * 0.2, tgt: null, lane: rnd(-2, 2),
   });
   m.maxhp = m.hp; if (ranged) { // 원거리: 작은 보주
     const orb = new THREE.Mesh(new THREE.SphereGeometry(siege ? 0.3 : 0.16, 8, 6), new THREE.MeshBasicMaterial({ color: COL[team] }));
@@ -55,8 +56,9 @@ export function updateMinion(m, dt) {
     if (d > reach) { sp = m.ms * msm; m.vx = dx / d * sp; m.vz = dz / d * sp; m.x += m.vx * dt; m.z += m.vz * dt; faceTo(m, dx, dz); }
     else { faceTo(m, dx, dz); m.vx = m.vz = 0; if (m.atkCd <= 0) doAttack(m, t); }
   } else {
-    // 라인을 따라 전진, z 는 라인 오프셋으로 서서히 수렴
-    m.vx = dir * m.ms * msm; m.vz = clamp((m.lane - m.z) * 0.8, -1, 1) * msm; m.x += m.vx * dt; m.z += m.vz * dt; sp = m.ms * msm; faceTo(m, m.vx, m.vz);
+    // 라인 경로(폴리라인)를 따라 전진, 법선 방향 오프셋은 m.lane 으로 서서히 수렴
+    const pr = projectToLane(m), L = laneAt(pr.t), lat = clamp((m.lane - pr.off) * 0.8, -1, 1);
+    m.vx = (L.dx * dir * m.ms + L.nx * lat) * msm; m.vz = (L.dz * dir * m.ms + L.nz * lat) * msm; m.x += m.vx * dt; m.z += m.vz * dt; sp = m.ms * msm; faceTo(m, m.vx, m.vz);
   }
   m.z = clamp(m.z, -HALF_W + 0.5, HALF_W - 0.5); m.spd += (sp - m.spd) * Math.min(1, dt * 10);
 }

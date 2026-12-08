@@ -145,6 +145,7 @@ export function updateHero(h, dt) {
   const inF = inFountain(h, h.team);
   if (inF) { h.hp = Math.min(h.maxhp, h.hp + h.maxhp * 0.16 * dt); h.mp = Math.min(h.maxmp, h.mp + h.maxmp * 0.16 * dt); }
   else { h.hp = Math.min(h.maxhp, h.hp + h.hpRegen * dt); h.mp = Math.min(h.maxmp, h.mp + h.mpRegen * dt); }
+  if (h.bfMana > G.t) h.mp = Math.min(h.maxmp, h.mp + (h.mpRegen * 1.5 + 2) * dt);   // 정글 마나 버프
   if (inFountain(h, 1 - h.team, 3.6)) damage(null, h, h.maxhp * 0.5 * dt, { pure: true });
   giveGold(h, 1.6 * dt);
   const I = h.in;

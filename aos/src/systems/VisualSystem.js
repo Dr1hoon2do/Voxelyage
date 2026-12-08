@@ -3,6 +3,7 @@ import { angDiff, clamp } from '../util/math.js';
 import { MODELS } from '../render/assets.js';
 import { BLUE } from '../util/constants.js';
 import { setRigAnim } from '../render/RigFactory.js';
+import { animMonster } from '../units/Monster.js';
 import { poseOverlay } from '../render/Poses.js';
 
 /* ------------------------------ 시각 동기화 ------------------------------ */
@@ -25,7 +26,8 @@ export function syncVisual(dt) {
         if (Math.abs(u.x - G.cam.x) < 46) { setRigAnim(u, u.spd, dt); poseOverlay(u); }
       }
       if (rg.vrm) rg.vrm.update(dt);
-    } else { u.obj.position.set(u.x, 0, u.z); }
+    } else if (u.type === 'monster') animMonster(u, dt);
+    else { u.obj.position.set(u.x, 0, u.z); }
   }
 }
 

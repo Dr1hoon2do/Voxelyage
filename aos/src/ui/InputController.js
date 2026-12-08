@@ -6,6 +6,7 @@ import { cancelRecall, castSkill, startRecall } from '../heroes/Skills.js';
 import { togglePause, toggleShop } from './ShopUI.js';
 import { canvas } from '../render/Renderer.js';
 import { screenToGround } from '../systems/CameraSystem.js';
+import { viewToWorld } from '../util/constants.js';
 import { targetable } from '../world/Queries.js';
 
 /* ------------------------------ 입력 ------------------------------ */
@@ -47,7 +48,7 @@ export function setupInput() {
     b.addEventListener('pointermove', (e) => {
       if (e.pointerId !== aim.id || aim.i !== i) return;
       const ox = e.clientX - aim.sx, oz = e.clientY - aim.sy, l = Math.hypot(ox, oz), u = pxu();
-      if (l > 14) { aim.drag = true; aim.dx = ox / l; aim.dz = oz / l; aim.power = Math.min(1, l / (90 * u)); }
+      if (l > 14) { aim.drag = true; [aim.dx, aim.dz] = viewToWorld(ox / l, oz / l); aim.power = Math.min(1, l / (90 * u)); }
       $('skcancel').classList.toggle('hot', overCancel(e));
     });
     const end = (e) => {
@@ -94,6 +95,7 @@ export function playerInput() {
   if (keys['a'] || keys['arrowleft']) mx -= 1; if (keys['d'] || keys['arrowright']) mx += 1;
   if (keys['w'] || keys['arrowup']) mz -= 1; if (keys['s'] || keys['arrowdown']) mz += 1;
   const l = Math.hypot(mx, mz); if (l > 1) { mx /= l; mz /= l; }
+  [mx, mz] = viewToWorld(mx, mz);   // 화면 기준 입력 → 월드(카메라가 45° 돌아 있음)
   h.in.mx = mx; h.in.mz = mz; h.in.atk = atkBtn.id !== null || keys[' '] || mouse.down; h.in.prefer = null;
 }
 

@@ -7,9 +7,11 @@ import { loadCoreModels } from '../render/assets.js';
 import { buildHeroRig } from '../render/RigFactory.js';
 import { OverlayRenderer } from '../render/UICanvas.js';
 import { World } from '../world/World.js';
-import { BLUE, RED, TOWER_X, baseX, teamDir } from '../util/constants.js';
+import { BLUE, RED, STRUCTS, baseX } from '../util/constants.js';
 import { $ } from '../util/dom.js';
 import { makeStructure } from '../units/Structure.js';
+import { makeCamp, CAMP_LAYOUT } from '../units/Monster.js';
+import { ObjectiveSystem } from '../systems/ObjectiveSystem.js';
 import { makeHero } from '../units/Hero.js';
 import { refreshProtection } from '../combat/Combat.js';
 import { BotController } from '../ai/BotController.js';
@@ -46,14 +48,14 @@ export class Game {
     this.menu = new MenuUI(this);
     this.loop = new GameLoop(this);
     // 시뮬레이션 틱 순서 (ARCHITECTURE.md 참고): 웨이브 → 유닛(상태이상·봇·영웅/미니언/구조물·분리) → 투사체 → 월드(정리) → 이펙트
-    this.loop.addSim(new WaveSystem(this), new UnitSystem(this), new ProjectileSystem(this), this.world, new FxSystem(this));
+    this.loop.addSim(new WaveSystem(this), new ObjectiveSystem(this), new UnitSystem(this), new ProjectileSystem(this), this.world, new FxSystem(this));
     // 렌더 프레임 순서: 시각 동기화 → 카메라 → 조준선 → HUD (그 뒤 렌더 + 오버레이)
     this.loop.addFrame(this.visual, this.camera, this.aim, this.hud);
   }
   /* 페이지 시작: 월드/입력/에셋을 준비하고 루프를 돌린다. ?auto 면 봇 대 봇 관전, 아니면 메뉴. */
   async boot() {
     buildWorld(); gfx.resize(); this.input.setup();
-    G.pending = []; G.towers = [[], []]; G.nexus = [];
+    G.pending = []; G.towers = [[], []]; G.nexus = []; G.inhib = []; G.chain = [[], []]; G.camps = [];
     await loadCoreModels();
     const touch = matchMedia('(pointer:coarse)').matches; Q.level = touch ? 1 : 2; gfx.applyQuality();
     this.loop.start();
@@ -70,10 +72,10 @@ export class Game {
     this.clear();
     Object.assign(G, { t: 0, waveN: 0, waveT: 9, over: false, winner: null, shake: 0, cfg, diff: cfg.diff ?? G.diff });
     for (const t of [BLUE, RED]) {
-      const d = teamDir(t);
-      G.towers[t] = [makeStructure(t, 'tower', -d * TOWER_X[0]), makeStructure(t, 'tower', -d * TOWER_X[1])];
-      G.nexus[t] = makeStructure(t, 'nexus', baseX(t));
+      const ch = STRUCTS.map((d) => makeStructure(t, d));   // STRUCTS 순서 = t1,t2,t3,inhib,twinA,twinB,nexus
+      G.chain[t] = ch; G.towers[t] = ch.filter((s) => s.type === 'tower'); G.inhib[t] = ch[3]; G.nexus[t] = ch[6];
     }
+    G.camps = CAMP_LAYOUT.map((d, i) => makeCamp(d, i));
     refreshProtection();
     G.player = null;
     for (const [team, list] of [[BLUE, cfg.blue], [RED, cfg.red]]) {

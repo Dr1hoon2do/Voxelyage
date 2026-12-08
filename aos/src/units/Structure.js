@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { COL } from '../util/constants.js';
+import { BLUE, COL } from '../util/constants.js';
 import { mkUnit } from './Unit.js';
 import { scene } from '../render/Renderer.js';
 import { G } from '../core/state.js';
@@ -28,13 +28,26 @@ export function makeTowerMesh(team, big) {
   }
   g.glowMat = glow; g.scale.setScalar(big ? 0.72 : 0.66); return g;
 }
-export function makeStructure(team, kind, x) {
-  const big = kind === 'nexus';
+export function makeInhibMesh(team) {
+  const g = new THREE.Group();
+  const dark = new THREE.MeshLambertMaterial({ color: 0x4b5160 }), stone = new THREE.MeshLambertMaterial({ color: 0x8a909c }), glow = new THREE.MeshBasicMaterial({ color: COL[team] });
+  const add = (geo, mat, y) => { const m = new THREE.Mesh(geo, mat); m.position.y = y; m.castShadow = m.receiveShadow = true; g.add(m); return m; };
+  add(new THREE.BoxGeometry(3.4, 0.7, 3.4), dark, 0.35);
+  add(new THREE.BoxGeometry(2.2, 0.9, 2.2), stone, 1.15);
+  for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) add(new THREE.BoxGeometry(0.5, 1.6, 0.5), stone, 1.9).position.set(sx * 1.2, 1.9, sz * 1.2);
+  g.crystal = add(new THREE.OctahedronGeometry(1.1), glow, 3.0); g.crystal.scale.y = 1.4;
+  g.glowMat = glow; g.scale.setScalar(0.8); return g;
+}
+/* def = constants.STRUCTS 항목. 팀 t 의 x = ∓rx. 포탑 티어가 높을수록 크고 단단하다 */
+export function makeStructure(team, def) {
+  const big = def.type === 'nexus', inh = def.type === 'inhib', x = (team === BLUE ? -1 : 1) * def.rx;
   const u = mkUnit({
-    type: kind, team, x, z: 0, r: big ? 2.0 : 1.25, hp: big ? 3200 : 2400, armor: big ? 40 : 30, mr: big ? 40 : 30, structure: true, h: big ? 5.4 : 5.2,
-    dmg: 125, as: 0.8, range: 7.8, tstack: 0, tlast: null,
+    type: def.type, team, x, z: def.z, r: big ? 2.0 : inh ? 1.6 : 1.25, hp: def.hp, armor: def.armor, mr: def.armor, structure: true, h: big ? 5.4 : inh ? 4.2 : 5.2,
+    dmg: def.dmg || 0, as: 0.8, range: 7.8, tstack: 0, tlast: null, tier: def.tier, key: def.k, twin: !!def.twin,
   });
-  u.maxhp = u.hp; u.obj = makeTowerMesh(team, big); u.obj.position.set(x, 0, 0); scene.add(u.obj);
+  u.maxhp = u.hp; u.obj = inh ? makeInhibMesh(team) : makeTowerMesh(team, big);
+  if (!big && !inh) u.obj.scale.setScalar(0.6 + 0.04 * def.tier);
+  u.obj.position.set(x, 0, def.z); scene.add(u.obj);
   G.units.push(u); return u;
 }
 

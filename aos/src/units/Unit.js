@@ -1,5 +1,6 @@
 import { clamp, rnd } from '../util/math.js';
-import { HALF_W, LANE_HALF } from '../util/constants.js';
+import { HALF_W } from '../util/constants.js';
+import { clampMap } from '../world/Lane.js';
 import { G } from '../core/state.js';
 
 export let uid = 0;
@@ -10,7 +11,11 @@ export function mkUnit(o) {
   }, o);
 }
 /* ---- 영웅 갱신 ---- */
-export function boundsClamp(u) { u.x = clamp(u.x, -LANE_HALF + 2, LANE_HALF - 2); u.z = clamp(u.z, -HALF_W, HALF_W); }
+/* 영웅/몬스터: 마름모 플레이 영역(정글 포함) 안 어디든 이동. 미니언은 라인 폭 안으로만 */
+export function boundsClamp(u) { clampMap(u); }
+export function clampUnit(u) { if (u.type === 'minion') u.z = clamp(u.z, -HALF_W, HALF_W); else clampMap(u); }
+/* 정글 장애물(바위/나무 둥치): 영웅만 밀려난다 */
+function pushOutObstacles(a) { for (const o of G.obstacles) { const dx = a.x - o.x, dz = a.z - o.z, d = Math.hypot(dx, dz), rr = o.r + a.r * 0.6; if (d < rr) { if (d > 1e-4) { a.x = o.x + dx / d * rr; a.z = o.z + dz / d * rr; } else a.x += rr; } } }
 export function separate(dt) {
   const us = G.units;
   for (let i = 0; i < us.length; i++) {
@@ -24,7 +29,7 @@ export function separate(dt) {
       a.x -= dx / d * k * mb; a.z -= dz / d * k * mb; b.x += dx / d * k * ma; b.z += dz / d * k * ma;
     }
     for (const s of us) { if (!s.structure || s.dead) continue; const dx = a.x - s.x, dz = a.z - s.z, d = Math.hypot(dx, dz), rr = s.r + a.r; if (d < rr && d > 1e-4) { a.x = s.x + dx / d * rr; a.z = s.z + dz / d * rr; } }
-    if (a.type === 'hero') boundsClamp(a); else { a.z = clamp(a.z, -HALF_W, HALF_W); }
+    if (a.type === 'hero') { pushOutObstacles(a); boundsClamp(a); } else clampUnit(a);
   }
 }
 

@@ -59,6 +59,8 @@ export function fxList(u) {
   if (u.drT > 0) a.push(['🔰', 0, u.drT]);
   if (u.asbT > 0) a.push(['⏩', 0, u.asbT]);
   if (u.msb.length) a.push(['👟', 0, 0]);
+  if (u.bfMana > G.t) a.push(['💧', 0, u.bfMana - G.t]);
+  if (u.bfPow > G.t) a.push(['🔥', 0, u.bfPow - G.t]);
   return a;
 }
 export function updateFxBar(h) {

@@ -6,7 +6,7 @@ import { SND } from '../util/audio.js';
 import { targetable } from '../world/Queries.js';
 import { damage } from './Combat.js';
 import { applySlow } from '../units/StatusEffects.js';
-import { HALF_W, LANE_HALF } from '../util/constants.js';
+import { MAP_R } from '../util/constants.js';
 
 /* ---- 투사체 ---- */
 export function addProj(p) {
@@ -42,7 +42,7 @@ export function updateProjs(dt) {
       const t = p.target;
       if (!t || t.dead) done = true;
       else {
-        const ty = t.type === 'tower' || t.type === 'nexus' ? 2.2 : 1.3, dx = t.x - p.x, dz = t.z - p.z, dy = ty - p.y, d = Math.hypot(dx, dz, dy), step = p.speed * dt;
+        const ty = t.structure ? 2.2 : 1.3, dx = t.x - p.x, dz = t.z - p.z, dy = ty - p.y, d = Math.hypot(dx, dz, dy), step = p.speed * dt;
         if (d <= step + t.r * 0.5) {
           let dm = p.dmg;
           if (p.owner && p.owner.type === 'tower') { const o = p.owner; if (o.tlast === t) o.tstack = Math.min(o.tstack + 1, 5); else { o.tlast = t; o.tstack = 0; } dm *= 1 + 0.2 * o.tstack; }
@@ -59,7 +59,7 @@ export function updateProjs(dt) {
           if (u.dead || u.structure || u.team === p.team || p.hit.has(u.id) || (p.heroOnly && u.type !== 'hero') || !targetable(u)) continue;
           if (Math.hypot(u.x - p.x, u.z - p.z) < p.width + u.r * 0.8) { p.hit.add(u.id); if (p.onHit && p.onHit(p, u)) { done = true; break; } }
         }
-        if (p.travelled >= p.range || Math.abs(p.z) > HALF_W + 4 || Math.abs(p.x) > LANE_HALF + 4) done = true;
+        if (p.travelled >= p.range || Math.abs(p.z) + Math.abs(p.x) > MAP_R + 4) done = true;
       }
       if (done && p.onEnd) p.onEnd(p);
     }

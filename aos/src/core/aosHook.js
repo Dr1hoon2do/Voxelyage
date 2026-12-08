@@ -16,6 +16,10 @@ import { buyItem, buyQuote, sellItem, startItemsFor } from '../items/Inventory.j
 import { botBuy, botPlan } from '../ai/BotActions.js';
 import { ST } from './state.js';
 import { renderShop } from '../ui/ShopUI.js';
+import * as Lane from '../world/Lane.js';
+import { MON, CAMP, CAMP_LAYOUT } from '../units/Monster.js';
+import { drawMini } from '../render/UICanvas.js';
+import { STRUCTS, worldToView, viewToWorld } from '../util/constants.js';
 
 /* 테스트/벤치 훅: window.__aos (tools/bt-scenarios.js, tools/bt-bench.js 가 사용). 새 객체들로 조립한다. */
 export function createAosHook(game) {
@@ -24,7 +28,7 @@ export function createAosHook(game) {
     scene, camera, renderer, THREE, MODELS, makeRig, syncVisual, updateCamera, buildHeroRig, learnSkill,
     shopView: (tab, flt) => { ST.shopTab = tab; ST.shopFilter = flt || 'all'; ST.shopSel = null; renderShop(); return document.getElementById('shgrid').querySelectorAll('.gi').length; },
     ITEMS, ITEM, itemUpgrades, itemDesc, itemFull, buyQuote, buyItem, sellItem, sellValue, startItemsFor, recalc, botBuy, botPlan,
-    G: game.state, ST,
+    G: game.state, ST, Lane, MON, CAMP, CAMP_LAYOUT, STRUCTS, worldToView, viewToWorld, drawMini,
     update: game.loop.tick,                       // 시뮬레이션 1틱
     stepSim: game.loop.step,                      // 렌더 없이 N초 진행
     newGame: (cfg) => game.newGame(cfg),

@@ -32,6 +32,7 @@ const MELEE = ['harin', 'beta'];
 function installPageLib() {
   window.__seed = (s) => { let a = s >>> 0; Math.random = () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; };
   const DT = 1 / 30;
+  window.MAPCFG_ = { blue: [{ def: 'vanguard' }], red: [{ def: 'beta' }], diff: 1, auto: true };
   window.T = {
     DT,
     /** New game with the render loop paused so only our ticks advance the sim. */
@@ -1237,6 +1238,126 @@ SCENARIOS.push(
   { name: 'ctrl-attack-chase', fn: ctrlChaseAndAttack },
   { name: 'ctrl-last-hit-minion', fn: ctrlLastHitMinion },
   { name: 'ctrl-tap-lock', fn: ctrlTapLock },
+);
+
+/* ------------------------------ map: diagonal lane / jungle / structure chain ------------------------------ */
+/** structure chain gating: t1 -> t2 -> t3 -> inhibitor -> twins (both) -> nexus; inhibitor respawn does not re-lock the rest */
+async function mapTowerGating(page) {
+  const r = await page.evaluate(async () => {
+    const G = await T.start(MAPCFG_, 1), A = __aos, out = {}, foe = G.heroes[0], ch = G.chain[1];
+    const prot = () => ch.map((s) => (s.protected ? 1 : 0)).join('');
+    out.init = prot();                                                   // t1 open, everything else protected
+    const hpBefore = ch[1].hp; A.damage(foe, ch[1], 1e6); out.protectedTakesNoDamage = ch[1].hp === hpBefore && !ch[1].dead;
+    const kill = (s) => { A.damage(foe, s, 1e7); };
+    kill(ch[0]); out.afterT1 = prot(); kill(ch[1]); out.afterT2 = prot(); kill(ch[2]); out.afterT3 = prot();
+    kill(ch[3]); out.afterInhib = prot(); out.inhibDead = ch[3].dead;
+    kill(ch[4]); out.afterTwinA = prot(); kill(ch[5]); out.afterTwinB = prot();
+    out.tiers = ch.map((s) => s.maxhp + '/' + s.dmg).join(' ');
+    G.t = ch[3].respawnAt + 0.1; __aos.update(1 / 30); out.inhibBack = !ch[3].dead; out.afterRespawn = prot();   // inhibitor respawn must not re-protect twins/nexus
+    return out;
+  });
+  const pass = r.init === '0111111' && r.protectedTakesNoDamage && r.afterT1 === '0011111' && r.afterT2 === '0001111' && r.afterT3 === '0000111' && r.inhibDead
+    && r.afterInhib === '0000001' && r.afterTwinA === '0000001' && r.afterTwinB === '0000000' && r.inhibBack && r.afterRespawn === '0000000';
+  return { pass, info: [JSON.stringify(r)], summary: 'chain t1>t2>t3>inhib>twins>nexus gating (hp/dmg ' + r.tiers + '), inhib respawn keeps chain open' };
+}
+/** destroying the enemy inhibitor adds a super minion to our waves until it respawns (INHIB_RESPAWN) */
+async function mapInhibSuper(page) {
+  const r = await page.evaluate(async () => {
+    const G = await T.start(MAPCFG_, 2), A = __aos, ih = G.inhib[1], supers = new Set(), seenAt = [];
+    for (const h of G.heroes) { h.dead = true; h.respawn = 1e9; }
+    for (const s of G.chain[1]) if (s.type !== 'inhib') s.hp = s.maxhp = 1e9;   // keep the base standing while unopposed minions march in
+    const watch = () => { for (const u of G.units) if (u.type === 'minion' && u.kind === 'super' && !supers.has(u.id)) { supers.add(u.id); seenAt.push({ t: +G.t.toFixed(0), team: u.team }); } };
+    T.run(60, watch); const before = supers.size;
+    ih.protected = false; A.damage(G.heroes[0], ih, 1e7); const tDead = G.t, respawnAt = ih.respawnAt;
+    T.run(120, watch); const during = supers.size, blueOnly = seenAt.every((x) => x.team === 0);
+    const sm = G.units.find((u) => u.kind === 'super');
+    T.run(respawnAt - G.t + 10); const back = !ih.dead;
+    watch(); const n0 = supers.size; T.run(70, watch);
+    return { before, during, blueOnly, respawnIn: +(respawnAt - tDead).toFixed(0), back, afterRespawn: supers.size - n0, superHp: sm ? Math.round(sm.maxhp) : null };
+  });
+  return { pass: r.before === 0 && r.during >= 3 && r.blueOnly && r.respawnIn === 240 && r.back && r.afterRespawn === 0, info: [JSON.stringify(r)], summary: `super minions only while enemy inhibitor is down (${r.during} spawned, respawn ${r.respawnIn}s, none after)` };
+}
+/** minions walk the lane polyline to the enemy base; the lane reads as bottom-left -> top-right on screen */
+async function mapMinionsFollowLane(page) {
+  const r = await page.evaluate(async () => {
+    const G = await T.start(MAPCFG_, 3), A = __aos, L = A.Lane;
+    for (const h of G.heroes) { h.dead = true; h.respawn = 1e9; }
+    for (const s of [...G.chain[0], ...G.chain[1]]) s.protected = true;   // nobody fights: all minions untargetable, they just walk the lane
+    const a = L.laneAt(0), b = L.laneAt(1), [vx0, vy0] = A.worldToView(a.x, a.z), [vx1, vy1] = A.worldToView(b.x, b.z);
+    let maxOff = 0; const maxProg = { 0: 0, 1: 0 };
+    T.run(70, () => { for (const u of G.units) if (u.type === 'minion' && !u.dead) { u.invis = true; const p = L.projectToLane(u); maxOff = Math.max(maxOff, Math.abs(p.off)); const pr = L.laneProgress(u.team, u); if (pr > maxProg[u.team]) maxProg[u.team] = pr; } });
+    return { screenBlue: [+vx0.toFixed(1), +vy0.toFixed(1)], screenRed: [+vx1.toFixed(1), +vy1.toFixed(1)], maxOff: +maxOff.toFixed(2), maxProg: { b: +maxProg[0].toFixed(2), r: +maxProg[1].toFixed(2) } };
+  });
+  const diag = r.screenBlue[0] < 0 && r.screenBlue[1] > 0 && r.screenRed[0] > 0 && r.screenRed[1] < 0;   // blue base lower-left, red upper-right (screen y grows downward)
+  return { pass: diag && r.maxOff < 4.5 && r.maxProg.b > 0.9 && r.maxProg.r > 0.9, info: [JSON.stringify(r)], summary: `lane runs lower-left -> upper-right on screen; minions stay within ${r.maxOff} of the lane and reach progress b=${r.maxProg.b} r=${r.maxProg.r}` };
+}
+/** jungle camps: start dead, spawn on schedule, give gold/xp, respawn after their timer, buffs, aggro + leash */
+async function mapJungleCamps(page) {
+  const r = await page.evaluate(async () => {
+    const G = await T.start({ blue: [{ def: 'vanguard', player: true }], red: [{ def: 'beta' }], diff: 1, auto: false }, 4), A = __aos, p = G.player, out = {};
+    const bot = G.heroes.find((h) => h !== p); bot.dead = true; bot.respawn = 1e9;
+    out.n = G.camps.length; out.kinds = G.camps.reduce((o, c) => { o[c.kind] = (o[c.kind] || 0) + 1; return o; }, {});
+    out.aliveAt0 = G.camps.filter((c) => c.alive).length;
+    T.run(130, () => { T.drive(p, { atk: false }); });
+    out.aliveAt130 = G.camps.filter((c) => c.alive).length;
+    const slime = G.camps.find((c) => c.kind === 'slime' && c.side < 0 && c.lane < 0), mana = G.camps.find((c) => c.kind === 'mana' && c.side < 0), boss = G.camps.find((c) => c.kind === 'boss' && c.lane < 0);
+    out.sizes = [slime.members.length, mana.members.length, boss.members.length];
+    // aggro: hit one slime -> camp chases the hero; leash: teleport far away -> monsters walk home and heal
+    T.place(p, slime.x + 4, slime.z); A.damage(p, slime.members[0], 10);
+    T.run(1.5, () => { p.hp = p.maxhp; T.drive(p, { atk: false }); });
+    out.aggro = slime.members.filter((m) => Math.hypot(m.x - m.hx, m.z - m.hz) > 0.5).length >= 2;
+    T.place(p, slime.x + 30, slime.z + 10); T.run(10, () => { T.drive(p, { atk: false }); });
+    out.leashHome = slime.members.every((m) => Math.hypot(m.x - m.hx, m.z - m.hz) < 0.6 && m.hp >= m.maxhp * 0.9);
+    T.place(p, slime.x + 4, slime.z);
+    const g0 = p.gold, xp0 = p.xp + p.level * 1000, expect = slime.members.reduce((a, m) => a + m.gold, 0);
+    for (const m of slime.members) A.damage(p, m, 1e6);
+    out.gold = Math.round(p.gold - g0); out.expectGold = expect; out.xpGain = p.xp + p.level * 1000 > xp0; out.campDead = !slime.alive; out.timer = +(slime.respawnAt - G.t).toFixed(0);
+    T.run(slime.respawnAt - G.t + 0.5, () => { T.drive(p, { atk: false }); p.hp = p.maxhp; });
+    out.respawned = slime.alive && slime.members.every((m) => !m.dead && m.hp === m.maxhp);
+    for (const m of mana.members) A.damage(p, m, 1e6);
+    out.manaBuff = p.bfMana > G.t; out.noPowerBuff = !(p.bfPow > G.t);
+    const g1 = p.gold; for (const m of boss.members) A.damage(p, m, 1e6); out.bossGold = Math.round(p.gold - g1); out.bossBuff = p.bfPow > G.t && p.bfMana > G.t;
+    T.place(p, -30, -30); T.run(0.2, () => T.drive(p, { atk: false })); out.jungleFree = Math.abs(p.x + 30) < 0.5 && Math.abs(p.z + 30) < 0.5;
+    T.place(p, -60, -60); T.run(0.2, () => T.drive(p, { atk: false })); out.clamped = Math.abs(p.x) + Math.abs(p.z) <= 78;
+    return out;
+  });
+  const pass = r.n === 14 && r.aliveAt0 === 0 && r.aliveAt130 === 14 && r.sizes.join() === '3,3,1' && r.aggro && r.leashHome && r.gold >= r.expectGold && r.xpGain && r.campDead && r.timer === 75 && r.respawned && r.manaBuff && r.noPowerBuff && r.bossBuff && r.bossGold >= 150 && r.jungleFree && r.clamped;
+  return { pass, info: [JSON.stringify(r)], summary: `${r.n} camps ${JSON.stringify(r.kinds)}; reward ${r.gold}g, respawn ${r.timer}s, buffs, aggro/leash, free jungle movement` };
+}
+/** bots play a full game on the new map (nexus destroyed) at d1 and d2 */
+async function mapFullGame(page) {
+  const rows = [];
+  for (const d of [1, 2]) for (const [a, b] of [['vanguard', 'beta'], ['harin', 'vanguard']]) {
+    rows.push(await page.evaluate(async ([a, b, d]) => {
+      const G = await T.start({ blue: [{ def: a }], red: [{ def: b }], diff: d, auto: true }, 7 + d);
+      T.run(2400);
+      return { a, b, d, over: G.over, t: +G.t.toFixed(0), winner: G.winner, nexusDead: G.nexus.some((n) => n.dead), towersDown: G.towers.map((t) => t.filter((x) => x.dead).length) };
+    }, [a, b, d]));
+  }
+  const bad = rows.filter((r) => !(r.over && r.nexusDead));
+  return { pass: bad.length === 0, info: rows.map((r) => JSON.stringify(r)), summary: `${rows.length - bad.length}/${rows.length} bot games ended with a destroyed nexus (` + rows.map((r) => `d${r.d} ${r.t}s`).join(', ') + ')' };
+}
+/** minimap canvas shows the diagonal lane, base fountains, towers and camps */
+async function mapMinimap(page) {
+  const r = await page.evaluate(async () => {
+    const G = await T.start({ blue: [{ def: 'vanguard' }], red: [{ def: 'beta' }], diff: 1, auto: true }, 5), A = __aos;
+    T.run(130); A.drawMini();
+    const c = document.getElementById('mini'), g = c.getContext('2d'), W = c.width, px = (x, y) => Array.from(g.getImageData(Math.round(x), Math.round(y), 1, 1).data);
+    const k = (W / 2 - 5) / (78 * Math.SQRT1_2);
+    const at = (x, z) => { const [vx, vy] = A.worldToView(x, z); return px(W / 2 + vx * k, W / 2 + vy * k); }, tan = (c) => c[0] > 140 && c[1] > 130 && c[2] < 190 && c[2] > 90;
+    const cp = G.camps.find((q) => q.kind === 'boss' && q.lane > 0);
+    return { square: c.width === c.height, laneTan: [[6, 3], [-6, -3], [12, 2], [-12, -2], [0, 4], [28, 0]].filter(([x, z]) => tan(at(x, z))).length, jungle: at(-6, 26), camp: at(cp.x, cp.z), blueTower: at(-22, 0), redTower: at(22, 0), bossAlive: cp.alive };
+  });
+  const pass = r.square && r.laneTan >= 3 && r.jungle[1] > r.jungle[0] && r.jungle[1] > r.jungle[2] && r.blueTower[2] > r.blueTower[0] + 60 && r.redTower[0] > r.redTower[2] + 60 && r.camp[3] > 200 && r.bossAlive;
+  return { pass, info: [JSON.stringify(r)], summary: 'minimap: square canvas, lane (tan) diagonal vs jungle (green), blue/red towers, camp dot' };
+}
+SCENARIOS.push(
+  { name: 'map-tower-gating', fn: mapTowerGating },
+  { name: 'map-inhib-super', fn: mapInhibSuper },
+  { name: 'map-minions-follow-lane', fn: mapMinionsFollowLane },
+  { name: 'map-jungle-camps', fn: mapJungleCamps },
+  { name: 'map-minimap', fn: mapMinimap },
+  { name: 'map-full-game', fn: mapFullGame },
 );
 
 /* ------------------------------ main ------------------------------ */

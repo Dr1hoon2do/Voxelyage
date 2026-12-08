@@ -1,6 +1,7 @@
 import { tickStatus } from '../units/StatusEffects.js';
 import { updateHero } from '../units/Hero.js';
 import { updateMinion } from '../units/Minion.js';
+import { updateMonster } from '../units/Monster.js';
 import { updateStructure } from '../units/Structure.js';
 import { separate } from '../units/Unit.js';
 
@@ -15,6 +16,7 @@ export class UnitSystem {
       if (!u.structure) tickStatus(u, dt);
       if (u.type === 'hero') { if (u.bot) bots.update(u, dt); updateHero(u, dt); }
       else if (u.type === 'minion') updateMinion(u, dt);
+      else if (u.type === 'monster') updateMonster(u, dt);
       else updateStructure(u, dt);
     }
     for (const h of G.heroes) if (h.def.gtick) h.def.gtick(h, dt);

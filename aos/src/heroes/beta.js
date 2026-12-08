@@ -6,7 +6,7 @@ import { foesRect, targetable } from '../world/Queries.js';
 import { damage } from '../combat/Combat.js';
 import { applyStun } from '../units/StatusEffects.js';
 import { canCast, castSkill } from './Skills.js';
-import { boundsClamp } from '../units/Unit.js';
+import { clampUnit } from '../units/Unit.js';
 import { clamp } from '../util/math.js';
 import { HALF_W } from '../util/constants.js';
 import { AIM, CastIf, NEVER } from '../ai/heroTreeKit.js';
@@ -68,7 +68,7 @@ export function dashPush(h, d, mx, mz) {   // 베타 Q: 돌진하며 피해 + �
     const rx = u.x - h.x, rz = u.z - h.z, along = rx * d.dx + rz * d.dz, perp = Math.abs(rx * -d.dz + rz * d.dx);
     if (along > -0.5 && along < 1.5 + u.r && perp < 1.0 + u.r * 0.6) { d.hit.add(u.id); if (d.pushed) d.pushed.push(u); damage(h, u, d.dmg); if (d.onHit && !u.dead) d.onHit(u); burst(u.x, 1.1, u.z, 0xffffff, 7, 4, 0.4); SND.hit(u.x); }
   }
-  for (const u of d.pushed || []) { if (u.dead) continue; u.x += mx; u.z += mz; u.stunT = Math.max(u.stunT, 0.12); if (u.type === 'hero') boundsClamp(u); else u.z = clamp(u.z, -HALF_W, HALF_W); }
+  for (const u of d.pushed || []) { if (u.dead) continue; u.x += mx; u.z += mz; u.stunT = Math.max(u.stunT, 0.12); clampUnit(u); }
 }
 
 /* ---- 미니언/타워 ---- */

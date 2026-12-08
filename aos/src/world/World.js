@@ -1,5 +1,6 @@
 import { scene } from '../render/Renderer.js';
 import { FX, partPool } from '../render/Fx.js';
+import { laneAt, laneProgress, neutralMonsters, outerStruct, projectToLane, structChain } from './Lane.js';
 import { allyMinionsNear, foesRect, isFoe, nearestFoe, targetable } from './Queries.js';
 
 /* 월드: 유닛/투사체/대기열 컬렉션(= G.units 등)과 공간 질의, 정리(clear/reap).
@@ -11,6 +12,15 @@ export class World {
   get heroes() { return this.state.heroes; }
   get towers() { return this.state.towers; }
   get nexus() { return this.state.nexus; }
+  get inhib() { return this.state.inhib; }
+  get camps() { return this.state.camps; }
+  /* ---- 라인/정글 헬퍼 (world/Lane.js 위임) ---- */
+  laneAt(t) { return laneAt(t); }
+  projectToLane(p) { return projectToLane(p); }
+  laneProgress(team, p) { return laneProgress(team, p); }
+  structChain(team) { return structChain(team); }
+  outerStruct(team) { return outerStruct(team); }
+  neutralMonsters() { return neutralMonsters(); }
   /* ---- 질의 ---- */
   isFoe(a, b) { return isFoe(a, b); }
   targetable(u) { return targetable(u); }
@@ -25,7 +35,7 @@ export class World {
     for (const d of FX.decals) scene.remove(d.mesh);
     for (const p of FX.parts) { scene.remove(p.mesh); partPool.push(p); }
     FX.parts.length = 0; FX.decals.length = 0; FX.floaters.length = 0;
-    G.units = []; G.heroes = []; G.projs = []; G.queue = []; G.pending = []; G.towers = [[], []]; G.nexus = [];
+    G.units = []; G.heroes = []; G.projs = []; G.queue = []; G.pending = []; G.towers = [[], []]; G.nexus = []; G.inhib = []; G.chain = [[], []]; G.camps = [];
   }
   /* 시스템 인터페이스: 죽은 지 1.1초 지난 미니언 제거 */
   update() {

@@ -9,7 +9,7 @@ import { MAGIC, rk } from './common.js';
 import { targetable } from '../world/Queries.js';
 import { damage } from '../combat/Combat.js';
 import { SND } from '../util/audio.js';
-import { boundsClamp } from '../units/Unit.js';
+import { clampUnit } from '../units/Unit.js';
 
 /* ---- 하린: 점액 중첩(sl, 0~5) ---- */
 export const SL_MAX = 5, SL_HOLD = 4, SL_STEP = 1, SL_CONTACT = 3.5, SL_OUT = 0.076, SL_SLOW = [0, 0.04, 0.08, 0.12, 0.17, 0.28], LINK_BREAK = 11, LINK_SPRING = 3, SL_REGEN_CAP = 1.2;
@@ -24,7 +24,7 @@ export function addSlime(u, src, n) {
 }
 export function pullToFront(h, u) {   // Q: 하린 앞으로 끌어당김 (0.3초 기절)
   const dx = u.x - h.x, dz = u.z - h.z, d = Math.hypot(dx, dz) || 1, d0 = 2 + u.r * 0.3; if (d <= d0 + 0.2) return;
-  u.pull = { sx: u.x, sz: u.z, tx: h.x + dx / d * d0, tz: clamp(h.z + dz / d * d0, -HALF_W, HALF_W), t: 0, dur: 0.3 };
+  u.pull = { sx: u.x, sz: u.z, tx: h.x + dx / d * d0, tz: h.z + dz / d * d0, t: 0, dur: 0.3 };
   applyStun(u, 0.3, false, h); if (u.type === 'hero') u.airDur = 0;
 }
 export const harinCC = (h) => h.stunT > 0 || h.rootT > 0 || h.pull || h.airDur > 0;
@@ -67,7 +67,7 @@ export function harinTick(h, dt) {   // 매 프레임(죽어 있어도): 포옹 
     if (tg.dead || !targetable(tg) || d > LINK_BREAK || L.cc > 1 || h.mp < up) endLink(h, false);
     else {
       h.mp -= up;
-      if (d > LINK_SPRING) { const mv = Math.min((d - LINK_SPRING) * rk([1.1, 1.4, 1.7], r) * dt, d - LINK_SPRING); tg.x -= dx / d * mv; tg.z -= dz / d * mv; boundsClamp(tg); }
+      if (d > LINK_SPRING) { const mv = Math.min((d - LINK_SPRING) * rk([1.1, 1.4, 1.7], r) * dt, d - LINK_SPRING); tg.x -= dx / d * mv; tg.z -= dz / d * mv; clampUnit(tg); }
       h.hp = Math.min(h.maxhp, h.hp + h.maxhp * rk([0.01, 0.013, 0.016], r) * dt * (1 + h.hsp));
       L.tick += dt; L.stk -= dt;
       while (L.tick >= 0.5) { L.tick -= 0.5; damage(h, tg, (rk([5, 7, 9], r) + 0.008 * h.maxhp + 0.05 * h.ap) * 0.5, MAGIC); }

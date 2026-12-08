@@ -6,9 +6,10 @@ import { cancelRecall } from '../heroes/Skills.js';
 import { MAX_LV, recalc, xpNeed } from '../units/Hero.js';
 import { banner } from '../ui/Hud.js';
 import { SND } from '../util/audio.js';
-import { BLUE, COL, RED, TEAM_NAME } from '../util/constants.js';
+import { BLUE, COL, INHIB_RESPAWN, RED, TEAM_NAME } from '../util/constants.js';
 import { $ } from '../util/dom.js';
 import { gainShield, itemHit, itemKill, itemPre } from '../items/ItemFx.js';
+import { BUFF_T } from '../units/Monster.js';
 
 /* ------------------------------ 전투 ------------------------------ */
 export function popText(src, tgt, amount, type) {
@@ -19,6 +20,7 @@ export function popText(src, tgt, amount, type) {
 }
 export function damage(src, tgt, raw, opt = {}) {
   if (tgt.dead || tgt.protected) return 0;
+  if (src && src.bfPow > G.t) raw *= 1.1;   // 정글 버프(화염 골렘/나무정령): 주는 피해 +10%
   if (src && src.sl > 0) raw *= 1 - SL_OUT * src.sl;   // 점액 중첩: 주는 피해 감소(단일 배율)
   if (tgt.type === 'hero' && src && src.type !== 'hero') tgt.lastMinHitT = G.t;   // 미니언·포탑에게 맞은 시각 (봇의 대응 판단용)
   if (ST.statBasic && src && src.onHit && !opt.thorn) raw += src.onHit;   // ITEM-HOOK: 평타 추가 피해
@@ -43,8 +45,8 @@ export function damage(src, tgt, raw, opt = {}) {
   if (tgt.hp <= 0) { tgt.hp = 0; die(tgt, src); }
   return d;
 }
-export function xpFor(team, x, amount) {
-  const near = G.heroes.filter((h) => h.team === team && !h.dead && Math.abs(h.x - x) < 20);
+export function xpFor(team, x, amount, z) {
+  const near = G.heroes.filter((h) => h.team === team && !h.dead && (z === undefined ? Math.abs(h.x - x) < 20 : Math.hypot(h.x - x, h.z - z) < 21));
   if (!near.length) return;
   near.forEach((h) => gainXp(h, amount / near.length));
 }
@@ -68,32 +70,49 @@ export function die(u, killer) {
     if (kh) { giveGold(kh, u.gold); kh.cs++; floater(u.x, u.h + 0.8, u.z, '+' + u.gold, '#ffd24a', false); }
     xpFor(1 - u.team, u.x, u.xp);
     burst(u.x, 1, u.z, COL[u.team], 6, 3, 0.5);
+  } else if (u.type === 'monster') {
+    const kh = killer && killer.type === 'hero' ? killer : (u.lastHeroHitBy && G.t - u.lastDmgT < 6 ? u.lastHeroHitBy : null), c = u.camp;
+    if (G.stats.jg) G.stats.jg[kh ? kh.team : 2] += u.gold;
+    if (kh) {
+      giveGold(kh, u.gold); floater(u.x, u.h + 0.8, u.z, '+' + u.gold, '#ffd24a', false); xpFor(kh.team, u.x, u.xp, u.z); if (kh.fxN) itemKill(kh);
+      if (u.boss) G.heroes.filter((h) => h.team === kh.team).forEach((h) => giveGold(h, 100));
+    }
+    burst(u.x, 1, u.z, 0x9be06a, 8, 3, 0.5);
+    if (c.members.every((m) => m.dead)) {
+      c.alive = false; c.respawnAt = G.t + c.respawn;
+      if (kh && c.buff) {
+        const who = c.buff === 'team' ? G.heroes.filter((h) => h.team === kh.team) : [kh];
+        for (const h of who) { if (c.buff !== 'power') h.bfMana = G.t + BUFF_T; if (c.buff !== 'mana') h.bfPow = G.t + BUFF_T; }
+        if (G.player && who.includes(G.player)) banner(c.buff === 'mana' ? '마나 버프 획득! (마나 재생 ↑)' : c.buff === 'power' ? '화염 버프 획득! (피해 +10%)' : '나무정령 처치! 팀 버프 + 골드', '#ffe27a');
+      }
+    }
   } else if (u.type === 'hero') {
     u.deaths++; u.respawn = 8 + u.level * 2.6; cancelRecall(u); u.dash = null; u.cast = null; u.aw = null; u.rec = null; u.pose = null; clearStatus(u);
     const k2 = u.lastHeroAtk && G.t - u.lastHeroHitT < 6 ? u.lastHeroAtk : (killer && killer.type === 'hero' ? killer : null);
     if (k2) { k2.kills++; giveGold(k2, 300 + 20 * u.level); xpFor(k2.team, u.x, 100 + 30 * u.level); }
     else { xpFor(1 - u.team, u.x, 60); }
-    const kn = k2 ? k2.name : (killer ? (killer.type === 'minion' ? '미니언' : '타워') : '?');
+    const kn = k2 ? k2.name : (killer ? (killer.type === 'minion' ? '미니언' : killer.type === 'monster' ? '정글 몬스터' : '타워') : '?');
     banner(`${TEAM_NAME[1 - u.team]} ${kn} → ${TEAM_NAME[u.team]} ${u.name}`, k2 && k2.team === BLUE ? '#7cc4ff' : '#ff8a8a');
     SND.kill(u.x); burst(u.x, 1, u.z, 0xffffff, 18, 6, 0.8);
     G.shake = Math.max(G.shake, 0.25);
   } else if (u.structure) {
     burst(u.x, 3, u.z, COL[u.team], 40, 9, 1.2, 1.6); burst(u.x, 3, u.z, 0xffffff, 20, 6, 1, 1.2);
-    SND.boom(u.x); G.shake = 0.7;
-    if (u.type === 'tower') {
-      const idx = G.towers[u.team].indexOf(u);
-      banner(`${TEAM_NAME[u.team]} 타워 파괴!`, u.team === RED ? '#7cc4ff' : '#ff8a8a');
-      G.heroes.filter((h) => h.team !== u.team).forEach((h) => giveGold(h, 220));
+    SND.boom(u.x); G.shake = 0.7; u.fallen = true;
+    if (u.type === 'tower' || u.type === 'inhib') {
+      banner(`${TEAM_NAME[u.team]} ${u.type === 'inhib' ? '억제기' : '타워'} 파괴!`, u.team === RED ? '#7cc4ff' : '#ff8a8a');
+      G.heroes.filter((h) => h.team !== u.team).forEach((h) => giveGold(h, u.type === 'inhib' ? 150 : 150 + 25 * (u.tier || 1)));
+      if (u.type === 'inhib') { u.respawnAt = G.t + INHIB_RESPAWN; u.obj.crystal.visible = false; u.obj.glowMat.color.setHex(0x555555); if (G.player && G.player.team !== u.team) banner('억제기 파괴! 슈퍼 미니언이 합류합니다', '#ffe27a'); }
       refreshProtection();
     } else { endGame(1 - u.team); }
-    if (u.obj) u.obj.visible = false;
+    if (u.obj && u.type !== 'inhib') u.obj.visible = false;
   }
 }
+/* 보호 체인: t1 → t2 → t3 → 억제기 → 쌍둥이(둘 다) → 넥서스. fallen(한 번이라도 무너짐) 기준이라 억제기가 부활해도 뒤쪽 보호는 다시 걸리지 않는다 */
 export function refreshProtection() {
   for (const t of [BLUE, RED]) {
-    const [o, i] = G.towers[t];
-    i.protected = !o.dead; G.nexus[t].protected = !i.dead;
-    for (const s of [o, i, G.nexus[t]]) if (s.obj && s.obj.glowMat) s.obj.glowMat.color.setHex(s.protected ? 0x777777 : COL[s.team]);
+    const [t1, t2, t3] = G.towers[t], ih = G.inhib[t], [twA, twB] = [G.towers[t][3], G.towers[t][4]], nx = G.nexus[t];
+    t1.protected = false; t2.protected = !t1.fallen; t3.protected = !t2.fallen; ih.protected = !t3.fallen; twA.protected = twB.protected = !ih.fallen; nx.protected = !(twA.fallen && twB.fallen);
+    for (const s of G.chain[t]) if (s.obj && s.obj.glowMat && !(s.type === 'inhib' && s.dead)) s.obj.glowMat.color.setHex(s.protected ? 0x777777 : COL[s.team]);
   }
 }
 export function endGame(winner) {
