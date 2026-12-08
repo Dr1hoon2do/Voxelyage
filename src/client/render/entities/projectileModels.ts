@@ -35,3 +35,23 @@ export class CannonballModel implements EntityModel {
     (this.mesh.material as THREE.Material).dispose();
   }
 }
+
+/** 던진 바위: 뜯어낸 블록의 색을 가진 도트 덩어리가 빙글 돈다 */
+export class RockModel implements EntityModel {
+  readonly root = new THREE.Group();
+  private readonly mesh: THREE.Mesh;
+
+  constructor(color: number, size: number) {
+    this.mesh = new THREE.Mesh(pixelGeometry(size, size, size, 1), pixelMaterial(color));
+    this.root.add(this.mesh);
+  }
+
+  update(_e: unknown, _dt: number, time: number): void {
+    this.mesh.rotation.set(time * 5, time * 3.4, 0);
+  }
+
+  dispose(): void {
+    this.mesh.geometry.dispose();
+    (this.mesh.material as THREE.Material).dispose();
+  }
+}

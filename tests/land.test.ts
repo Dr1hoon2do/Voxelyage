@@ -32,6 +32,7 @@ describe('육지 세계 v4', () => {
     const sim = new Sim(11, { genVersion: 4, autoGenerate: true });
     const lair = gen.sites('lair', -3000, -3000, 3000, 3000).find((s) => s.biome === 'start' || true)!;
     const p = sim.addPlayer();
+    sim.vitals.damage = () => false; // 다른 몬스터에게 쓰러지지 않게
     p.x = lair.x + 20; p.z = lair.z; p.y = lair.y + 2;
     for (let i = 0; i < 200; i++) sim.tick(0.1, []);
     const boss = sim.entities.ofType(Monster).find((m) => m.isBoss);
