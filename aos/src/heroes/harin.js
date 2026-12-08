@@ -101,9 +101,9 @@ export const harin = {
         // Q: 원거리 적을 끌어와 근접전으로 (위험하지 않을 때 견제 겸용)
         CastIf(0, (s) => s.roll && s.fd > 3.2 && s.fd < 5.4 && safe(s) && s.hpP > 0.45 && !s.lethal, AIM(1)),
         // E: 먼저 적 위로 도약해 늪을 깐다 (이후 W를 늪 안에서)
-        CastIf(2, (s) => s.roll && s.fd > 1.5 && s.fd < 6.2 && s.hpP > 0.4 && safe(s) && (s.foeFleeing || s.killable || s.foe.sl >= 1 || s.B.mode === 'engage' || s.fd < 5), (s) => [...toFoe(s), Math.min(1, s.fd / 6.5)]),
+        CastIf(2, (s) => s.roll && s.fd > 1.5 && s.fd < 6.2 && s.hpP > 0.4 && safe(s) && (s.foeFleeing || s.killable || s.foe.sl >= 1 || s.engaging || s.fd < 5), (s) => [...toFoe(s), Math.min(1, s.fd / 6.5)]),
         // W: 붙어서 속박 + 흡혈 (끌려온 직후 / 도망 방지 / 교전 중)
-        CastIf(1, (s) => s.roll && s.fd < 4 && safe(s) && s.hpP > 0.35 && (inSwamp(s) || s.h.cd[2] > 3 || s.h.rank[2] === 0) && (s.B.mode === 'engage' || s.foe.sl >= 2 || s.foeFleeing || s.killable || s.retaliate), AIM(1))),
+        CastIf(1, (s) => s.roll && s.fd < 4 && safe(s) && s.hpP > 0.35 && (inSwamp(s) || s.h.cd[2] > 3 || s.h.rank[2] === 0) && (s.engaging || s.foe.sl >= 2 || s.foeFleeing || s.killable || s.retaliate), AIM(1))),
       Cond(() => false)),
     push: NEVER,
     escape: CastIf(2, (s) => s.has && s.fd < 6.5, (s) => { const [x, z] = toFoe(s); return [-x, -z, 1]; }),   // 후퇴 중 E: 뒤로 도약해 늪으로 추격 둔화

@@ -13,28 +13,28 @@ import { rk } from '../heroes/common.js';
    Beta: 돌진(Q)/대지 강타(E)/강제 소환(R)을 미니언 3+(포격 미니언 가중)가 일직선·사각형 안에 있을 때
    Harin: 점액 도약(E) 3+ 뭉친 미니언 위로 · 점액 낚아채기(Q) 포격/원거리 미니언을 끌어와 막타 · 점액 포옹(W) 체력이 깎였을 때 큰 미니언에 붙어 회복
    ================================================================== */
-export const clearHits = (h, dx, dz, len, hw) => foesRect(h, dx, dz, len, hw, 0.2).filter((o) => o.u.type === 'minion');
+export const clearHits = (h, dx, dz, len, hw, mons) => foesRect(h, dx, dz, len, hw, 0.2).filter((o) => o.u.type === 'minion' || (mons && o.u.type === 'monster'));   // mons: 정글 목표일 때만 중립 몬스터도 대상
 export const clearVal = (hits) => { let v = 0; for (const o of hits) v += o.u.siege ? 3 : o.u.ranged ? 1.3 : 1; return v; };   // 포격(siege)/원거리 가중
 // 가장 많이(가중) 맞는 방향 탐색: 적 미니언 쪽을 향한 후보 방향 중 최선 → {dx,dz,n,v}
-export function clearBestDir(h, len, hw, reach) {
+export function clearBestDir(h, len, hw, reach, mons) {
   let best = null;
   for (const u of G.units) {
-    if (u.dead || u.team === h.team || u.type !== 'minion' || !targetable(u)) continue;
+    if (u.dead || u.team === h.team || !(u.type === 'minion' || (mons && u.type === 'monster')) || !targetable(u)) continue;
     const d = Math.hypot(u.x - h.x, u.z - h.z); if (d > reach || d < 0.3) continue;
-    const dx = (u.x - h.x) / d, dz = (u.z - h.z) / d, hits = clearHits(h, dx, dz, len, hw), v = clearVal(hits);
+    const dx = (u.x - h.x) / d, dz = (u.z - h.z) / d, hits = clearHits(h, dx, dz, len, hw, mons), v = clearVal(hits);
     if (!best || v > best.v) best = { dx, dz, n: hits.length, v };
   }
   return best;
 }
 export function waveClearSkills(s) {
-  const h = s.h, B = s.B, id = h.def.id; if (!h.def.melee) return FAIL;
+  const h = s.h, B = s.B, id = h.def.id, mons = s.goal === 'jungle' || s.goal === 'buff' || s.goal === 'boss'; if (!h.def.melee) return FAIL;
   if (G.t < (B.clearT || 0)) return FAIL; B.clearT = G.t + 0.25;
   if (h.dash || h.cast || h.stunT > 0 || s.underTower || s.hpP < 0.5 || (s.has && s.fd < 13) || s.dangerHere > s.hpAbs * 0.5) return FAIL;
   const resv = (s.has && s.fd < 28 ? 0.3 : 0.1) * h.maxmp, can = (k) => canCast(h, k) && h.mp - skMana(h, k) >= resv, cast = (k, d, pw) => { castSkill(h, k, d.dx, d.dz, pw === undefined ? 1 : pw); return OK; };
   if (id === 'beta') {
-    if (can(3) && s.hpP > 0.7 && (!s.has || s.fd > 20)) { const d = clearBestDir(h, 10, 2.1, 9); if (d && d.n >= 5) return cast(3, d); }   // R: 큰 웨이브를 끌어당겨 한 번에 (적 영웅은 멀 때만)
-    if (can(2)) { const d = clearBestDir(h, 3.8, 1.7, 4); if (d && d.v >= 3) return cast(2, d); }                                  // E: 앞의 뭉친 미니언 띄우기
-    if (can(0)) { const d = clearBestDir(h, 6.5, 1.2, 7); if (d && d.v >= 3.5 && s.danger(h.x + d.dx * 6, h.z + d.dz * 6) < s.hpAbs * 0.3) return cast(0, d); }   // Q: 일직선으로 휩쓸기
+    if (can(3) && s.hpP > 0.7 && (!s.has || s.fd > 20)) { const d = clearBestDir(h, 10, 2.1, 9, mons); if (d && d.n >= 5) return cast(3, d); }   // R: 큰 웨이브를 끌어당겨 한 번에 (적 영웅은 멀 때만)
+    if (can(2)) { const d = clearBestDir(h, 3.8, 1.7, 4, mons); if (d && d.v >= 3) return cast(2, d); }                                  // E: 앞의 뭉친 미니언 띄우기
+    if (can(0)) { const d = clearBestDir(h, 6.5, 1.2, 7, mons); if (d && d.v >= 3.5 && s.danger(h.x + d.dx * 6, h.z + d.dz * 6) < s.hpAbs * 0.3) return cast(0, d); }   // Q: 일직선으로 휩쓸기
   } else if (id === 'harin') {
     const mins = G.units.filter((u) => !u.dead && u.team !== h.team && u.type === 'minion' && targetable(u));
     const dd = (u) => Math.hypot(u.x - h.x, u.z - h.z);

@@ -11,7 +11,6 @@ import { clamp } from '../util/math.js';
 import { HALF_W } from '../util/constants.js';
 import { AIM, CastIf, NEVER } from '../ai/heroTreeKit.js';
 import { Par, Sel } from '../ai/bt.js';
-import { foeHeroDanger } from '../ai/CombatTree.js';
 import { waveClearSkills } from '../ai/waveClear.js';
 
 export const beta = {
@@ -77,7 +76,7 @@ beta.tree = {
   skills: Par(
     Sel(
       CastIf(3, (s) => s.roll && s.fd < 9.5 && (s.fp < 0.75 || s.killable) && !(s.foeRanged && s.fd < 3), AIM(1)),   // R: 끌어당김
-      CastIf(0, (s) => s.roll && s.fd > 3.4 && s.fd < (s.foeFleeing || s.killable ? 8 : 7) && foeHeroDanger(s) < s.hpAbs * 0.5, AIM(1))),   // Q: 간격 좁히기 (도망/확정킬이면 더 멀리)
+      CastIf(0, (s) => s.roll && s.fd > 3.4 && s.fd < (s.foeFleeing || s.killable ? 8 : 7) && s.foeDanger < s.hpAbs * 0.5, AIM(1))),   // Q: 간격 좁히기 (도망/확정킬이면 더 멀리)
     CastIf(2, (s) => s.roll && s.fd < 3.4, AIM(1)),                                                          // E: 근접 타격
     CastIf(1, (s) => s.roll && G.t - s.h.lastHeroHitT < 1.2 && s.fd < 5)),                                   // W: 맞는 중 방어
   push: NEVER,

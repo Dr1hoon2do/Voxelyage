@@ -1,33 +1,58 @@
 import { DIFF } from './difficulty.js';
 import { G } from '../core/state.js';
-import { botPickSkill } from './BotActions.js';
+import { botBuy, botPickSkill } from './BotActions.js';
 import { learnSkill } from '../units/Hero.js';
-import { dist } from '../util/math.js';
-import { botSense } from './Blackboard.js';
-import { botRoot } from './RootTree.js';
-import { SURV_STATE } from './SurvivalTree.js';
+import { rnd } from '../util/math.js';
+import { OK } from './bt.js';
+import { Perception } from './Perception.js';
+import { Strategist } from './Strategist.js';
+import { nodeDodge, runTactics } from './Tactics.js';
 
-export function botUpdate(h, dt) {
-  const B = h.bot, D = DIFF[G.diff], I = h.in;
-  I.atk = false; I.prefer = null; B.t += dt; B.think -= dt; B.dodgeT -= dt; B.aggrT = (B.aggrT || 0) - dt;
-  if (B.aggrT <= 0) { B.aggrT = 2; B.aggr = Math.random() < D.aggro; }
-  while (h.sp > 0) { const k = botPickSkill(h); if (k < 0 || !learnSkill(h, k)) break; }
-  if (!B.cd) { B.cd = {}; B.cdn = {}; B.dly = {}; }
-  let foe = null, fd = 1e9;
-  for (const e of G.heroes) { if (e.team === h.team || e.dead) continue; const d = dist(h, e); if (d < fd) { fd = d; foe = e; } }
-  const hpP = h.hp / h.maxhp;
-  if (B.px === undefined || Math.hypot(h.x - B.px, h.z - B.pz) > 0.03 || B.atkPrev) B.actT = G.t;
-  B.px = h.x; B.pz = h.z;
-  const S = botSense(h, foe, fd, hpP); S.dt = dt;
-  botRoot(S);
-  B.atkPrev = !!I.atk;
-  if (B.mode !== S.ran && !SURV_STATE[B.mode]) B.mode = null;         // 이번 틱에 실행되지 않은 모드는 해제 (생존 모드는 회피 등에 잠깐 밀려도 유지)
-  if (!h.dead) B.state = SURV_STATE[B.mode] || 'lane';
-  for (const k in B.dly) if (!S.seen[k]) delete B.dly[k];
-}
-
-/* 봇 컨트롤러: 영웅 한 명의 한 틱 판단(센서 → 유틸리티 모드 → 행동 트리 → h.in 입력). UnitSystem 이 영웅 갱신 직전에 호출한다. */
+/* ======================================================================
+   봇 컨트롤러: 봇 영웅 한 명당 하나(h.bot). UnitSystem 이 영웅 갱신 직전에 update(dt)를 호출한다.
+   계층:  Perception(블랙보드 s) → Strategist(효용 점수로 goal 선택, 히스테리시스/반응 지연) → Tactics(goal 별 행동 트리)
+          → 실행(h.in: mx,mz,atk,prefer + 스킬/구매/귀환 호출)
+   즉시 반응(사망·스킬 회피)은 전략 계층 위에서 가로챈다. 영웅별 스킬 로직은 def.tree 훅(skills/clear/push/escape)이 맡는다.
+   외부(테스트/HUD)용 읽기: goal, state('lane'|'retreat'|'base'), mode('engage' = trade/fight), camp, stats(goal 별 시간·귀환·캠프 처치)
+   ====================================================================== */
 export class BotController {
-  constructor(game) { this.game = game; }
-  update(h, dt) { botUpdate(h, dt); }
+  constructor(h) {
+    this.h = h; this.goal = 'farm'; this.goalT = 0; this.camp = null; this.t = 0; this.think = 0; this.dodgeT = 0; this.dodgeDir = [0, 0];
+    this.buyIdx = 0; this.queue = []; this.adaptN = 0; this.lastRecall = -99; this.jgDoneT = -99; this.laneOff = rnd(-0.6, 0.6);
+    this.modes = {}; this.dly = {}; this.cd = {}; this.cdn = {}; this.sus = false; this.aggrT = 0; this.stuckT = 0; this.detourT = 0; this.recallCd = 0;
+    this.stats = { goalT: {}, camps: 0, recalls: 0, switches: 0 };
+    this.perception = new Perception(this); this.strategist = new Strategist(this);
+  }
+  get state() { return this.h.dead || this.goal === 'base' ? 'base' : this.goal === 'recall' || this.goal === 'retreat' ? 'retreat' : 'lane'; }
+  set state(_) { /* 파생값 (테스트가 대입해도 무시) */ }
+  get mode() { return this.goal === 'trade' || this.goal === 'fight' ? 'engage' : this.goal; }
+  set mode(_) { }
+  update(dt) {
+    const h = this.h, D = DIFF[G.diff], I = h.in, st = this.stats.goalT;
+    I.atk = false; I.prefer = null; this.t += dt; this.think -= dt; this.dodgeT -= dt; this.aggrT -= dt;
+    st[this.goal] = (st[this.goal] || 0) + dt;
+    if (h.dead) {   // 죽은 동안엔 구매만 (부활 후 바로 출발)
+      this.goal = 'base'; this.camp = null; this.modes = {}; I.mx = I.mz = 0; if (G.t >= (this.buyT || 0)) { this.buyT = G.t + 1; botBuy(h); } return;
+    }
+    if (this.aggrT <= 0) { this.aggrT = 2; this.aggr = Math.random() < D.aggro; }
+    if (G.t >= (this.hrT || 0)) { this.hrT = G.t + 1; this.hr = Math.random() < D.harass * 0.9 + 0.1; }   // 견제 의지: 1초 단위로 갱신
+    while (h.sp > 0) { const k = botPickSkill(h); if (k < 0 || !learnSkill(h, k)) break; }
+    // 진행 추적: 움직이지 않고 공격도 안 한 시간(idle), 이동 입력이 있는데 막혀서 멈춘 시간(stuck → 우회)
+    const moved = this.px === undefined ? 1 : Math.hypot(h.x - this.px, h.z - this.pz);
+    if (moved > 0.03 || this.atkPrev) this.actT = G.t;
+    const wanted = Math.hypot(I.mx, I.mz) > 0.3 && !h.cast && !h.dash && h.stunT <= 0 && !h.recall && !h.aw;
+    this.stuckT = wanted && moved < 0.01 ? this.stuckT + dt : 0;
+    if (this.stuckT > 0.7) { this.detourT = G.t + 0.9; this.detourSign = Math.random() < 0.5 ? 1 : -1; this.stuckT = 0; }
+    this.px = h.x; this.pz = h.z;
+    const s = this.perception.sense(dt, D);
+    s.tx = h.x; s.tz = h.z; s.goal = this.goal;
+    if (nodeDodge(s) === OK) { this.atkPrev = !!I.atk; return; }
+    this.strategist.decide(s);
+    runTactics(s);
+    this.atkPrev = !!I.atk;
+    // 귀환 기록: 채널이 끝나 분수에 도착하면 완료, 4초 안에 끊기면 5초간 재시도 금지
+    if (h.recall) { this.recallOn = true; }
+    else if (this.recallOn) { this.recallOn = false; if (s.inB) this.stats.recalls++; else this.recallCd = G.t + 5; }
+    for (const k in this.dly) if (!s.seen[k]) delete this.dly[k];
+  }
 }

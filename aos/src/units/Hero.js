@@ -10,6 +10,7 @@ import { BLUE, COL, baseX, teamDir } from '../util/constants.js';
 import { scene } from '../render/Renderer.js';
 import { angDiff, clamp, dist, rnd } from '../util/math.js';
 import { botBuy } from '../ai/BotActions.js';
+import { BotController } from '../ai/BotController.js';
 import { targetable } from '../world/Queries.js';
 import { MODELS } from '../render/assets.js';
 import { clearStatus, isRooted, msMul } from './StatusEffects.js';
@@ -80,7 +81,7 @@ export function makeHero(team, defKey, isPlayer, idx, n, rig) {
   aura.position.y = 1.1; rig.grp.add(aura); h.aura = aura;
   scene.add(rig.grp);
   G.units.push(h); G.heroes.push(h);
-  if (!isPlayer) h.bot = { state: 'lane', t: 0, think: 0, dodgeT: 0, dodgeDir: [0, 0], buyIdx: 0, queue: [], adaptN: 0, lastRecall: -99, skillT: 0, lane: rnd(-1.5, 1.5) };
+  if (!isPlayer) h.bot = new BotController(h);   // 봇 영웅마다 컨트롤러 하나 (ai/BotController.js)
   if (!isPlayer) botBuy(h);   // 봇은 시작 골드로 시작 아이템을 즉시 구매
   return h;
 }

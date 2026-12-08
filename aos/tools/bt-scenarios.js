@@ -1324,18 +1324,20 @@ async function mapJungleCamps(page) {
   const pass = r.n === 14 && r.aliveAt0 === 0 && r.aliveAt130 === 14 && r.sizes.join() === '3,3,1' && r.aggro && r.leashHome && r.gold >= r.expectGold && r.xpGain && r.campDead && r.timer === 75 && r.respawned && r.manaBuff && r.noPowerBuff && r.bossBuff && r.bossGold >= 150 && r.jungleFree && r.clamped;
   return { pass, info: [JSON.stringify(r)], summary: `${r.n} camps ${JSON.stringify(r.kinds)}; reward ${r.gold}g, respawn ${r.timer}s, buffs, aggro/leash, free jungle movement` };
 }
-/** bots play a full game on the new map (nexus destroyed) at d1 and d2 */
+/** bots play full games on the new map at d1 and d2: the nexus must fall within 25 min of game time, no page errors */
 async function mapFullGame(page) {
   const rows = [];
-  for (const d of [1, 2]) for (const [a, b] of [['vanguard', 'beta'], ['harin', 'vanguard']]) {
-    rows.push(await page.evaluate(async ([a, b, d]) => {
+  for (const d of [1, 2]) for (const [a, b] of [['vanguard', 'beta'], ['harin', 'vanguard'], ['beta', 'harin']]) {
+    const before = page.errors.length;
+    const r = await page.evaluate(async ([a, b, d]) => {
       const G = await T.start({ blue: [{ def: a }], red: [{ def: b }], diff: d, auto: true }, 7 + d);
-      T.run(2400);
+      T.run(1500);
       return { a, b, d, over: G.over, t: +G.t.toFixed(0), winner: G.winner, nexusDead: G.nexus.some((n) => n.dead), towersDown: G.towers.map((t) => t.filter((x) => x.dead).length) };
-    }, [a, b, d]));
+    }, [a, b, d]);
+    r.errors = page.errors.length - before; rows.push(r);
   }
-  const bad = rows.filter((r) => !(r.over && r.nexusDead));
-  return { pass: bad.length === 0, info: rows.map((r) => JSON.stringify(r)), summary: `${rows.length - bad.length}/${rows.length} bot games ended with a destroyed nexus (` + rows.map((r) => `d${r.d} ${r.t}s`).join(', ') + ')' };
+  const bad = rows.filter((r) => !(r.over && r.nexusDead && r.t <= 1500 && r.errors === 0));
+  return { pass: bad.length === 0, info: rows.map((r) => JSON.stringify(r)), summary: `${rows.length - bad.length}/${rows.length} bot games ended with a destroyed nexus within 25 min and no page errors (` + rows.map((r) => `d${r.d} ${r.a}-${r.b} ${r.t}s`).join(', ') + ')' };
 }
 /** minimap canvas shows the diagonal lane, base fountains, towers and camps */
 async function mapMinimap(page) {
@@ -1358,6 +1360,99 @@ SCENARIOS.push(
   { name: 'map-jungle-camps', fn: mapJungleCamps },
   { name: 'map-minimap', fn: mapMinimap },
   { name: 'map-full-game', fn: mapFullGame },
+);
+
+/* ------------------------------ bot AI: jungle / shop / siege / defend ------------------------------ */
+/** The bot clears jungle camps when the lane is quiet (no wave, foe parked at its base) and clears the same camp again after it respawns. */
+async function botClearsCamp(page, { seeds }) {
+  await combatLib(page);
+  const rows = [];
+  for (const def of ['vanguard', 'beta', 'harin']) for (let s = 1; s <= Math.min(seeds, 2); s++) {
+    rows.push(await page.evaluate(async ([def, s]) => {
+      const G = await T.start({ blue: [{ def }], red: [{ def: def === 'beta' ? 'vanguard' : 'beta', player: true }], diff: 2, auto: false }, s);
+      G.waveT = 1e9; const bot = T.hero(G, def), p = G.player; T.lvl(bot, 7); __aos.recalc(bot); bot.hp = bot.maxhp; bot.mp = bot.maxmp;
+      const was = {}, clears = []; let minHp = 1;
+      T.run(260, (G) => {
+        T.place(p, 56, 0); T.drive(p, { atk: false });
+        for (const c of G.camps) { if (was[c.id] && !c.alive) clears.push({ id: c.id, kind: c.kind, t: Math.round(G.t) }); was[c.id] = c.alive; }
+        minHp = Math.min(minHp, bot.hp / bot.maxhp);
+      });
+      const per = {}; for (const c of clears) per[c.id] = (per[c.id] || 0) + 1;
+      const gt = bot.bot.stats.goalT;
+      return { def, s, clears: clears.length, again: Object.values(per).filter((n) => n >= 2).length, kinds: clears.map((c) => c.kind + '@' + c.t).join(','), deaths: bot.deaths, minHp: +minHp.toFixed(2), jg: Math.round((gt.jungle || 0) + (gt.buff || 0) + (gt.boss || 0)) };
+    }, [def, s]));
+  }
+  const ok = (r) => r.clears >= 2 && r.again >= 1 && r.deaths === 0;
+  const n = rows.filter(ok).length;
+  return { pass: n === rows.length, info: rows.map((r) => `${r.def}#${r.s}: clears=${r.clears} (${r.kinds}) respawn-clears=${r.again} deaths=${r.deaths} minHp=${r.minHp} jungleSec=${r.jg}`), summary: `${n}/${rows.length} bots cleared camps and re-cleared a respawned one without dying` };
+}
+/** Rich bot in the lane: recalls (state retreat), arrives at the fountain (state base), spends its gold, then walks back out. */
+async function botRecallsAndBuys(page, { seeds }) {
+  await svEnsure(page);
+  const rows = [];
+  for (const def of ['vanguard', 'beta', 'harin']) for (let s = 1; s <= Math.min(seeds, 2); s++) {
+    rows.push(await page.evaluate(async ([def, s]) => {
+      const { G, bot, p, d } = await SV.make(def, s % 2, s);
+      G.waveT = 1e9; T.place(bot, 12 * d * -1, 0); T.place(p, 40 * d, 0); bot.gold = 1500; bot.bot.lastRecall = -99;
+      const worth = () => bot.inv.reduce((a, id) => a + __aos.ITEM[id].cost, 0), w0 = worth();
+      let recall = false, base = false, back = null;
+      T.run(60, (G) => { T.drive(p, { atk: false }); bot.hp = Math.max(bot.hp, bot.maxhp * 0.9); if (bot.recall) recall = true; if (bot.bot.state === 'base') base = true; if (base && back === null && bot.bot.state === 'lane') back = G.t; });
+      return { def, s, recall, base, bought: worth() - w0, back };
+    }, [def, s]));
+  }
+  const ok = (r) => r.recall && r.base && r.bought >= 500 && r.back !== null;
+  const n = rows.filter(ok).length;
+  return { pass: n === rows.length, info: rows.map((r) => JSON.stringify(r)), summary: `${n}/${rows.length} recalled, shopped (>=500 worth) and returned to the lane` };
+}
+/** Full bot games: heroes hit towers only with minion cover, towers fall in chain order, and they do not stand in tower fire without cover. */
+async function botSiegesInOrder(page, { seeds }) {
+  const rows = [];
+  for (let s = 1; s <= Math.min(seeds, 2); s++) {
+    rows.push(await page.evaluate(async (s) => {
+      const G = await T.start({ blue: [{ def: s === 1 ? 'vanguard' : 'harin' }], red: [{ def: 'beta' }], diff: 2, auto: true }, 40 + s);
+      const hs = G.heroes; let hits = 0, covered = 0, exposed = 0, ticks = 0, order = true; const fell = [[], []];
+      const near = (team, q, r) => G.units.filter((u) => !u.dead && u.type === 'minion' && u.team === team && Math.hypot(u.x - q.x, u.z - q.z) < r).length;
+      T.run(900, (G) => {
+        for (const h of hs) {
+          if (h.dead) continue; ticks++;
+          const pr = h.in.prefer; if (h.in.atk && pr && pr.structure && pr.type === 'tower' && Math.hypot(h.x - pr.x, h.z - pr.z) - pr.r * 0.6 <= h.range) { hits++; if (near(h.team, pr, pr.range + 1) >= 1 || pr.hp < pr.maxhp * 0.3) covered++; }
+          for (const q of G.towers[1 - h.team]) if (!q.dead && Math.hypot(h.x - q.x, h.z - q.z) < q.range && near(h.team, q, q.range + 1) === 0) { exposed++; break; }
+        }
+        for (const t of [0, 1]) G.chain[t].forEach((q, i) => { if (q.dead && !fell[t].includes(i)) { fell[t].push(i); if (fell[t].length > 1 && i < fell[t][fell[t].length - 2]) order = false; } });
+      });
+      return { s, hits, covered, exposedPct: +(exposed / Math.max(1, ticks) * 100).toFixed(1), order, fell: fell.map((f) => f.join('')), over: G.over, t: Math.round(G.t) };
+    }, s));
+  }
+  const ok = (r) => r.order && (r.hits === 0 || r.covered / r.hits >= 0.9) && r.exposedPct <= 4 && (r.fell[0].length + r.fell[1].length) >= 1;
+  const n = rows.filter(ok).length;
+  return { pass: n === rows.length, info: rows.map((r) => `#${r.s}: towerHits=${r.hits} covered=${r.covered} exposedTicks=${r.exposedPct}% fell=${r.fell} inOrder=${r.order} t=${r.t}s over=${r.over}`), summary: `${n}/${rows.length} games: tower hits covered >=90%, exposure <=4%, structures fall in chain order` };
+}
+/** The enemy wave piles onto the bot's tower while its own wave is gone: the bot comes to defend (goal defend) and the tower holds. */
+async function botDefendsPush(page, { seeds }) {
+  await svEnsure(page);
+  const rows = [];
+  for (const def of ['vanguard', 'beta', 'harin']) for (let s = 1; s <= Math.min(seeds, 2); s++) {
+    rows.push(await page.evaluate(async ([def, s]) => {
+      const { G, bot, p } = await SV.make(def, 0, s);
+      let defend = 0, set = false, cs0 = 0;
+      T.run(75, (G) => {
+        T.drive(p, { atk: false }); T.place(p, 56, 0);
+        if (G.t < 14) T.place(bot, -34, 0);
+        if (G.t >= 14 && !set) { set = true; cs0 = bot.cs; G.waveT = 1e9; for (const u of G.units) if (u.type === 'minion' && u.team === 0) u.dead = true; }   // blue wave gone, red wave marches in alone
+        if (set) { if (bot.bot.goal === 'defend') defend += T.DT; bot.hp = Math.max(bot.hp, bot.maxhp * 0.7); }
+      });
+      return { def, s, defendSec: +defend.toFixed(1), cs: bot.cs - cs0, towersAlive: G.towers[0].filter((t) => !t.dead).length, redLeft: G.units.filter((u) => u.type === 'minion' && u.team === 1 && !u.dead).length };
+    }, [def, s]));
+  }
+  const ok = (r) => r.defendSec >= 1 && r.towersAlive >= 5 && r.cs >= 3 && r.redLeft <= 1;
+  const n = rows.filter(ok).length;
+  return { pass: n === rows.length, info: rows.map((r) => JSON.stringify(r)), summary: `${n}/${rows.length} bots defended their tower against an unopposed enemy wave` };
+}
+SCENARIOS.push(
+  { name: 'bot-clears-camp', fn: botClearsCamp },
+  { name: 'bot-recalls-and-buys', fn: botRecallsAndBuys },
+  { name: 'bot-sieges-in-order', fn: botSiegesInOrder },
+  { name: 'bot-defends-push', fn: botDefendsPush },
 );
 
 /* ------------------------------ main ------------------------------ */

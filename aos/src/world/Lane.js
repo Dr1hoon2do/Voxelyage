@@ -44,3 +44,11 @@ export const openStructs = (team) => G.chain[team].filter((s) => !s.dead && !s.p
 export const campList = () => G.camps || [];
 /** 살아 있는 중립 몬스터 */
 export const neutralMonsters = () => G.units.filter((u) => u.type === 'monster' && !u.dead);
+/* ---- 팀 관점 라인 좌표 (AI 가 x*dir 대신 쓴다: 꺾인 라인에서도 성립) ---- */
+/** 팀 관점 진행 거리(월드 단위): 자기 쪽 라인 끝 0 .. 적 쪽 끝 LANE_LEN */
+export const laneProg = (team, p) => laneProgress(team, p) * LANE_LEN;
+/** 팀 관점 진행 거리 prog 에서 법선 방향 off 만큼 떨어진 점 + 적 기지 쪽 단위 방향 {x,z,fx,fz} */
+export function lanePoint(team, prog, off = 0) {
+  const t = Math.max(0, Math.min(1, prog / LANE_LEN)), a = laneAt(team === 0 ? t : 1 - t), k = team === 0 ? 1 : -1;
+  return { x: a.x + a.nx * off, z: a.z + a.nz * off, fx: a.dx * k, fz: a.dz * k };
+}

@@ -64,5 +64,5 @@ vanguard.tree = {
     Cond((s) => canCast(s.h, 1) && s.pushStance && !s.underTower && s.hpP > 0.6 && s.h.mp > s.h.maxmp * 0.45 && (!s.has || s.fd > 14)),
     Run((s) => { const w = wavePack(s.h, 2.4); if (w.n < 3) return FAIL; const d = Math.hypot(w.u.x - s.h.x, w.u.z - s.h.z) || 1;
       castSkill(s.h, 1, (w.u.x - s.h.x) / d, (w.u.z - s.h.z) / d, Math.min(1, d / 8)); return OK; })),
-  escape: CastIf(2, null, (s) => [s.dir, -s.h.z * 0.1, 1]),
+  escape: CastIf(2, null, (s) => [-s.fx, -s.fz, 1]),   // 라인 뒤(내 기지 쪽)로 도약
 };

@@ -14,7 +14,6 @@ import { makeCamp, CAMP_LAYOUT } from '../units/Monster.js';
 import { ObjectiveSystem } from '../systems/ObjectiveSystem.js';
 import { makeHero } from '../units/Hero.js';
 import { refreshProtection } from '../combat/Combat.js';
-import { BotController } from '../ai/BotController.js';
 import { WaveSystem } from '../systems/WaveSystem.js';
 import { UnitSystem } from '../systems/UnitSystem.js';
 import { ProjectileSystem } from '../systems/ProjectileSystem.js';
@@ -37,7 +36,6 @@ export class Game {
     this.state = G;
     this.gfx = gfx;
     this.world = new World(G);
-    this.bots = new BotController(this);
     this.input = new InputController(this);
     this.visual = new VisualSystem(this);
     this.camera = new CameraSystem(this);

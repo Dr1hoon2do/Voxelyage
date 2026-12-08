@@ -28,30 +28,35 @@ export function engageOdds(h, foe) {
   const myD = heroDps(h, foe) * (h.def.melee ? 1.5 : 1.2) + 30, foeD = heroDps(foe, h) * (foe.def.melee ? 1 : 1.1) + 20;
   return (h.hp + h.shield) / foeD / (foe.hp / myD);     // >1 이면 내가 유리
 }
+/* 이동 입력: 목표 (tx,tz) 로 걷되, 막고 있는 유닛(포탑/미니언/영웅)·정글 나무/바위(G.obstacles)를 비껴 가고
+   위협 지도에서 목적지·현 위치보다 더 위험한 길목은 돌아간다(교전 중 제외). 막혀서 멈추면 한동안 한쪽으로 우회한다 */
 export function botMove(h, tx, tz, stop = 0.5) {
   const dx = tx - h.x, dz = tz - h.z, d = Math.hypot(dx, dz);
   if (d < stop) { h.in.mx = h.in.mz = 0; return; }
   const m = Math.min(1, d / 1.5); let ux = dx / d, uz = dz / d;
-  // 지역 조향: 포탑·미니언·영웅 같은 장애물 앞에서 비켜 간다 (직선으로 박히지 않도록)
-  const L = 2.6, obs = [];
+  const L = 2.6, obs = [], bot = h.bot, detour = bot && bot.detourT > G.t ? bot.detourSign : 0;
   for (const o of G.units) {
-    if (o === h || o.dead || o.dash || o.type === 'nexus' && false) continue;
+    if (o === h || o.dead || o.dash) continue;
     const ox = o.x - h.x, oz = o.z - h.z; if (ox * ux + oz * uz < -0.3 || ox * ox + oz * oz > (L + o.r + 1.5) * (L + o.r + 1.5)) continue;
     if (Math.hypot(o.x - tx, o.z - tz) < o.r + stop + 0.9) continue;   // 목적지(공격 대상 등) 자체는 피하지 않음
     obs.push(o);
   }
-  const hb = h.bot && h.bot.mode !== 'engage' ? h.bot : null, hs = hb ? Math.max(40, h.hp + h.shield) : 0, tHere = hb ? threatAt(h.team, h.x, h.z) : 0, tDst = hb ? threatAt(h.team, tx, tz) : 0;   // 위협 지도: 목적지보다 더 위험한 길목은 돌아간다
-  if (obs.length || hb) {
+  for (const o of G.obstacles) {   // 정글의 큰 나무/바위: 영웅은 밀려 나가기만 하므로 미리 비껴 걷는다
+    const ox = o.x - h.x, oz = o.z - h.z; if (ox * ux + oz * uz < -0.3 || ox * ox + oz * oz > (L + o.r + 1.5) * (L + o.r + 1.5)) continue;
+    obs.push({ x: o.x, z: o.z, r: o.r, rock: true });
+  }
+  const hb = bot && bot.goal !== 'trade' && bot.goal !== 'fight' ? bot : null, hs = hb ? Math.max(40, h.hp + h.shield) : 0, tHere = hb ? threatAt(h.team, h.x, h.z) : 0, tDst = hb ? threatAt(h.team, tx, tz) : 0;
+  if (obs.length || hb || detour) {
     const prev = h._sa || 0; let best = -9, ba = 0;
     for (let k = -6; k <= 6; k++) {
       const a = k * 0.42, c = Math.cos(a), s = Math.sin(a), vx = ux * c - uz * s, vz = ux * s + uz * c; let pen = 0;
       for (const o of obs) {
         const px = o.x - h.x, pz = o.z - h.z, t = px * vx + pz * vz; if (t < -o.r) continue;
-        const perp = Math.abs(px * vz - pz * vx), cl = o.r + h.r + (o.structure ? 0.55 : o.type === 'hero' ? 0.35 : 0.2);
-        if (perp < cl && t < L + o.r) pen += (1 - perp / cl) * (1 - Math.max(0, t) / (L + o.r)) * (o.structure ? 3.5 : 1.2);
+        const perp = Math.abs(px * vz - pz * vx), cl = o.r + h.r + (o.structure ? 0.55 : o.rock ? 0.3 : o.type === 'hero' ? 0.35 : 0.2);
+        if (perp < cl && t < L + o.r) pen += (1 - perp / cl) * (1 - Math.max(0, t) / (L + o.r)) * (o.structure ? 3.5 : o.rock ? 2.2 : 1.2);
       }
       if (hb) { const q = threatAt(h.team, h.x + vx * L, h.z + vz * L) - Math.max(tHere, tDst); if (q > 0) pen += Math.min(1.5, q * 3 / hs); }
-      const sc = c - pen + (obs.length && k !== 0 && Math.sign(k) === Math.sign(prev) ? 0.3 : 0) - Math.abs(a) * 0.05;
+      const sc = c - pen + (obs.length && k !== 0 && Math.sign(k) === Math.sign(prev) ? 0.3 : 0) - Math.abs(a) * 0.05 + (detour && Math.sign(k) === detour ? 0.5 : 0);
       if (sc > best) { best = sc; ba = a; }
     }
     h._sa = ba; const c = Math.cos(ba), s = Math.sin(ba), nx = ux * c - uz * s, nz = ux * s + uz * c; ux = nx; uz = nz;
