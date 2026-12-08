@@ -99,4 +99,22 @@ describe('몬스터 공격 패턴', () => {
     expect(String(s.act)).toMatch(/:wind$/);
     expect(Monster.from(s, a.sim).action).toBe(s.act);
   });
+
+  it('슬라임 왕이 내려찍어도 자기 발밑은 파이지 않고, 계속 플레이어에게 온다', () => {
+    const a = arena('slime_king', 6);
+    const under = (): number => a.sim.world.getBlock(8, 39, 8);
+    a.run(20);
+    expect(under()).not.toBe(0);
+    expect(Math.hypot(a.m.x - a.p.x, a.m.z - a.p.z)).toBeLessThan(8);
+  });
+
+  it('구덩이에 빠진 몬스터는 뛰어올라 빠져나와 쫓는다', () => {
+    for (const kind of ['goblin', 'slime_king']) {
+      const a = arena(kind, 10);
+      for (let dz = -2; dz <= 2; dz++) for (let dx = -2; dx <= 2; dx++) for (const y of [38, 39]) a.sim.world.setBlock(8 + dx, y, 8 + dz, 0);
+      a.m.y = 38;
+      a.run(15);
+      expect(Math.hypot(a.m.x - a.p.x, a.m.z - a.p.z), kind).toBeLessThan(4);
+    }
+  });
 });

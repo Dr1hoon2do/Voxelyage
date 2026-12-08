@@ -27,7 +27,7 @@ export class LeapAttack extends MonsterAttack {
     if (!landed && this.t <= this.def.act + 1) return false;
     m.vx = m.vz = 0;
     const R = this.def.radius ?? 1.5;
-    if (R >= 3) AttackFx.shockwave(sim, m.x, m.y, m.z, R, this.dmg, m.def.name);
+    if (R >= 3) AttackFx.shockwave(sim, m.x, m.y, m.z, R, this.dmg, m.def.name, true, this.spare);
     else if (target && Math.hypot(target.p.x - m.x, target.p.z - m.z) < R + 0.6 && Math.abs(target.p.y - m.y) < 2.5) AttackFx.hurtPlayer(sim, target.p, this.dmg, m.def.name, target.p.x - m.x, target.p.z - m.z, 4, 3);
     else sim.effects.push('smoke', m.x, m.y + 0.2, m.z, 0.6);
     return true;

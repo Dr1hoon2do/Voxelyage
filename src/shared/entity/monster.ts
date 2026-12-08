@@ -31,6 +31,9 @@ export class Monster extends LivingEntity {
   private phT = 0;
   /** 공격마다 남은 쿨다운 */
   private readonly cds: number[];
+  /** 쫓는데 앞으로 못 나아간 시간, 그리고 뛰어 넘기 남은 시간 (구덩이나 턱에 갇혔을 때 뛰어 빠져나온다) */
+  private stuck = 0;
+  private hop = 0;
   /** 이 개체를 부른 보스의 id (졸개가 아니면 0) */
   master = 0;
 
@@ -151,9 +154,29 @@ export class Monster extends LivingEntity {
       want = this.heading;
       sp = d.speed * 0.3;
     }
+    if (this.hop > 0) {
+      this.hop -= dt;
+      sp = d.speed * 1.6;
+    }
     if (sp !== 0) this.turn(sp < 0 ? want + Math.PI : want, dt);
     this.speed = Math.abs(sp);
+    const x0 = this.x, z0 = this.z;
     ctx.body.step(this, dt, -Math.sin(this.yaw) * sp, -Math.cos(this.yaw) * sp);
+    this.escapeIfStuck(dt, sp, Math.hypot(this.x - x0, this.z - z0));
+  }
+
+  /** 가려는데 계속 제자리면 위로 뛰어올라 앞으로 넘어간다 */
+  private escapeIfStuck(dt: number, sp: number, moved: number): void {
+    if (this.mode !== 'chase' || sp <= 0 || this.hop > 0 || moved > sp * dt * 0.3) {
+      this.stuck = 0;
+      return;
+    }
+    this.stuck += dt;
+    if (this.stuck < 1) return;
+    this.stuck = 0;
+    this.hop = 0.9;
+    this.y += 0.15;
+    this.vy = 8.5;
   }
 
   /** 지금 쓸 수 있는 공격(거리 안, 쿨다운 끝) 중 하나를 고른다. 없으면 -1 */

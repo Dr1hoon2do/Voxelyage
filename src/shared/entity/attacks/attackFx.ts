@@ -46,14 +46,15 @@ export class AttackFx {
   }
 
   /** (x,y,z) 둘레 반지름 R 의 자연 블록에 피해를 준다 (fraction 은 부서지기 쉬운 정도에 곱한다) */
-  static crater(sim: Sim, x: number, y: number, z: number, R: number, strength = 1): void {
+  static crater(sim: Sim, x: number, y: number, z: number, R: number, strength = 1, spare = 0): void {
     const cx = Math.floor(x), cy = Math.floor(y), cz = Math.floor(z);
     let n = 0;
     const r = Math.ceil(R);
-    for (let dy = -1; dy <= 0 && n < 30; dy++)
+    for (let dy = -1; dy <= -1 && n < 30; dy++)
       for (let dz = -r; dz <= r; dz++)
         for (let dx = -r; dx <= r; dx++) {
-          if (dx * dx + dz * dz > R * R || n >= 30) continue;
+          const r2 = dx * dx + dz * dz;
+        if (r2 > R * R || r2 < spare * spare || n >= 30) continue;
           const bx = cx + dx, by = cy + dy, bz = cz + dz;
           const frac = NATURAL[sim.world.getBlock(bx, by, bz)];
           if (!frac) continue;
@@ -65,13 +66,13 @@ export class AttackFx {
   }
 
   /** 충격파: 몬스터 둘레 radius 안의 플레이어에게 피해(가까울수록 큼)를 주고 땅을 판다 */
-  static shockwave(sim: Sim, x: number, y: number, z: number, radius: number, dmg: number, name: string, digs = true): void {
+  static shockwave(sim: Sim, x: number, y: number, z: number, radius: number, dmg: number, name: string, digs = true, spare = 0): void {
     sim.effects.push('explosion', x, y + 0.3, z, Math.min(5, radius));
     for (const p of AttackFx.alive(sim)) {
       const d = Math.hypot(p.x - x, p.z - z);
       if (d < radius + 0.5 && Math.abs(p.y - y) < 3) AttackFx.hurtPlayer(sim, p, dmg * (1 - Math.min(0.6, d / (radius + 1))), name, p.x - x, p.z - z, 6, 4.5);
     }
-    if (digs) AttackFx.crater(sim, x, y - 0.2, z, Math.min(3.2, radius * 0.6));
+    if (digs) AttackFx.crater(sim, x, y - 0.2, z, Math.min(3.2, radius * 0.6), 1, spare);
   }
 
   /** 목표 지점으로 포물선을 그려 날아가는 바위를 던진다 */

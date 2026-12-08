@@ -26,6 +26,11 @@ export abstract class MonsterAttack {
     return this.m.def.damage * this.def.dmg;
   }
 
+  /** 땅을 파는 공격이 몬스터 자신의 발밑은 파지 않도록 남기는 반지름 (자기가 구덩이에 빠져 못 나오는 일을 막는다) */
+  protected get spare(): number {
+    return this.m.def.width / 2 + 0.6;
+  }
+
   /** 준비 동안 플레이어 쪽으로 돌아서는 속도 (rad/s) */
   get turnRate(): number {
     return 6;
