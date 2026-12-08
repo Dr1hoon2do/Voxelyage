@@ -655,16 +655,16 @@ async function itemRecipeGraph(page) {
     o.epicUnused = A.ITEMS.filter((i) => i.tier === 'epic' && !used(['legend']).has(i.id)).map((i) => i.id);
     o.basicUnused = A.ITEMS.filter((i) => i.tier === 'basic' && !used(['epic', 'legend']).has(i.id)).map((i) => i.id);
     o.costs = A.ITEMS.filter((i) => i.tier === 'legend').map((i) => i.cost);
-    o.noText = A.ITEMS.filter((i) => i.tier === 'legend' && (!i.passive || !i.pos || !i.sit)).map((i) => i.id);
+    o.all = A.ITEMS.length; o.noText = A.ITEMS.filter((i) => i.tier === 'legend' && (!i.passive || !i.pos || !i.sit)).map((i) => i.id);
     // shop UI: render each tab / filter and count grid cells
     o.tabs = {};
-    for (const t of ['basic', 'epic', 'legend', 'boots', 'start']) o.tabs[t] = A.shopView(t);
-    o.pos = A.shopView('legend', 'pos:원딜'); o.sit = A.shopView('legend', 'sit:생존'); o.def = A.shopView('legend', 'def'); A.shopView('rec');
+    for (const t of ['all', 'atk', 'as', 'ap', 'armor', 'mr', 'hp', 'mp', 'cdr', 'ms']) o.tabs[t] = A.shopView(t);
+    o.pos = A.shopView('all', 'pos:원딜'); o.posL = A.shopView('ap', 'pos:마법사'); A.shopView('rec');
     return o;
   });
   const ok = !r.missing.length && !r.epicUnused.length && !r.basicUnused.length && !r.noText.length && r.cnt.basic === 10 && r.cnt.epic === 13 && r.cnt.legend === 22 && r.cnt.start === 3
-    && r.tabs.basic === 10 && r.tabs.epic === 13 && r.tabs.legend === 22 && r.tabs.boots === 8 && r.tabs.start === 3 && r.pos === 4 && r.sit >= 5 && Math.min(...r.costs) >= 1400 && Math.max(...r.costs) <= 2000;
-  return { pass: ok, info: [JSON.stringify(r)], summary: ok ? '10/13/22 items, recipes resolve, every basic/epic is used, shop tabs list all tiers' : 'recipe graph / shop listing broken' };
+    && r.tabs.all === r.all && Object.values(r.tabs).every((n) => n > 0) && r.pos >= 4 && r.posL >= 3 && Math.min(...r.costs) >= 1400 && Math.max(...r.costs) <= 2000;
+  return { pass: ok, info: [JSON.stringify(r)], summary: ok ? '10/13/22 items, recipes resolve, every basic/epic is used, shop stat-category tabs x position filters list items' : 'recipe graph / shop listing broken' };
 }
 /** 17. cdr stat shortens cooldowns as cd*100/(100+cdr), uncapped. */
 async function itemCdr(page) {

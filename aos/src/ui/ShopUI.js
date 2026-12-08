@@ -9,9 +9,12 @@ import { SND } from '../util/audio.js';
 /* ------------------------------ 상점/메뉴 ------------------------------ */
 /* ---- 상점 / 아이템 슬롯 UI (계약: ITEMS, ITEM, itemUpgrades, itemDesc, buyQuote, buyItem, sellItem, sellValue, startItemsFor, h.inv) ---- */
 export const TIER_KO = { start: '시작', basic: '기본', epic: '상위', legend: '최상위', boots1: '신발', boots2: '신발' };
-export const SHOP_TABS = [['rec', '★ 추천'], ['start', '시작'], ['basic', '기본'], ['epic', '상위'], ['legend', '최상위'], ['boots', '신발']];
-export const SHOP_FILTERS = [['all', '전체'], ['atk', '공격'], ['mag', '주문'], ['def', '방어'], ['pos:탱커', '탱커'], ['pos:마법사', '마법사'], ['pos:원딜', '원딜'], ['pos:전사', '전사'], ['sit:라인', '라인'], ['sit:전투', '전투'], ['sit:생존', '생존']];   // pos/sit: 최상위 아이템의 포지션(주·부)·상황 태그
-export const FILTER_KEYS = { atk: ['ad', 'as', 'lifesteal', 'armorPen', 'onHit', 'onHitSlow'], mag: ['ap', 'mp', 'mpRegen', 'hsp', 'apMul', 'omni', 'cdr', 'magicPen'], def: ['hp', 'armor', 'mr', 'hpRegen', 'slowRes', 'thorns', 'lowShield'] };
+/* 왼쪽 = 원하는 스탯 카테고리(shopTab), 위 = 포지션(shopFilter). 티어는 탭이 아니라 카드 테두리/표기로 구분 */
+export const SHOP_TABS = [['rec', '★ 추천'], ['all', '전체'], ['atk', '⚔ 공격력'], ['as', '🏹 공속·적중'], ['ap', '🔮 주문력'], ['armor', '🛡 방어력'], ['mr', '🔰 마법저항'], ['hp', '❤ 체력·재생'], ['mp', '💧 마나'], ['cdr', '⏳ 쿨감'], ['ms', '🥾 이동속도']];
+export const SHOP_FILTERS = [['all', '전체'], ['pos:탱커', '탱커'], ['pos:마법사', '마법사'], ['pos:원딜', '원딜'], ['pos:전사', '전사']];
+export const FILTER_KEYS = { atk: ['ad', 'armorPen', 'lifesteal'], as: ['as', 'onHit', 'onHitSlow'], ap: ['ap', 'apMul', 'magicPen', 'hsp', 'omni'], armor: ['armor', 'thorns'], mr: ['mr'], hp: ['hp', 'hpRegen', 'lowShield'], mp: ['mp', 'mpRegen'], cdr: ['cdr'], ms: ['ms', 'oocMs', 'slowRes'] };
+const POS_KEYS = { 탱커: ['hp', 'armor', 'mr', 'hpRegen'], 마법사: ['ap', 'mp', 'mpRegen', 'cdr', 'magicPen', 'hsp'], 원딜: ['ad', 'as', 'armorPen', 'lifesteal', 'onHit'], 전사: ['ad', 'hp', 'armor', 'lifesteal', 'cdr'] };   // 포지션 태그가 없는 기본/상위 아이템용
+const TIER_ORD = { legend: 0, epic: 1, basic: 2, boots1: 3, boots2: 4, start: 5 };
 export let slotFlashIdx = -1;
 export const canShopNow = (h) => !!h && (inFountain(h, h.team) || h.dead);
 export const goldTxt = (n) => '● ' + Math.floor(n);
@@ -25,15 +28,14 @@ export function itemRec(h) {
   return out.slice(0, 12);
 }
 export function shopList(h) {
-  let L;
-  if (ST.shopTab === 'rec') L = itemRec(h).map((id) => ITEM[id]);
-  else L = ITEMS.filter((i) => ST.shopTab === 'boots' ? (i.tier === 'boots1' || i.tier === 'boots2') : i.tier === ST.shopTab);
-  if (ST.shopFilter !== 'all' && ST.shopTab !== 'rec') {
-    const [kind, v] = ST.shopFilter.split(':');
-    if (kind === 'pos') L = L.filter((i) => i.pos === v || i.sub === v); else if (kind === 'sit') L = L.filter((i) => i.sit === v);
-    else { const ks = FILTER_KEYS[ST.shopFilter]; L = L.filter((i) => Object.keys(i.stats).some((k) => ks.includes(k))); }
+  if (ST.shopTab === 'rec') return itemRec(h).map((id) => ITEM[id]);
+  let L = ITEMS.slice();
+  if (ST.shopTab !== 'all') { const ks = FILTER_KEYS[ST.shopTab]; L = L.filter((i) => Object.keys(i.stats).some((k) => ks.includes(k))); }
+  if (ST.shopFilter !== 'all') {
+    const v = ST.shopFilter.split(':')[1];
+    L = L.filter((i) => i.pos ? (i.pos === v || i.sub === v) : Object.keys(i.stats).some((k) => POS_KEYS[v].includes(k)));
   }
-  return L;
+  return L.sort((a, b) => TIER_ORD[a.tier] - TIER_ORD[b.tier] || b.cost - a.cost);
 }
 export function slotHtml(h, i) {
   const id = h.inv[i];
@@ -82,12 +84,12 @@ export function renderShop() {
   $('shophint').textContent = h.inv.length ? (can ? '' : '기지(우물)에서만 구매할 수 있어요') : '시작 아이템: ' + startItemsFor(h).map((id) => ITEM[id].name).join(' / ');
   $('shtabs').innerHTML = SHOP_TABS.map(([k, n]) => `<button data-tab="${k}" class="${ST.shopTab === k ? 'on' : ''}">${n}</button>`).join('');
   $('shflt').innerHTML = SHOP_FILTERS.map(([k, n]) => `<button data-flt="${k}" class="${ST.shopFilter === k ? 'on' : ''}">${n}</button>`).join('');
-  $('shflt').style.visibility = ST.shopTab === 'rec' ? 'hidden' : 'visible';
+  $('shflt').style.visibility = ST.shopTab === 'rec' ? 'hidden' : 'visible';   // 추천 탭은 포지션 필터 없음
   const L = shopList(h);
   if (!ST.shopSel || !ITEM[ST.shopSel]) ST.shopSel = (L[0] || ITEMS[0]).id;
   $('shgrid').innerHTML = L.length ? L.map((it) => {
     const q = buyQuote(h, it.id), own = h.inv.filter((x) => x === it.id).length, disc = q.price < it.cost;
-    return `<div class="gi t-${it.tier}${q.ok ? '' : ' no'}${ST.shopSel === it.id ? ' sel' : ''}" data-id="${it.id}">${own ? `<i class="own">x${own}</i>` : ''}<div class="gic">${it.ic}</div><div class="gn">${it.name}</div>${it.pos ? `<div class="gt">${it.pos}${it.sub ? '/' + it.sub : ''} · ${it.sit}</div>` : ''}<div class="gp">${disc ? `<s>${it.cost}</s> ` : ''}${goldTxt(q.price)}</div></div>`;
+    return `<div class="gi t-${it.tier}${q.ok ? '' : ' no'}${ST.shopSel === it.id ? ' sel' : ''}" data-id="${it.id}">${own ? `<i class="own">x${own}</i>` : ''}<div class="gic">${it.ic}</div><div class="gn">${it.name}</div><div class="gt">${TIER_KO[it.tier]}</div>${it.pos ? `<div class="gt">${it.pos}${it.sub ? '/' + it.sub : ''} · ${it.sit}</div>` : ''}<div class="gp">${disc ? `<s>${it.cost}</s> ` : ''}${goldTxt(q.price)}</div></div>`;
   }).join('') : '<div class="gempty">해당하는 아이템이 없어요</div>';
   const id = ST.shopSel, it = ITEM[id], q = buyQuote(h, id);
   const ups = itemUpgrades(id);
@@ -108,7 +110,7 @@ export function shopClick(e) {
   const t = e.target.closest('[data-tab],[data-flt],[data-id],[data-go],#shbuy,.slot'); if (!t) return;
   if (t.dataset.tab) { ST.shopTab = t.dataset.tab; ST.shopSel = null; renderShop(); $('shgrid').scrollTop = 0; }
   else if (t.dataset.flt) { ST.shopFilter = t.dataset.flt; ST.shopSel = null; renderShop(); }
-  else if (t.dataset.go) { const id = t.dataset.go, tier = ITEM[id].tier; ST.shopSel = id; if (!shopList(h).some((i) => i.id === id)) { ST.shopTab = tier === 'boots1' || tier === 'boots2' ? 'boots' : tier; ST.shopFilter = 'all'; } renderShop(); const s = $('shgrid').querySelector('.sel'); if (s) s.scrollIntoView({ block: 'nearest' }); }
+  else if (t.dataset.go) { const id = t.dataset.go; ST.shopSel = id; if (!shopList(h).some((i) => i.id === id)) { ST.shopTab = 'all'; ST.shopFilter = 'all'; } renderShop(); const s = $('shgrid').querySelector('.sel'); if (s) s.scrollIntoView({ block: 'nearest' }); }
   else if (t.id === 'shbuy') { if (t.classList.contains('ok')) doBuy(t.dataset.id); }
   else if (t.dataset.id) { ST.shopSel = t.dataset.id; renderShop(); }
   else if (t.classList.contains('slot')) { const i = +t.dataset.i; if (h.inv[i]) openSlotPop(i, t); }
