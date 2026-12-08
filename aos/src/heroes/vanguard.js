@@ -10,7 +10,7 @@ import { Cond, FAIL, OK, Par, Run, Sel, Seq } from '../ai/bt.js';
 export const vanguard = {
   id: 'vanguard', name: '뱅가드', title: '원거리 딜러 · 소총 사수', model: 'soldier', melee: false, pspeed: 20, proj: [0x9fe0ff, 0xffb0a0],
   base: { hp: 500, hpg: 85, mp: 300, mpg: 40, ad: 50, adg: 3.2, ap: 0, apg: 0, armor: 24, armorg: 3.4, mr: 30, mrg: 1.25, as: 0.7, asg: 0.025, ms: 335, range: 6.4, hr: 1.2 },
-  lw: [3, 1.6, 1.8, 0], build: ['dsword', 'bAs', 'recurve', 'rapid', 'l_rage', 'l_vamp', 'chain', 'lastwhisper', 'l_edge', 'giant'],
+  lw: [3, 1.6, 1.8, 0], build: ['dsword', 'bAs', 'ironsword', 'twinfeather', 'l_storm', 'wedge', 'l_pierce', 'fang', 'l_quiver', 'l_clock'],
   passive: {
     name: '집중 사격', ic: '🎯', desc: '기본 공격 시 7초간 공격력 +2% (최대 10중첩, 공격할 때마다 지속시간 갱신)',
     tick(h, dt) { const P = h.pst; if (P.t > 0) { P.t -= dt; if (P.t <= 0) P.n = 0; } h.adMul = 1 + 0.02 * P.n; },

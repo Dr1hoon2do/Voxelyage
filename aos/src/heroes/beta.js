@@ -17,7 +17,7 @@ import { waveClearSkills } from '../ai/waveClear.js';
 export const beta = {
   id: 'beta', name: '베타', title: '근거리 전사 · 돌격', model: 'xbot', melee: true, pspeed: 0, proj: [0x9fe0ff, 0xffb0a0],
   base: { hp: 600, hpg: 95, mp: 250, mpg: 30, ad: 60, adg: 3.5, ap: 0, apg: 0, armor: 30, armorg: 3.8, mr: 32, mrg: 1.25, as: 0.65, asg: 0.02, ms: 345, range: 2.7, hr: 1.8 },
-  lw: [2, 1.5, 2, 0], build: ['dshield', 'bArm', 'dshield2', 'chain', 'l_thorn', 'giant', 'l_guard', 'bruiser', 'l_titan'],
+  lw: [2, 1.5, 2, 0], build: ['dshield', 'bArm', 'thornshield', 'sigil', 'l_thornaxe', 'heart', 'hide', 'l_ember', 'fang', 'l_blood'],
   passive: {
     name: '재생의 의지', ic: '💚', desc: '전투 중 매초 최대 체력의 0.2%(레벨 12에는 0.5%)를 회복한다. 피해를 입을 때마다 회복량이 25%씩 증가 (최대 20중첩, 6초간 피해가 없으면 초기화)',
     tick(h, dt) {

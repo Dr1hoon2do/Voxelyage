@@ -15,7 +15,7 @@ import { waveClearSkills } from '../ai/waveClear.js';
 export const harin = {
   id: 'harin', name: '하린', title: '점액 마녀 · 근접 탱커 메이지', model: 'girl', melee: true, pspeed: 0, proj: [0x6fe8b0, 0x4fd8c8],
   base: { hp: 580, hpg: 92, mp: 380, mpg: 45, ad: 48, adg: 2.8, ap: 0, apg: 0, armor: 30, armorg: 3.5, mr: 36, mrg: 1.5, as: 0.62, asg: 0.02, ms: 345, range: 2.7, hr: 1.6 },
-  lw: [1.5, 2, 2, 0], build: ['dshield', 'bArm', 'dshield2', 'apdring', 'l_font', 'chain', 'giant', 'l_guard', 'l_thorn'],
+  lw: [1.5, 2, 2, 0], build: ['dshield', 'bArm', 'heart', 'herbal', 'l_guardrune', 'hide', 'sage', 'l_runeshield', 'mantle', 'l_undying'],
   passive: {
     name: '점액 코팅', ic: '🫧',
     desc: '기본 공격(2회 적중마다 +1)과 스킬이 적 영웅에게 점액 중첩(최대 5)을 쌓는다. 하린이 영향을 주지 않은 지 4초(하린과 3.5 이내이면 계속 갱신)가 지나면 1초에 1중첩씩 줄어든다. '

@@ -10,8 +10,8 @@ import { SND } from '../util/audio.js';
 /* ---- 상점 / 아이템 슬롯 UI (계약: ITEMS, ITEM, itemUpgrades, itemDesc, buyQuote, buyItem, sellItem, sellValue, startItemsFor, h.inv) ---- */
 export const TIER_KO = { start: '시작', basic: '기본', epic: '상위', legend: '최상위', boots1: '신발', boots2: '신발' };
 export const SHOP_TABS = [['rec', '★ 추천'], ['start', '시작'], ['basic', '기본'], ['epic', '상위'], ['legend', '최상위'], ['boots', '신발']];
-export const SHOP_FILTERS = [['all', '전체'], ['atk', '공격'], ['mag', '주문'], ['def', '방어']];
-export const FILTER_KEYS = { atk: ['ad', 'as', 'lifesteal', 'armorPen', 'onHit', 'onHitSlow'], mag: ['ap', 'mp', 'mpRegen', 'hsp', 'apMul', 'omni'], def: ['hp', 'armor', 'hpRegen', 'slowRes', 'thorns', 'lowShield'] };
+export const SHOP_FILTERS = [['all', '전체'], ['atk', '공격'], ['mag', '주문'], ['def', '방어'], ['pos:탱커', '탱커'], ['pos:마법사', '마법사'], ['pos:원딜', '원딜'], ['pos:전사', '전사'], ['sit:라인', '라인'], ['sit:전투', '전투'], ['sit:생존', '생존']];   // pos/sit: 최상위 아이템의 포지션(주·부)·상황 태그
+export const FILTER_KEYS = { atk: ['ad', 'as', 'lifesteal', 'armorPen', 'onHit', 'onHitSlow'], mag: ['ap', 'mp', 'mpRegen', 'hsp', 'apMul', 'omni', 'cdr', 'magicPen'], def: ['hp', 'armor', 'mr', 'hpRegen', 'slowRes', 'thorns', 'lowShield'] };
 export let slotFlashIdx = -1;
 export const canShopNow = (h) => !!h && (inFountain(h, h.team) || h.dead);
 export const goldTxt = (n) => '● ' + Math.floor(n);
@@ -28,7 +28,11 @@ export function shopList(h) {
   let L;
   if (ST.shopTab === 'rec') L = itemRec(h).map((id) => ITEM[id]);
   else L = ITEMS.filter((i) => ST.shopTab === 'boots' ? (i.tier === 'boots1' || i.tier === 'boots2') : i.tier === ST.shopTab);
-  if (ST.shopFilter !== 'all' && ST.shopTab !== 'rec') { const ks = FILTER_KEYS[ST.shopFilter]; L = L.filter((i) => Object.keys(i.stats).some((k) => ks.includes(k))); }
+  if (ST.shopFilter !== 'all' && ST.shopTab !== 'rec') {
+    const [kind, v] = ST.shopFilter.split(':');
+    if (kind === 'pos') L = L.filter((i) => i.pos === v || i.sub === v); else if (kind === 'sit') L = L.filter((i) => i.sit === v);
+    else { const ks = FILTER_KEYS[ST.shopFilter]; L = L.filter((i) => Object.keys(i.stats).some((k) => ks.includes(k))); }
+  }
   return L;
 }
 export function slotHtml(h, i) {
@@ -83,13 +87,13 @@ export function renderShop() {
   if (!ST.shopSel || !ITEM[ST.shopSel]) ST.shopSel = (L[0] || ITEMS[0]).id;
   $('shgrid').innerHTML = L.length ? L.map((it) => {
     const q = buyQuote(h, it.id), own = h.inv.filter((x) => x === it.id).length, disc = q.price < it.cost;
-    return `<div class="gi t-${it.tier}${q.ok ? '' : ' no'}${ST.shopSel === it.id ? ' sel' : ''}" data-id="${it.id}">${own ? `<i class="own">x${own}</i>` : ''}<div class="gic">${it.ic}</div><div class="gn">${it.name}</div><div class="gp">${disc ? `<s>${it.cost}</s> ` : ''}${goldTxt(q.price)}</div></div>`;
+    return `<div class="gi t-${it.tier}${q.ok ? '' : ' no'}${ST.shopSel === it.id ? ' sel' : ''}" data-id="${it.id}">${own ? `<i class="own">x${own}</i>` : ''}<div class="gic">${it.ic}</div><div class="gn">${it.name}</div>${it.pos ? `<div class="gt">${it.pos}${it.sub ? '/' + it.sub : ''} · ${it.sit}</div>` : ''}<div class="gp">${disc ? `<s>${it.cost}</s> ` : ''}${goldTxt(q.price)}</div></div>`;
   }).join('') : '<div class="gempty">해당하는 아이템이 없어요</div>';
   const id = ST.shopSel, it = ITEM[id], q = buyQuote(h, id);
   const ups = itemUpgrades(id);
   const rec = it.from.length ? `<div class="dsec">조합식</div><div class="rtree">${recipeNode(h, id, true, q.consumes.slice())}</div>` : '';
   const up = ups.length ? `<div class="dsec">만들 수 있는 아이템</div><div class="ups">${ups.map((u) => `<div class="rchip" data-go="${u}"><span class="ri">${ITEM[u].ic}</span><span class="rn">${ITEM[u].name}</span></div>`).join('')}</div>` : '';
-  $('shdet').innerHTML = `<div class="dscroll"><div class="dhead"><span class="dic t-${it.tier}">${it.ic}</span><div><div class="dname">${it.name}</div><div class="dtier">${TIER_KO[it.tier]}</div></div></div>`
+  $('shdet').innerHTML = `<div class="dscroll"><div class="dhead"><span class="dic t-${it.tier}">${it.ic}</span><div><div class="dname">${it.name}</div><div class="dtier">${TIER_KO[it.tier]}${it.pos ? ` · ${it.pos}${it.sub ? '/' + it.sub : ''} · ${it.sit}` : ''}</div></div></div>`
     + `<div class="dlines">${itemDesc(id).map((l) => `<div>${l}</div>`).join('')}</div>`
     + `<div class="dcost">총 가격 ${goldTxt(it.cost)}${q.price < it.cost ? ` <span>→ 필요 ${goldTxt(q.price)}</span>` : ''}</div>${rec}${up}</div>`
     + `<button id="shbuy" class="${q.ok && can ? 'ok' : 'no'}" data-id="${id}">${!can ? '기지(우물)에서만 구매 가능' : q.ok ? `구매 ${goldTxt(q.price)}` : (q.reason || '구매 불가')}</button>`;

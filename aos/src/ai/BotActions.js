@@ -86,7 +86,7 @@ export function botPlan(h) {
 export function botBuy(h) {
   const b = h.bot; if (!b) return;
   // 자주 죽으면(킬보다 데스가 2 이상 많음) 방어 아이템을 우선 끼워 넣는다 (최대 2회)
-  if (h.deaths > h.kills + 1 && b.adaptN < 2 && G.t > 200) { b.queue.unshift(['chain', 'giant'][b.adaptN]); b.adaptN++; }
+  if (h.deaths > h.kills + 1 && b.adaptN < 2 && G.t > 200) { b.queue.unshift(['hide', 'heart'][b.adaptN]); b.adaptN++; }
   for (let guard = 0; guard < 8; guard++) {
     const plan = botPlan(h); if (!plan) return;
     let q = buyQuote(h, plan.id);

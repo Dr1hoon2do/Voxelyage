@@ -123,12 +123,12 @@ canvas#ui{pointer-events:none}
 #shtabs button,#shflt button{font:inherit;font-weight:700;color:#fff;border:1px solid rgba(255,255,255,.22);background:rgba(255,255,255,.07);border-radius:calc(8*var(--u));padding:calc(9*var(--u)) calc(4*var(--u));cursor:pointer;flex:none}
 #shtabs button.on,#shflt button.on{background:#2f6df0;border-color:#9cc7ff}
 #shmid{display:flex;flex-direction:column;min-height:0;gap:calc(6*var(--u))}
-#shflt{display:flex;gap:calc(5*var(--u));flex:none}#shflt button{padding:calc(5*var(--u)) calc(12*var(--u))}
+#shflt{display:flex;gap:calc(5*var(--u));flex:none;overflow-x:auto;white-space:nowrap}#shflt button{padding:calc(5*var(--u)) calc(12*var(--u))}
 #shgrid{flex:1;min-height:0;overflow:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(calc(104*var(--u)),1fr));grid-auto-rows:calc(104*var(--u));gap:calc(6*var(--u));align-content:start;-webkit-overflow-scrolling:touch}
 .gi{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:calc(1*var(--u));border-radius:calc(10*var(--u));background:rgba(255,255,255,.07);border:2px solid rgba(255,255,255,.2);cursor:pointer;text-align:center;overflow:hidden}
 .gi.sel{background:rgba(80,140,255,.28);box-shadow:0 0 0 2px #fff inset}
 .gi.no{opacity:.5}.gi.no.sel{opacity:.85}
-.gi .gic{font-size:calc(32*var(--u));line-height:1.1}.gi .gn{font-weight:700;line-height:1.15;padding:0 2px}.gi .gp{color:var(--gold);font-weight:800}.gi .gp s{color:#8a93a8;font-weight:600;font-size:.85em}
+.gi .gic{font-size:calc(32*var(--u));line-height:1.1}.gi .gn{font-weight:700;line-height:1.15;padding:0 2px}.gi .gp{color:var(--gold);font-weight:800}.gi .gt{font-size:calc(9*var(--u));color:#9fb4d8;line-height:1.1}.gi .gp s{color:#8a93a8;font-weight:600;font-size:.85em}
 .gi .own{position:absolute;top:2px;right:4px;font-style:normal;font-size:max(11px,calc(13*var(--u)));color:#7dff9b;font-weight:800}
 .gempty{grid-column:1/-1;color:#9fb4d8;padding:calc(20*var(--u));text-align:center}
 #shdet{display:flex;flex-direction:column;min-height:0;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.14);border-radius:calc(12*var(--u));padding:calc(8*var(--u))}
