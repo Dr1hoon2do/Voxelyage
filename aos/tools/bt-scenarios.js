@@ -166,7 +166,7 @@ async function retaliate(page, { seeds }) {
         const want = Math.max(0.8, Math.min(bot.range, p.range) * 0.7);
         T.place(p, bot.x - T.dir(p) * want, bot.z);
         T.drive(p, { atk: true });
-        p.bind = 0; p.silT = 0; p.charmT = 0;   // keep the human foe free of harin's statuses
+        p.sl = 0; p.silT = 0;   // keep the human foe free of harin's statuses
         bot.hp = Math.max(bot.hp, bot.maxhp * 0.7); bot.mp = bot.maxmp; if (bot.bot) bot.bot.state = 'lane';
         // pending window check (uses in.* produced during the previous tick of update)
         if (pending) {
@@ -649,206 +649,259 @@ SCENARIOS.push(
 
 
 // ==== harin kit scenarios ====
-// Unit-style checks on the "양말" kit: a human harin (blue) next to a red vanguard dummy whose AI is switched off.
+// Unit-style checks on the slime-witch kit: a human harin (blue) next to a red vanguard dummy whose AI is switched off.
 const HK_SETUP = `window.HK = async (s, foeDef = 'vanguard') => {
   const G = await T.start({ blue: [{ def: 'harin', player: true }], red: [{ def: foeDef }], diff: 1, auto: false }, s);
   const p = G.player, foe = T.hero(G, foeDef);
   foe.bot = null; foe.in.mx = foe.in.mz = 0; foe.in.atk = false;
-  T.lvl(p, 6); T.lvl(foe, 6); p.rank = [2, 2, 2, 1]; p.mp = p.maxmp; foe.rank = [1, 1, 1, 1];
+  T.lvl(p, 6); T.lvl(foe, 6); p.rank = [3, 3, 3, 1]; p.mp = p.maxmp; foe.rank = [1, 1, 1, 1];
   T.place(p, 0, 0); T.place(foe, 5, 0);
   const A = __aos, keep = () => { p.mp = p.maxmp; p.hp = p.maxhp; foe.in.mx = foe.in.mz = 0; foe.in.atk = false; };
-  const fresh = () => { foe.bind = 0; foe.bindSrc = p; foe.bindT = G.t; foe.poison = 0; foe.silT = 0; foe.charmT = 0; foe.freezeT = 0; foe.slows.length = 0; foe.stunT = 0; foe.hp = foe.maxhp; foe.mp = foe.maxmp; foe.cd = [0, 0, 0, 0]; };
-  return { G, p, foe, A, keep, fresh };
+  const fresh = () => { foe.sl = 0; foe.slSrc = p; foe.slT = G.t; foe.slDec = 0; foe.silT = 0; foe.fslowT = 0; foe.slows.length = 0; foe.stunT = 0; foe.rootT = 0; foe.pull = null; foe.hp = foe.maxhp; foe.mp = foe.maxmp; foe.cd = [0, 0, 0, 0]; p.att = null; p.link = null; p.swamps.length = 0; p.cd = [0, 0, 0, 0]; p.mp = p.maxmp; p.hp = p.maxhp; };
+  const minion = async (n = 1) => { let t = 0; while (t++ < 3000 && G.units.filter((u) => u.type === 'minion' && u.team === 1 && !u.dead).length < n) T.run(0.2); return G.units.filter((u) => u.type === 'minion' && u.team === 1 && !u.dead).slice(0, n); };
+  const still = (...ms) => ms.forEach((m) => { m.vx = m.vz = 0; m.atkCd = 9; });
+  return { G, p, foe, A, keep, fresh, minion, still };
 };`;
 async function hkEnsure(page) { await combatLib(page); await page.evaluate(HK_SETUP); }
 const near = (a, b, e = 0.02) => Math.abs(a - b) <= e;
 
-/** Bind effects per stack: slow, outgoing damage, dash lock (3+), silence (4+), 0 damage + charm (5). */
-async function harinBindEffects(page) {
+/** Stacks: cap 5, hold 4 s then -1/s, contact refresh, one outgoing-damage multiplier (-7.6%/stack) and the slow table. */
+async function harinSlimeStacks(page) {
   await hkEnsure(page);
   const r = await page.evaluate(async () => {
-    const { G, p, foe, A, keep, fresh } = await HK(1); const ap = p.ap, out = [];
-    for (let n = 0; n <= 5; n++) {
-      fresh(); foe.bind = n; foe.bindSrc = p;
-      const slow = 1 - A.msMul(foe); const hp0 = p.hp; A.damage(foe, p, 100, { pure: true }); const dealt = hp0 - p.hp; p.hp = p.maxhp;
-      const dashOk = A.canCast(foe, 2), skillOk = A.canCast(foe, 0);
-      out.push({ n, slow, dealt, dashOk, skillOk });
-    }
-    // charm (5 stacks): input is overridden toward harin, no attacks, no recall; keeps going after combat ends
-    fresh(); foe.bind = 5; foe.bindSrc = p; T.place(foe, 12, 0); T.place(p, 0, 0); const d0 = 12; let atkSeen = false;
-    T.run(5, () => { keep(); foe.in.mx = 1; foe.in.mz = 0; foe.in.atk = true; p.in.mx = p.in.mz = 0; p.in.atk = false; foe.hp = foe.maxhp; if (foe.aw) atkSeen = true; });
-    const d1 = Math.hypot(foe.x - p.x, foe.z - p.z);
-    return { out, ap, d0, d1, atkSeen, bind: foe.bind, recall: !!foe.recall };
+    const { G, p, foe, A, keep, fresh } = await HK(1); const o = {};
+    fresh(); A.addSlime(foe, p, 10); o.cap = foe.sl;
+    fresh(); T.place(foe, 30, 0); T.place(p, -20, 0); A.addSlime(foe, p, 3); const at = {};
+    T.run(3.5, () => keep()); at.t35 = foe.sl; T.run(2, () => keep()); at.t55 = foe.sl; T.run(1, () => keep()); at.t65 = foe.sl; T.run(1, () => keep()); at.t75 = foe.sl; o.decay = at;
+    fresh(); T.place(foe, 2.2, 0); T.place(p, 0, 0); A.addSlime(foe, p, 3); T.run(10, () => { keep(); p.in.atk = false; }); o.contact = foe.sl;
+    fresh(); T.place(foe, 30, 0); T.place(p, -20, 0); A.addSlime(foe, p, 3); T.run(3, () => keep()); A.addSlime(foe, p, 1); T.run(3.5, () => keep()); o.refresh = foe.sl;   // reapplication restarts the 4 s hold
+    const tbl = [];
+    for (let n = 0; n <= 5; n++) { fresh(); T.place(foe, 30, 0); T.place(p, -20, 0); foe.sl = n; p.hp = p.maxhp; const hp0 = p.hp; A.damage(foe, p, 100, { pure: true }); tbl.push({ n, out: (hp0 - p.hp) / 100, ms: A.msMul(foe) }); }
+    o.tbl = tbl; return o;
   });
-  const exp = (n) => ({ slow: n >= 3 ? Math.min(0.4, 0.2 + r.ap / 1200) : n >= 1 ? Math.min(0.2, 0.08 + r.ap / 1500) : 0, out: n >= 5 ? 0 : n >= 4 ? 1 - Math.min(0.65, 0.35 + r.ap / 800) : n >= 2 ? 1 - Math.min(0.25, 0.1 + r.ap / 1500) : 1 });
+  const exp = [0, 0.04, 0.08, 0.12, 0.17, 0.28];
   const bad = [];
-  for (const o of r.out) {
-    const e = exp(o.n);
-    if (!near(o.slow, e.slow) || !near(o.dealt / 100, e.out)) bad.push(`n=${o.n} slow ${f(o.slow, 3)} vs ${f(e.slow, 3)}, out ${f(o.dealt / 100, 3)} vs ${f(e.out, 3)}`);
-    if (o.dashOk !== (o.n < 3)) bad.push(`n=${o.n} dash-skill castable=${o.dashOk}`);
-    if (o.skillOk !== (o.n < 4)) bad.push(`n=${o.n} normal skill castable=${o.skillOk}`);
-  }
-  if (!(r.d1 < 3 && r.d0 - r.d1 > 8)) bad.push(`charmed foe did not walk to harin: ${f(r.d0, 1)} -> ${f(r.d1, 1)}`);
-  if (r.atkSeen) bad.push('charmed foe started an attack'); if (r.bind !== 5 || r.recall) bad.push('charm state wrong');
-  return { pass: bad.length === 0, info: bad.length ? bad : [JSON.stringify(r.out.map((o) => ({ n: o.n, slow: +o.slow.toFixed(3), out: +(o.dealt / 100).toFixed(3) })))], summary: bad.length ? bad.length + ' mismatches' : 'slow/out-dmg/dash-lock/silence/charm match the formulas for 0..5 stacks' };
+  if (r.cap !== 5) bad.push('cap ' + r.cap);
+  if (!(r.decay.t35 === 3 && r.decay.t55 === 2 && r.decay.t65 === 1 && r.decay.t75 === 0)) bad.push('decay ' + JSON.stringify(r.decay));
+  if (r.contact !== 3) bad.push('contact refresh ' + r.contact); if (r.refresh !== 4) bad.push('reapply refresh ' + r.refresh);
+  for (const t of r.tbl) { if (!near(t.out, 1 - 0.076 * t.n, 0.002)) bad.push(`out n=${t.n} ${t.out}`); if (!near(t.ms, 1 - exp[t.n], 0.002)) bad.push(`ms n=${t.n} ${t.ms}`); }
+  return { pass: bad.length === 0, info: bad.length ? bad : [JSON.stringify(r)], summary: bad.length ? bad[0] : 'cap 5, hold 4 s then -1/s, contact+reapply refresh, outgoing damage -7.6%/stack (-38% @5), slow 4/8/12/17/28%' };
 }
-/** Decay: far from harin and no recent interaction -> -1 per 4 s; near harin or recent hit -> held; 5 stacks -> permanent; death clears bind but not poison. */
-async function harinBindDecay(page) {
+/** Max stacks: the foe's movement skills (mv) are locked while 5 stacks last (not rooted); Harin heals near a max-stack champion. */
+async function harinMaxStack(page) {
   await hkEnsure(page);
   const r = await page.evaluate(async () => {
     const { G, p, foe, A, keep, fresh } = await HK(2); const o = {};
-    fresh(); foe.bind = 3; foe.bindT = -99; T.place(foe, 30, 0); T.place(p, -20, 0);
-    T.run(3.5, () => keep()); o.far35 = foe.bind; T.run(1, () => keep()); o.far45 = foe.bind; T.run(4, () => keep()); o.far85 = foe.bind;
-    fresh(); foe.bind = 3; foe.bindT = -99; T.place(foe, 5, 0); T.place(p, 0, 0); T.run(10, () => keep()); o.near10 = foe.bind;
-    fresh(); foe.bind = 3; foe.bindT = G.t; T.place(foe, 30, 0); T.place(p, -20, 0); T.run(5, () => { keep(); foe.bindT = G.t - 1; }); o.recent = foe.bind;   // interaction within the last 6 s
-    fresh(); foe.bind = 5; foe.bindT = -99; T.place(foe, 30, 0); T.place(p, -20, 0); T.run(20, () => keep()); o.perm = foe.bind;
-    fresh(); foe.bind = 5; foe.poison = 7; foe.cast = null; foe.hp = 1; A.damage(p, foe, 1e6, { pure: true }); o.deadBind = foe.bind; o.deadPoison = foe.poison; o.dead = foe.dead;
-    T.run(foe.respawn + 1, () => keep()); o.alive = !foe.dead; o.respBind = foe.bind; o.respPoison = foe.poison;
+    fresh(); foe.sl = 4; o.c4 = A.canCast(foe, 2); foe.sl = 5; o.c5 = A.canCast(foe, 2); o.rooted5 = foe.rootT > 0; o.q5 = A.canCast(foe, 0);
+    o.beta = null;
+    fresh(); T.place(foe, 30, 0); T.place(p, -20, 0); A.addSlime(foe, p, 5); T.run(5.5, () => keep()); o.after = { sl: foe.sl, can: A.canCast(foe, 2) };
+    // regeneration rate: near (<4) a max-stack champion vs far
+    fresh(); T.place(foe, 3, 0); T.place(p, 0, 0); A.addSlime(foe, p, 5); T.run(0.3, () => { keep(); foe.hp = foe.maxhp; }); p.hp = p.maxhp * 0.5; const hp0 = p.hp; T.run(2, () => { foe.hp = foe.maxhp; foe.mp = foe.maxmp; p.mp = p.maxmp; A.addSlime(foe, p, 5); }); o.nearRate = p.slRegen; o.nearGain = (p.hp - hp0) / 2 / p.maxhp;
+    T.place(foe, 9, 0); A.addSlime(foe, p, 5); T.run(0.1, () => { keep(); A.addSlime(foe, p, 5); p.hp = p.maxhp * 0.5; }); o.farRate = p.slRegen; o.lvl = p.level;
+    // a champion at 0 stacks gives nothing
+    fresh(); T.place(foe, 3, 0); T.run(0.2, () => keep()); o.zero = p.slRegen;
     return o;
-  });
-  const ok = r.far35 === 3 && r.far45 === 2 && r.far85 === 1 && r.near10 === 3 && r.recent === 3 && r.perm === 5 && r.dead && r.deadBind === 0 && r.deadPoison === 7 && r.alive && r.respBind === 0 && r.respPoison === 7;
-  return { pass: ok, info: [JSON.stringify(r)], summary: ok ? 'decay 1/4 s only out of combat, 5 stacks permanent, death clears bind, poison survives death+respawn' : 'decay/persistence rules broken' };
-}
-/** Passive: every 3rd basic attack on an enemy hero adds a bind stack. */
-async function harinPassive(page) {
-  await hkEnsure(page);
-  const r = await page.evaluate(async () => {
-    const { G, p, foe, A, keep, fresh } = await HK(3); fresh(); T.place(foe, 1.8, 0); let hits = 0, lastD = foe.lastDmgT, firstAt = -1, binds = [];
-    foe.cd = [0, 0, 0, 0]; T.run(9, () => { keep(); T.place(foe, 1.8, 0); foe.hp = foe.maxhp; p.in.atk = true; p.in.prefer = foe; p.cd = [9, 9, 9, 9];
-      if (foe.lastDmgT !== lastD && foe.lastDmgT > lastD) { lastD = foe.lastDmgT; hits++; binds.push([hits, foe.bind]); } });
-    return { hits, binds, bind: foe.bind };
-  });
-  const first = r.binds.find((b) => b[1] >= 1), second = r.binds.find((b) => b[1] >= 2);
-  const ok = first && first[0] === 3 && second && second[0] === 6;
-  return { pass: !!ok, info: [JSON.stringify(r)], summary: ok ? 'bind +1 on hit 3 and hit 6' : 'passive counter off' };
-}
-/** Q: damage + 1 bind, poison tiers add slow (N>=1), silence (N>=5), charm (N>=10) for N*0.25 s (cap 5 s). */
-async function harinQTiers(page) {
-  await hkEnsure(page);
-  const rows = await page.evaluate(async () => {
-    const { G, p, foe, A, keep, fresh } = await HK(4), out = [];
-    for (const N of [0, 1, 5, 10, 40]) {
-      fresh(); foe.poison = N; T.place(foe, 5, 0); p.cd = [0, 0, 0, 0]; p.mp = p.maxmp; const hp0 = foe.hp; let slow = 0, sil = 0, charm = 0, bind1 = false;
-      A.castSkill(p, 0, 1, 0, 1);
-      T.run(1.2, () => { keep(); p.cd[0] = Math.max(p.cd[0], 5); foe.hp = Math.max(foe.hp, 1);
-        slow = Math.max(slow, A.slowSum(foe)); sil = Math.max(sil, foe.silT); charm = Math.max(charm, foe.charmT); if (foe.bind === 1) bind1 = true; foe.in.mx = foe.in.mz = 0; });
-      out.push({ N, bind1, dmg: hp0 - foe.hp, slow, sil, charm });
-    }
-    return out;
   });
   const bad = [];
-  for (const r of rows) {
-    const d = r.N * 0.25, eps = 0.06;
-    if (!r.bind1) bad.push(`N=${r.N}: no bind`);
-    if (r.dmg <= 0) bad.push(`N=${r.N}: no damage`);
-    if ((r.N >= 1) !== (r.slow >= 0.5)) bad.push(`N=${r.N}: slow ${f(r.slow, 2)}`);
-    if (r.N >= 5 ? !(r.sil > d - 0.1 && r.sil <= d + eps) : r.sil > 0) bad.push(`N=${r.N}: silence ${f(r.sil, 2)} want ${r.N >= 5 ? f(d, 2) : 0}`);
-    if (r.N >= 10 ? !(r.charm > d - 0.1 && r.charm <= d + eps) : r.charm > 0) bad.push(`N=${r.N}: charm ${f(r.charm, 2)} want ${r.N >= 10 ? f(d, 2) : 0}`);
-  }
-  return { pass: bad.length === 0, info: bad.length ? bad : rows.map((r) => JSON.stringify(r)), summary: bad.length ? bad.length + ' mismatches' : 'Q tiers: slow>=1, silence>=5, charm>=10, durations N*0.25 s uncapped' };
+  if (!r.c4 || r.c5 || r.rooted5 || !r.q5) bad.push('mv gate wrong ' + JSON.stringify({ c4: r.c4, c5: r.c5, rooted5: r.rooted5, q5: r.q5 }));
+  if (r.after.sl > 4 || !r.after.can) bad.push('gate not released after decay ' + JSON.stringify(r.after));
+  const base = 0.015 * 0.28, nearExp = base + 0.006 + 0.0003 * r.lvl;
+  if (!near(r.nearRate, nearExp, 0.002)) bad.push(`near regen rate ${r.nearRate} want ${nearExp}`); if (!near(r.farRate, base, 0.002)) bad.push(`far regen ${r.farRate} want ${base}`);
+  if (r.nearGain < r.nearRate * 0.8) bad.push('hp did not rise by the regen rate ' + r.nearGain); if (r.zero !== 0) bad.push('regen without stacks ' + r.zero);
+  return { pass: bad.length === 0, info: bad.length ? bad : [JSON.stringify(r)], summary: bad.length ? bad[0] : `5 stacks lock mv skills (no root), released on decay; regen near max-stack foe ${f(r.nearRate * 100, 2)}%/s vs ${f(r.farRate * 100, 2)}%/s far` };
 }
-/** W: pulls the first enemy hit to harin's front (hero gets +1 bind, minion pulled too). */
-async function harinWPull(page) {
+/** Slow-based regen: slow fraction x 2% maxhp/s per champion, minions count 1/3, total capped at 1.2. */
+async function harinSlowRegen(page) {
   await hkEnsure(page);
   const r = await page.evaluate(async () => {
-    const { G, p, foe, A, keep, fresh } = await HK(5); fresh(); T.place(foe, 6.5, 0); p.cd = [0, 0, 0, 0]; const o = { hp0: foe.hp };
-    A.castSkill(p, 1, 1, 0, 1); T.run(1.5, () => { keep(); foe.in.mx = foe.in.mz = 0; });
-    o.d = Math.hypot(foe.x - p.x, foe.z - p.z); o.bind = foe.bind; o.dmg = o.hp0 - foe.hp;
-    // a minion in the line is pulled too and gets no bind
-    let t = 0; while (t++ < 3000 && !G.units.some((u) => u.type === 'minion' && u.team === 1 && !u.dead)) T.run(0.2);
-    const m = G.units.find((u) => u.type === 'minion' && u.team === 1 && !u.dead);
-    T.place(foe, 20, 5); T.place(p, 0, 0); T.place(m, 6, 0); m.hp = m.maxhp; p.cd = [0, 0, 0, 0]; p.mp = p.maxmp; A.castSkill(p, 1, 1, 0, 1);
-    T.run(1, () => { keep(); T.place(foe, 20, 5); }); o.md = Math.hypot(m.x - p.x, m.z - p.z); o.mdead = m.dead;
+    const { G, p, foe, A, keep, fresh, minion, still } = await HK(3); const o = {};
+    fresh(); T.place(foe, 30, 0); foe.sl = 3; foe.slT = G.t; T.run(0.1, () => { keep(); foe.slT = G.t; }); o.hero = p.slRegen;   // 12% slow -> 0.24%/s
+    fresh(); T.place(foe, 30, 0); T.run(0.1, () => keep()); o.none = p.slRegen;
+    const ms = await minion(3); fresh(); T.place(p, 0, 0); T.place(foe, 30, 0); ms.forEach((m, i) => { T.place(m, 3 + i * 0.3, i - 1); still(m); m.fslow = 0.3; m.fslowT = 9; m.fsrc = p; });
+    T.run(0.1, () => { keep(); ms.forEach((m) => { m.fslow = 0.3; m.fslowT = 9; m.fsrc = p; still(m); }); }); o.mins = p.slRegen;   // 3 x 0.3 / 3 = 0.3 -> 0.6%/s
     return o;
   });
-  const ok = r.d < 2.5 && r.bind === 1 && r.dmg > 0 && (r.mdead || r.md < 3.5);
-  return { pass: ok, info: [JSON.stringify(r)], summary: ok ? `hero pulled to ${f(r.d, 1)} with bind 1; minion pulled to ${f(r.md, 1)}` : 'W pull broken' };
+  const bad = [];
+  if (!near(r.hero, 0.015 * 0.12, 0.0004)) bad.push('hero ' + r.hero); if (r.none !== 0) bad.push('none ' + r.none); if (!near(r.mins, 0.015 * 0.3, 0.0004)) bad.push('minions ' + r.mins);
+  return { pass: bad.length === 0, info: bad.length ? bad : [JSON.stringify(r)], summary: bad.length ? bad[0] : 'slow regen = slow x 1.5% maxhp/s (minion 1/3)' };
 }
-/** E: attach to the nearest enemy hero, +1 poison / 0.5 s, cooldown held while attached; breaks on leash / harin CC / recast; no target refunds mana. */
-async function harinETether(page) {
+/** Q: cone pull of every enemy (minions too) to Harin's front with small damage; heroes +2 stacks. */
+async function harinQPull(page) {
   await hkEnsure(page);
   const r = await page.evaluate(async () => {
-    const { G, p, foe, A, keep, fresh } = await HK(6), o = {}; fresh(); T.place(foe, 3, 0);
-    A.castSkill(p, 2, 1, 0, 1); T.run(0.3, () => keep()); o.attached = !!p.sock; const cd0 = p.cd[2];
-    T.run(3, () => { keep(); T.place(foe, 3, 0); }); o.poison = foe.poison; o.cdHeld = Math.abs(p.cd[2] - cd0) < 0.01;
-    A.castSkill(p, 2, null, null, null); o.recastOff = !p.sock && p.cd[2] > 1;                               // E again toggles off, cooldown starts then
-    p.cd[2] = 0; A.castSkill(p, 2, 1, 0, 1); T.run(0.3, () => keep()); o.re = !!p.sock; T.place(foe, 5.2, 0); T.run(0.3, () => keep()); o.leash = !p.sock;   // 4.5 leash
-    p.cd[2] = 0; T.place(foe, 3, 0); A.castSkill(p, 2, 1, 0, 1); T.run(0.3, () => keep()); p.stunT = 0.5; T.run(0.1, () => { p.mp = p.maxmp; }); o.stunBreak = !p.sock;
-    T.run(1, () => keep()); p.cd[2] = 0; T.place(foe, 3, 0); A.castSkill(p, 2, 1, 0, 1); T.run(0.3, () => keep()); p.charmT = 0; foe.hp = 0; A.damage(p, foe, 1e6, { pure: true }); T.run(0.1, () => keep()); o.deadBreak = !p.sock;
-    foe.respawn = 1; T.run(2, () => keep()); T.place(foe, 20, 0); p.cd[2] = 0; p.mp = p.maxmp; const mp0 = p.mp; A.castSkill(p, 2, 1, 0, 1); T.run(0.3, () => {}); o.refund = !p.sock && p.mp >= mp0 - 3 && p.cd[2] < 1.3;
+    const { G, p, foe, A, keep, fresh, minion, still } = await HK(5); fresh(); T.place(foe, 5, 0); const o = { hp0: foe.hp };
+    A.castSkill(p, 0, 1, 0, 1); T.run(1.5, () => keep());
+    o.d = Math.hypot(foe.x - p.x, foe.z - p.z); o.sl = foe.sl; o.dmg = o.hp0 - foe.hp; o.cd = p.cd[0];
+    const [m, m2, m3] = await minion(3); fresh(); T.place(foe, 20, 5); T.place(p, 0, 0); T.place(m, 5, 0.4); T.place(m2, 0, 5); T.place(m3, 7.5, 0); [m, m2, m3].forEach((x) => { x.hp = x.maxhp; still(x); });
+    A.castSkill(p, 0, 1, 0, 1); T.run(0.9, () => { keep(); T.place(foe, 20, 5); still(m2, m3); m2.x = 0; m2.z = 5; m3.x = 7.5; m3.z = 0; m.atkCd = 9; });
+    o.md = Math.hypot(m.x - p.x, m.z - p.z); o.mdmg = m.maxhp - m.hp; o.m2 = Math.hypot(m2.x - p.x, m2.z - p.z); o.m3 = Math.hypot(m3.x - p.x, m3.z - p.z); o.m3hurt = m3.hp < m3.maxhp; o.m2hurt = m2.hp < m2.maxhp; o.msl = m.sl || 0;
     return o;
   });
-  const ok = r.attached && r.poison >= 5 && r.poison <= 7 && r.cdHeld && r.recastOff && r.re && r.leash && r.stunBreak && r.deadBreak && r.refund;
-  return { pass: ok, info: [JSON.stringify(r)], summary: ok ? `attached, poison +${r.poison} in 3 s, cd held; ends on recast/leash/stun/death; refund w/o target` : 'E tether broken' };
+  const ok = r.d < 2.8 && r.d > 1.6 && r.sl === 2 && r.dmg > 0 && r.dmg < 200 && r.cd > 5 && r.md < 3 && r.mdmg > 0 && r.m2 > 4.5 && !r.m2hurt && r.m3 > 6.5 && !r.m3hurt;
+  return { pass: ok, info: [JSON.stringify(r)], summary: ok ? `hero pulled to ${f(r.d, 1)} (+2 stacks, ${f(r.dmg, 0)} dmg), minion pulled to ${f(r.md, 1)}; off-cone / out-of-range untouched` : 'Q pull broken' };
 }
-/** R: +2 bind; reaching 5 with poison opens a window of 2*poison s (cap 12): hp frozen, recast executes; expiry unfreezes; no window below 5 bind. */
-async function harinRWindow(page) {
+/** W: dash + attach. Root time = 1/1.5/2/2.5/3 s by rank; DoT; lifesteal (minion 40%); Harin immobile but can cast; breaks on CC / death. */
+async function harinWAttach(page) {
   await hkEnsure(page);
   const r = await page.evaluate(async () => {
-    const { G, p, foe, A, keep, fresh } = await HK(7), o = {};
-    const cast = () => { p.cd = [0, 0, 0, 0]; p.mp = p.maxmp; A.castSkill(p, 3, 1, 0, 1); T.run(1.2, () => { keep(); p.cd[3] = Math.max(p.cd[3], 0); T.place(foe, 5, 0); }); };
-    // below 5 stacks: no window, normal cooldown
-    fresh(); foe.poison = 6; foe.bind = 0; T.place(foe, 5, 0); cast(); o.noWinBind = foe.bind; o.noWin = foe.freezeT === 0 && p.cd[3] < p.cdMax[3] - 0.5;
-    // 3 + 2 = 5 with poison 4 -> 8 s window
-    fresh(); foe.poison = 4; foe.bind = 3; foe.bindSrc = p; T.place(foe, 5, 0); p.cd = [0, 0, 0, 0]; p.mp = p.maxmp; A.castSkill(p, 3, 1, 0, 1);
-    T.run(0.9, () => { keep(); T.place(foe, 5, 0); }); o.bind5 = foe.bind; o.win = foe.freezeT; const hpF = foe.hp, cdF = p.cd[3];
-    const d = A.damage(p, foe, 800, { pure: true }); o.frozenDmg = d; o.frozenHp = foe.hp === hpF; T.run(2, () => { keep(); T.place(foe, 5, 0); }); o.cdHeld = Math.abs(p.cd[3] - cdF) < 0.01;
-    foe.shield = 500; foe.shieldT = 99; A.castSkill(p, 3, null, null, null); o.exec = foe.dead; o.cdAfter = p.cd[3] > 50;
-    // poison 100 -> window capped at 12 s
-    T.run(foe.respawn + 1, () => keep()); fresh(); foe.poison = 100; foe.bind = 4; T.place(foe, 5, 0); p.cd = [0, 0, 0, 0]; p.mp = p.maxmp; A.castSkill(p, 3, 1, 0, 1); T.run(0.9, () => { keep(); T.place(foe, 5, 0); }); o.cap = foe.freezeT;
-    // expiry: window runs out -> hp unfreezes, R cooldown starts ticking
-    fresh(); foe.poison = 1; foe.bind = 3; T.place(foe, 5, 0); p.cd = [0, 0, 0, 0]; p.mp = p.maxmp; foe.freezeT = 0; A.castSkill(p, 3, 1, 0, 1); T.run(0.9, () => { keep(); T.place(foe, 5, 0); });
-    o.w1 = foe.freezeT; T.run(2.5, () => { keep(); T.place(foe, 5, 0); }); o.expired = foe.freezeT === 0 && A.damage(p, foe, 100, { pure: true }) > 0; const c1 = p.cd[3]; T.run(1, () => keep()); o.cdTicks = p.cd[3] < c1;
+    const { G, p, foe, A, keep, fresh, minion, still } = await HK(6); const o = { roots: [] }; const want5 = [0.6, 0.9, 1.2, 1.5, 1.8];
+    // no target -> mana refunded, short cooldown
+    fresh(); T.place(foe, 30, 0); const mp0 = p.mp; A.castSkill(p, 1, 1, 0, 1); T.run(0.4, () => {}); o.refund = !p.att && p.mp >= mp0 - 0.5 && p.cd[1] < 1.1; o.rf = [!!p.att, p.mp, mp0, p.cd[1], foe.dead];
+
+    for (let rk = 1; rk <= 5; rk++) {
+      fresh(); p.rank[1] = rk; T.place(foe, 3.6, 0); T.place(p, 0, 0); A.castSkill(p, 1, 1, 0, 1); let rooted = 0, x0 = foe.x, moved = 0, att0 = false;
+      T.run(3, () => { keep(); foe.in.mx = 1; foe.in.mz = 0; if (foe.rootT > 0) rooted++; if (p.att) att0 = true; if (rooted > 0 && rooted < want5[rk - 1] * 30 - 6) moved = Math.max(moved, Math.abs(foe.x - x0)); });
+      o.roots.push({ rk, t: +(rooted / 30).toFixed(2), moved: +moved.toFixed(2), att0, sl: foe.sl });
+    }
+    // DoT amount / immobile while attached / casting while attached
+    fresh(); p.rank[1] = 5; T.place(foe, 3, 0); T.place(p, 0, 0); const hp0 = foe.hp; A.castSkill(p, 1, 1, 0, 1); T.run(0.4, () => keep()); const px = p.x; let canQ = null;
+    T.run(1, () => { keep(); p.in.mx = -1; p.in.mz = 0; p.in.atk = true; if (canQ === null && p.att) { canQ = A.canCast(p, 0); A.castSkill(p, 0, 1, 0, 1); } }); o.pMoved = Math.abs(p.x - px); o.canQ = canQ; o.qCast = p.cd[0] > 1; o.dot = hp0 - foe.hp; o.canE = p.att ? A.canCast(p, 2) : 'ended';
+    // minion: lifesteal 40%, damage over time, sustain
+    const [m] = await minion(1); fresh(); p.in.atk = false; p.in.mx = 0; p.rank[1] = 5; T.place(foe, 40, 0); T.place(p, 0, 0); T.place(m, 3, 0); m.hp = m.maxhp; still(m);
+    p.hp = p.maxhp * 0.4; p.mp = p.maxmp; const h0 = p.hp, m0 = m.hp; A.castSkill(p, 1, 1, 0, 1); let T0 = 0;
+    T.run(3.4, () => { p.mp = p.maxmp; foe.hp = foe.maxhp; T0++; still(m); m.x = Math.max(m.x, 1.3); });
+    o.mdmg = m0 - m.hp; o.heal = p.hp - h0; o.regen = p.hpRegen * (T0 / 30); o.mroot = m.rootT;
+    // breaks: stun on Harin / target death
+    fresh(); p.rank[1] = 5; T.place(foe, 3, 0); T.place(p, 0, 0); A.castSkill(p, 1, 1, 0, 1); T.run(0.5, () => keep()); o.on = !!p.att; p.stunT = 0.3; T.run(0.1, () => keep()); o.stunBreak = !p.att;
+    T.run(1, () => keep()); fresh(); p.rank[1] = 5; foe.rootT = 0; T.place(foe, 3, 0); A.castSkill(p, 1, 1, 0, 1); T.run(0.4, () => keep()); o.on2 = !!p.att; foe.hp = 1; T.run(1.2, () => { p.hp = p.maxhp; p.mp = p.maxmp; }); o.deathBreak = !p.att && foe.dead;
     return o;
   });
-  const ok = r.noWinBind === 2 && r.noWin && r.bind5 === 5 && r.win > 7 && r.win <= 8 && r.frozenDmg === 0 && r.frozenHp && r.cdHeld && r.exec && r.cdAfter && r.cap > 199 && r.cap <= 200 && r.w1 > 0.4 && r.w1 <= 2 && r.expired && r.cdTicks;
-  return { pass: ok, info: [JSON.stringify(r)], summary: ok ? 'R: +2 bind, window 2*poison s (uncapped), frozen hp, recast executes through shield, expiry unfreezes' : 'R window broken' };
+  const want = [0.6, 0.9, 1.2, 1.5, 1.8], bad = [];
+  r.roots.forEach((x, i) => { if (!(x.t >= want[i] - 0.1 && x.t <= want[i] + 0.3)) bad.push(`rank ${x.rk}: rooted ${x.t}s want ~${want[i]}`); if (x.moved > 0.6) bad.push(`rank ${x.rk}: foe moved ${x.moved}`); if (!x.att0 || x.sl < 1) bad.push(`rank ${x.rk}: no attach/stack`); });
+  if (r.pMoved > 0.3) bad.push('attached Harin moved ' + r.pMoved); if (!r.canQ || !r.qCast) bad.push('cannot cast while attached'); if (r.canE === true) bad.push('mv skill castable while attached'); if (!(r.dot > 40)) bad.push('no DoT ' + r.dot);
+  if (!(r.mdmg > 30 && Math.abs(r.heal - r.regen - 0.3 * r.mdmg) < 6)) bad.push(`minion lifesteal: dmg ${f(r.mdmg, 1)} heal ${f(r.heal, 1)} regen ${f(r.regen, 1)} (want heal-regen ~ 0.3*dmg)`);
+  if (!(r.on && r.stunBreak && r.on2 && r.deathBreak && r.refund)) bad.push('break rules ' + JSON.stringify({ on: r.on, stun: r.stunBreak, on2: r.on2, death: r.deathBreak, refund: r.refund, rf: r.rf }));
+  return { pass: bad.length === 0, info: bad.length ? bad : [JSON.stringify(r)], summary: bad.length ? bad[0] : `root ${r.roots.map((x) => x.t).join('/')} s by rank, DoT, 30% minion lifesteal, immobile but can cast, breaks on stun/death, refund w/o target` };
 }
-/** Bot harin uses the whole kit on a still dummy and a bot opponent respects silence/charm. */
+/** E: leap (arc, 0.35 s) + swamp r3 / 4 s: slow by rank, +1 stack / 0.8 s for heroes, DoT + mana for minions; blocked when rooted / attached. */
+async function harinESwamp(page) {
+  await hkEnsure(page);
+  const r = await page.evaluate(async () => {
+    const { G, p, foe, A, keep, fresh, minion, still } = await HK(7); const o = {};
+    fresh(); T.place(foe, 5, 1.5); const x0 = p.x; let maxY = 0, sw = 0, landedAt = -1; A.castSkill(p, 2, 1, 0, 5 / 6.5);
+    let t0 = G.t; T.run(0.8, () => { keep(); T.place(foe, 5, 1.5); maxY = Math.max(maxY, p.airY || 0); if (p.swamps.length && landedAt < 0) landedAt = G.t - t0; });
+    o.x = p.x; o.maxY = maxY; o.landedAt = landedAt; o.sw = p.swamps.length; o.slow = A.slowSum(foe); o.hpLoss = foe.maxhp - foe.hp;
+    T.run(3, () => { keep(); T.place(foe, 5, 0); foe.in.mx = -1; }); o.sl = foe.sl; o.fx = foe.x;
+    T.run(1.3, () => { keep(); T.place(foe, 5, 0); }); o.gone = p.swamps.length === 0; T.run(0.5, () => keep()); foe.slT = -99; T.run(0.3, () => { keep(); T.place(foe, 20, 0); }); o.slowOff = A.slowSum(foe) <= foe.sl * 0.2;
+    // blocked when rooted / attached
+    fresh(); p.rootT = 1; o.blkRoot = !A.canCast(p, 2); p.rootT = 0; p.att = { tgt: foe, t: 0, dur: 1, tick: 0, sec: 0, r: 1 }; o.blkAtt = !A.canCast(p, 2); p.att = null;
+    // minions: slowed, DoT, mana back
+    const ms = await minion(3); fresh(); foe.respawn = 1; T.place(foe, 40, 0); T.place(p, 0, 0); ms.forEach((m, i) => { m.hp = m.maxhp; T.place(m, 5 + i * 0.5, i - 1); still(m); });
+    p.mp = p.maxmp * 0.3; const hp0 = ms.map((m) => m.hp); A.castSkill(p, 2, 1, 0, 5 / 6.5); const mp0 = p.mp; let tt = 0, slowMin = 9;
+    T.run(2.6, () => { p.hp = p.maxhp; tt++; ms.forEach((m, i) => { m.x = 5 + i * 0.5; m.z = i - 1; still(m); if (m.fslowT > 0) slowMin = Math.min(slowMin, m.fslow); }); });
+    o.mDmg = ms.map((m, i) => +(hp0[i] - m.hp).toFixed(1)); o.mSlow = slowMin; o.mpGain = p.mp - mp0 - p.mpRegen * (tt / 30);
+    return o;
+  });
+  const bad = [];
+  if (!(r.maxY > 1 && r.landedAt > 0.25 && r.landedAt < 0.6 && Math.abs(r.x - 5) < 0.9 && r.sw === 1)) bad.push('leap/landing ' + JSON.stringify({ maxY: r.maxY, landedAt: r.landedAt, x: r.x, sw: r.sw }));
+  if (!near(r.slow, 0.35 + 0.0, 0.2) || r.slow < 0.35) bad.push('swamp slow ' + r.slow); if (r.hpLoss <= 0) bad.push('no landing damage'); if (r.sl < 4) bad.push('stacks in swamp ' + r.sl); if (r.fx < 4.5) bad.push('foe walked out of the swamp ' + r.fx);
+  if (!r.gone) bad.push('swamp outlived 4 s'); if (!r.slowOff) bad.push('slow lingers after leaving'); if (!r.blkRoot || !r.blkAtt) bad.push('E not blocked when rooted/attached');
+  if (!(r.mDmg.every((d) => d > 25) && r.mSlow >= 0.35 - 0.001 && r.mpGain > 3)) bad.push('minion effects ' + JSON.stringify({ d: r.mDmg, s: r.mSlow, mp: r.mpGain }));
+  return { pass: bad.length === 0, info: bad.length ? bad : [JSON.stringify(r)], summary: bad.length ? bad[0] : `leap arc ${f(r.maxY, 1)} lands at ${f(r.landedAt, 2)} s; swamp slow ${f(r.slow, 2)}, foe +${r.sl} stacks, minions take ${r.mDmg.join('/')} and give mana` };
+}
+/** R: rope link. Spring pull grows with distance; no time limit; ends at break distance / upkeep out / recast / long CC / death; cd starts at release. */
+async function harinRLink(page) {
+  await hkEnsure(page);
+  const r = await page.evaluate(async () => {
+    const { G, p, foe, A, keep, fresh } = await HK(8); const o = {};
+    fresh(); T.place(foe, 6, 0); A.castSkill(p, 3, 1, 0, 1); T.run(0.1, () => { keep(); T.place(foe, 6, 0); }); T.run(0.9, () => keep());
+    o.linked = !!p.link; o.sl = foe.sl; o.cdBefore = p.cd[3]; T.run(4, () => keep()); o.cdHeld = Math.abs(p.cd[3] - o.cdBefore) < 0.01 && p.cd[3] > 90;
+    // spring: displacement per tick vs distance
+    const pull = (d) => { T.place(p, 0, 0); T.place(foe, d, 0); foe.stunT = 5; foe.hp = foe.maxhp; const x0 = foe.x; A.update(T.DT); return x0 - foe.x; };
+    o.pull = [3, 5, 8, 10].map((d) => +pull(d).toFixed(4)); foe.stunT = 0;
+    // heal + tiny damage
+    p.hp = p.maxhp * 0.5; const h0 = p.hp, f0 = foe.hp; T.run(3, () => { p.mp = p.maxmp; foe.hp = Math.min(foe.maxhp, foe.hp); T.place(foe, 5, 0); }); o.heal = (p.hp - h0) / p.maxhp / 3; o.dmg3 = f0 - foe.hp;
+    // no time limit: 40 s at distance 5 with mana kept
+    T.place(foe, 5, 0); T.run(40, () => { keep(); T.place(p, 0, 0); T.place(foe, 5, 0); foe.stunT = 0; foe.hp = foe.maxhp; }); o.persist = !!p.link; o.sl40 = foe.sl;
+    // breaks: distance
+    T.place(foe, 12, 0); T.run(0.1, () => keep()); o.distBreak = !p.link; o.cdFull = p.cd[3] > p.cdMax[3] - 0.5 && p.cdMax[3] === 100;
+    // upkeep: no mana
+    fresh(); T.place(foe, 5, 0); p.cd = [0, 0, 0, 0]; A.castSkill(p, 3, 1, 0, 1); T.run(1, () => keep()); const had = !!p.link; p.mp = 0.1; T.run(0.2, () => { foe.hp = foe.maxhp; }); o.upkeepBreak = had && !p.link;
+    // recast releases
+    fresh(); T.place(foe, 5, 0); A.castSkill(p, 3, 1, 0, 1); T.run(1, () => keep()); const had2 = !!p.link; A.castSkill(p, 3, null, null, null); o.recast = had2 && !p.link && p.cd[3] > 99;
+    // CC: 0.6 s stun keeps it, >1 s breaks
+    fresh(); T.place(foe, 5, 0); A.castSkill(p, 3, 1, 0, 1); T.run(1, () => keep()); p.stunT = 0.6; T.run(0.8, () => keep()); o.shortCC = !!p.link; p.stunT = 1.5; T.run(1.3, () => { keep(); p.stunT = Math.max(p.stunT, 0.5); }); o.longCC = !p.link;
+    // target dies
+    T.run(1, () => keep()); p.stunT = 0; fresh(); T.place(foe, 5, 0); A.castSkill(p, 3, 1, 0, 1); T.run(1, () => keep()); const had3 = !!p.link; foe.hp = 1; T.run(0.5, () => { p.hp = p.maxhp; p.mp = p.maxmp; }); o.deathBreak = had3 && !p.link;
+    return o;
+  });
+  const bad = [];
+  if (!r.linked || r.sl < 1 || !r.cdHeld) bad.push('link start ' + JSON.stringify({ l: r.linked, sl: r.sl, cdHeld: r.cdHeld }));
+  const [p3, p5, p8, p10] = r.pull; if (!(p3 < 0.002 && p5 > 0.05 && p8 > p5 * 2 && p10 > p8 * 1.3)) bad.push('spring ' + JSON.stringify(r.pull));
+  if (!r.persist || r.sl40 < 5) bad.push('no persistence/stacks ' + JSON.stringify({ persist: r.persist, sl: r.sl40 }));
+  if (!(r.heal >= 0.008 && r.heal < 0.08)) bad.push('heal/s ' + r.heal); if (r.dmg3 > r.heal * 0 + 150) bad.push('link damage not tiny ' + r.dmg3);
+  if (!r.distBreak || !r.cdFull) bad.push('distance break / cd ' + JSON.stringify({ d: r.distBreak, cd: r.cdFull })); if (!r.upkeepBreak) bad.push('upkeep break'); if (!r.recast) bad.push('recast');
+  if (!r.shortCC || !r.longCC) bad.push('CC rule ' + JSON.stringify({ s: r.shortCC, l: r.longCC })); if (!r.deathBreak) bad.push('death break');
+  return { pass: bad.length === 0, info: bad.length ? bad : [JSON.stringify(r)], summary: bad.length ? bad[0] : `spring pull/tick ${r.pull.join('/')} @3/5/8/10, still linked after 40 s, ends on distance/upkeep/recast/CC>1s/death, cd 100 starts at release, heal ${f(r.heal * 100, 1)}%/s` };
+}
+/** Base AP is 0 with no growth for every hero (like LoL); only items add AP. */
+async function harinApZero(page) {
+  const r = await page.evaluate(async () => {
+    const A = __aos, o = { base: {} };
+    for (const k of Object.keys(A.HERO_DEFS)) o.base[k] = [A.HERO_DEFS[k].base.ap, A.HERO_DEFS[k].base.apg];
+    const G = await T.start({ blue: [{ def: 'harin', player: true }], red: [{ def: 'vanguard' }], diff: 1, auto: false }, 1); const p = G.player;
+    o.l1 = p.ap; p.level = 12; A.recalc(p); o.l12 = p.ap; p.inv = ['apstaff']; A.recalc(p); o.item = p.ap; p.inv = ['dshield', 'bArm', 'dshield2', 'apdring', 'l_font', 'chain']; A.recalc(p); o.full = p.ap;
+    o.build = A.HERO_DEFS.harin.build.every((id) => !!A.ITEM[id]);
+    return o;
+  });
+  const bad = Object.entries(r.base).filter(([, v]) => v[0] !== 0 || v[1] !== 0).map(([k]) => k);
+  const ok = bad.length === 0 && r.l1 === 0 && r.l12 === 0 && r.item === 48 && r.full > 0 && r.build;
+  return { pass: ok, info: [JSON.stringify(r)], summary: ok ? 'base AP 0 / growth 0 for all heroes; level 12 harin AP 0; items still add AP' : 'AP rule broken ' + bad.join(',') };
+}
+/** Bot harin: uses Q/W/E in the lane vs minions (clear / last-hit / sustain) and the full kit on a champion. */
 async function harinBotKit(page, { seeds }) {
   await hkEnsure(page);
-  const rows = [];
-  for (let s = 1; s <= Math.min(seeds, 2); s++) rows.push(await page.evaluate(async (s) => {
-    const G = await T.start({ blue: [{ def: 'harin' }], red: [{ def: 'vanguard', player: true }], diff: 2, auto: false }, s);
-    const bot = T.hero(G, 'harin'), p = G.player; T.lvl(bot, 9); T.place(bot, -2, 0); T.place(p, 6, 0);
-    const used = [0, 0, 0, 0], prev = bot.cd.slice(); let mxBind = 0, mxPoison = 0, kills0 = bot.kills;
-    T.run(40, () => { p.hp = p.maxhp; p.mp = p.maxmp; p.in.mx = p.in.mz = 0; p.in.atk = false; bot.hp = bot.maxhp; bot.mp = bot.maxmp; if (bot.bot.state !== 'lane') bot.bot.state = 'lane';
-      for (let i = 0; i < 4; i++) { if (bot.cd[i] > prev[i] + 0.5) used[i]++; prev[i] = bot.cd[i]; }
-      mxBind = Math.max(mxBind, p.bind); mxPoison = Math.max(mxPoison, p.poison); if (p.dead) { mxBind = Math.max(mxBind, 5); } });
-    return { s, used, mxBind, mxPoison, pDead: p.dead, charmed: p.bind >= 5 };
-  }, s));
-  const ok = (r) => r.used[0] > 0 && r.used[1] > 0 && r.mxBind >= 4 && r.mxPoison >= 1;
-  const n = rows.filter(ok).length;
-  return { pass: n === rows.length, info: rows.map((r) => JSON.stringify(r)), summary: `${n}/${rows.length} bot-harin runs used Q+W and reached bind>=4 with poison>=1` };
+  const lane = [], fight = [];
+  for (let s = 1; s <= Math.min(seeds, 2); s++) {
+    lane.push(await page.evaluate(async (s) => {
+      const G = await T.start({ blue: [{ def: 'harin' }], red: [{ def: 'vanguard', player: true }], diff: 2, auto: false }, s);
+      const bot = T.hero(G, 'harin'), p = G.player; T.lvl(bot, 6); bot.hp = bot.maxhp * 0.6; bot.hp0 = 1;
+      const used = [0, 0, 0, 0], prev = bot.cd.slice();
+      T.run(110, () => { T.place(p, 44, 0); p.in.mx = p.in.mz = 0; p.in.atk = false; p.hp = p.maxhp; bot.mp = Math.max(bot.mp, bot.maxmp * 0.6);
+        for (let i = 0; i < 4; i++) { if (bot.cd[i] > prev[i] + 0.5) used[i]++; prev[i] = bot.cd[i]; } });
+      return { s, used, cs: bot.cs };
+    }, s));
+    fight.push(await page.evaluate(async (s) => {
+      const G = await T.start({ blue: [{ def: 'harin' }], red: [{ def: 'vanguard', player: true }], diff: 2, auto: false }, s + 20);
+      const bot = T.hero(G, 'harin'), p = G.player; T.lvl(bot, 9); T.lvl(p, 4); T.place(bot, -2, 0); T.place(p, 6, 0);
+      const used = [0, 0, 0, 0], prev = bot.cd.slice(); let mx = 0, linked = 0, att = 0;
+      T.run(40, () => { p.hp = p.maxhp; p.mp = p.maxmp; p.in.mx = p.in.mz = 0; p.in.atk = false; bot.hp = bot.maxhp; if (bot.mp < bot.maxmp * 0.5) bot.mp = bot.maxmp; if (bot.bot.state !== 'lane') bot.bot.state = 'lane';
+        for (let i = 0; i < 4; i++) { if (bot.cd[i] > prev[i] + 0.5) used[i]++; prev[i] = bot.cd[i]; }
+        mx = Math.max(mx, p.sl); if (bot.link) linked++; if (bot.att) att++; });
+      return { s, used, mx, linked, att };
+    }, s));
+  }
+  const okL = (r) => r.used[0] + r.used[1] + r.used[2] >= 2, okF = (r) => r.used[0] > 0 && r.used[1] > 0 && r.used[2] > 0 && r.mx >= 4;
+  const nl = lane.filter(okL).length, nf = fight.filter(okF).length;
+  return { pass: nl === lane.length && nf === fight.length, info: [...lane.map((r) => 'lane ' + JSON.stringify(r)), ...fight.map((r) => 'fight ' + JSON.stringify(r))], summary: `${nl}/${lane.length} lane runs cast >=2 of Q/W/E on minions; ${nf}/${fight.length} fight runs used Q+W+E and reached >=4 stacks` };
 }
-/** A bot opponent that is silenced/dash-locked/charmed obeys: no casts, no attacks, walks to harin; a human charmed player is steered too. */
-async function harinCharmObeyed(page) {
+/** A bot opponent at 5 stacks never casts a movement skill; at 0 stacks its peel dash is used. */
+async function harinGateObeyed(page) {
   await hkEnsure(page);
   const r = await page.evaluate(async () => {
-    const G = await T.start({ blue: [{ def: 'harin' }], red: [{ def: 'vanguard', player: true }], diff: 2, auto: false }, 9);
-    const h = T.hero(G, 'harin'), p = G.player; h.bot = null; h.in.mx = h.in.mz = 0; h.in.atk = false; T.lvl(p, 6); T.lvl(h, 6); T.place(h, 0, 0); T.place(p, 14, 3);
-    p.bindSrc = h; p.bind = 5; p.bindT = G.t; const hp0 = h.hp; let atk = false, cast = false; const cd0 = p.cd.slice();
-    T.run(6, () => { h.hp = h.maxhp; p.in.mx = 1; p.in.mz = 0; p.in.atk = true; p.hp = p.maxhp; if (p.aw || p.cast) atk = true; for (let i = 0; i < 4; i++) if (p.cd[i] > cd0[i]) cast = true; __aos.castSkill(p, 0, 1, 0, 1); });
-    const human = { d: Math.hypot(p.x - h.x, p.z - h.z), atk, cast, hurt: hp0 - h.hp };
-    // bot foe charmed by harin
-    const G2 = await T.start({ blue: [{ def: 'harin', player: true }], red: [{ def: 'vanguard' }], diff: 2, auto: false }, 10);
-    const hr = G2.player, b = T.hero(G2, 'vanguard'); T.lvl(b, 6); T.place(hr, 0, 0); T.place(b, 12, 0); b.bind = 5; b.bindSrc = hr; b.bindT = G2.t; let batk = false, bcast = false, rec = false; const bcd = b.cd.slice();
-    T.run(6, () => { hr.hp = hr.maxhp; hr.in.mx = hr.in.mz = 0; hr.in.atk = false; b.hp = b.maxhp; if (b.aw || b.cast) batk = true; if (b.recall) rec = true; for (let i = 0; i < 4; i++) if (b.cd[i] > bcd[i]) bcast = true; });
-    return { human, bot: { d: Math.hypot(b.x - hr.x, b.z - hr.z), atk: batk, cast: bcast, rec, hurt: hr.maxhp - hr.hp } };
+    const run = async (stacks, seed) => {
+      const G = await T.start({ blue: [{ def: 'harin', player: true }], red: [{ def: 'vanguard' }], diff: 2, auto: false }, seed);
+      const h = G.player, b = T.hero(G, 'vanguard'); T.lvl(b, 6); T.lvl(h, 6); T.place(h, 0, 0); T.place(b, 2.2, 0); let casts = 0, prev = b.cd[2];
+      T.run(10, () => { h.hp = h.maxhp; h.mp = h.maxmp; h.in.atk = true; h.in.prefer = b; b.hp = Math.max(b.hp, b.maxhp * 0.6);
+        if (stacks) { b.sl = stacks; b.slSrc = h; b.slT = G.t; } if (b.cd[2] > prev + 0.5) casts++; prev = b.cd[2]; });
+      return casts;
+    };
+    return { gated: (await run(5, 3)) + (await run(5, 4)), free: (await run(0, 3)) + (await run(0, 4)) };
   });
-  const ok = r.human.d < 3 && !r.human.atk && !r.human.cast && r.human.hurt === 0 && r.bot.d < 3.5 && !r.bot.atk && !r.bot.cast && !r.bot.rec && r.bot.hurt < 1;
-  return { pass: ok, info: [JSON.stringify(r)], summary: ok ? 'charmed human and bot walk to harin, never attack/cast/recall' : 'charm not obeyed' };
+  const ok = r.gated === 0 && r.free >= 1;
+  return { pass: ok, info: [JSON.stringify(r)], summary: ok ? `bot vanguard cast its dash ${r.free}x unlocked, 0x at 5 stacks` : 'gate not obeyed ' + JSON.stringify(r) };
 }
 SCENARIOS.push(
-  { name: 'harin-bind-effects', fn: harinBindEffects },
-  { name: 'harin-bind-decay-and-poison-persist', fn: harinBindDecay },
-  { name: 'harin-passive-third-hit', fn: harinPassive },
-  { name: 'harin-q-poison-tiers', fn: harinQTiers },
-  { name: 'harin-w-pull', fn: harinWPull },
-  { name: 'harin-e-tether', fn: harinETether },
-  { name: 'harin-r-execute-window', fn: harinRWindow },
+  { name: 'harin-slime-stacks', fn: harinSlimeStacks },
+  { name: 'harin-max-stack-gate-regen', fn: harinMaxStack },
+  { name: 'harin-slow-regen', fn: harinSlowRegen },
+  { name: 'harin-q-pull', fn: harinQPull },
+  { name: 'harin-w-attach', fn: harinWAttach },
+  { name: 'harin-e-swamp', fn: harinESwamp },
+  { name: 'harin-r-link', fn: harinRLink },
+  { name: 'harin-ap-zero', fn: harinApZero },
   { name: 'harin-bot-kit', fn: harinBotKit },
-  { name: 'harin-charm-obeyed', fn: harinCharmObeyed },
+  { name: 'harin-gate-obeyed', fn: harinGateObeyed },
 );
 // ==== /harin kit scenarios ====
 
