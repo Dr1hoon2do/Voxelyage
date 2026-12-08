@@ -31,6 +31,8 @@ export interface ProgressSnapshot {
   treasure: Treasure | null;
   /** 숙련 분야별 레벨과 진행 경험치 */
   skills?: Record<string, SkillState>;
+  /** 시련을 처음 깬 던전 표식 */
+  dungeons?: string[];
 }
 
 export class PlayerProgress {
@@ -42,6 +44,7 @@ export class PlayerProgress {
   log: LogEntry[] = [];
   treasure: Treasure | null = null;
   skills: Record<string, SkillState> = {};
+  readonly dungeons = new Set<string>();
 
   constructor(readonly player: number) {}
 
@@ -61,6 +64,7 @@ export class PlayerProgress {
       log: this.log.map((l) => ({ ...l })),
       treasure: this.treasure ? { ...this.treasure } : null,
       skills: Object.fromEntries(Object.entries(this.skills).map(([k, v]) => [k, { ...v }])),
+      dungeons: [...this.dungeons],
     };
   }
 
@@ -73,6 +77,7 @@ export class PlayerProgress {
     p.harbors = { ...(s.harbors ?? {}) };
     p.log = (s.log ?? []).map((l) => ({ ...l }));
     p.treasure = s.treasure ? { ...s.treasure } : null;
+    for (const k of s.dungeons ?? []) p.dungeons.add(k);
     for (const [k, v] of Object.entries(s.skills ?? {})) p.skills[k] = { ...v };
     return p;
   }

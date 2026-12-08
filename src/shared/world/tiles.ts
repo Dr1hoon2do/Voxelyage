@@ -254,6 +254,11 @@ export const T_FORGE_TOP = defineTile('forge_top', (x, y) => {
   if (x >= 6 && x <= 9 && y >= 6 && y <= 9) return 0x3a3a3e; // 모루 자리
   return rnd(x, y, 97) > 0.8 ? 0x2c2826 : 0x34302e;
 });
+export const T_CORE = defineTile('dungeon_core', (x, y) => {
+  if (x < 2 || x > 13 || y < 2 || y > 13) return 0x2a2438;
+  const d = Math.abs(x - 7.5) + Math.abs(y - 7.5);
+  return d < 3 ? 0xe8c8ff : d < 6 ? 0xa060e8 : rnd(x, y, 131) > 0.8 ? 0x3a2f52 : 0x453a60; // 가운데로 갈수록 밝은 보랏빛
+});
 export const T_RUDDER = defineTile('rudder', (x, y) => {
   if (x % 4 === 3) return 0x3c2810;
   return rnd(x, y, 99) > 0.88 ? 0x5a3e22 : 0x6a4a2c;

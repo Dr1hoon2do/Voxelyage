@@ -5,7 +5,7 @@
  */
 import { BLOCK_INFO, Block } from './blocks';
 import {
-  T_ANCHOR, T_BASALT, T_BRICK, T_CHEST_SIDE, T_CHEST_TOP, T_CLOTH, T_COPPER, T_CORAL, T_DIRT, T_FORGE_SIDE, T_FORGE_TOP, T_GRASS_SIDE, T_GRASS_TOP,
+  T_ANCHOR, T_BASALT, T_BRICK, T_CHEST_SIDE, T_CHEST_TOP, T_CLOTH, T_COPPER, T_CORE, T_CORAL, T_DIRT, T_FORGE_SIDE, T_FORGE_TOP, T_GRASS_SIDE, T_GRASS_TOP,
   T_GRAVEL, T_IRON, T_KEEL, T_LAMP, T_OBSIDIAN, T_PYRITE, T_RUDDER, T_SAND, T_SPICE, T_STONE, T_STOVE_SIDE, T_STOVE_TOP, T_SULFUR,
   leavesTile, logSideTile, logTopTile, patternTile, plankTile, tileId,
 } from './tiles';
@@ -54,6 +54,7 @@ set(Block.Keel, { all: T_KEEL });
 set(Block.Anchor, { all: T_ANCHOR });
 set(Block.Stove, { side: T_STOVE_SIDE, top: T_STOVE_TOP, bottom: tileId('stove_brick') });
 set(Block.Forge, { side: T_FORGE_SIDE, top: T_FORGE_TOP, bottom: tileId('forge_brick') });
+set(Block.DungeonCore, { all: T_CORE });
 set(Block.CopperOre, { all: T_COPPER });
 set(Block.IronOre, { all: T_IRON });
 set(Block.Pyrite, { all: T_PYRITE });

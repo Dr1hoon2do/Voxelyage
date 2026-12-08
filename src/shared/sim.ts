@@ -135,7 +135,7 @@ export interface SimSnapshot {
   /** 상인을 이미 세운 항구 표식 */
   harbors?: string[];
   towns?: string[];
-  monsters?: { slain: Record<string, number>; filled: Record<string, number> };
+  monsters?: { slain: Record<string, number>; ready: Record<string, number> };
 }
 
 /** 접속한 플레이어가 시작하는 곳: 시작 자리에서 이 거리(m) 안 */

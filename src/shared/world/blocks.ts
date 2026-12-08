@@ -60,6 +60,8 @@ export const Block = {
   SpiceBush: 128,
   Forge: 129,
   TreasureChest: 130,
+  /** 던전 핵: 상호작용하면 시련(몬스터 습격)이 시작되고, 모두 쓰러뜨리면 보상이 나온다 */
+  DungeonCore: 134,
   /** 묘목: 나무 종류마다 하나. 자라면 그 나무가 된다 */
   PalmSapling: 131,
   PineSapling: 132,
@@ -144,6 +146,7 @@ BLOCK_INFO[Block.Basalt] = { name: '현무암', hex: 0x3a3a42, solid: true, craf
 BLOCK_INFO[Block.Coral] = { name: '산호', hex: 0xe8706a, solid: true, craft: false, mass: 1.4, hardness: 0.3 };
 BLOCK_INFO[Block.SpiceBush] = { name: '향신료 덤불', hex: 0xb0502a, solid: true, craft: false, mass: 0.2, hardness: 0.1 };
 BLOCK_INFO[Block.Forge] = { name: '대장간', hex: 0x4a3f3a, solid: true, craft: true, mass: 1.4, hardness: 0.45 };
+BLOCK_INFO[Block.DungeonCore] = { name: '던전 핵', hex: 0x6a3aa8, solid: true, craft: false, mass: 3, hardness: 99 };
 BLOCK_INFO[Block.PalmSapling] = { name: '야자 묘목', hex: 0x4a9a34, solid: false, craft: false, mass: 0.05, hardness: 0 };
 BLOCK_INFO[Block.PineSapling] = { name: '소나무 묘목', hex: 0x2f6b3a, solid: false, craft: false, mass: 0.05, hardness: 0 };
 BLOCK_INFO[Block.OakSapling] = { name: '참나무 묘목', hex: 0x6a8f2a, solid: false, craft: false, mass: 0.05, hardness: 0 };

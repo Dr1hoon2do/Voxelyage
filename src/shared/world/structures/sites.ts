@@ -318,8 +318,7 @@ export class DungeonType extends SiteType {
         }
       }
     for (const [dx, dz] of [[-13, -13], [13, -13], [-13, 13], [13, 13]] as const) for (let y = gh + 1; y <= gh + 7; y++) w.set(cx + dx, y, cz + dz, Block.OakLog);
-    w.set(cx - 1, gh + 1, cz - 2, Block.TreasureChest);
-    w.set(cx + 1, gh + 1, cz - 2, Block.TreasureChest);
+    w.set(cx, gh + 1, cz, Block.DungeonCore);
     w.set(cx, gh + 4, cz, Block.Lamp);
     for (const [dx, dz] of [[-3, -3], [3, 3], [-3, 3], [3, -3]] as const) w.set(cx + dx, gh + 1, cz + dz, Block.Lamp);
   }

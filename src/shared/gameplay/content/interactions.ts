@@ -122,6 +122,17 @@ function isTalker(e: unknown): boolean {
   return e instanceof Npc || e instanceof CrewMember;
 }
 
+/** 던전 핵: 시련을 시작하거나 진행 상황을 알려 준다 */
+defineInteraction({
+  id: 'dungeonCore',
+  priority: 94,
+  match: (c) => useKind(c.target.id) === 'dungeon' && c.target.kind === 'world',
+  run: (c) => {
+    const r = c.sim.monsters.useCore(c.player, c.target.x, c.target.z);
+    return { type: r.ok ? 'dungeon' : 'failed', text: r.text, ok: r.ok };
+  },
+});
+
 /** 대포: 장전돼 있지 않으면 포탄과 화약을 넣어 장전하고, 장전돼 있으면 보는 쪽으로 쏜다 */
 defineInteraction({
   id: 'cannon',

@@ -96,10 +96,40 @@ describe('육지 세계 v4', () => {
     sim.startNewGame();
     for (let i = 0; i < 60; i++) sim.tick(0.1, []);
     const count = sim.entities.ofType(Npc).filter((n) => n.kind === 'guildmaster').length;
-    sim.monsters.restore({ slain: { 'lair:x': sim.clock.day }, filled: {} });
+    sim.monsters.restore({ slain: { 'lair:x': sim.clock.day }, ready: {} });
     const back = Sim.restore(JSON.parse(JSON.stringify(sim.snapshot())), { autoGenerate: true });
     for (let i = 0; i < 60; i++) back.tick(0.1, []);
     expect(back.entities.ofType(Npc).filter((n) => n.kind === 'guildmaster').length).toBe(count);
     expect(back.monsters.snapshot().slain['lair:x']).toBe(sim.clock.day);
+  });
+
+  it('던전 핵: 건드리면 두 물결이 몰려나오고, 모두 쓰러뜨리면 처음엔 후한 보상, 다음엔 보통 보상', () => {
+    const sim = new Sim(11, { genVersion: 4, autoGenerate: true });
+    const p = sim.startNewGame();
+    const d = sim.gen.sites('dungeon', -3000, -3000, 3000, 3000)[0];
+    p.x = d.x + 4; p.z = d.z; p.y = d.y;
+    expect(sim.monsters.useCore(p, d.x, d.z).ok).toBe(true);
+    const run = () => {
+      for (let w = 0; w < 2; w++) {
+        const mobs = sim.entities.ofType(Monster).filter((m) => m.trial);
+        expect(mobs.length).toBe(5);
+        for (const m of mobs) m.takeDamage(99999, sim, 'player', p.id);
+        sim.entities.update(0.05);
+      }
+    };
+    const coins = () => sim.inventoryOf(p).count(Item.Coin);
+    const c0 = coins();
+    run();
+    const first = coins() - c0;
+    expect(first).toBeGreaterThanOrEqual(150);
+    expect(sim.entities.ofType(Monster).some((m) => m.trial)).toBe(false);
+    expect(sim.monsters.useCore(p, d.x, d.z).ok).toBe(false); // 식는 중
+    sim.clock.advance(sim.clock.dayLength);
+    expect(sim.monsters.useCore(p, d.x, d.z).ok).toBe(true);
+    const c1 = coins();
+    run();
+    const again = coins() - c1;
+    expect(again).toBeGreaterThan(0);
+    expect(again).toBeLessThan(first);
   });
 });

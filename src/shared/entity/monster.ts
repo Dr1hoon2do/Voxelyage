@@ -17,6 +17,8 @@ export class Monster extends LivingEntity {
   readonly def: MonsterDef;
   /** 보스의 둥지 표식 (보스가 아니면 빈 문자열). 죽으면 BossSystem 이 이 표식으로 쓰러진 때를 기록한다 */
   site = '';
+  /** 던전 시련에서 나온 몬스터의 던전 표식 (아니면 빈 문자열). 시련이 끝나기 전에는 치워지지 않는다 */
+  trial = '';
   private heading: number;
   private think = 0;
   private atkCd = 0;

@@ -64,8 +64,8 @@ export function rotateBlockBy(id: number, S: ReadonlyArray<number>): number {
 }
 
 /* ---------------- 사용 ---------------- */
-export type UseKind = 'helm' | 'anchor' | 'oar' | 'cannon' | 'container' | 'cart';
-const USE: Record<number, UseKind> = { [Block.Helm]: 'helm', [Block.Anchor]: 'anchor', [Block.Oar]: 'oar', [Block.Cannon]: 'cannon', [Block.Stove]: 'container', [Block.WaterBarrel]: 'container', [Block.RainCatcher]: 'container', [Block.Distiller]: 'container', [Block.CartBox]: 'container', [Block.CartHandle]: 'cart' };
+export type UseKind = 'helm' | 'anchor' | 'oar' | 'cannon' | 'container' | 'cart' | 'dungeon';
+const USE: Record<number, UseKind> = { [Block.Helm]: 'helm', [Block.Anchor]: 'anchor', [Block.Oar]: 'oar', [Block.Cannon]: 'cannon', [Block.Stove]: 'container', [Block.WaterBarrel]: 'container', [Block.RainCatcher]: 'container', [Block.Distiller]: 'container', [Block.CartBox]: 'container', [Block.CartHandle]: 'cart', [Block.DungeonCore]: 'dungeon' };
 /** 이 블록을 '사용'(우클릭/놓기 버튼)하면 일어나는 일. 없으면 null */
 export const useKind = (id: number): UseKind | null => USE[BLOCK_BASE[id]] ?? null;
 export const isHelm = (id: number): boolean => useKind(id) === 'helm';

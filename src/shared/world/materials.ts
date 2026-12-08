@@ -92,6 +92,8 @@ const M: Record<number, MaterialInfo> = {
   [Block.Forge]: { tag: 'stone', hp: 200, hardness: 10, strength: 0, brittle: 1, toughness: legacy(70), yield: [Item.Forge, 1] },
   // 난파선 보물 상자: 부수면 금화와 덤이 쏟아진다
   [Block.TreasureChest]: { tag: 'wood', hp: 60, hardness: 5, strength: 0, brittle: 2, toughness: legacy(20), yield: [Item.Coin, 80], bonus: [Item.IronIngot, 2, 0.5], bonus2: [Item.TreasureMap, 1, 0.5] },
+  // 던전 핵: 부술 수 없다 (사실상)
+  [Block.DungeonCore]: { tag: 'stone', hp: 1e9, hardness: 99, strength: 99, brittle: 0, toughness: legacy(1e9), yield: [Item.Stone, 1] },
   [Block.TallGrass]: { tag: 'plant', hp: 2, hardness: 0, strength: 0, brittle: 10, toughness: legacy(2), yield: [Item.GrassStalk, 1] },
   [Block.PalmSapling]: { tag: 'plant', hp: 2, hardness: 0, strength: 0, brittle: 10, toughness: legacy(2), yield: [Item.PalmSapling, 1] },
   [Block.PineSapling]: { tag: 'plant', hp: 2, hardness: 0, strength: 0, brittle: 10, toughness: legacy(2), yield: [Item.PineSapling, 1] },
