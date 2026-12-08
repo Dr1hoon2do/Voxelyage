@@ -26,3 +26,8 @@ export function updateAimIndicator() {
   }
 }
 
+
+export class AimIndicator {
+  constructor(game) { this.game = game; }
+  update() { updateAimIndicator(); }
+}

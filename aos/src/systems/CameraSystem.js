@@ -22,3 +22,10 @@ export function screenToGround(cx, cy) {
   return ray.ray.intersectPlane(ground, _v) ? { x: _v.x, z: _v.z } : null;
 }
 
+
+/* 프레임 시스템: 추적 카메라 + 메뉴 배경 카메라 */
+export class CameraSystem {
+  constructor(game) { this.game = game; }
+  update(dt) { updateCamera(dt); }
+  menuIdle(now) { const G = this.game.state; G.cam.x = Math.sin(now / 6000) * 20; camera.position.set(G.cam.x, 15.5, 11.5); camera.lookAt(G.cam.x, 0.3, 0); }
+}

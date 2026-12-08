@@ -7,7 +7,6 @@ import { invSum } from '../items/Inventory.js';
 import { HERO_DEFS } from '../heroes/registry.js';
 import { boundsClamp, mkUnit } from './Unit.js';
 import { BLUE, COL, baseX, teamDir } from '../util/constants.js';
-import { last } from '../core/GameLoop.js';
 import { scene } from '../render/Renderer.js';
 import { angDiff, clamp, dist, rnd } from '../util/math.js';
 import { botBuy } from '../ai/BotActions.js';

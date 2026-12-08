@@ -97,3 +97,10 @@ export function playerInput() {
   h.in.mx = mx; h.in.mz = mz; h.in.atk = atkBtn.id !== null || keys[' '] || mouse.down; h.in.prefer = null;
 }
 
+
+/* 입력 컨트롤러: 조이스틱/스킬 버튼/조준/탭 고정/키보드 → 플레이어 영웅의 h.in */
+export class InputController {
+  constructor(game) { this.game = game; }
+  setup() { setupInput(); }
+  update() { playerInput(); }
+}

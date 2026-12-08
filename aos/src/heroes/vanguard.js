@@ -1,5 +1,3 @@
-import { proj } from '../render/UICanvas.js';
-import { aim } from '../ui/InputController.js';
 import { rk } from './common.js';
 import { SND } from '../util/audio.js';
 import { burst, decal } from '../render/Fx.js';

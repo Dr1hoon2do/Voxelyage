@@ -1,48 +1,96 @@
 import { G, ST } from './state.js';
-import { scene } from '../render/Renderer.js';
-import { FX, partPool } from '../render/Fx.js';
-import { BLUE, RED, TOWER_X, baseX, teamDir } from '../util/constants.js';
+import { GameLoop } from './GameLoop.js';
+import { createAosHook } from './aosHook.js';
+import { gfx, Q } from '../render/Renderer.js';
+import { buildWorld } from '../render/WorldBuilder.js';
+import { loadCoreModels } from '../render/assets.js';
 import { buildHeroRig } from '../render/RigFactory.js';
-import { makeStructure } from '../units/Structure.js';
-import { refreshProtection } from '../combat/Combat.js';
-import { makeHero } from '../units/Hero.js';
+import { OverlayRenderer } from '../render/UICanvas.js';
+import { World } from '../world/World.js';
+import { BLUE, RED, TOWER_X, baseX, teamDir } from '../util/constants.js';
 import { $ } from '../util/dom.js';
-import { closeSlotPop } from '../ui/ShopUI.js';
-import { banner, hudCache } from '../ui/Hud.js';
+import { makeStructure } from '../units/Structure.js';
+import { makeHero } from '../units/Hero.js';
+import { refreshProtection } from '../combat/Combat.js';
+import { BotController } from '../ai/BotController.js';
+import { WaveSystem } from '../systems/WaveSystem.js';
+import { UnitSystem } from '../systems/UnitSystem.js';
+import { ProjectileSystem } from '../systems/ProjectileSystem.js';
+import { FxSystem } from '../systems/FxSystem.js';
+import { VisualSystem } from '../systems/VisualSystem.js';
+import { CameraSystem } from '../systems/CameraSystem.js';
+import { InputController } from '../ui/InputController.js';
+import { AimIndicator } from '../ui/AimIndicator.js';
+import { Hud, hudCache } from '../ui/Hud.js';
+import { ShopUI } from '../ui/ShopUI.js';
+import { MenuUI } from '../ui/MenuUI.js';
 
-/* ------------------------------ 게임 시작/종료 ------------------------------ */
-export function clearGame() {
-  for (const u of G.units) { if (u.obj) scene.remove(u.obj); }
-  for (const p of G.projs) scene.remove(p.mesh);
-  for (const d of FX.decals) scene.remove(d.mesh);
-  for (const p of FX.parts) { scene.remove(p.mesh); partPool.push(p); }
-  FX.parts.length = 0; FX.decals.length = 0; FX.floaters.length = 0;
-  G.units = []; G.heroes = []; G.projs = []; G.queue = []; G.pending = []; G.towers = [[], []]; G.nexus = [];
-}
-export async function newGame(cfg) {
-  G.running = false; G.lastCfg = cfg;
-  const jobs = []; [[BLUE, cfg.blue], [RED, cfg.red]].forEach(([team, list]) => list.forEach((o) => { o.__rig = buildHeroRig(o.def, team); jobs.push(o.__rig); }));
-  await Promise.all(jobs);
-  clearGame();
-  Object.assign(G, { t: 0, waveN: 0, waveT: 9, over: false, winner: null, shake: 0, cfg, diff: cfg.diff ?? G.diff });
-  for (const t of [BLUE, RED]) {
-    const d = teamDir(t);
-    G.towers[t] = [makeStructure(t, 'tower', -d * TOWER_X[0]), makeStructure(t, 'tower', -d * TOWER_X[1])];
-    G.nexus[t] = makeStructure(t, 'nexus', baseX(t));
-  }
-  refreshProtection();
-  G.player = null;
-  for (const [team, list] of [[BLUE, cfg.blue], [RED, cfg.red]]) {
-    for (let i = 0; i < list.length; i++) { const o = list[i]; const h = makeHero(team, o.def, !!o.player && !cfg.auto, i, list.length, await o.__rig); if (o.player && !cfg.auto) G.player = h; }
-  }
-  const hero = G.player || G.heroes[0];
-  for (let i = 0; i < 4; i++) { const b = $('b' + i); b.querySelector('.ic').textContent = hero.def.sk[i].ic; b.querySelector('.nm').textContent = hero.def.sk[i].name; }
-  for (const h of G.heroes) if (!h.isPlayer) h.rank = [0, 0, 0, 0];
-  G.cam.x = G.player ? G.player.x : baseX(BLUE); G.cam.z = 0;
-  $('hud').classList.remove('off'); $('end').classList.remove('show'); $('shop').classList.remove('show'); $('pause').classList.remove('show'); $('menu').classList.remove('show');
-  G.paused = false; G.running = true;
-  closeSlotPop(); ST.shopSel = null; ST.shopTab = 'rec'; ST.shopFilter = 'all'; hudCache.invKey = null; if (G.player) { $('shopnudge').textContent = '🛒 상점에서 시작 아이템을 사세요'; $('shopnudge').classList.add('show'); }
-  banner('스킬 포인트가 있어요! 스킬의 ＋ 버튼을 눌러 배우세요', '#ffe27a');
-}
 export const DEFAULT_CFG = { blue: [{ def: 'vanguard', player: true }], red: [{ def: 'beta' }] };
 
+/* ------------------------------ 게임 ------------------------------
+   Game = 최상위 객체. 상태(state = G), 월드, 시스템, 루프, UI 를 만들어 연결하고 newGame/boot/toMenu 생명주기를 맡는다.
+   시스템은 game 참조를 받아 game.state 등으로 접근한다(전역 싱글턴 대신 생성자 주입). */
+export class Game {
+  constructor() {
+    this.state = G;
+    this.gfx = gfx;
+    this.world = new World(G);
+    this.bots = new BotController(this);
+    this.input = new InputController(this);
+    this.visual = new VisualSystem(this);
+    this.camera = new CameraSystem(this);
+    this.aim = new AimIndicator(this);
+    this.hud = new Hud(this);
+    this.shop = new ShopUI(this);
+    this.overlay = new OverlayRenderer(this);
+    this.menu = new MenuUI(this);
+    this.loop = new GameLoop(this);
+    // 시뮬레이션 틱 순서 (ARCHITECTURE.md 참고): 웨이브 → 유닛(상태이상·봇·영웅/미니언/구조물·분리) → 투사체 → 월드(정리) → 이펙트
+    this.loop.addSim(new WaveSystem(this), new UnitSystem(this), new ProjectileSystem(this), this.world, new FxSystem(this));
+    // 렌더 프레임 순서: 시각 동기화 → 카메라 → 조준선 → HUD (그 뒤 렌더 + 오버레이)
+    this.loop.addFrame(this.visual, this.camera, this.aim, this.hud);
+  }
+  /* 페이지 시작: 월드/입력/에셋을 준비하고 루프를 돌린다. ?auto 면 봇 대 봇 관전, 아니면 메뉴. */
+  async boot() {
+    buildWorld(); gfx.resize(); this.input.setup();
+    G.pending = []; G.towers = [[], []]; G.nexus = [];
+    await loadCoreModels();
+    const touch = matchMedia('(pointer:coarse)').matches; Q.level = touch ? 1 : 2; gfx.applyQuality();
+    this.loop.start();
+    window.__aos = createAosHook(this);
+    const qs = new URLSearchParams(location.search);
+    if (qs.has('auto')) { G.diff = +(qs.get('d') ?? 1); await this.newGame({ blue: [{ def: qs.get('a') || 'vanguard' }], red: [{ def: qs.get('b') || 'beta' }], diff: G.diff, auto: true }); return; }
+    await this.menu.bind();
+  }
+  clear() { this.world.clear(); }
+  async newGame(cfg) {
+    G.running = false; G.lastCfg = cfg;
+    const jobs = []; [[BLUE, cfg.blue], [RED, cfg.red]].forEach(([team, list]) => list.forEach((o) => { o.__rig = buildHeroRig(o.def, team); jobs.push(o.__rig); }));
+    await Promise.all(jobs);
+    this.clear();
+    Object.assign(G, { t: 0, waveN: 0, waveT: 9, over: false, winner: null, shake: 0, cfg, diff: cfg.diff ?? G.diff });
+    for (const t of [BLUE, RED]) {
+      const d = teamDir(t);
+      G.towers[t] = [makeStructure(t, 'tower', -d * TOWER_X[0]), makeStructure(t, 'tower', -d * TOWER_X[1])];
+      G.nexus[t] = makeStructure(t, 'nexus', baseX(t));
+    }
+    refreshProtection();
+    G.player = null;
+    for (const [team, list] of [[BLUE, cfg.blue], [RED, cfg.red]]) {
+      for (let i = 0; i < list.length; i++) { const o = list[i]; const h = makeHero(team, o.def, !!o.player && !cfg.auto, i, list.length, await o.__rig); if (o.player && !cfg.auto) G.player = h; }
+    }
+    const hero = G.player || G.heroes[0];
+    for (let i = 0; i < 4; i++) { const b = $('b' + i); b.querySelector('.ic').textContent = hero.def.sk[i].ic; b.querySelector('.nm').textContent = hero.def.sk[i].name; }
+    for (const h of G.heroes) if (!h.isPlayer) h.rank = [0, 0, 0, 0];
+    G.cam.x = G.player ? G.player.x : baseX(BLUE); G.cam.z = 0;
+    $('hud').classList.remove('off'); $('end').classList.remove('show'); $('shop').classList.remove('show'); $('pause').classList.remove('show'); $('menu').classList.remove('show');
+    G.paused = false; G.running = true;
+    this.shop.closePop(); ST.shopSel = null; ST.shopTab = 'rec'; ST.shopFilter = 'all'; hudCache.invKey = null; if (G.player) { $('shopnudge').textContent = '🛒 상점에서 시작 아이템을 사세요'; $('shopnudge').classList.add('show'); }
+    this.hud.banner('스킬 포인트가 있어요! 스킬의 ＋ 버튼을 눌러 배우세요', '#ffe27a');
+  }
+  toMenu() {
+    G.running = false; G.paused = true; $('end').classList.remove('show'); $('pause').classList.remove('show'); $('shop').classList.remove('show'); $('hud').classList.add('off'); $('menu').classList.add('show'); this.clear();
+  }
+}
+
+export const game = new Game();

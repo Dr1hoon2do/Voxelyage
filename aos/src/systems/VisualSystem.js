@@ -29,3 +29,9 @@ export function syncVisual(dt) {
   }
 }
 
+
+/* 프레임 시스템: 리그 애니메이션/포즈를 유닛 상태에 맞춰 동기화 (일시정지 중에는 dt=0) */
+export class VisualSystem {
+  constructor(game) { this.game = game; }
+  update(dt, paused) { syncVisual(paused ? 0 : dt); }
+}

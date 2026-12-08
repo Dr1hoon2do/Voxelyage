@@ -129,3 +129,12 @@ export function togglePause(on) {
   if (!G.running || G.over) return;
   $('pause').classList.toggle('show', on); G.paused = on || $('shop').classList.contains('show');
 }
+
+/* 상점/인벤 UI */
+export class ShopUI {
+  constructor(game) { this.game = game; }
+  init() { initItemUI(); }
+  toggle(force) { toggleShop(force); }
+  togglePause(on) { togglePause(on); }
+  closePop() { closeSlotPop(); }
+}

@@ -4,7 +4,6 @@ import { MAX_LV, canLearn, skMana, skS, xpNeed } from '../units/Hero.js';
 import { updateItemUI } from './ShopUI.js';
 import { fmtT } from '../combat/Combat.js';
 import { BLUE, RED } from '../util/constants.js';
-import { rk } from '../heroes/common.js';
 import { inFountain } from '../heroes/Skills.js';
 import { drawMini } from '../render/UICanvas.js';
 import { isRooted, slowSum } from '../units/StatusEffects.js';
@@ -66,4 +65,10 @@ export function updateFxBar(h) {
   const l = h.dead ? [] : fxList(h), key = l.map((x) => x[0] + x[1] + (x[2] > 0 ? Math.ceil(x[2]) : '')).join('|');
   if (hudCache.fx === key) return; hudCache.fx = key;
   $('fxbar').innerHTML = l.map((x) => `<div class="fx ${x[1] ? 'bad' : 'good'}">${x[0]}${x[2] > 0 ? `<small style="font-size:.6em;margin-left:2px">${Math.ceil(x[2])}</small>` : ''}</div>`).join('');
+}
+
+export class Hud {
+  constructor(game) { this.game = game; }
+  update() { updateHud(); }
+  banner(text, color) { banner(text, color); }
 }

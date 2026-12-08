@@ -4,6 +4,10 @@ import { buildHeroRig } from '../render/RigFactory.js';
 import { BLUE } from '../util/constants.js';
 import { $ } from '../util/dom.js';
 import { G } from '../core/state.js';
+import { Q } from '../render/Renderer.js';
+import { AC, ac } from '../util/audio.js';
+import { banner } from './Hud.js';
+import { applyQuality } from '../render/Renderer.js';
 
 /* 선택 화면 썸네일: 임시 렌더러로 각 캐릭터를 한 장씩 찍는다 */
 export async function makeThumbs() {
@@ -46,4 +50,28 @@ export function buildPickUI(thumbs) {
 export function makeCfg() {
   const opp = PICK.opp === 'random' ? HERO_KEYS[Math.floor(Math.random() * HERO_KEYS.length)] : PICK.opp;
   return { blue: [{ def: PICK.me, player: true }], red: [{ def: opp }], diff: G.diff };
+}
+
+/* 메뉴 화면: 난이도/캐릭터 선택, 시작/다시하기/메뉴로/일시정지/상점/화질 버튼 연결 */
+export class MenuUI {
+  constructor(game) { this.game = game; }
+  async bind() {
+    const game = this.game;
+    document.querySelectorAll('#diff button').forEach((b) => b.addEventListener('click', () => { document.querySelectorAll('#diff button').forEach((x) => x.classList.remove('on')); b.classList.add('on'); G.diff = +b.dataset.d; }));
+    let busy = false;
+    const start = async (cfg) => { if (busy) return; busy = true; const sb = $('startb'); sb.textContent = '불러오는 중…'; try { await game.newGame(cfg); } finally { busy = false; sb.textContent = '게임 시작'; } };
+    $('startb').addEventListener('click', () => { ac(); AC && AC.resume && AC.resume(); start(makeCfg()); });
+    $('again').addEventListener('click', () => { $('end').classList.remove('show'); const c = G.lastCfg; c.red[0].def = PICK.opp === 'random' ? HERO_KEYS[Math.floor(Math.random() * HERO_KEYS.length)] : c.red[0].def; start(c); });
+    const toMenu = () => game.toMenu();
+    $('tomenu').addEventListener('click', toMenu); $('quit').addEventListener('click', toMenu);
+    $('resume').addEventListener('click', () => game.shop.togglePause(false));
+    $('pausb').addEventListener('click', () => game.shop.togglePause(true));
+    game.shop.init();
+    $('shopb').addEventListener('click', () => game.shop.toggle());
+    $('shopclose').addEventListener('click', () => game.shop.toggle(false));
+    $('qual').addEventListener('click', () => { Q.level = (Q.level + 1) % 3; applyQuality(); banner('화질: ' + ['낮음', '보통', '높음'][Q.level], '#fff'); });
+    $('startb').disabled = true; $('startb').textContent = '캐릭터 불러오는 중…';
+    const thumbs = await makeThumbs(); buildPickUI(thumbs);
+    $('startb').disabled = false; $('startb').textContent = '게임 시작';
+  }
 }

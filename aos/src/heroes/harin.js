@@ -1,7 +1,5 @@
-import { proj } from '../render/UICanvas.js';
 import { SL_MAX, addSlime, endLink, harinTick, landSwamp, pullToFront, startLink } from './harinKit.js';
 import { G } from '../core/state.js';
-import { aim } from '../ui/InputController.js';
 import { MAGIC, rk } from './common.js';
 import { targetable } from '../world/Queries.js';
 import { damage } from '../combat/Combat.js';

@@ -1,0 +1,30 @@
+import * as THREE from 'three';
+import { scene, camera, renderer } from '../render/Renderer.js';
+import { MODELS } from '../render/assets.js';
+import { damage, endGame } from '../combat/Combat.js';
+import { canCast, castSkill, startRecall } from '../heroes/Skills.js';
+import { msMul, slowSum } from '../units/StatusEffects.js';
+import { SL_MAX, addSlime, harinTick, isSilenced, landSwamp } from '../heroes/harinKit.js';
+import { HERO_DEFS } from '../heroes/registry.js';
+import { DIFF } from '../ai/difficulty.js';
+import { learnSkill, recalc, skS } from '../units/Hero.js';
+import { buildHeroRig, makeRig } from '../render/RigFactory.js';
+import { syncVisual } from '../systems/VisualSystem.js';
+import { updateCamera } from '../systems/CameraSystem.js';
+import { ITEM, ITEMS, itemDesc, itemFull, itemUpgrades, sellValue } from '../items/items.js';
+import { buyItem, buyQuote, sellItem, startItemsFor } from '../items/Inventory.js';
+import { botBuy, botPlan } from '../ai/BotActions.js';
+
+/* 테스트/벤치 훅: window.__aos (tools/bt-scenarios.js, tools/bt-bench.js 가 사용). 새 객체들로 조립한다. */
+export function createAosHook(game) {
+  return {
+    damage, canCast, msMul, slowSum, addSlime, isSilenced, harinTick, landSwamp, SL_MAX, endGame, HERO_DEFS, castSkill, startRecall, DIFF, skS,
+    scene, camera, renderer, THREE, MODELS, makeRig, syncVisual, updateCamera, buildHeroRig, learnSkill,
+    ITEMS, ITEM, itemUpgrades, itemDesc, itemFull, buyQuote, buyItem, sellItem, sellValue, startItemsFor, recalc, botBuy, botPlan,
+    G: game.state,
+    update: game.loop.tick,                       // 시뮬레이션 1틱
+    stepSim: game.loop.step,                      // 렌더 없이 N초 진행
+    newGame: (cfg) => game.newGame(cfg),
+    game,
+  };
+}

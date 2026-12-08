@@ -89,3 +89,9 @@ export function drawUI() {
   }
   c.globalAlpha = 1;
 }
+
+/* 프레임 시스템: 캔버스 오버레이(체력바/플로터/조준·시전 표시/미니맵) */
+export class OverlayRenderer {
+  constructor(game) { this.game = game; }
+  draw() { drawUI(); }
+}

@@ -6,7 +6,6 @@ import { VRMLoaderPlugin } from '@pixiv/three-vrm';
 import { MODELS, gunzip } from './assets.js';
 import { COL } from '../util/constants.js';
 import { clamp } from '../util/math.js';
-import { scene } from './Renderer.js';
 import { HERO_DEFS } from '../heroes/registry.js';
 
 /* ------------------------------ 모델 생성 ------------------------------ */

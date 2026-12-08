@@ -26,10 +26,6 @@ export function makeMinion(team, kind) {
   }
   scene.add(rig.grp); G.units.push(m); return m;
 }
-export function spawnWave(team) {
-  const comp = ['melee', 'melee', 'melee', 'ranged', 'ranged', 'ranged']; if (G.waveN % 3 === 2) comp.push('siege');   // 롤: 근접3+원거리3, 3웨이브마다 대포
-  comp.forEach((k, i) => G.queue.push({ t: G.t + i * 0.8, team, kind: k }));
-}
 
 export function validTarget(m, t, leash) { return t && targetable(t) && Math.hypot(t.x - m.x, t.z - m.z) < leash; }
 export function acquireMinionTarget(m) {

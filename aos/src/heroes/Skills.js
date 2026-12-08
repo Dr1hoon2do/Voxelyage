@@ -2,7 +2,7 @@ import { canLearn, skCd, skMana, skS } from '../units/Hero.js';
 import { SL_MAX, isSilenced } from './harinKit.js';
 import { isRooted } from '../units/StatusEffects.js';
 import { nearestFoe } from '../world/Queries.js';
-import { clamp, dist } from '../util/math.js';
+import { clamp } from '../util/math.js';
 import { BLUE, FOUNTAIN_R, HALF_W, LANE_HALF, baseX } from '../util/constants.js';
 import { faceTo } from '../combat/Combat.js';
 import { G } from '../core/state.js';

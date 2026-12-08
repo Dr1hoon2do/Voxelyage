@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { ground } from '../systems/CameraSystem.js';
 import { scene } from './Renderer.js';
 import { BLUE, COL, FOUNTAIN_R, HALF_W, LANE_HALF, RED, baseX } from '../util/constants.js';
 import { rnd } from '../util/math.js';

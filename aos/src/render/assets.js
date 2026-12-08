@@ -1,6 +1,7 @@
+import soldierBin from '../../assets/gz/Soldier.glb.gz';
+import xbotBin from '../../assets/gz/Xbot.glb.gz';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import * as THREE from 'three';
-import { scene } from './Renderer.js';
 
 /* ------------------------------ 에셋 ------------------------------ */
 export const MODELS = {};
@@ -23,4 +24,9 @@ export async function loadModel(key, bin) {
       res();
     }, rej);
   });
+}
+
+/* 기본 모델(병사/로봇) 로드: 영웅·미니언 리그의 원본 */
+export async function loadCoreModels() {
+  await Promise.all([loadModel('soldier', soldierBin), loadModel('xbot', xbotBin)]);
 }

@@ -25,3 +25,9 @@ export function botUpdate(h, dt) {
   if (!h.dead) B.state = SURV_STATE[B.mode] || 'lane';
   for (const k in B.dly) if (!S.seen[k]) delete B.dly[k];
 }
+
+/* 봇 컨트롤러: 영웅 한 명의 한 틱 판단(센서 → 유틸리티 모드 → 행동 트리 → h.in 입력). UnitSystem 이 영웅 갱신 직전에 호출한다. */
+export class BotController {
+  constructor(game) { this.game = game; }
+  update(h, dt) { botUpdate(h, dt); }
+}

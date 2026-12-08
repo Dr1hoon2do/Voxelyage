@@ -1,7 +1,5 @@
-import { proj } from '../render/UICanvas.js';
 import { G } from '../core/state.js';
 import { regenPct, rk } from './common.js';
-import { aim } from '../ui/InputController.js';
 import { SND } from '../util/audio.js';
 import { burst, decal } from '../render/Fx.js';
 import { foesRect, targetable } from '../world/Queries.js';

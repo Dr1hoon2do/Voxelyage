@@ -1,8 +1,5 @@
 import { ITEM, sellValue } from './items.js';
 import { recalc } from '../units/Hero.js';
-import { vanguard } from '../heroes/vanguard.js';
-import { beta } from '../heroes/beta.js';
-import { harin } from '../heroes/harin.js';
 
 export const INV_MAX = 6;
 /** 레시피 소모 시뮬레이션: pool(보유 id 배열 복사본)에서 id의 재료를 재귀적으로 소모하고 소모한 id 목록을 돌려준다 */
