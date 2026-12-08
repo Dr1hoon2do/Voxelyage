@@ -54,7 +54,7 @@ export function harinTick(h, dt) {   // 매 프레임(죽어 있어도): 포옹 
       tg.rootT = Math.max(tg.rootT, 0.15); A.tick += dt; A.sec += dt;
       while (A.tick >= 0.5) {
         A.tick -= 0.5; const d = damage(h, tg, (rk([10, 14, 18, 22, 26], A.r) + 0.02 * h.maxhp + 0.15 * h.ap) * 0.5, MAGIC);
-        h.hp = Math.min(h.maxhp, h.hp + d * (tg.type === 'hero' ? 0.4 : 0.3)); burst(tg.x, 1.1, tg.z, 0x6fe8b0, 3, 3, 0.4);
+        h.hp = Math.min(h.maxhp, h.hp + d * (tg.type === 'hero' ? 0.4 : 0.3) * (1 + h.hsp)); burst(tg.x, 1.1, tg.z, 0x6fe8b0, 3, 3, 0.4);
       }
       while (A.sec >= 1) { A.sec -= 1; addSlime(tg, h, 1); }
     }
@@ -68,7 +68,7 @@ export function harinTick(h, dt) {   // 매 프레임(죽어 있어도): 포옹 
     else {
       h.mp -= up;
       if (d > LINK_SPRING) { const mv = Math.min((d - LINK_SPRING) * rk([1.1, 1.4, 1.7], r) * dt, d - LINK_SPRING); tg.x -= dx / d * mv; tg.z -= dz / d * mv; boundsClamp(tg); }
-      h.hp = Math.min(h.maxhp, h.hp + h.maxhp * rk([0.01, 0.013, 0.016], r) * dt);
+      h.hp = Math.min(h.maxhp, h.hp + h.maxhp * rk([0.01, 0.013, 0.016], r) * dt * (1 + h.hsp));
       L.tick += dt; L.stk -= dt;
       while (L.tick >= 0.5) { L.tick -= 0.5; damage(h, tg, (rk([5, 7, 9], r) + 0.008 * h.maxhp + 0.05 * h.ap) * 0.5, MAGIC); }
       if (L.stk <= 0) { L.stk += 0.8; addSlime(tg, h, 1); }

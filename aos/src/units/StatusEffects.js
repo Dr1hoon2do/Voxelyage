@@ -3,15 +3,17 @@ import { G } from '../core/state.js';
 import { cancelRecall } from '../heroes/Skills.js';
 import { ease } from '../render/Poses.js';
 import { clamp } from '../util/math.js';
+import { burnTick } from '../items/ItemFx.js';
 
 /* ---- 상태 이상 / 버프 ---- */
 export const isRooted = (u) => u.rootT > 0;
-export const slowSum = (u) => { let s = slimeSlow(u) + (u.fslowT > 0 ? u.fslow : 0); for (const e of u.slows) s += e.amt; return s; };   // 둔화는 합산(상한 없음, 이동속도는 0 아래로 내려가지 않음)
-export const msMul = (u) => { let b = 0; for (const e of u.msb) b += e.amt; if (u.oocMs && G.t - Math.max(u.lastDmgT || -99, u.lastDealT || -99) > 5) b += u.oocMs; /* ITEM-HOOK */ return (1 + b) * Math.max(0, 1 - slowSum(u)); };
+export const slowSum = (u) => { let s = slimeSlow(u) + (u.fslowT > 0 ? u.fslow : 0) + (u.chillT > G.t ? 0.15 : 0); for (const e of u.slows) s += e.amt; return s; };   // 둔화는 합산(상한 없음, 이동속도는 0 아래로 내려가지 않음)
+export const msMul = (u) => { let b = 0; for (const e of u.msb) b += e.amt; if (u.oocMs && G.t - Math.max(u.lastDmgT || -99, u.lastDealT || -99) > 5) b += u.oocMs; /* ITEM-HOOK */ if (u.walled > G.t) b += 0.15; if (u.fx) { if (u.fx.l_quiver && u.hp < u.maxhp * 0.4) b += 0.15; if (u.clockT > G.t) b += 0.15; } return (1 + b) * Math.max(0, 1 - slowSum(u)); };
 export function applySlow(u, amt, t, src) { if (u.structure || u.dead) return; if (u.slowRes) amt *= 1 - u.slowRes; /* ITEM-HOOK */ if (u.slows.length < 12) u.slows.push({ amt, t, src }); }
 export function applyStun(u, t, air, src) { if (u.structure || u.dead) return; u.stunT = Math.max(u.stunT, t); if (air) u.airDur = u.stunT; if (u.type === 'hero') { u.aw = null; u.cast = null; u.dash = null; u.rec = null; } cancelRecall(u); }
 export function clearStatus(u) { u.slows.length = 0; u.msb.length = 0; u.rootT = 0; u.stunT = 0; u.airDur = 0; u.airY = 0; u.pull = null; u.dr = 0; u.drT = 0; u.asbT = 0; u.shield = 0; u.shieldT = 0; u.sl = 0; u.slSrc = null; u.slDec = 0; u.fslow = 0; u.fslowT = 0; u.silT = 0; u.att = null; u.link = null; }
 export function tickStatus(u, dt) {
+  if (u.burnT > 0) burnTick(u, dt);
   for (let i = u.slows.length - 1; i >= 0; i--) if ((u.slows[i].t -= dt) <= 0) u.slows.splice(i, 1);
   for (let i = u.msb.length - 1; i >= 0; i--) if ((u.msb[i].t -= dt) <= 0) u.msb.splice(i, 1);
   if (u.rootT > 0) u.rootT -= dt;

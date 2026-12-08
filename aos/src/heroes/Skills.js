@@ -6,6 +6,7 @@ import { clamp } from '../util/math.js';
 import { BLUE, FOUNTAIN_R, HALF_W, LANE_HALF, baseX } from '../util/constants.js';
 import { faceTo } from '../combat/Combat.js';
 import { G } from '../core/state.js';
+import { itemCast } from '../items/ItemFx.js';
 import { banner } from '../ui/Hud.js';
 import { SND } from '../util/audio.js';
 
@@ -51,7 +52,7 @@ export function castSkill(h, i, dx, dz, power, fire) {
     const l = Math.hypot(dx, dz) || 1; c.dx = dx / l; c.dz = dz / l; c.dist = S.range * (power == null ? 1 : clamp(0.35 + power * 0.65, 0.35, 1));
   }
   if (S.aim !== 'self') { h.face = h.faceT = Math.atan2(c.dx, c.dz); }
-  h.act = 1; S.fire(h, c);
+  h.act = 1; if (h.fxN) itemCast(h, i); S.fire(h, c);
   cancelRecall(h);
   return true;
 }

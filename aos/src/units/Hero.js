@@ -19,12 +19,14 @@ import { isSilenced } from '../heroes/harinKit.js';
 import { dashPush } from '../heroes/beta.js';
 import { doAttack } from '../combat/Attack.js';
 import { ease } from '../render/Poses.js';
+import { itemTick } from '../items/ItemFx.js';
+import { ITEM } from '../items/items.js';
 
 export const xpNeed = (lv) => 110 + 70 * lv;
 export const MAX_LV = 12;
 export const R_LEVELS = [4, 8, 12];
 export const skS = (h, i) => h.def.sk[i];
-export const skCd = (h, i) => rk(skS(h, i).cd, h.rank[i]);
+export const skCd = (h, i) => rk(skS(h, i).cd, h.rank[i]) * (1 - (h.cdr || 0));   // 쿨타임 감소(cdr, 최대 40%): 쿨타임이 시작될 때 적용
 export const skMana = (h, i) => rk(skS(h, i).mana, h.rank[i]);
 export const skRange = (h, i) => { const r = skS(h, i).range; return Array.isArray(r) ? rk(r, h.rank[i]) : (r || 10); };
 export function canLearn(h, i) {
@@ -52,6 +54,9 @@ export function recalc(h) {
   h.range = B.range;
   // ITEM-HOOK: 고유 효과 값 (damage / msMul / applySlow / gainShield에서 읽음)
   h.ls = S.lifesteal; h.omni = S.omni; h.armorPen = Math.min(0.6, S.armorPen); h.magicPen = Math.min(0.6, S.magicPen); h.onHit = S.onHit; h.onHitSlow = S.onHitSlow; h.thorns = S.thorns;
+  h.cdr = Math.min(0.4, S.cdr);
+  h.fx = {}; h.fxN = 0; for (const id of h.inv) if (ITEM[id] && ITEM[id].tier === 'legend') { h.fx[id] = 1; h.fxN++; }   // ITEM-HOOK: 최상위 아이템 고유 효과 플래그
+  h.fxAs = 0; h.armorB = h.armor; h.mrB = h.mr; h.apB = h.ap; h.lsDbl = !!h.fx.l_blood;
   h.oocMs = S.oocMs; h.hsp = S.hsp; h.slowRes = Math.min(0.6, S.slowRes); h.lowShield = S.lowShield;
   if (om) h.hp = Math.max(1, Math.min(h.maxhp, h.hp + h.maxhp - om)); else h.hp = h.maxhp;
   if (omp) h.mp = Math.max(0, Math.min(h.maxmp, h.mp + h.maxmp - omp)); else h.mp = h.maxmp;
@@ -134,7 +139,8 @@ export function updateHero(h, dt) {
   }
   for (let i = 0; i < 4; i++) { if (i === 3 && h.link) continue; h.cd[i] = Math.max(0, h.cd[i] - dt); }   // R 연결 중에는 쿨타임 정지
   h.shieldT -= dt; if (h.shieldT <= 0) h.shield = 0;
-  h.as = Math.min(2.5, h.asBase * (1 + h.asItem + (h.asbT > 0 ? h.asbAmt : 0)));
+  if (h.fxN) itemTick(h, dt);
+  h.as = Math.min(2.5, h.asBase * (1 + h.asItem + (h.asbT > 0 ? h.asbAmt : 0) + (h.fxAs || 0)) * (h.chillT > G.t ? 0.9 : 1));
   const PS = h.def.passive; if (PS.tick) PS.tick(h, dt);
   const inF = inFountain(h, h.team);
   if (inF) { h.hp = Math.min(h.maxhp, h.hp + h.maxhp * 0.16 * dt); h.mp = Math.min(h.maxmp, h.mp + h.maxmp * 0.16 * dt); }
