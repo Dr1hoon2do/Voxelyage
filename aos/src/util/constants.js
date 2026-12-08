@@ -28,3 +28,7 @@ export const STRUCTS = [
 export const INHIB_RESPAWN = 240;     // 억제기 부활 시간(초)
 export const teamDir = (t) => (t === BLUE ? 1 : -1);      // 적 기지를 향하는 x 방향
 export const baseX = (t) => (t === BLUE ? -BASE_X : BASE_X);
+/* 영웅 성장 상수 (units/Hero.js 가 재노출) */
+export const MAX_LV = 12;
+export const R_LEVELS = [4, 8, 12];
+export const xpNeed = (lv) => 110 + 70 * lv;

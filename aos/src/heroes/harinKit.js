@@ -4,7 +4,6 @@ import { cancelRecall } from './Skills.js';
 import { clamp, rnd } from '../util/math.js';
 import { HALF_W } from '../util/constants.js';
 import { applyStun } from '../units/StatusEffects.js';
-import { skCd } from '../units/Hero.js';
 import { MAGIC, rk } from './common.js';
 import { targetable } from '../world/Queries.js';
 import { damage } from '../combat/Combat.js';
@@ -30,7 +29,7 @@ export function pullToFront(h, u) {   // Q: 하린 앞으로 끌어당김 (0.3�
 export const harinCC = (h) => h.stunT > 0 || h.rootT > 0 || h.pull || h.airDur > 0;
 export function endAtt(h, why) { if (h.att && why && !h.dead) floater(h.x, h.h + 0.6, h.z, why, '#b0f0d0', false); h.att = null; }
 export function endLink(h, release) {
-  if (!h.link) return; const tg = h.link.tgt; h.link = null; h.cd[3] = h.cdMax[3] = skCd(h, 3);
+  if (!h.link) return; const tg = h.link.tgt; h.link = null; h.cd[3] = h.cdMax[3] = h.skCd(3);
   floater(tg.x, tg.h + 0.6, tg.z, release ? '연결 해제' : '연결 끊김', '#b0f0d0', false); decal('ring', tg.x, tg.z, 0.4, 1.6, 0x4fd8c8, 0.5, 0.7);
 }
 export function startLink(h, u, r) {

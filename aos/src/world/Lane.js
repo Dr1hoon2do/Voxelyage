@@ -1,5 +1,5 @@
 import { BASE_X, MAP_R, LANE_HALF } from '../util/constants.js';
-import { G } from '../core/state.js';
+import { ref } from '../core/state.js';
 
 /* ------------------------------ 라인 기하 ------------------------------
    라인은 폴리라인(LANE_PATH, 블루 기지 → 레드 기지). 지금은 x 축 직선이지만 미니언/헬퍼는 꺾인 라인도 처리한다.
@@ -34,16 +34,12 @@ export function clampMap(u, pad = 2.5) {
   return u;
 }
 /* ---- 구조물/정글 질의 (AI 가 쓰는 공용 헬퍼) ---- */
-/** 팀 구조물을 파괴 순서대로: [t1,t2,t3,inhib,twinA,twinB,nexus] (죽은 것 포함) */
-export const structChain = (team) => G.chain[team];
-/** 팀의 살아 있는 가장 바깥(적이 처음 만나는) 포탑/넥서스 (억제기 제외) */
-export const outerStruct = (team) => G.chain[team].find((s) => !s.dead && s.type !== 'inhib') || G.nexus[team];
-/** 지금 공격 가능한(보호 해제된) 팀 구조물들 */
-export const openStructs = (team) => G.chain[team].filter((s) => !s.dead && !s.protected);
-/** 정글 캠프 목록 [{id,kind,x,z,side(-1=블루쪽,1=레드쪽),lane(-1/1=라인 한쪽),alive,respawnAt,members,reward}] */
-export const campList = () => G.camps || [];
-/** 살아 있는 중립 몬스터 */
-export const neutralMonsters = () => G.units.filter((u) => u.type === 'monster' && !u.dead);
+/* World 메서드로 위임하는 호환 래퍼 (AI 가 쓰는 공용 헬퍼) */
+export const structChain = (team) => ref.game.world.structChain(team);
+export const outerStruct = (team) => ref.game.world.outerStruct(team);
+export const openStructs = (team) => ref.game.world.openStructs(team);
+export const campList = () => ref.game.world.campList();
+export const neutralMonsters = () => ref.game.world.neutralMonsters();
 /* ---- 팀 관점 라인 좌표 (AI 가 x*dir 대신 쓴다: 꺾인 라인에서도 성립) ---- */
 /** 팀 관점 진행 거리(월드 단위): 자기 쪽 라인 끝 0 .. 적 쪽 끝 LANE_LEN */
 export const laneProg = (team, p) => laneProgress(team, p) * LANE_LEN;

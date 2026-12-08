@@ -1,3 +1,4 @@
+import { HeroDef } from './HeroDef.js';
 import { rk } from './common.js';
 import { SND } from '../util/audio.js';
 import { burst, decal } from '../render/Fx.js';
@@ -7,7 +8,7 @@ import { canCast, castSkill } from './Skills.js';
 import { AIM, AIMLOB, CastIf, NEVER, PEEL, wavePack } from '../ai/heroTreeKit.js';
 import { Cond, FAIL, OK, Par, Run, Sel, Seq } from '../ai/bt.js';
 
-export const vanguard = {
+export const vanguard = new HeroDef({
   id: 'vanguard', name: '뱅가드', title: '원거리 딜러 · 소총 사수', model: 'soldier', melee: false, pspeed: 20, proj: [0x9fe0ff, 0xffb0a0],
   base: { hp: 500, hpg: 85, mp: 300, mpg: 40, ad: 50, adg: 3.2, ap: 0, apg: 0, armor: 24, armorg: 3.4, mr: 30, mrg: 1.25, as: 0.7, asg: 0.025, ms: 335, range: 6.4, hr: 1.2 },
   lw: [3, 1.6, 1.8, 0], build: ['dsword', 'bAs', 'ironsword', 'twinfeather', 'l_storm', 'wedge', 'l_pierce', 'fang', 'l_quiver', 'l_clock'],
@@ -46,7 +47,7 @@ export const vanguard = {
     if (fd < 3.2 && canCast(h, 2) && roll) castSkill(h, 2, -dx, -dz, 1);
   },
   esc(h, foe, dir) { if (canCast(h, 2)) castSkill(h, 2, dir, -h.z * 0.1, 1); },
-};
+});
 vanguard.tree = {
   override: NEVER,
   skills: Sel(

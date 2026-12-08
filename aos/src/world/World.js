@@ -1,9 +1,10 @@
 import { scene } from '../render/Renderer.js';
 import { FX, partPool } from '../render/Fx.js';
-import { laneAt, laneProgress, neutralMonsters, outerStruct, projectToLane, structChain } from './Lane.js';
-import { allyMinionsNear, foesRect, isFoe, nearestFoe, targetable } from './Queries.js';
+import { laneAt, laneProgress, projectToLane } from './Lane.js';
+import { dist, rnd } from '../util/math.js';
+import { boundsClamp, clampUnit } from '../units/Unit.js';
 
-/* 월드: 유닛/투사체/대기열 컬렉션(= G.units 등)과 공간 질의, 정리(clear/reap).
+/* 월드: 유닛/투사체/대기열 컬렉션(= state.units 등)과 공간 질의, 정리(clear/reap), 유닛 분리/충돌.
    컬렉션 자체는 Game.state(G) 에 있고(툴/테스트가 G 를 직접 읽는다) World 는 그 위의 질의·생명주기 담당.
    시뮬레이션 시스템으로도 등록되어 매 틱 마지막에 죽은 미니언을 치운다(reap). */
 export class World {
@@ -14,19 +15,56 @@ export class World {
   get nexus() { return this.state.nexus; }
   get inhib() { return this.state.inhib; }
   get camps() { return this.state.camps; }
-  /* ---- 라인/정글 헬퍼 (world/Lane.js 위임) ---- */
+  /* ---- 라인/정글 헬퍼 ---- */
   laneAt(t) { return laneAt(t); }
   projectToLane(p) { return projectToLane(p); }
   laneProgress(team, p) { return laneProgress(team, p); }
-  structChain(team) { return structChain(team); }
-  outerStruct(team) { return outerStruct(team); }
-  neutralMonsters() { return neutralMonsters(); }
+  /** 팀 구조물을 파괴 순서대로: [t1,t2,t3,inhib,twinA,twinB,nexus] (죽은 것 포함) */
+  structChain(team) { return this.state.chain[team]; }
+  /** 팀의 살아 있는 가장 바깥(적이 처음 만나는) 포탑/넥서스 (억제기 제외) */
+  outerStruct(team) { return this.state.chain[team].find((s) => !s.dead && s.type !== 'inhib') || this.state.nexus[team]; }
+  /** 지금 공격 가능한(보호 해제된) 팀 구조물들 */
+  openStructs(team) { return this.state.chain[team].filter((s) => !s.dead && !s.protected); }
+  campList() { return this.state.camps || []; }
+  neutralMonsters() { return this.state.units.filter((u) => u.type === 'monster' && !u.dead); }
+  monstersNear(x, z, r) { return this.state.units.filter((u) => u.type === 'monster' && !u.dead && Math.hypot(u.x - x, u.z - z) < r); }
   /* ---- 질의 ---- */
-  isFoe(a, b) { return isFoe(a, b); }
-  targetable(u) { return targetable(u); }
-  nearestFoe(h, maxD, pred) { return nearestFoe(h, maxD, pred); }
-  foesRect(h, dx, dz, len, hw, backoff) { return foesRect(h, dx, dz, len, hw, backoff); }
-  allyMinionsNear(team, p, r) { return allyMinionsNear(team, p, r); }
+  isFoe(a, b) { return a.team !== b.team; }
+  targetable(u) { return !u.dead && !u.protected && !u.invis; }
+  foesRect(h, dx, dz, len, hw, backoff = 0.4) {
+    const out = [];
+    for (const u of this.state.units) {
+      if (u.dead || u.team === h.team || u.structure || !this.targetable(u)) continue;
+      const rx = u.x - h.x, rz = u.z - h.z, along = rx * dx + rz * dz, perp = Math.abs(rx * -dz + rz * dx);
+      if (along > -backoff && along < len + u.r * 0.5 && perp < hw + u.r * 0.6) out.push({ u, along });
+    }
+    return out;
+  }
+  nearestFoe(h, maxD, pred) {
+    let best = null, bd = maxD;
+    for (const u of this.state.units) { if (u.team === h.team || !this.targetable(u) || (pred && !pred(u))) continue; const d = dist(h, u) - u.r * 0.5; if (d < bd) { bd = d; best = u; } }
+    return best;
+  }
+  allyMinionsNear(team, p, r) { let n = 0; for (const u of this.state.units) if (!u.dead && u.type === 'minion' && u.team === team && Math.hypot(u.x - p.x, u.z - p.z) < r) n++; return n; }
+  /* ---- 겹침 해소 / 경계 ---- */
+  /* 정글 장애물(바위/나무 둥치): 영웅만 밀려난다 */
+  pushOutObstacles(a) { for (const o of this.state.obstacles) { const dx = a.x - o.x, dz = a.z - o.z, d = Math.hypot(dx, dz), rr = o.r + a.r * 0.6; if (d < rr) { if (d > 1e-4) { a.x = o.x + dx / d * rr; a.z = o.z + dz / d * rr; } else a.x += rr; } } }
+  separate() {
+    const us = this.state.units;
+    for (let i = 0; i < us.length; i++) {
+      const a = us[i]; if (a.dead || a.structure) continue;
+      for (let j = i + 1; j < us.length; j++) {
+        const b = us[j]; if (b.dead || b.structure) continue;
+        const dx = b.x - a.x, dz = b.z - a.z, rr = a.r + b.r, d2 = dx * dx + dz * dz;
+        if (d2 >= rr * rr || d2 < 1e-6) { if (d2 < 1e-6) { a.x += rnd(-0.01, 0.01); } continue; }
+        if (a.dash || b.dash) continue;
+        const d = Math.sqrt(d2), ov = (rr - d), ma = a.type === 'hero' ? 3 : 1, mb = b.type === 'hero' ? 3 : 1, k = ov / (ma + mb);
+        a.x -= dx / d * k * mb; a.z -= dz / d * k * mb; b.x += dx / d * k * ma; b.z += dz / d * k * ma;
+      }
+      for (const s of us) { if (!s.structure || s.dead) continue; const dx = a.x - s.x, dz = a.z - s.z, d = Math.hypot(dx, dz), rr = s.r + a.r; if (d < rr && d > 1e-4) { a.x = s.x + dx / d * rr; a.z = s.z + dz / d * rr; } }
+      if (a.type === 'hero') { this.pushOutObstacles(a); boundsClamp(a); } else clampUnit(a);
+    }
+  }
   /* ---- 생명주기 ---- */
   clear() {
     const G = this.state;

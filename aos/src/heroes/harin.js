@@ -1,3 +1,4 @@
+import { HeroDef } from './HeroDef.js';
 import { SL_MAX, addSlime, endLink, harinTick, landSwamp, pullToFront, startLink } from './harinKit.js';
 import { G } from '../core/state.js';
 import { MAGIC, rk } from './common.js';
@@ -12,7 +13,7 @@ import { AIM, CastIf, NEVER } from '../ai/heroTreeKit.js';
 import { Act, Cond, Par, Sel, Seq } from '../ai/bt.js';
 import { waveClearSkills } from '../ai/waveClear.js';
 
-export const harin = {
+export const harin = new HeroDef({
   id: 'harin', name: '하린', title: '점액 마녀 · 근접 탱커 메이지', model: 'girl', melee: true, pspeed: 0, proj: [0x6fe8b0, 0x4fd8c8],
   base: { hp: 580, hpg: 92, mp: 380, mpg: 45, ad: 48, adg: 2.8, ap: 0, apg: 0, armor: 30, armorg: 3.5, mr: 36, mrg: 1.5, as: 0.62, asg: 0.02, ms: 345, range: 2.7, hr: 1.6 },
   lw: [1.5, 2, 2, 0], build: ['dshield', 'bArm', 'heart', 'herbal', 'l_guardrune', 'hide', 'sage', 'l_runeshield', 'mantle', 'l_undying'],
@@ -83,7 +84,7 @@ export const harin = {
   },
   esc(h, foe, dir) { if (canCast(h, 2)) castSkill(h, 2, h.x - foe.x, h.z - foe.z, 1); },
   gtick(h, dt) { harinTick(h, dt); },
-};
+});
 {
   const dangerAt = (s) => s.danger(s.foe.x, s.foe.z);
   const inSwamp = (s) => s.h.swamps.some((w) => Math.hypot(s.foe.x - w.x, s.foe.z - w.z) < w.r + 0.5);

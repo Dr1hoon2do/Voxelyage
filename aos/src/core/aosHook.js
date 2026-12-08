@@ -32,6 +32,8 @@ export function createAosHook(game) {
     update: game.loop.tick,                       // 시뮬레이션 1틱
     stepSim: game.loop.step,                      // 렌더 없이 N초 진행
     newGame: (cfg) => game.newGame(cfg),
+    perf: game.perf,                              // 프로파일러: perf.start() → 프레임 → perf.report()
+    frameStep: (dt) => game.loop.frameStep(dt),   // 렌더 프레임 1개를 고정 dt 로 직접 실행 (측정용)
     game,
   };
 }

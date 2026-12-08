@@ -1,13 +1,11 @@
 import * as THREE from 'three';
-import { G } from '../core/state.js';
 import { NEUTRAL } from '../util/constants.js';
-import { mkUnit } from './Unit.js';
+import { Unit } from './Unit.js';
 import { scene } from '../render/Renderer.js';
 import { rnd, rand } from '../util/math.js';
-import { targetable } from '../world/Queries.js';
 import { isRooted, msMul } from './StatusEffects.js';
-import { faceTo } from '../combat/Combat.js';
-import { doAttack } from '../combat/Attack.js';
+import { burst, floater } from '../render/Fx.js';
+import { itemKill } from '../items/ItemFx.js';
 
 /* ------------------------------ 정글 몬스터(중립 진영) ------------------------------
    캠프 = 몬스터 묶음. 모두 죽으면 respawn 초 뒤 되살아난다(ObjectiveSystem). 건드려야만(캠프 누구든 피해를 입으면) 캠프 전체가 가해 영웅을 쫓고,
@@ -71,55 +69,79 @@ export function makeMonsterMesh(kind, buff) {
   body.scale.setScalar(kind === 'treant' ? 0.72 : k); return g;
 }
 
-/* 캠프 하나 생성 (몬스터는 죽은 상태로 만들고 첫 등장 시각에 ObjectiveSystem 이 살린다) */
-export function makeCamp(def, idx) {
-  const cd = CAMP[def.kind], camp = { id: idx, kind: def.kind, name: cd.name, x: def.x, z: def.z, side: Math.sign(def.x) || 0, lane: Math.sign(def.z), members: [], respawnAt: cd.first, respawn: cd.respawn, buff: cd.buff, ic: cd.ic, alive: false };
-  for (const [mk, ox, oz] of cd.members) {
-    const d = MON[mk], hx = def.x + ox, hz = def.z + oz;
-    const m = mkUnit({
+/* 몬스터 한 마리: 캠프에 속하고(home hx,hz) 캠프 가해자만 쫓는다. 죽은 채로 만들어 두고 ObjectiveSystem 이 revive() 로 살린다 */
+export class Monster extends Unit {
+  constructor(game, camp, mk, ox, oz) {
+    const d = MON[mk], hx = camp.x + ox, hz = camp.z + oz;
+    super(game, {
       type: 'monster', kind: mk, team: NEUTRAL, camp, x: hx, z: hz, hx, hz, r: d.r, h: d.h, hp: d.hp, maxhp: d.hp, dmg: d.dmg, as: d.as, range: d.range, ms: d.ms, armor: mk === 'treant' ? 30 : mk.startsWith('golem') ? 20 : 5, mr: 10,
       gold: d.gold, xp: d.xp, boss: !!d.boss, tgt: null, dead: true, deadT: 9, thinkT: rand() * 0.3, face: rnd(0, 6.28),
     });
-    m.obj = makeMonsterMesh(mk, cd.buff); m.obj.visible = false; m.obj.position.set(hx, 0, hz); scene.add(m.obj); G.units.push(m); camp.members.push(m);
+    this.obj = makeMonsterMesh(mk, CAMP[camp.kind].buff); this.obj.visible = false; this.obj.position.set(hx, 0, hz); scene.add(this.obj); this.spawn(); camp.members.push(this);
   }
+  revive() {
+    const m = this;
+    m.dead = false; m.deadT = 0; m.hp = m.maxhp; m.x = m.hx; m.z = m.hz; m.vx = m.vz = 0; m.tgt = null; m.atkCd = 0; m.lastDmgT = -99; m.lastHeroHitBy = null; m.stunT = 0; m.slows.length = 0; m.rootT = 0;
+    m.obj.visible = true; m.obj.scale.setScalar(1); m.obj.position.set(m.hx, 0, m.hz);
+  }
+  /** 캠프 가해자: 캠프 구성원 중 최근(6초) 영웅에게 맞은 구성원의 가해 영웅 */
+  campAttacker() {
+    const G = this.game.state, world = this.game.world; let best = null, bt = -1;
+    for (const o of this.camp.members) if (!o.dead && o.lastHeroHitBy && o.lastDmgT > G.t - 6 && o.lastDmgT > bt && world.targetable(o.lastHeroHitBy)) { bt = o.lastDmgT; best = o.lastHeroHitBy; }
+    return best;
+  }
+  update(dt) {
+    const m = this;
+    m.atkCd -= dt; m.act = Math.max(0, m.act - dt * 3.5);
+    if (m.stunT > 0) { m.vx = m.vz = 0; m.spd += (0 - m.spd) * Math.min(1, dt * 10); return; }
+    const msm = isRooted(m) ? 0 : msMul(m);
+    let t = m.campAttacker();
+    if (t && Math.hypot(t.x - m.hx, t.z - m.hz) > LEASH + 3) t = null;   // 너무 멀리 끌려가면 포기
+    let sp = 0;
+    if (t) {
+      const dx = t.x - m.x, dz = t.z - m.z, d = Math.hypot(dx, dz) || 1, reach = m.range + t.r * 0.7;
+      if (d > reach) { sp = m.ms * msm; m.vx = dx / d * sp; m.vz = dz / d * sp; m.x += m.vx * dt; m.z += m.vz * dt; m.faceTo(dx, dz); }
+      else { m.faceTo(dx, dz); m.vx = m.vz = 0; if (m.atkCd <= 0) this.game.combat.attack(m, t); }
+    } else {
+      const dx = m.hx - m.x, dz = m.hz - m.z, d = Math.hypot(dx, dz);
+      if (d > 0.3) { sp = m.ms * 1.3; const k = Math.min(1, sp * dt / d); m.vx = dx / d * sp; m.vz = dz / d * sp; m.x += dx * k; m.z += dz * k; m.faceTo(dx, dz); m.hp = Math.min(m.maxhp, m.hp + m.maxhp * 0.2 * dt); }
+      else { m.vx = m.vz = 0; m.hp = Math.min(m.maxhp, m.hp + m.maxhp * 0.1 * dt); }
+    }
+    m.spd += (sp - m.spd) * Math.min(1, dt * 10);
+  }
+  /* 사망: 처치 보상, 캠프 전멸 시 리스폰 예약 + 버프 */
+  onDeath(killer) {
+    const u = this, G = this.game.state, C = this.game.combat, c = u.camp;
+    const kh = killer && killer.type === 'hero' ? killer : (u.lastHeroHitBy && G.t - u.lastDmgT < 6 ? u.lastHeroHitBy : null);
+    if (G.stats.jg) G.stats.jg[kh ? kh.team : 2] += u.gold;
+    if (kh) {
+      C.giveGold(kh, u.gold); floater(u.x, u.h + 0.8, u.z, '+' + u.gold, '#ffd24a', false); C.xpFor(kh.team, u.x, u.xp, u.z); if (kh.fxN) itemKill(kh);
+      if (u.boss) G.heroes.filter((h) => h.team === kh.team).forEach((h) => C.giveGold(h, 100));
+    }
+    burst(u.x, 1, u.z, 0x9be06a, 8, 3, 0.5);
+    if (c.members.every((m) => m.dead)) {
+      c.alive = false; c.respawnAt = G.t + c.respawn;
+      if (kh && c.buff) {
+        const who = c.buff === 'team' ? G.heroes.filter((h) => h.team === kh.team) : [kh];
+        for (const h of who) { if (c.buff !== 'power') h.bfMana = G.t + BUFF_T; if (c.buff !== 'mana') h.bfPow = G.t + BUFF_T; }
+        if (G.player && who.includes(G.player)) this.game.hud.banner(c.buff === 'mana' ? '마나 버프 획득! (마나 재생 ↑)' : c.buff === 'power' ? '화염 버프 획득! (피해 +10%)' : '나무정령 처치! 팀 버프 + 골드', '#ffe27a');
+      }
+    }
+  }
+}
+/* 캠프 하나 생성 (몬스터는 죽은 상태로 만들고 첫 등장 시각에 ObjectiveSystem 이 살린다) */
+export function makeCamp(game, def, idx) {
+  const cd = CAMP[def.kind], camp = { id: idx, kind: def.kind, name: cd.name, x: def.x, z: def.z, side: Math.sign(def.x) || 0, lane: Math.sign(def.z), members: [], respawnAt: cd.first, respawn: cd.respawn, buff: cd.buff, ic: cd.ic, alive: false };
+  for (const [mk, ox, oz] of cd.members) new Monster(game, camp, mk, ox, oz);
   return camp;
 }
-export function reviveMonster(m) {
-  m.dead = false; m.deadT = 0; m.hp = m.maxhp; m.x = m.hx; m.z = m.hz; m.vx = m.vz = 0; m.tgt = null; m.atkCd = 0; m.lastDmgT = -99; m.lastHeroHitBy = null; m.stunT = 0; m.slows.length = 0; m.rootT = 0;
-  m.obj.visible = true; m.obj.scale.setScalar(1); m.obj.position.set(m.hx, 0, m.hz);
-}
-/** 캠프 가해자: 캠프 구성원 중 최근(6초) 영웅에게 맞은 구성원의 가해 영웅 */
-function campAttacker(c) {
-  let best = null, bt = -1;
-  for (const o of c.members) if (!o.dead && o.lastHeroHitBy && o.lastDmgT > G.t - 6 && o.lastDmgT > bt && targetable(o.lastHeroHitBy)) { bt = o.lastDmgT; best = o.lastHeroHitBy; }
-  return best;
-}
-export function updateMonster(m, dt) {
-  m.atkCd -= dt; m.act = Math.max(0, m.act - dt * 3.5);
-  if (m.stunT > 0) { m.vx = m.vz = 0; m.spd += (0 - m.spd) * Math.min(1, dt * 10); return; }
-  const msm = isRooted(m) ? 0 : msMul(m);
-  let t = campAttacker(m.camp);
-  if (t && Math.hypot(t.x - m.hx, t.z - m.hz) > LEASH + 3) t = null;   // 너무 멀리 끌려가면 포기
-  let sp = 0;
-  if (t) {
-    const dx = t.x - m.x, dz = t.z - m.z, d = Math.hypot(dx, dz) || 1, reach = m.range + t.r * 0.7;
-    if (d > reach) { sp = m.ms * msm; m.vx = dx / d * sp; m.vz = dz / d * sp; m.x += m.vx * dt; m.z += m.vz * dt; faceTo(m, dx, dz); }
-    else { faceTo(m, dx, dz); m.vx = m.vz = 0; if (m.atkCd <= 0) doAttack(m, t); }
-  } else {
-    const dx = m.hx - m.x, dz = m.hz - m.z, d = Math.hypot(dx, dz);
-    if (d > 0.3) { sp = m.ms * 1.3; const k = Math.min(1, sp * dt / d); m.vx = dx / d * sp; m.vz = dz / d * sp; m.x += dx * k; m.z += dz * k; faceTo(m, dx, dz); m.hp = Math.min(m.maxhp, m.hp + m.maxhp * 0.2 * dt); }
-    else { m.vx = m.vz = 0; m.hp = Math.min(m.maxhp, m.hp + m.maxhp * 0.1 * dt); }
-  }
-  m.spd += (sp - m.spd) * Math.min(1, dt * 10);
-}
 /* 시각: 위아래 출렁임 + 공격 시 앞으로 쏠림 + 사망 시 가라앉기 */
-export function animMonster(u, dt) {
+export function animMonster(u, dt, t) {
   const o = u.obj, tf = u.faceT !== undefined ? u.faceT : u.face;
   let dd = (tf - u.face) % (Math.PI * 2); if (dd > Math.PI) dd -= Math.PI * 2; if (dd < -Math.PI) dd += Math.PI * 2;
   u.face += dd * Math.min(1, dt * 12);
   if (u.dead) { const k = Math.min(1, u.deadT / 0.9); o.position.set(u.x, -k * 1.2, u.z); o.scale.setScalar(Math.max(0.01, 1 - k)); if (u.deadT > 0.9) o.visible = false; o.rotation.y = u.face; return; }
-  const w = Math.sin(G.t * (u.spd > 0.4 ? 11 : 2.2) + u.id) * (u.spd > 0.4 ? 0.14 : 0.04), lunge = u.act * 0.5;
+  const w = Math.sin(t * (u.spd > 0.4 ? 11 : 2.2) + u.id) * (u.spd > 0.4 ? 0.14 : 0.04), lunge = u.act * 0.5;
   o.position.set(u.x + Math.sin(u.face) * lunge, Math.abs(w), u.z + Math.cos(u.face) * lunge); o.rotation.y = u.face;
   o.scale.set(1, 1 + (u.kind === 'slime' ? w * 1.5 : w * 0.3), 1);
 }
-export const monstersNear = (x, z, r) => G.units.filter((u) => u.type === 'monster' && !u.dead && Math.hypot(u.x - x, u.z - z) < r);

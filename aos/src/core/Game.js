@@ -1,5 +1,6 @@
-import { G, ST } from './state.js';
+import { G, ST, ref } from './state.js';
 import { GameLoop } from './GameLoop.js';
+import { Profiler } from './Profiler.js';
 import { createAosHook } from './aosHook.js';
 import { gfx, Q } from '../render/Renderer.js';
 import { buildWorld } from '../render/WorldBuilder.js';
@@ -9,13 +10,12 @@ import { OverlayRenderer } from '../render/UICanvas.js';
 import { World } from '../world/World.js';
 import { BLUE, RED, STRUCTS, baseX } from '../util/constants.js';
 import { $ } from '../util/dom.js';
-import { resetUid } from '../units/Unit.js';
+import { Combat } from '../combat/Combat.js';
 import { simRng } from '../util/math.js';
 import { makeStructure } from '../units/Structure.js';
 import { makeCamp, CAMP_LAYOUT } from '../units/Monster.js';
 import { ObjectiveSystem } from '../systems/ObjectiveSystem.js';
-import { makeHero } from '../units/Hero.js';
-import { refreshProtection } from '../combat/Combat.js';
+import { Hero } from '../units/Hero.js';
 import { WaveSystem } from '../systems/WaveSystem.js';
 import { UnitSystem } from '../systems/UnitSystem.js';
 import { ProjectileSystem } from '../systems/ProjectileSystem.js';
@@ -35,9 +35,13 @@ export const DEFAULT_CFG = { blue: [{ def: 'vanguard', player: true }], red: [{ 
    시스템은 game 참조를 받아 game.state 등으로 접근한다(전역 싱글턴 대신 생성자 주입). */
 export class Game {
   constructor() {
+    ref.game = this;
     this.state = G;
+    this.perf = new Profiler();   // 꺼진 상태가 기본 (__aos.perf.start())
+    this.uid = 0;   // 유닛 id 카운터 (newGame 마다 0 으로)
     this.gfx = gfx;
     this.world = new World(G);
+    this.combat = new Combat(this);
     this.input = new InputController(this);
     this.visual = new VisualSystem(this);
     this.camera = new CameraSystem(this);
@@ -48,9 +52,9 @@ export class Game {
     this.menu = new MenuUI(this);
     this.loop = new GameLoop(this);
     // 시뮬레이션 틱 순서 (ARCHITECTURE.md 참고): 웨이브 → 유닛(상태이상·봇·영웅/미니언/구조물·분리) → 투사체 → 월드(정리) → 이펙트
-    this.loop.addSim(new WaveSystem(this), new ObjectiveSystem(this), new UnitSystem(this), new ProjectileSystem(this), this.world, new FxSystem(this));
+    this.loop.addSim(['wave', new WaveSystem(this)], ['objective', new ObjectiveSystem(this)], ['unit', new UnitSystem(this)], ['projectile', new ProjectileSystem(this)], ['world', this.world], ['fx', new FxSystem(this)]);
     // 렌더 프레임 순서: 시각 동기화 → 카메라 → 조준선 → HUD (그 뒤 렌더 + 오버레이)
-    this.loop.addFrame(this.visual, this.camera, this.aim, this.hud);
+    this.loop.addFrame(['visual', this.visual], ['camera', this.camera], ['aim', this.aim], ['hud', this.hud]);
   }
   /* 페이지 시작: 월드/입력/에셋을 준비하고 루프를 돌린다. ?auto 면 봇 대 봇 관전, 아니면 메뉴. */
   async boot() {
@@ -64,23 +68,24 @@ export class Game {
     if (qs.has('auto')) { G.diff = +(qs.get('d') ?? 1); await this.newGame({ blue: [{ def: qs.get('a') || 'vanguard' }], red: [{ def: qs.get('b') || 'beta' }], diff: G.diff, auto: true }); return; }
     await this.menu.bind();
   }
+  nextId() { return ++this.uid; }
   clear() { this.world.clear(); }
   async newGame(cfg) {
     G.running = false; G.lastCfg = cfg;
     simRng.seed(cfg.seed ?? (Math.floor(Math.random() * 4294967296) ^ 0x165667B1));   // 로직 난수 재시드: 직전 게임/렌더 캐시 상태와 무관하게 같은 시드 = 같은 게임
     const jobs = []; [[BLUE, cfg.blue], [RED, cfg.red]].forEach(([team, list]) => list.forEach((o) => { o.__rig = buildHeroRig(o.def, team); jobs.push(o.__rig); }));
     await Promise.all(jobs);
-    this.clear(); resetUid();
+    this.clear(); this.uid = 0;
     Object.assign(G, { t: 0, waveN: 0, waveT: 9, over: false, winner: null, shake: 0, cfg, diff: cfg.diff ?? G.diff });
     for (const t of [BLUE, RED]) {
-      const ch = STRUCTS.map((d) => makeStructure(t, d));   // STRUCTS 순서 = t1,t2,t3,inhib,twinA,twinB,nexus
+      const ch = STRUCTS.map((d) => makeStructure(this, t, d));   // STRUCTS 순서 = t1,t2,t3,inhib,twinA,twinB,nexus
       G.chain[t] = ch; G.towers[t] = ch.filter((s) => s.type === 'tower'); G.inhib[t] = ch[3]; G.nexus[t] = ch[6];
     }
-    G.camps = CAMP_LAYOUT.map((d, i) => makeCamp(d, i));
-    refreshProtection();
+    G.camps = CAMP_LAYOUT.map((d, i) => makeCamp(this, d, i));
+    this.combat.refreshProtection();
     G.player = null;
     for (const [team, list] of [[BLUE, cfg.blue], [RED, cfg.red]]) {
-      for (let i = 0; i < list.length; i++) { const o = list[i]; const h = makeHero(team, o.def, !!o.player && !cfg.auto, i, list.length, await o.__rig); if (o.player && !cfg.auto) G.player = h; }
+      for (let i = 0; i < list.length; i++) { const o = list[i]; const h = new Hero(this, team, o.def, !!o.player && !cfg.auto, i, list.length, await o.__rig); if (o.player && !cfg.auto) G.player = h; }
     }
     const hero = G.player || G.heroes[0];
     for (let i = 0; i < 4; i++) { const b = $('b' + i); b.querySelector('.ic').textContent = hero.def.sk[i].ic; b.querySelector('.nm').textContent = hero.def.sk[i].name; }

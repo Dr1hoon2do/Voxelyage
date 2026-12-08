@@ -1,3 +1,4 @@
+import { HeroDef } from './HeroDef.js';
 import { G } from '../core/state.js';
 import { regenPct, rk } from './common.js';
 import { SND } from '../util/audio.js';
@@ -13,7 +14,7 @@ import { AIM, CastIf, NEVER } from '../ai/heroTreeKit.js';
 import { Par, Sel } from '../ai/bt.js';
 import { waveClearSkills } from '../ai/waveClear.js';
 
-export const beta = {
+export const beta = new HeroDef({
   id: 'beta', name: '베타', title: '근거리 전사 · 돌격', model: 'xbot', melee: true, pspeed: 0, proj: [0x9fe0ff, 0xffb0a0],
   base: { hp: 600, hpg: 95, mp: 250, mpg: 30, ad: 60, adg: 3.5, ap: 0, apg: 0, armor: 30, armorg: 3.8, mr: 32, mrg: 1.25, as: 0.65, asg: 0.02, ms: 345, range: 2.7, hr: 1.8 },
   lw: [2, 1.5, 2, 0], build: ['dshield', 'bArm', 'thornshield', 'sigil', 'l_thornaxe', 'heart', 'hide', 'l_ember', 'fang', 'l_blood'],
@@ -60,7 +61,7 @@ export const beta = {
   },
   ready(h) { return canCast(h, 0) || canCast(h, 3) || canCast(h, 2); },
   esc(h, foe, dir) { if (canCast(h, 1)) castSkill(h, 1); },
-};
+});
 export function dashPush(h, d, mx, mz) {   // 베타 Q: 돌진하며 피해 + 충돌한 적을 끝까지 밀어냄
   for (const u of G.units) {
     if (u.dead || u.team === h.team || u.structure || !targetable(u) || d.hit.has(u.id)) continue;
