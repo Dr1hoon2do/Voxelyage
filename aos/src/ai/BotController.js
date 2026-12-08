@@ -2,7 +2,7 @@ import { DIFF } from './difficulty.js';
 import { G } from '../core/state.js';
 import { botBuy, botPickSkill } from './BotActions.js';
 import { learnSkill } from '../units/Hero.js';
-import { rnd } from '../util/math.js';
+import { rnd, rand } from '../util/math.js';
 import { OK } from './bt.js';
 import { Perception } from './Perception.js';
 import { Strategist } from './Strategist.js';
@@ -34,15 +34,15 @@ export class BotController {
     if (h.dead) {   // 죽은 동안엔 구매만 (부활 후 바로 출발)
       this.goal = 'base'; this.camp = null; this.modes = {}; I.mx = I.mz = 0; if (G.t >= (this.buyT || 0)) { this.buyT = G.t + 1; botBuy(h); } return;
     }
-    if (this.aggrT <= 0) { this.aggrT = 2; this.aggr = Math.random() < D.aggro; }
-    if (G.t >= (this.hrT || 0)) { this.hrT = G.t + 1; this.hr = Math.random() < D.harass * 0.9 + 0.1; }   // 견제 의지: 1초 단위로 갱신
+    if (this.aggrT <= 0) { this.aggrT = 2; this.aggr = rand() < D.aggro; }
+    if (G.t >= (this.hrT || 0)) { this.hrT = G.t + 1; this.hr = rand() < D.harass * 0.9 + 0.1; }   // 견제 의지: 1초 단위로 갱신
     while (h.sp > 0) { const k = botPickSkill(h); if (k < 0 || !learnSkill(h, k)) break; }
     // 진행 추적: 움직이지 않고 공격도 안 한 시간(idle), 이동 입력이 있는데 막혀서 멈춘 시간(stuck → 우회)
     const moved = this.px === undefined ? 1 : Math.hypot(h.x - this.px, h.z - this.pz);
     if (moved > 0.03 || this.atkPrev) this.actT = G.t;
     const wanted = Math.hypot(I.mx, I.mz) > 0.3 && !h.cast && !h.dash && h.stunT <= 0 && !h.recall && !h.aw;
     this.stuckT = wanted && moved < 0.01 ? this.stuckT + dt : 0;
-    if (this.stuckT > 0.7) { this.detourT = G.t + 0.9; this.detourSign = Math.random() < 0.5 ? 1 : -1; this.stuckT = 0; }
+    if (this.stuckT > 0.7) { this.detourT = G.t + 0.9; this.detourSign = rand() < 0.5 ? 1 : -1; this.stuckT = 0; }
     this.px = h.x; this.pz = h.z;
     const s = this.perception.sense(dt, D);
     s.tx = h.x; s.tz = h.z; s.goal = this.goal;

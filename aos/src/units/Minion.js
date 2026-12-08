@@ -4,7 +4,7 @@ import { makeRig } from '../render/RigFactory.js';
 import { BLUE, COL, HALF_W, baseX, teamDir } from '../util/constants.js';
 import { mkUnit } from './Unit.js';
 import { laneAt, projectToLane } from '../world/Lane.js';
-import { clamp, dist, rnd } from '../util/math.js';
+import { clamp, dist, rnd, rand } from '../util/math.js';
 import { scene } from '../render/Renderer.js';
 import { targetable } from '../world/Queries.js';
 import { isRooted, msMul } from './StatusEffects.js';
@@ -19,7 +19,7 @@ export function makeMinion(team, kind) {
     type: 'minion', kind, team, ranged, rig, obj: rig.grp, r: siege ? 0.85 : sup ? 0.9 : 0.6, h: siege ? 2.4 : sup ? 2.7 : 1.8,
     x: baseX(team) + teamDir(team) * 6.5 + rnd(-0.5, 0.5), z: rnd(-2.2, 2.2),
     hp: siege ? 800 + 30 * wv : sup ? 1300 + 35 * wv : (ranged ? 290 : 440) * (1 + 0.03 * wv), dmg: siege ? 40 + wv : sup ? 55 + wv : (ranged ? 22 : 13) + 0.6 * wv, as: siege ? 0.55 : ranged ? 0.7 : sup ? 0.9 : 0.8, range: siege ? 6.6 : ranged ? 5.5 : sup ? 2.3 : 1.8,
-    siege, sup, armor: sup ? 25 : 0, mr: sup ? 25 : 0, ms: siege ? 2.9 : sup ? 3.3 : 3.1, gold: siege ? 55 : sup ? 45 : ranged ? 15 : 21, xp: siege ? 70 : sup ? 60 : ranged ? 26 : 38, thinkT: Math.random() * 0.2, tgt: null, lane: rnd(-2, 2),
+    siege, sup, armor: sup ? 25 : 0, mr: sup ? 25 : 0, ms: siege ? 2.9 : sup ? 3.3 : 3.1, gold: siege ? 55 : sup ? 45 : ranged ? 15 : 21, xp: siege ? 70 : sup ? 60 : ranged ? 26 : 38, thinkT: rand() * 0.2, tgt: null, lane: rnd(-2, 2),
   });
   m.maxhp = m.hp; if (ranged) { // 원거리: 작은 보주
     const orb = new THREE.Mesh(new THREE.SphereGeometry(siege ? 0.3 : 0.16, 8, 6), new THREE.MeshBasicMaterial({ color: COL[team] }));

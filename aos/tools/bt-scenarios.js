@@ -1448,7 +1448,23 @@ async function botDefendsPush(page, { seeds }) {
   const n = rows.filter(ok).length;
   return { pass: n === rows.length, info: rows.map((r) => JSON.stringify(r)), summary: `${n}/${rows.length} bots defended their tower against an unopposed enemy wave` };
 }
+/** Same seed => identical game, even after a different game ran in the same page (guards against state leaking between newGame calls: id counters, RNG shared with three.js UUIDs, caches). */
+async function determinismAfterOtherGame(page) {
+  const r = await page.evaluate(async () => {
+    const snap = (G) => G.units.map((u) => [u.type, u.team, u.id, +u.x.toFixed(4), +u.z.toFixed(4), +u.hp.toFixed(3), u.gold === undefined ? 0 : Math.round(u.gold), u.level || 0].join(',')).join(';');
+    const play = async (a, b, sd) => {
+      const G = await T.start({ blue: [{ def: a }], red: [{ def: b }], diff: 1, auto: true }, sd), o = {};
+      T.run(300, (G, i) => { if (i === 1799) o.t60 = snap(G); }); o.t300 = snap(G); o.t = +G.t.toFixed(2); return o;
+    };
+    const A = await play('harin', 'vanguard', 4242);
+    await play('beta', 'harin', 99);   // 사이에 다른 게임
+    const B = await play('harin', 'vanguard', 4242);
+    return { t60: A.t60 === B.t60, t300: A.t300 === B.t300, tA: A.t, tB: B.t };
+  });
+  return { pass: r.t60 && r.t300 && r.tA === r.tB, info: [JSON.stringify(r)], summary: `unit states at t=60/300 identical after an unrelated game in between: t60=${r.t60} t300=${r.t300} (${r.tA}s/${r.tB}s)` };
+}
 SCENARIOS.push(
+  { name: 'determinism-after-other-game', fn: determinismAfterOtherGame },
   { name: 'bot-clears-camp', fn: botClearsCamp },
   { name: 'bot-recalls-and-buys', fn: botRecallsAndBuys },
   { name: 'bot-sieges-in-order', fn: botSiegesInOrder },

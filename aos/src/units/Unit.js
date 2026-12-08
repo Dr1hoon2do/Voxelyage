@@ -3,7 +3,8 @@ import { HALF_W } from '../util/constants.js';
 import { clampMap } from '../world/Lane.js';
 import { G } from '../core/state.js';
 
-export let uid = 0;
+let uid = 0;
+export const resetUid = () => { uid = 0; };   // newGame 마다 id 카운터 초기화 (게임 간 상태 누수 방지)
 export function mkUnit(o) {
   return Object.assign({
     id: ++uid, x: 0, z: 0, vx: 0, vz: 0, r: 0.6, hp: 1, maxhp: 1, armor: 0, mr: 0, dead: false, deadT: 0, face: 0, atkCd: 0, act: 0, shield: 0, shieldT: 0,

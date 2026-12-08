@@ -9,6 +9,8 @@ import { OverlayRenderer } from '../render/UICanvas.js';
 import { World } from '../world/World.js';
 import { BLUE, RED, STRUCTS, baseX } from '../util/constants.js';
 import { $ } from '../util/dom.js';
+import { resetUid } from '../units/Unit.js';
+import { simRng } from '../util/math.js';
 import { makeStructure } from '../units/Structure.js';
 import { makeCamp, CAMP_LAYOUT } from '../units/Monster.js';
 import { ObjectiveSystem } from '../systems/ObjectiveSystem.js';
@@ -65,9 +67,10 @@ export class Game {
   clear() { this.world.clear(); }
   async newGame(cfg) {
     G.running = false; G.lastCfg = cfg;
+    simRng.seed(cfg.seed ?? (Math.floor(Math.random() * 4294967296) ^ 0x165667B1));   // 로직 난수 재시드: 직전 게임/렌더 캐시 상태와 무관하게 같은 시드 = 같은 게임
     const jobs = []; [[BLUE, cfg.blue], [RED, cfg.red]].forEach(([team, list]) => list.forEach((o) => { o.__rig = buildHeroRig(o.def, team); jobs.push(o.__rig); }));
     await Promise.all(jobs);
-    this.clear();
+    this.clear(); resetUid();
     Object.assign(G, { t: 0, waveN: 0, waveT: 9, over: false, winner: null, shake: 0, cfg, diff: cfg.diff ?? G.diff });
     for (const t of [BLUE, RED]) {
       const ch = STRUCTS.map((d) => makeStructure(t, d));   // STRUCTS 순서 = t1,t2,t3,inhib,twinA,twinB,nexus

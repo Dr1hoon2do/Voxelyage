@@ -1,5 +1,5 @@
 import { G } from '../core/state.js';
-import { dist, rnd } from '../util/math.js';
+import { dist, rnd, rand } from '../util/math.js';
 import { Act, Cond, FAIL, OK, Par, Run, Sel, Seq } from './bt.js';
 import { botBuy, botMove } from './BotActions.js';
 import { heroAttack, backPoint, engageMove, reactiveMove, Evade, Kite, Strafe } from './Combat.js';
@@ -31,14 +31,14 @@ export const nodeDodge = Run((s) => {
     for (const p of G.projs) {
       if (!p.line || p.team === h.team) continue;
       const rx = h.x - p.x, rz = h.z - p.z, along = rx * p.dx + rz * p.dz, perp = rx * -p.dz + rz * p.dx;
-      if (along > 0.5 && along < 9 && Math.abs(perp) < p.width + 0.8 && Math.random() < D.dodge) { B.dodgeT = 0.35; const sg = perp >= 0 ? 1 : -1; B.dodgeDir = [-p.dz * sg, p.dx * sg]; break; }
+      if (along > 0.5 && along < 9 && Math.abs(perp) < p.width + 0.8 && rand() < D.dodge) { B.dodgeT = 0.35; const sg = perp >= 0 ? 1 : -1; B.dodgeDir = [-p.dz * sg, p.dx * sg]; break; }
     }
   }
   if (D.dodge > 0 && B.dodgeT <= 0) {   // 투척형(유탄) 착탄 지점
     for (const p of G.projs) {
       if (!p.lob || p.team === h.team) continue;
       const dd = Math.hypot(h.x - p.tx, h.z - p.tz);
-      if (dd < p.radius + 0.9 && p.dur - p.tt < 0.9 && Math.random() < D.dodge) { B.dodgeT = 0.5; const l = dd || 1; B.dodgeDir = dd < 0.05 ? [-s.fx, -s.fz] : [(h.x - p.tx) / l, (h.z - p.tz) / l]; break; }
+      if (dd < p.radius + 0.9 && p.dur - p.tt < 0.9 && rand() < D.dodge) { B.dodgeT = 0.5; const l = dd || 1; B.dodgeDir = dd < 0.05 ? [-s.fx, -s.fz] : [(h.x - p.tx) / l, (h.z - p.tz) / l]; break; }
     }
   }
   if (B.dodgeT > 0) { I.mx = B.dodgeDir[0]; I.mz = B.dodgeDir[1]; if (s.has && fd < h.range + 1) { I.atk = true; I.prefer = foe; } return OK; }
@@ -51,7 +51,7 @@ export const nodeSkills = Run((s) => {
   if (!s.has) return FAIL;
   const decide = B.think <= 0;
   if (!decide && !s.missileLive) return FAIL;
-  s.roll = decide ? Math.random() < D.skillProb : true;
+  s.roll = decide ? rand() < D.skillProb : true;
   const lead = fd / 26 * D.lead, px = foe.x + (foe.vx || 0) * lead, pz = foe.z + (foe.vz || 0) * lead;
   s.ang = decide ? Math.atan2(px - h.x, pz - h.z) + rnd(-D.aimErr, D.aimErr) : 0; s.dx = Math.sin(s.ang); s.dz = Math.cos(s.ang);
   if (decide) B.think = D.react + rnd(0.1, 0.3);

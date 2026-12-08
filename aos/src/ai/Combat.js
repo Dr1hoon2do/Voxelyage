@@ -1,5 +1,5 @@
 import { G } from '../core/state.js';
-import { dist, rnd } from '../util/math.js';
+import { dist, rnd, rand } from '../util/math.js';
 import { Act, Cond, Mode, Sel, Seq } from './bt.js';
 import { threatAt, towerThreat } from './ThreatMap.js';
 
@@ -62,7 +62,7 @@ export const Evade = Mode('evade', (s) => lethalThreat(s) && reactEvade(s), (s) 
   (s) => { const p = backPoint(s, 4); s.tx = p.x; s.tz = p.z; if (s.fd < s.foe.range + 1.5) s.esc = true; });
 /* Strafe: 원거리가 평타 후딜 중 적 진행 방향과 수직으로 움직여 투사체·평타를 흘린다 */
 export const Strafe = Seq(Cond(strafeOK), Act((s) => {
-  const B = s.bot; if (G.t >= (B.strT || 0)) { B.strT = G.t + rnd(0.7, 1.4); B.strS = Math.random() < 0.5 ? 1 : -1; } if (Math.abs(s.off) > 6) B.strS = s.off > 0 ? -1 : 1;
+  const B = s.bot; if (G.t >= (B.strT || 0)) { B.strT = G.t + rnd(0.7, 1.4); B.strS = rand() < 0.5 ? 1 : -1; } if (Math.abs(s.off) > 6) B.strS = s.off > 0 ? -1 : 1;
   const px = -(s.foe.z - s.h.z) / s.fd, pz = (s.foe.x - s.h.x) / s.fd; s.tx = s.h.x + px * B.strS * 3; s.tz = s.h.z + pz * B.strS * 3;
 }));
 /* Fallback(Mode): 근접이 원거리에게 사거리 안에서 계속 맞는 상황 → 사거리 밖으로 완전히 빠져서 회복/재진입 대기 */

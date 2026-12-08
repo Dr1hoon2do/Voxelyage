@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { clamp, rnd } from '../util/math.js';
+import { clamp, rndFx as rnd } from '../util/math.js';
 import { scene } from './Renderer.js';
 
 /* ---------- 이펙트: 파티클 / 원형 데칼 / 투사체 비주얼 ---------- */

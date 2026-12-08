@@ -3,7 +3,7 @@ import { G } from '../core/state.js';
 import { NEUTRAL } from '../util/constants.js';
 import { mkUnit } from './Unit.js';
 import { scene } from '../render/Renderer.js';
-import { rnd } from '../util/math.js';
+import { rnd, rand } from '../util/math.js';
 import { targetable } from '../world/Queries.js';
 import { isRooted, msMul } from './StatusEffects.js';
 import { faceTo } from '../combat/Combat.js';
@@ -78,7 +78,7 @@ export function makeCamp(def, idx) {
     const d = MON[mk], hx = def.x + ox, hz = def.z + oz;
     const m = mkUnit({
       type: 'monster', kind: mk, team: NEUTRAL, camp, x: hx, z: hz, hx, hz, r: d.r, h: d.h, hp: d.hp, maxhp: d.hp, dmg: d.dmg, as: d.as, range: d.range, ms: d.ms, armor: mk === 'treant' ? 30 : mk.startsWith('golem') ? 20 : 5, mr: 10,
-      gold: d.gold, xp: d.xp, boss: !!d.boss, tgt: null, dead: true, deadT: 9, thinkT: Math.random() * 0.3, face: rnd(0, 6.28),
+      gold: d.gold, xp: d.xp, boss: !!d.boss, tgt: null, dead: true, deadT: 9, thinkT: rand() * 0.3, face: rnd(0, 6.28),
     });
     m.obj = makeMonsterMesh(mk, cd.buff); m.obj.visible = false; m.obj.position.set(hx, 0, hz); scene.add(m.obj); G.units.push(m); camp.members.push(m);
   }
