@@ -55,7 +55,9 @@ export class GameLoop {
       g.camera.menuIdle(t);
     }
     let t1 = on ? now() : 0;
-    gfx.render(); if (on) { const t2 = now(); P.add('render', t2 - t1); t1 = t2; }
+    gfx.render();
+    if (on) { if (P.sync) { const gl = gfx.renderer.getContext(); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, this._px || (this._px = new Uint8Array(4))); }   // GPU 완료까지 대기(소프트웨어 GL 에서 렌더 비용을 프레임에 귀속)
+      const t2 = now(); P.add('render', t2 - t1); t1 = t2; }
     g.overlay.draw(); if (on) P.add('overlay', now() - t1);
     if (on) P.endFrame(now() - f0, gfx.renderer.info);
     this.fpsAcc += dt; this.fpsN++;

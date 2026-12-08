@@ -8,6 +8,7 @@ import { skMana } from '../units/Hero.js';
    안전항: 아군 타워 사거리, 아군 미니언 밀집
    ====================================================================== */
 export class ThreatMap {
+  static reset() { ThreatMap._c = null; }
   static of(team) { return (ThreatMap._c = ThreatMap._c || [new ThreatMap(0), new ThreatMap(1)])[team]; }
   constructor(team) { this.team = team; this.t = -1; this.u = null; this.src = []; this.safe = []; }
   refresh() {

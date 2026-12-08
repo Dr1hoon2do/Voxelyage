@@ -7,13 +7,13 @@ Entry `src/main.js` registers heroes (`heroes/index.js`) and calls `game.boot()`
 
 | Folder | Role |
 |---|---|
-| `core/` | `Game` (state, world, systems, loop, newGame/boot/toMenu), `GameLoop` (tick/frame), `state.js` (`G` = game state, `ST` = shared mutable UI/stat flags), `aosHook.js` (`window.__aos` for tools) |
-| `world/` | `World` (units/towers/nexus accessors, spatial queries, lane/jungle helper delegates, `clear`, dead-minion reaping), `Queries.js` (nearestFoe, foesRect, ...), `Lane.js` (lane polyline `laneAt/projectToLane/laneProgress/laneDist`, `clampMap`, structure-chain/camp/monster queries) |
+| `core/` | `Game` (state, world, combat, systems, loop, perf, newGame/boot/toMenu, `nextId`), `GameLoop` (tick/frame/frameStep), `Profiler` (`game.perf`, off by default), `state.js` (`G` = game state, `ST` = shared mutable UI/stat flags, `ref` = current-game reference for the function-style compat API), `aosHook.js` (`window.__aos` for tools) |
+| `world/` | `World` (units/towers/nexus accessors, the spatial queries `nearestFoe/foesRect/allyMinionsNear/targetable`, structure/camp helpers, `separate` (overlap/obstacle/bounds), `clear`, dead-minion reaping), `Queries.js` (function wrappers over `ref.game.world` for hero kits/AI), `Lane.js` (lane polyline `laneAt/projectToLane/laneProgress/laneDist`, `clampMap`, structure-chain/camp/monster queries) |
 | `systems/` | Simulation systems with `update(dt)`: `WaveSystem`, `ObjectiveSystem` (jungle camp + inhibitor respawn), `UnitSystem`, `ProjectileSystem`, `FxSystem`; frame systems `VisualSystem`, `CameraSystem` |
-| `units/` | Unit data/behaviour: `Unit` (mkUnit, separation), `Hero` (levels, stats `recalc`, `updateHero`), `Minion`, `Structure` (tower/inhibitor/nexus, built from `STRUCTS`), `Monster` (neutral jungle monsters, camps, meshes, `CAMP_LAYOUT`), `StatusEffects` (slow/stun/root/shield ticks) |
-| `combat/` | `Combat` (damage, death/xp/gold, endGame), `Attack` (basic attacks + on-hit), `Projectiles` (move/explode) |
-| `heroes/` | One file per hero (`vanguard.js`, `beta.js`, `harin.js`: def data, skills, passive, bot tree hooks), `harinKit.js` (slime/link helpers), `Skills.js` (castSkill, aiming, recall), `registry.js` (`HERO_DEFS`, `HERO_KEYS`; leaf, no cycles), `index.js` (fills registry) |
-| `items/` | `items.js` (ITEMS data + recipes), `Inventory.js` (6 slots, buy/sell/quote, start items, `invSum`), `ItemFx.js` (legend effect hooks) |
+| `units/` | Unit classes (see 'Classes' below): `Unit` (base), `Hero`, `Minion`, `Monster` (+`makeCamp`, meshes, `CAMP_LAYOUT`), `Structure` -> `Tower`/`Inhibitor`/`Nexus` (built from `STRUCTS` by `makeStructure`), `StatusEffects` (component `u.status`: slow/stun/root/shield ticks) |
+| `combat/` | `Combat` class (`game.combat`: damage pipeline with ItemFx hooks, `attack`, `die` -> `u.onDeath`, xp/gold, `refreshProtection`, `endGame`; owns `combat.proj`), `Projectiles` class (add/lob/explode/update) |
+| `heroes/` | One file per hero (`vanguard.js`, `beta.js`, `harin.js`: `new HeroDef({...})` with skills, passive, bot tree hooks), `HeroDef.js` (`HeroDef`, `Skill`), `harinKit.js` (slime/link helpers), `Skills.js` (function wrappers over `Hero.castSkill/canCast/startRecall`, `inFountain`), `registry.js` (`HERO_DEFS`, `HERO_KEYS`; leaf, no cycles), `index.js` (fills registry) |
+| `items/` | `items.js` (ITEMS data + recipes), `Inventory.js` (`Inventory` class owned by `Hero`: 6 slots, quote/buy/sell, start items, `sum`; plus `invSum`, wrappers `buyItem/buyQuote/sellItem`), `ItemFx.js` (legend effect hooks) |
 | `ai/` | Bot AI, see 'Bot AI' below: `BotController` (one per bot hero = `h.bot`), `Perception` (blackboard), `Strategist` (goal utility), `Tactics` (per-goal behaviour trees), `Combat` (hero-vs-hero predicates/moves), `Jungle`, `TeamIntel` (per-team wave/structure info), `ThreatMap`, `bt.js` (BT core), `BotActions` (steering, last-hit, shopping), `heroTreeKit.js` + `waveClear.js` (hero hooks), `difficulty.js` |
 | `render/` | `Renderer` (three.js renderer/scene/camera/light/quality/resize, singleton `gfx`), `assets.js` (model loading), `RigFactory.js` (rigs, VRM retarget), `Poses.js`, `WorldBuilder.js` (terrain), `Fx.js` (particles/decals/floaters), `UICanvas.js` (`OverlayRenderer`: bars, floaters, minimap) |
 | `ui/` | `InputController` (joystick, skill buttons, aim, tap-lock, keyboard), `Hud`, `ShopUI`, `MenuUI`, `AimIndicator` |
@@ -21,18 +21,18 @@ Entry `src/main.js` registers heroes (`heroes/index.js`) and calls `game.boot()`
 
 ## Tick order
 
-`GameLoop.tick(dt)` (also `window.__aos.update`): if `G.over` dt*=0.4; `G.t += dt`; then systems in the order set in `Game`'s constructor:
+`GameLoop.tick(dt)` (also `window.__aos.update`): if `G.over` dt*=0.4; `G.t += dt`; then systems in the order set in `Game`'s constructor (registered as `['name', system]` pairs, the name is the profiler label):
 
 1. `WaveSystem` - wave timer, spawn queue -> minions (+1 `super` minion while the enemy inhibitor is down)
 1b. `ObjectiveSystem` - revives fully-dead jungle camps at `camp.respawnAt`, revives inhibitors at `respawnAt` (INHIB_RESPAWN)
-2. `UnitSystem` - per unit: status ticks; hero: `BotController.update` (bots only) then `updateHero`; minion; monster; structure; then hero `gtick` hooks, dead heroes, separation/bounds
+2. `UnitSystem` - per unit: `u.status.tick(dt)` then `u.update(dt)` (`Hero.update` = `bot.update` then `tick`; `Minion/Monster/Tower/...` their own); then hero `gtick` hooks, dead heroes, `world.separate()`
 3. `ProjectileSystem`
 4. `World` - reaps dead minions
 5. `FxSystem` - particles/decals/floaters, camera shake decay
 
 `GameLoop.simStep(dt)` = `InputController.update()` + `tick(dt)`; `step(seconds)` (= `__aos.stepSim`) loops simStep then syncs visuals.
-`GameLoop.frame(now)` (requestAnimationFrame): if running and not paused `simStep`; frame systems `Visual -> Camera -> Aim -> Hud`; `gfx.render()`; `OverlayRenderer.draw()`; fps/quality governor.
-The bot call is deliberately inside `UnitSystem` (interleaved before each hero's update): splitting it into its own system changes results.
+`GameLoop.frame(now)` (requestAnimationFrame) = `frameStep(dt)`: if running and not paused `simStep`; frame systems `Visual -> Camera -> Aim -> Hud`; `gfx.render()`; `OverlayRenderer.draw()`; fps/quality governor. `frameStep(dt)` is also exposed as `__aos.frameStep` so tools can run render frames with a fixed dt.
+The bot call is deliberately interleaved before each hero's tick (`Hero.update`): splitting it into its own system changes results.
 
 ## Map, lane and jungle
 
@@ -70,8 +70,29 @@ Tiers: `start` (3 Doran items), `basic` (10, stats only), `epic` (13, two basics
 - System: create `systems/FooSystem.js` with `constructor(game)` and `update(dt)`; add it to `loop.addSim(...)` (or `addFrame` with `update(dt, paused)`) in `core/Game.js` at the position that defines its order.
 - Test hook: add the symbol to `core/aosHook.js`.
 
+## Classes
+
+- `Unit` (units/Unit.js): common fields (same names as the old plain objects: tools/scenarios read `u.hp`, `u.stunT`, `u.slows` ...), `game`/`status` are non-enumerable properties, `update(dt)`, `onDeath(killer)`, `takeDamage`, `faceTo`. `game.nextId()` provides ids (reset per game).
+- `Hero extends Unit`: `recalc`, `skCd/skMana/skRange/canLearn/learnSkill`, `canCast/castSkill/aimDir/aimPoint`, `startRecall/cancelRecall`, `pickAttackTarget/acquireTarget/validLock`, `update` (bot then `tick`), `onDeath`; owns `inventory` (`Inventory`), `h.inv` is a getter/setter over `inventory.items` (tests assign `h.inv = [...]`), `h.bot` (`BotController`).
+- `Minion`, `Monster` (`revive()`, camp attacker/leash logic), `Structure` -> `Tower` (targeting + shots), `Inhibitor` (`revive()` called by `ObjectiveSystem`), `Nexus` (ends the game); each implements `update` and `onDeath` (rewards, banners, protection refresh).
+- `StatusEffects` (`u.status`): `slowSum/msMul/applySlow/applyStun/clear/tick`; module functions of the same names are thin wrappers for kits/AI/items.
+- `Combat` (`game.combat`) is injected with the game (world/hud/state); `Projectiles` hangs off it as `combat.proj`.
+- `HeroDef` / `Skill` (heroes/HeroDef.js): a def is `new HeroDef({ id, name, model, base, passive, sk: [{...}x4], bot, tree, build ... })`; each skill becomes a `Skill` (`cdAt/manaAt/rangeAt(rank)`, `fire(h,c)`, optional `recast(h)`).
+
+## Determinism and state between games
+
+- Gameplay randomness uses `util/math.js` `rand/rnd` (own mulberry32 `simRng`); effects use `rndFx` (`Math.random`). `Game.newGame` reseeds `simRng` first thing (before any await) from `cfg.seed`, else from one `Math.random()` draw (xor a constant), so tools that seed `Math.random` still get repeatable games.
+- Why: three.js draws Object3D/material/geometry UUIDs from `Math.random`; how many it draws depends on render caches and the particle pool, i.e. on which games ran earlier in the page. With a shared random stream, the same seed produced different games (the leak found by the previous agent). Also reset per game: unit id counter (`game.uid`), `hudCache` (`resetHudCache`), `TeamIntel`/`ThreatMap` per-team caches (stale timer, hp sums), world collections/FX in `World.clear`.
+- Guards: scenario `determinism-after-other-game` (same seed before/after an unrelated game: unit states at t=60/300 identical), `tools/leakprobe.js` (same check standalone), `tools/determinism.js` (two builds).
+
+## Performance
+
+- `game.perf` (`core/Profiler.js`, off by default: the loop only checks a boolean) records per-phase ms: `sim.<system>`, `unit.<bot|hero|minion|monster|tower|separate>`, `frame.<system>`, `render`, `overlay`, draw calls and triangles. Use `__aos.perf.start(sync)` ... `__aos.perf.report()`, or `node tools/perf.js [build.html] [--seconds 20] [--q 1|2]` (fixed-seed 20 s segment via `__aos.frameStep`, `sync` waits for the GPU so render includes rasterisation; with swiftshader render dominates, compare relative numbers and draws/tris).
+- Findings (harin vs vanguard, 71 units): sim ~0.7 ms/frame (bots 0.18, separate 0.09, minions 0.08, towers 0.05), so no spatial grid (the O(n^2) loops are not hot); with swiftshader the render pass is ~98% of the frame. Done: rigs beyond `CULL_R` of the camera are hidden and not animated (rigs set `frustumCulled=false`, so the whole lane was drawn in the main and shadow pass); minions cast shadows only at quality 2 (heroes always), skinned shadow casting was ~38% of render; forest instances are chunked (`CELL`) so off-screen chunks are frustum-culled; HUD DOM writes are cached/write-if-changed (`hudCache`, element refs), minimap redrawn at ~15 Hz; per-frame allocations removed in `setRigAnim`/HUD.
+- Quality governor (`GameLoop.frameStep`): fps below 28 for 3 consecutive seconds lowers `Q.level` (0 low: no shadows, dpr 1; 1 normal (touch default): dpr<=1.5, hero shadows only; 2 high); it never raises again. Pixel ratio is capped (1/1.5/2).
+
 ## Notes
 
-- `G` (game state) stays a shared object so tools can read/write it; classes receive `game` and use `game.state`. Most gameplay logic remains module-level functions that read `G`; classes (Game, GameLoop, World, systems, Renderer, UI controllers) orchestrate them.
+- `G` (game state) stays a shared object so tools can read/write it; classes receive `game` by constructor injection and use `game.state` / `game.world` / `game.combat`. `units/`, `systems/` (except the `syncVisual/updateCamera` wrappers), `combat/` and `world/World.js` do not import `G`; `core/state.js` keeps `G`, `ST` and `ref` (current game) for the function-style API used by hero kits, AI, items and tools (`damage`, `nearestFoe`, `castSkill`, `buyItem`, `msMul` ...: one-line wrappers that delegate to the class methods). Still importing `G` directly: `ai/*`, `heroes/*`, `items/ItemFx.js`, `ui/*`, `render/UICanvas.js`, `render/WorldBuilder.js`, `util/audio.js`.
 - Avoid import cycles that touch top-level evaluation: hero files and behaviour-tree consts are evaluated at import time; modules they import must not import `heroes/index.js` (use `heroes/registry.js`).
-- Tools: `tools/bt-scenarios.js` (incl. `map-*` scenarios: tower gating, inhibitor respawn + super minion, minions follow the lane, jungle camps, minimap, full bot games), `tools/bt-bench.js`, `tools/determinism.js` (seeded old-vs-new build state comparison; builds that differ in map geometry are expected to DIFF, it only still verifies that both run without errors), `tools/smoke.js` (page load + 900x420 screenshot).
+- Tools: `tools/bt-scenarios.js` (incl. `map-*` scenarios: tower gating, inhibitor respawn + super minion, minions follow the lane, jungle camps, minimap, full bot games), `tools/bt-bench.js`, `tools/determinism.js` (seeded old-vs-new build state comparison; builds that differ in map geometry or RNG streams are expected to DIFF, it only still verifies that both run without errors), `tools/leakprobe.js`, `tools/perf.js`, `tools/smoke.js` (page load + 900x420 screenshot).

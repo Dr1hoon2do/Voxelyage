@@ -16,6 +16,8 @@ import { makeStructure } from '../units/Structure.js';
 import { makeCamp, CAMP_LAYOUT } from '../units/Monster.js';
 import { ObjectiveSystem } from '../systems/ObjectiveSystem.js';
 import { Hero } from '../units/Hero.js';
+import { TeamIntel } from '../ai/TeamIntel.js';
+import { ThreatMap } from '../ai/ThreatMap.js';
 import { WaveSystem } from '../systems/WaveSystem.js';
 import { UnitSystem } from '../systems/UnitSystem.js';
 import { ProjectileSystem } from '../systems/ProjectileSystem.js';
@@ -24,7 +26,7 @@ import { VisualSystem } from '../systems/VisualSystem.js';
 import { CameraSystem } from '../systems/CameraSystem.js';
 import { InputController } from '../ui/InputController.js';
 import { AimIndicator } from '../ui/AimIndicator.js';
-import { Hud, hudCache } from '../ui/Hud.js';
+import { Hud, resetHudCache } from '../ui/Hud.js';
 import { ShopUI } from '../ui/ShopUI.js';
 import { MenuUI } from '../ui/MenuUI.js';
 
@@ -75,7 +77,7 @@ export class Game {
     simRng.seed(cfg.seed ?? (Math.floor(Math.random() * 4294967296) ^ 0x165667B1));   // 로직 난수 재시드: 직전 게임/렌더 캐시 상태와 무관하게 같은 시드 = 같은 게임
     const jobs = []; [[BLUE, cfg.blue], [RED, cfg.red]].forEach(([team, list]) => list.forEach((o) => { o.__rig = buildHeroRig(o.def, team); jobs.push(o.__rig); }));
     await Promise.all(jobs);
-    this.clear(); this.uid = 0;
+    this.clear(); this.uid = 0; TeamIntel.reset(); ThreatMap.reset();
     Object.assign(G, { t: 0, waveN: 0, waveT: 9, over: false, winner: null, shake: 0, cfg, diff: cfg.diff ?? G.diff });
     for (const t of [BLUE, RED]) {
       const ch = STRUCTS.map((d) => makeStructure(this, t, d));   // STRUCTS 순서 = t1,t2,t3,inhib,twinA,twinB,nexus
@@ -93,7 +95,7 @@ export class Game {
     G.cam.x = G.player ? G.player.x : baseX(BLUE); G.cam.z = 0;
     $('hud').classList.remove('off'); $('end').classList.remove('show'); $('shop').classList.remove('show'); $('pause').classList.remove('show'); $('menu').classList.remove('show');
     G.paused = false; G.running = true;
-    this.shop.closePop(); ST.shopSel = null; ST.shopTab = 'rec'; ST.shopFilter = 'all'; hudCache.invKey = null; if (G.player) { $('shopnudge').textContent = '🛒 상점에서 시작 아이템을 사세요'; $('shopnudge').classList.add('show'); }
+    this.shop.closePop(); ST.shopSel = null; ST.shopTab = 'rec'; ST.shopFilter = 'all'; resetHudCache(); if (G.player) { $('shopnudge').textContent = '🛒 상점에서 시작 아이템을 사세요'; $('shopnudge').classList.add('show'); }
     this.hud.banner('스킬 포인트가 있어요! 스킬의 ＋ 버튼을 눌러 배우세요', '#ffe27a');
   }
   toMenu() {

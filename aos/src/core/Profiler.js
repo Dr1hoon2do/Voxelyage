@@ -3,9 +3,9 @@
    할당 없이 누적(acc[label] += ms)하므로 측정 자체의 오버헤드가 작다. 툴: __aos.perf.start() → 프레임 진행 → __aos.perf.report().
    라벨: sim.<system> (시뮬 시스템별) / frame.<system> / render / overlay / hud(frame.hud 포함) / draws, tris (렌더러 통계 평균) */
 export class Profiler {
-  constructor() { this.on = false; this.reset(); }
+  constructor() { this.on = false; this.sync = false; this.reset(); }   // sync: 프레임마다 GPU 완료를 기다려 render 시간에 래스터 비용을 포함
   reset() { this.acc = Object.create(null); this.frames = 0; this.ticks = 0; this.draws = 0; this.tris = 0; this.totalMs = 0; }
-  start() { this.reset(); this.on = true; }
+  start(sync = false) { this.reset(); this.on = true; this.sync = sync; }
   stop() { this.on = false; }
   add(label, ms) { this.acc[label] = (this.acc[label] || 0) + ms; }
   /** 프레임 끝: 총 시간과 렌더러 통계 */

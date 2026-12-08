@@ -40,7 +40,7 @@ export class Renderer {
     const base = Math.min(window.devicePixelRatio || 1, 2);
     renderer.setPixelRatio(lv === 0 ? Math.min(base, 1) : lv === 1 ? Math.min(base, 1.5) : base);
     renderer.shadowMap.enabled = lv > 0; sun.castShadow = lv > 0;
-    scene.traverse((o) => { if (o.material) { const ms = Array.isArray(o.material) ? o.material : [o.material]; ms.forEach((m) => { m.needsUpdate = true; }); } });
+    scene.traverse((o) => { if (o.isSkinnedMesh) o.castShadow = lv >= 2 || !!o.userData.hero; if (o.material) { const ms = Array.isArray(o.material) ? o.material : [o.material]; ms.forEach((m) => { m.needsUpdate = true; }); } });
     this.resize();
   }
   resize() {

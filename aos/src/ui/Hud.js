@@ -1,5 +1,5 @@
 import { $ } from '../util/dom.js';
-import { G } from '../core/state.js';
+import { G, ref } from '../core/state.js';
 import { MAX_LV, canLearn, skMana, skS, xpNeed } from '../units/Hero.js';
 import { updateItemUI } from './ShopUI.js';
 import { fmtT } from '../combat/Combat.js';
@@ -17,34 +17,48 @@ export function banner(text, color = '#fff') {
 /* ------------------------------ HUD ------------------------------ */
 export const hudCache = {};
 export function setTxt(id, v) { if (hudCache[id] !== v) { hudCache[id] = v; $(id).textContent = v; } }
+/* DOM 요소 참조 캐시 + 값이 바뀔 때만 쓰기 (프레임마다 getElementById/querySelector/style 쓰기를 하지 않는다) */
+const el = {};
+const E = (id) => el[id] || (el[id] = $(id));
+const wr = (key, v, fn) => { if (hudCache[key] !== v) { hudCache[key] = v; fn(); } };
+const SK = [];   // 스킬 버튼별 하위 요소 캐시
+const skEls = (i) => SK[i] || (SK[i] = (() => { const b = E('b' + i); return { b, cd: b.querySelector('.cd'), up: b.querySelector('.up'), rk: b.querySelector('.rk'), ct: b.querySelector('.ct'), nm: b.querySelector('.nm') }; })());
+const pct = (v) => Math.round(v * 1000) / 10 + '%';   // 0.1% 단위로 양자화 (너비 문자열이 같으면 쓰지 않는다)
 export function updateHud() {
-  const h = G.player || G.heroes[0]; if (!h) return;
+  const G = ref.game.state, h = G.player || G.heroes[0]; if (!h) return;
   setTxt('lv', h.level); setTxt('hname', h.name + (G.player ? '' : ' (관전)'));
-  const hb = $('hpbar'); hb.firstChild.style.width = (h.hp / h.maxhp * 100) + '%'; hb.classList.toggle('low', h.hp / h.maxhp < 0.3);
-  hb.lastChild.textContent = Math.ceil(h.hp) + (h.shield > 0 ? ' +' + Math.ceil(h.shield) : '') + ' / ' + h.maxhp;
-  const mb = $('mpbar'); mb.firstChild.style.width = (h.mp / h.maxmp * 100) + '%'; mb.lastChild.textContent = Math.ceil(h.mp) + ' / ' + h.maxmp;
-  $('xpbar').firstChild.style.width = (h.level >= MAX_LV ? 100 : h.xp / xpNeed(h.level) * 100) + '%';
+  const hb = E('hpbar'), hpw = pct(h.hp / h.maxhp);
+  wr('hpw', hpw, () => { hb.firstChild.style.width = hpw; }); wr('hplow', h.hp / h.maxhp < 0.3, (v) => hb.classList.toggle('low', hudCache.hplow));
+  wr('hpt', Math.ceil(h.hp) + (h.shield > 0 ? ' +' + Math.ceil(h.shield) : '') + ' / ' + h.maxhp, () => { hb.lastChild.textContent = hudCache.hpt; });
+  const mb = E('mpbar'), mpw = pct(h.mp / h.maxmp);
+  wr('mpw', mpw, () => { mb.firstChild.style.width = mpw; }); wr('mpt', Math.ceil(h.mp) + ' / ' + h.maxmp, () => { mb.lastChild.textContent = hudCache.mpt; });
+  const xw = h.level >= MAX_LV ? '100%' : pct(h.xp / xpNeed(h.level)); wr('xpw', xw, () => { E('xpbar').firstChild.style.width = xw; });
   setTxt('gold', '● ' + Math.floor(h.gold)); updateItemUI();
   setTxt('tm', fmtT(G.t));
-  const kb = G.heroes.filter((x) => x.team === BLUE).reduce((a, x) => a + x.kills, 0), kr = G.heroes.filter((x) => x.team === RED).reduce((a, x) => a + x.kills, 0);
+  let kb = 0, kr = 0; for (const x of G.heroes) { if (x.team === BLUE) kb += x.kills; else if (x.team === RED) kr += x.kills; }
   setTxt('sb', kb); setTxt('sr', kr);
   for (let i = 0; i < 4; i++) {
-    const b = $('b' + i), cd = h.cd[i], rk = h.rank[i];
-    b.querySelector('.cd').style.height = cd > 0 ? (cd / (h.cdMax[i] || 1) * 100) + '%' : '0';
-    b.classList.toggle('locked', rk === 0);
-    const lrn = canLearn(h, i); const up = b.querySelector('.up'); if (up) up.classList.toggle('show', !!G.player && lrn);
-    const pips = '●'.repeat(rk) + '○'.repeat(skS(h, i).max - rk); if (b.__pv !== pips) { b.__pv = pips; b.querySelector('.rk').textContent = pips; }
-    if (!b.__ct) b.__ct = b.querySelector('.ct');
+    const S = skEls(i), cd = h.cd[i], rk = h.rank[i];
+    wr('cdh' + i, cd > 0 ? pct(cd / (h.cdMax[i] || 1)) : '0', () => { S.cd.style.height = hudCache['cdh' + i]; });
+    wr('lock' + i, rk === 0, () => S.b.classList.toggle('locked', hudCache['lock' + i]));
+    wr('up' + i, !!G.player && canLearn(h, i), () => { if (S.up) S.up.classList.toggle('show', hudCache['up' + i]); });
+    const pips = '●'.repeat(rk) + '○'.repeat(skS(h, i).max - rk); if (S.b.__pv !== pips) { S.b.__pv = pips; S.rk.textContent = pips; }
     const ctxt = cd > 0 && !(i === 3 && h.link) ? (cd > 9.9 ? String(Math.ceil(cd)) : cd.toFixed(1)) : '';
-    if (b.__ctv !== ctxt) { b.__ctv = ctxt; b.__ct.textContent = ctxt; }
-    b.classList.toggle('nomana', rk > 0 && h.mp < skMana(h, i) && cd <= 0);
-    const rc2 = (i === 3 && (!!h.missile || !!h.link)); b.classList.toggle('recast', rc2); const nmv = rc2 ? (i === 3 ? (h.missile ? '폭파!' : '연결 해제') : '') : skS(h, i).name; if (b.__nm !== nmv) { b.__nm = nmv; b.querySelector('.nm').textContent = nmv; }
+    if (S.b.__ctv !== ctxt) { S.b.__ctv = ctxt; S.ct.textContent = ctxt; }
+    wr('nomana' + i, rk > 0 && h.mp < skMana(h, i) && cd <= 0, () => S.b.classList.toggle('nomana', hudCache['nomana' + i]));
+    const rc2 = (i === 3 && (!!h.missile || !!h.link)); wr('recast' + i, rc2, () => S.b.classList.toggle('recast', hudCache['recast' + i]));
+    const nmv = rc2 ? (i === 3 ? (h.missile ? '폭파!' : '연결 해제') : '') : skS(h, i).name; if (S.b.__nm !== nmv) { S.b.__nm = nmv; S.nm.textContent = nmv; }
   }
-  const inF = inFountain(h, h.team); const canShop = inF || h.dead; $('shopb').classList.toggle('pulse', canShop && h.gold >= 300); if (h.inv.length) $('shopnudge').classList.remove('show'); $('shopb').classList.toggle('dim', !canShop);
-  const dm = $('deadmsg'); if (h.dead) { dm.style.display = 'block'; dm.textContent = '부활까지 ' + Math.ceil(h.respawn) + '초'; } else dm.style.display = 'none';
-  $('rcl').style.opacity = h.dead ? 0.4 : 1;
-  updateFxBar(h); drawMini();
+  const inF = inFountain(h, h.team), canShop = inF || h.dead;
+  wr('shpulse', canShop && h.gold >= 300, () => E('shopb').classList.toggle('pulse', hudCache.shpulse)); wr('shdim', !canShop, () => E('shopb').classList.toggle('dim', hudCache.shdim));
+  if (h.inv.length) wr('nudge', 1, () => E('shopnudge').classList.remove('show'));
+  const dm = E('deadmsg'); if (h.dead) { wr('dead', 'block', () => { dm.style.display = 'block'; }); wr('deadt', '부활까지 ' + Math.ceil(h.respawn) + '초', () => { dm.textContent = hudCache.deadt; }); } else wr('dead', 'none', () => { dm.style.display = 'none'; });
+  wr('rcl', h.dead ? 0.4 : 1, () => { E('rcl').style.opacity = hudCache.rcl; });
+  updateFxBar(h);
+  const now = performance.now(); if (now - miniT >= MINI_MS) { miniT = now; drawMini(); }   // 미니맵은 ~15Hz 로만 다시 그린다
 }
+let miniT = -1e9; const MINI_MS = 66;
+export const resetHudCache = () => { for (const k in hudCache) delete hudCache[k]; miniT = -1e9; };
 export function fxList(u) {
   const a = [];
   if (u.stunT > 0) a.push([u.airDur > 0 ? '⬆' : '💫', 1, u.stunT]);

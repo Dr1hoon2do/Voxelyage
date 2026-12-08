@@ -6,11 +6,13 @@ import { VRMLoaderPlugin } from '@pixiv/three-vrm';
 import { MODELS, gunzip } from './assets.js';
 import { COL } from '../util/constants.js';
 import { clamp } from '../util/math.js';
+import { Q } from './Renderer.js';
 import { HERO_DEFS } from '../heroes/registry.js';
 
 /* ------------------------------ 모델 생성 ------------------------------ */
 export const BONES = ['mixamorigSpine1', 'mixamorigSpine2', 'mixamorigRightArm', 'mixamorigRightForeArm', 'mixamorigLeftArm', 'mixamorigLeftForeArm', 'mixamorigHead', 'mixamorigHips', 'mixamorigRightHand'];
-export function makeRig(kind, height, team, tint) {
+/* hero=true 면 항상 그림자를 드리우고, 미니언은 화질 2(높음)에서만 드리운다(스키닝 메시의 그림자 패스 비용이 크다) */
+export function makeRig(kind, height, team, tint, hero = false) {
   const src = MODELS[kind];
   const obj = skClone(src.scene);
   const s = height / src.height;
@@ -20,7 +22,7 @@ export function makeRig(kind, height, team, tint) {
   const tc = new THREE.Color(COL[team]);
   obj.traverse((o) => {
     if (o.isMesh || o.isSkinnedMesh) {
-      o.castShadow = true; o.frustumCulled = false;
+      o.castShadow = hero || Q.level >= 2; o.userData.hero = hero; o.frustumCulled = false;
       const arr = Array.isArray(o.material) ? o.material : [o.material];
       const mapped = arr.map((m) => {
         const c = m.clone();
@@ -46,14 +48,12 @@ export function captureRest(rg) {
     rg.rest[n] = { Wr: b.getWorldQuaternion(new THREE.Quaternion()), PrInv: b.parent.getWorldQuaternion(new THREE.Quaternion()).invert() };
   }
 }
+const ANIM_KEYS = ['idle', 'walk', 'run'];
 export function setRigAnim(u, speed, dt) {
   const rg = u.rig; if (!rg) return;
   const want = speed < 0.4 ? 'idle' : speed < 3.4 ? 'walk' : 'run';
-  const wts = { idle: 0, walk: 0, run: 0 };
-  // 부드러운 가중치 보간
-  rg.w = rg.w || { idle: 1, walk: 0, run: 0 };
-  wts[want] = 1;
-  for (const k in wts) { rg.w[k] += (wts[k] - rg.w[k]) * Math.min(1, dt * 10); if (rg.acts[k]) rg.acts[k].setEffectiveWeight(rg.w[k]); }
+  const w = rg.w || (rg.w = { idle: 1, walk: 0, run: 0 }), k = Math.min(1, dt * 10);   // 부드러운 가중치 보간 (프레임당 할당 없음)
+  for (let i = 0; i < 3; i++) { const n = ANIM_KEYS[i]; w[n] += ((n === want ? 1 : 0) - w[n]) * k; if (rg.acts[n]) rg.acts[n].setEffectiveWeight(w[n]); }
   if (rg.acts.run) rg.acts.run.timeScale = clamp(speed / 5, 0.7, 1.5);
   if (rg.acts.walk) rg.acts.walk.timeScale = clamp(speed / 2.4, 0.8, 1.4);
   rg.mixer.update(dt);
@@ -86,7 +86,7 @@ export function retargetClip(clip, src, vrm) {
 }
 /* 기본 모델 그대로 사용 (외형 개조 없음) */
 export function styleGirl(vrm) {
-  vrm.scene.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; } });
+  vrm.scene.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.userData.hero = true; o.frustumCulled = false; } });
 }
 export async function makeVrmRig(team, height) {
   const vrm = await loadVrmRaw();
@@ -106,5 +106,5 @@ export async function makeVrmRig(team, height) {
 export async function buildHeroRig(defKey, team) {
   const def = HERO_DEFS[defKey];
   if (def.model === 'girl') return await makeVrmRig(team, 1.82);
-  return makeRig(def.model, 1.95, team, 0.12);
+  return makeRig(def.model, 1.95, team, 0.12, true);
 }

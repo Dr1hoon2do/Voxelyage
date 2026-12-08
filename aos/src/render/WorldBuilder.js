@@ -74,10 +74,9 @@ export function buildWorld() {
     w.position.set(nx + nx / nl * 1.1, 1.6, nz + nz / nl * 1.1); w.rotation.y = Math.atan2(-(bz - az), bx - ax); w.castShadow = w.receiveShadow = true; scene.add(w);
   }
   // 숲: 인스턴스 나무/바위. 외곽 띠(담 바깥) + 정글 안쪽 군락(라인/캠프/샛길/기지 주변은 비움)
-  const N = 760;
-  const trunk = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.22, 0.34, 1.6, 6), new THREE.MeshLambertMaterial({ color: 0x6b4a2b }), N);
-  const leaf = new THREE.InstancedMesh(new THREE.ConeGeometry(1.5, 3.4, 7), new THREE.MeshLambertMaterial({ color: 0xffffff }), N);
-  const leaf2 = new THREE.InstancedMesh(new THREE.ConeGeometry(1.1, 2.6, 7), new THREE.MeshLambertMaterial({ color: 0xffffff }), N);
+  // 나무는 먼저 목록에 모은 뒤(난수 순서는 그대로) 공간 청크별 InstancedMesh 로 만든다: 청크마다 경계구가 있어 화면 밖 숲은 프러스텀 컬링된다
+  const trunkG = new THREE.CylinderGeometry(0.22, 0.34, 1.6, 6), leafG = new THREE.ConeGeometry(1.5, 3.4, 7), leaf2G = new THREE.ConeGeometry(1.1, 2.6, 7);
+  const trunkM = new THREE.MeshLambertMaterial({ color: 0x6b4a2b }), leafM = new THREE.MeshLambertMaterial({ color: 0xffffff });
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), pos = new THREE.Vector3(), col = new THREE.Color(), up = new THREE.Vector3(0, 1, 0);
   G.obstacles = [];
   const clear = (x, z, pad) => {
@@ -87,15 +86,13 @@ export function buildWorld() {
     for (const p of paths) if (segDist(x, z, p[0], p[1], p[2], p[3]) < 2.6 + pad) return false;
     return true;
   };
-  let n = 0;
+  const trees = [];
   const plant = (x, z, s, solid) => {
     sc.set(s, s * rr(0.9, 1.3), s); q.setFromAxisAngle(up, rr(0, 6.28));
-    pos.set(x, 0.8 * s, z); m4.compose(pos, q, sc); trunk.setMatrixAt(n, m4);
-    pos.set(x, 2.5 * s, z); m4.compose(pos, q, sc); leaf.setMatrixAt(n, m4);
-    pos.set(x, 4.3 * s, z); m4.compose(pos, q, sc); leaf2.setMatrixAt(n, m4);
-    col.setHSL(rr(0.27, 0.36), rr(0.35, 0.55), rr(0.2, 0.32)); leaf.setColorAt(n, col); leaf2.setColorAt(n, col);
+    const t = { x, z, m: [] };
+    for (const [k, hy] of [[0, 0.8], [1, 2.5], [2, 4.3]]) { pos.set(x, hy * s, z); t.m[k] = m4.compose(pos, q, sc).clone(); }
+    col.setHSL(rr(0.27, 0.36), rr(0.35, 0.55), rr(0.2, 0.32)); t.col = col.clone(); trees.push(t);
     if (solid) G.obstacles.push({ x, z, r: 0.9 * s + 0.3 });
-    n++;
   };
   for (let tries = 0, b = 0; b < 470 && tries < 20000; tries++) {   // 외곽 띠
     const x = rr(-MAP_R - 24, MAP_R + 24), z = rr(-MAP_R - 24, MAP_R + 24), m = Math.abs(x) + Math.abs(z);
@@ -105,8 +102,13 @@ export function buildWorld() {
     const x = rr(-MAP_R, MAP_R), z = rr(-MAP_R, MAP_R);
     if (Math.abs(x) + Math.abs(z) > MAP_R - 4 || !clear(x, z, 1.5)) continue; plant(x, z, rr(0.9, 1.6), b % 3 === 0); b++;
   }
-  trunk.count = leaf.count = leaf2.count = n;
-  [trunk, leaf, leaf2].forEach((m) => { m.castShadow = false; scene.add(m); });
+  const CELL = 40, cells = new Map();
+  for (const t of trees) { const k = Math.floor(t.x / CELL) + ',' + Math.floor(t.z / CELL); if (!cells.has(k)) cells.set(k, []); cells.get(k).push(t); }
+  for (const list of cells.values()) {
+    const meshes = [[trunkG, trunkM], [leafG, leafM], [leaf2G, leafM]].map(([g, m]) => new THREE.InstancedMesh(g, m, list.length));
+    list.forEach((t, i) => { for (let k = 0; k < 3; k++) meshes[k].setMatrixAt(i, t.m[k]); meshes[1].setColorAt(i, t.col); meshes[2].setColorAt(i, t.col); });
+    meshes.forEach((m) => { m.castShadow = false; scene.add(m); });
+  }
   const NR = 90, rocks = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(1, 0), new THREE.MeshLambertMaterial({ color: 0x8c8c86 }), NR);
   let k = 0;
   for (let tries = 0; k < NR && tries < 20000; tries++) {

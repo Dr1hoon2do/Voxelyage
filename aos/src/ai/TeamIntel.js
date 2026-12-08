@@ -9,6 +9,7 @@ import { laneProg, openStructs, outerStruct } from '../world/Lane.js';
            aAtE(적 구조물 사거리 안 아군 수 = 웨이브가 박힘) crashed(≥3) eta(적 선두 도착까지 초) sieged{q,n}(적 미니언이 가장 많이 붙은 내 구조물)
    ====================================================================== */
 export class TeamIntel {
+  static reset() { TeamIntel._c = null; }   // newGame: 팀 단위 누적값(교착 타이머 등)을 이전 게임에서 끌고 오지 않는다
   static of(team) { return (TeamIntel._c = TeamIntel._c || [new TeamIntel(0), new TeamIntel(1)])[team]; }
   constructor(team) { this.team = team; this.t = -1; this.u = null; this.W = null; this.hpSum = 1e9; this.lastHitT = 0; }
   refresh() {

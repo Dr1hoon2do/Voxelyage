@@ -200,7 +200,12 @@ export class Hero extends Unit {
 
   /* ---- 틱 ---- */
   /* 봇 판단(영웅별 BotController)을 갱신 직전에 호출한다: 순서 보존(별도 시스템으로 분리하면 결과가 달라진다) */
-  update(dt) { if (this.bot) this.bot.update(dt); this.tick(dt); }
+  update(dt) {
+    const P = this.game.perf;
+    if (!this.bot) { this.tick(dt); return; }
+    if (!P.on) { this.bot.update(dt); this.tick(dt); return; }
+    const t0 = performance.now(); this.bot.update(dt); const t1 = performance.now(); this.tick(dt); P.add('unit.bot', t1 - t0); P.add('unit.hero', performance.now() - t1);
+  }
   tick(dt) {
     const h = this, G = this.game.state, C = this.game.combat, world = this.game.world;
     h.atkCd -= dt; h.act = Math.max(0, h.act - dt * 3.2);
