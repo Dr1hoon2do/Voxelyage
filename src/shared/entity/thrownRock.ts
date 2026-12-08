@@ -6,7 +6,7 @@ import type { EntityContext, EntitySnapshot } from './entity';
 import { defineEntityType } from './entityRegistry';
 import { Projectile } from './projectile';
 import type { RayTestHit } from '../systems/combat';
-import { crater, shockwave } from '../systems/monsterAttacks';
+import { AttackFx } from './attacks/attackFx';
 
 export class ThrownRock extends Projectile {
   readonly type = 'rock';
@@ -46,8 +46,8 @@ export class ThrownRock extends Projectile {
       return;
     }
     const r = 1.4 + this.size * 1.6;
-    shockwave(sim, hit.x, hit.y, hit.z, r, this.damage, '바위', false);
-    if (hit.kind === 'block') crater(sim, hit.x, hit.y, hit.z, 1 + this.size, 0.8);
+    AttackFx.shockwave(sim, hit.x, hit.y, hit.z, r, this.damage, '바위', false);
+    if (hit.kind === 'block') AttackFx.crater(sim, hit.x, hit.y, hit.z, 1 + this.size, 0.8);
   }
 }
 
