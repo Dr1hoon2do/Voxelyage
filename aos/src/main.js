@@ -246,7 +246,7 @@ const G = {
 let uid = 0;
 function mkUnit(o) {
   return Object.assign({
-    id: ++uid, x: 0, z: 0, vx: 0, vz: 0, r: 0.6, hp: 1, maxhp: 1, armor: 0, dead: false, deadT: 0, face: 0, atkCd: 0, act: 0, shield: 0, shieldT: 0,
+    id: ++uid, x: 0, z: 0, vx: 0, vz: 0, r: 0.6, hp: 1, maxhp: 1, armor: 0, mr: 0, dead: false, deadT: 0, face: 0, atkCd: 0, act: 0, shield: 0, shieldT: 0,
     slows: [], msb: [], rootT: 0, sl: 0, slT: -99, slDec: 0, slSrc: null, fslow: 0, fslowT: 0, fsrc: null, silT: 0, att: null, link: null, stunT: 0, airDur: 0, airY: 0, pull: null, dr: 0, drT: 0, asbT: 0, asbAmt: 0, adMul: 1, lastDealT: -99, spd: 0, lastDmgT: -99, lastHeroHitT: -99, lastHeroAtk: null, protected: false, obj: null, h: 1.5,
   }, o);
 }
@@ -385,12 +385,13 @@ async function buildHeroRig(defKey, team) {
 /* ------------------------------ 영웅 정의 ------------------------------
    스킬 순서 = [Q, W, E, R]. 수치 단위: 1 = 100uu(LoL 기준) → 이동속도 335 = 3.35/s, 사거리 550 ≈ 5.5~6.4
    aim: 'self' | 'line'(방향) | 'ground'(지점) | 'dash'(도약, 드래그 세기로 거리 조절) */
+const MAGIC = { type: 'magic' };
 const rk = (arr, r) => arr[Math.max(0, Math.min(arr.length - 1, r - 1))];
 const regenPct = (h) => 0.002 + 0.003 * (h.level - 1) / (MAX_LV - 1);   // 베타 패시브 기본 회복률: 레벨 1 = 0.2%/초 → 레벨 12 = 0.5%/초
 const HERO_DEFS = {
   vanguard: {
     id: 'vanguard', name: '뱅가드', title: '원거리 딜러 · 소총 사수', model: 'soldier', melee: false, pspeed: 20, proj: [0x9fe0ff, 0xffb0a0],
-    base: { hp: 500, hpg: 85, mp: 300, mpg: 40, ad: 50, adg: 3.2, ap: 0, apg: 0, armor: 24, armorg: 3.4, as: 0.7, asg: 0.025, ms: 335, range: 6.4, hr: 1.2 },
+    base: { hp: 500, hpg: 85, mp: 300, mpg: 40, ad: 50, adg: 3.2, ap: 0, apg: 0, armor: 24, armorg: 3.4, mr: 30, mrg: 1.25, as: 0.7, asg: 0.025, ms: 335, range: 6.4, hr: 1.2 },
     lw: [3, 1.6, 1.8, 0], build: ['dsword', 'bAs', 'recurve', 'rapid', 'l_rage', 'l_vamp', 'chain', 'lastwhisper', 'l_edge', 'giant'],
     passive: {
       name: '집중 사격', ic: '🎯', desc: '기본 공격 시 7초간 공격력 +2% (최대 10중첩, 공격할 때마다 지속시간 갱신)',
@@ -403,13 +404,13 @@ const HERO_DEFS = {
         desc: '6초 동안 공격 속도 +30/35/40/45/50%.',
         fire(h, c) { h.asbT = 6; h.asbAmt = rk([0.3, 0.35, 0.4, 0.45, 0.5], c.r); SND.shield(h.x); decal('ring', h.x, h.z, 0.5, 2.6, 0xffd070, 0.5, 0.7); burst(h.x, 1.2, h.z, 0xffd070, 10, 4, 0.5); } },
       { name: '파쇄 유탄', ic: '💣', max: 5, cd: [10, 10, 10, 10, 10], mana: [60, 65, 70, 75, 80], aim: 'ground', range: 8, radius: 2.6, cast: 0.25, rec: 0.35, pose: 'w',
-        desc: '지정한 위치로 폭발 구체를 던진다. 도착하면 폭발해 주변 적에게 피해 (70~230 + 공격력 60%).',
+        desc: '지정한 위치로 폭발 구체를 던진다. 도착하면 폭발해 주변 적에게 물리 피해 (70~230 + 공격력 60%).',
         fire(h, c) { lobShot(h, c.tx, c.tz, { speed: 11, radius: 2.6, dmg: rk([70, 110, 150, 190, 230], c.r) + 0.6 * h.ad, color: 0xffa040 }); } },
       { name: '도약', ic: '⚡', max: 5, cd: [12, 11, 10, 9, 8], mana: [40, 40, 40, 40, 40], aim: 'dash', range: 4.2, cast: 0.04, rec: 0.25, pose: 'e', mv: true,
         desc: '바라보는 방향으로 짧게 도약한다. (드래그로 거리 조절)',
         fire(h, c) { h.dash = { dx: c.dx, dz: c.dz, t: 0, dur: 0.22, sp: c.dist / 0.22 }; SND.dash(h.x); burst(h.x, 0.6, h.z, 0xcfefff, 10, 4, 0.5); decal('ring', h.x, h.z, 0.4, 2, 0xcfefff, 0.4, 0.6); } },
       { name: '궤도 미사일', ic: '🚀', max: 3, cd: [90, 90, 90], mana: [100, 120, 140], aim: 'line', range: 22, w: 1.3, cast: 0.45, rec: 0.5, pose: 'r',
-        desc: '강력한 미사일을 직선으로 발사한다. 날아가는 중 R을 다시 누르면 그 자리에서 폭파. 적 영웅에 닿거나 끝까지 가면 자동 폭발 (200/300/400 + 공격력 100%).',
+        desc: '강력한 미사일을 직선으로 발사한다. 날아가는 중 R을 다시 누르면 그 자리에서 폭파. 적 영웅에 닿거나 끝까지 가면 자동 폭발 (물리 피해 200/300/400 + 공격력 100%).',
         recast(h) { const p = h.missile; if (p && !p.finished) { p.det = true; return true; } return false; },
         fire(h, c) {
           const dmg = rk([200, 300, 400], c.r) + 1.0 * h.ad, boom = (p) => explode(p.owner, p.x, p.z, 3.2, dmg, { structs: true });
@@ -431,7 +432,7 @@ const HERO_DEFS = {
 
   beta: {
     id: 'beta', name: '베타', title: '근거리 전사 · 돌격', model: 'xbot', melee: true, pspeed: 0, proj: [0x9fe0ff, 0xffb0a0],
-    base: { hp: 600, hpg: 95, mp: 250, mpg: 30, ad: 60, adg: 3.5, ap: 0, apg: 0, armor: 30, armorg: 3.8, as: 0.65, asg: 0.02, ms: 345, range: 2.7, hr: 1.8 },
+    base: { hp: 600, hpg: 95, mp: 250, mpg: 30, ad: 60, adg: 3.5, ap: 0, apg: 0, armor: 30, armorg: 3.8, mr: 32, mrg: 1.25, as: 0.65, asg: 0.02, ms: 345, range: 2.7, hr: 1.8 },
     lw: [2, 1.5, 2, 0], build: ['dshield', 'bArm', 'dshield2', 'chain', 'l_thorn', 'giant', 'l_guard', 'bruiser', 'l_titan'],
     passive: {
       name: '재생의 의지', ic: '💚', desc: '전투 중 매초 최대 체력의 0.2%(레벨 12에는 0.5%)를 회복한다. 피해를 입을 때마다 회복량이 25%씩 증가 (최대 20중첩, 6초간 피해가 없으면 초기화)',
@@ -444,20 +445,20 @@ const HERO_DEFS = {
     },
     sk: [
       { name: '돌진 강타', ic: '🐗', max: 5, cd: [13, 12, 11, 10, 9], mana: [40, 40, 45, 45, 50], aim: 'line', range: 6.5, w: 1.9, auto: 9, cast: 0.1, rec: 0.3, pose: 'q', mv: true,
-        desc: '앞으로 돌진하며 피해를 준다. 부딪힌 적은 돌진이 끝날 때까지 밀려난다 (60~220 + 공격력 50%).',
+        desc: '앞으로 돌진하며 피해를 준다. 부딪힌 적은 돌진이 끝날 때까지 밀려난다 (물리 피해 60~220 + 공격력 50%).',
         fire(h, c) { h.dash = { dx: c.dx, dz: c.dz, t: 0, dur: 0.36, sp: 6.5 / 0.36, push: true, hit: new Set(), pushed: [], dmg: rk([60, 100, 140, 180, 220], c.r) + 0.5 * h.ad }; SND.dash(h.x); burst(h.x, 0.8, h.z, 0xffffff, 10, 4, 0.4); } },
       { name: '철벽 태세', ic: '🛡', max: 5, cd: [18, 17, 16, 15, 14], mana: [50, 50, 55, 55, 60], aim: 'self', cast: 0.08, rec: 0.3, pose: 'w',
         desc: '4초 동안 받는 피해 30/40/50/60/70% 감소.',
         fire(h, c) { h.dr = rk([0.3, 0.4, 0.5, 0.6, 0.7], c.r); h.drT = 4; SND.shield(h.x); decal('ring', h.x, h.z, 0.5, 3, 0x9fe0ff, 0.5, 0.7); burst(h.x, 1.2, h.z, 0x9fe0ff, 12, 4, 0.5); } },
       { name: '대지 강타', ic: '💥', max: 5, cd: [12, 11, 10, 9, 8], mana: [45, 45, 50, 50, 55], aim: 'line', range: 3.8, w: 3.4, auto: 5, cast: 0.35, rec: 0.35, pose: 'e',
-        desc: '전방의 적들을 띄워 올리며 피해 (70~230 + 공격력 60%, 0.8~1.2초 공중).',
+        desc: '전방의 적들을 띄워 올리며 물리 피해 (70~230 + 공격력 60%, 0.8~1.2초 공중).',
         fire(h, c) {
           const dmg = rk([70, 110, 150, 190, 230], c.r) + 0.6 * h.ad, air = rk([0.8, 0.9, 1.0, 1.1, 1.2], c.r);
           for (const { u } of foesRect(h, c.dx, c.dz, 3.8, 1.7)) { damage(h, u, dmg); if (!u.dead) applyStun(u, air, true); burst(u.x, 1, u.z, 0xffe0a0, 8, 4, 0.5); }
           const px = h.x + c.dx * 2, pz = h.z + c.dz * 2; decal('disc', px, pz, 2, 2, 0xffc070, 0.35, 0.4); decal('ring', px, pz, 0.8, 2.6, 0xffffff, 0.45, 0.8); SND.boom(px); G.shake = Math.max(G.shake, 0.2);
         } },
       { name: '강제 소환', ic: '🪝', max: 3, cd: [100, 90, 80], mana: [100, 110, 120], aim: 'line', range: 10, w: 4.2, auto: 11, cast: 0.5, rec: 0.5, pose: 'r',
-        desc: '전방의 적들을 자신의 앞으로 끌어당기며 큰 피해 (200/300/400 + 공격력 100%).',
+        desc: '전방의 적들을 자신의 앞으로 끌어당기며 큰 물리 피해 (200/300/400 + 공격력 100%).',
         fire(h, c) {
           const dmg = rk([200, 300, 400], c.r) + 1.0 * h.ad, hits = foesRect(h, c.dx, c.dz, 10, 2.1).sort((a, b) => a.along - b.along);
           hits.forEach(({ u }, k) => {
@@ -480,7 +481,7 @@ const HERO_DEFS = {
 
   harin: {
     id: 'harin', name: '하린', title: '점액 마녀 · 근접 탱커 메이지', model: 'girl', melee: true, pspeed: 0, proj: [0x6fe8b0, 0x4fd8c8],
-    base: { hp: 580, hpg: 92, mp: 380, mpg: 45, ad: 48, adg: 2.8, ap: 0, apg: 0, armor: 30, armorg: 3.5, as: 0.62, asg: 0.02, ms: 345, range: 2.7, hr: 1.6 },
+    base: { hp: 580, hpg: 92, mp: 380, mpg: 45, ad: 48, adg: 2.8, ap: 0, apg: 0, armor: 30, armorg: 3.5, mr: 36, mrg: 1.5, as: 0.62, asg: 0.02, ms: 345, range: 2.7, hr: 1.6 },
     lw: [1.5, 2, 2, 0], build: ['dshield', 'bArm', 'dshield2', 'apdring', 'l_font', 'chain', 'giant', 'l_guard', 'l_thorn'],
     passive: {
       name: '점액 코팅', ic: '🫧',
@@ -497,20 +498,20 @@ const HERO_DEFS = {
     },
     sk: [
       { name: '점액 낚아채기', ic: '🪱', max: 5, cd: [11, 10, 9, 8.5, 8], mana: [50, 52, 54, 56, 58], aim: 'line', range: 5.5, w: 4, auto: 6.5, cast: 0.2, rec: 0.3, pose: 'q',
-        desc: '전방 부채꼴(5.5, 좌우 약 35°)의 모든 적(미니언 포함)에게 피해(22/34/46/58/70 + 최대 체력 4% + 주문력 20%, 미니언에겐 70%)를 주고 하린 앞 약 2 거리까지 끌어당긴다(0.3초 기절). 적 영웅은 점액 +2. 라인: 원거리 미니언을 끌어와 막타·웨이브 위치 조절.',
+        desc: '전방 부채꼴(5.5, 좌우 약 35°)의 모든 적(미니언 포함)에게 마법 피해(22/34/46/58/70 + 최대 체력 4% + 주문력 20%, 미니언에겐 70%)를 주고 하린 앞 약 2 거리까지 끌어당긴다(0.3초 기절). 적 영웅은 점액 +2. 라인: 원거리 미니언을 끌어와 막타·웨이브 위치 조절.',
         fire(h, c) {
           const dmg = rk([22, 34, 46, 58, 70], c.r) + 0.04 * h.maxhp + 0.2 * h.ap;
           for (const u of G.units) {
             if (u.dead || u.team === h.team || u.structure || !targetable(u)) continue;
             const rx = u.x - h.x, rz = u.z - h.z, d = Math.hypot(rx, rz) || 1;
             if (d - u.r * 0.5 > 5.5 || (rx * c.dx + rz * c.dz) / d < 0.82) continue;
-            damage(h, u, u.type === 'hero' ? dmg : dmg * 0.7);
+            damage(h, u, u.type === 'hero' ? dmg : dmg * 0.7, MAGIC);
             if (!u.dead) { pullToFront(h, u); addSlime(u, h, 2); burst(u.x, 1.2, u.z, 0x6fe8b0, 8, 4, 0.5); }
           }
           decal('disc', h.x + c.dx * 3, h.z + c.dz * 3, 3.2, 3.2, 0x6fe8b0, 0.3, 0.3); SND.q(h.x);
         } },
       { name: '점액 포옹', ic: '🍯', max: 5, cd: [9, 8.5, 7.5, 6.5, 6], mana: [60, 62, 64, 66, 68], aim: 'line', range: 4, w: 1.4, auto: 5, cast: 0.1, rec: 0.2, pose: 'w', mv: true,
-        desc: '4 이내의 적(영웅 우선, 미니언 가능)에게 짧게 달려가 달라붙는다: 대상은 0.6/0.9/1.2/1.5/1.8초 동안 속박되고, 매초 지속 피해(10/14/18/22/26 + 최대 체력 2% + 주문력 15%)를 받으며 하린은 입힌 피해의 40%(미니언 30%)를 회복한다. 적 영웅은 점액 +1, 이후 1초마다 +1. 붙어 있는 동안 하린도 이동·돌진·도약(E)을 할 수 없지만 공격과 다른 스킬(Q 등)은 가능. 하린이 기절·속박·끌려감·공중 상태가 되거나 대상이 죽을 때만 일찍 풀린다. 점액 도약(E)으로 늪을 깐 뒤 그 안에서 붙는 것이 기본 콤보. 대상이 없으면 마나를 돌려받는다.',
+        desc: '4 이내의 적(영웅 우선, 미니언 가능)에게 짧게 달려가 달라붙는다: 대상은 0.6/0.9/1.2/1.5/1.8초 동안 속박되고, 매초 마법 지속 피해(10/14/18/22/26 + 최대 체력 2% + 주문력 15%)를 받으며 하린은 입힌 피해의 40%(미니언 30%)를 회복한다. 적 영웅은 점액 +1, 이후 1초마다 +1. 붙어 있는 동안 하린도 이동·돌진·도약(E)을 할 수 없지만 공격과 다른 스킬(Q 등)은 가능. 하린이 기절·속박·끌려감·공중 상태가 되거나 대상이 죽을 때만 일찍 풀린다. 점액 도약(E)으로 늪을 깐 뒤 그 안에서 붙는 것이 기본 콤보. 대상이 없으면 마나를 돌려받는다.',
         fire(h, c) {
           let tg = null, bs = 1e9;
           for (const u of G.units) {
@@ -525,7 +526,7 @@ const HERO_DEFS = {
           addSlime(tg, h, 1); decal('ring', tg.x, tg.z, 0.4, 1.8, 0x6fe8b0, 0.5, 0.7); floater(tg.x, tg.h + 0.9, tg.z, '점액 포옹!', '#9ff0c8', false); SND.shield(h.x);
         } },
       { name: '점액 도약', ic: '🟢', max: 5, cd: [18, 17, 16, 15, 14], mana: [70, 74, 78, 82, 86], aim: 'ground', range: 6.5, radius: 3, cast: 0.1, rec: 0.2, pose: 'e', mv: true,
-        desc: '지정한 지점(6.5)으로 짧게 도약해(0.35초) 착지 시 주변 2.4의 적에게 피해(20/30/40/50/60 + 최대 체력 3% + 주문력 15%)를 주고 반지름 3의 점액 늪을 4초 동안 만든다. 늪 안의 적은 25/30/35/40/45% 둔화되고 적 영웅은 0.8초마다 점액 +1. 늪 안의 미니언은 초당 지속 피해(12/17/22/27/32 + 최대 체력 1.5% + 주문력 10%)를 받고, 하린은 미니언 1마리당(최대 6) 초당 마나 1.5와 최대 체력 0.15%를 얻는다.',
+        desc: '지정한 지점(6.5)으로 짧게 도약해(0.35초) 착지 시 주변 2.4의 적에게 마법 피해(20/30/40/50/60 + 최대 체력 3% + 주문력 15%)를 주고 반지름 3의 점액 늪을 4초 동안 만든다. 늪 안의 적은 25/30/35/40/45% 둔화되고 적 영웅은 0.8초마다 점액 +1. 늪 안의 미니언은 초당 마법 지속 피해(12/17/22/27/32 + 최대 체력 1.5% + 주문력 10%)를 받고, 하린은 미니언 1마리당(최대 6) 초당 마나 1.5와 최대 체력 0.15%를 얻는다.',
         fire(h, c) {
           const d = Math.hypot(c.tx - h.x, c.tz - h.z), dur = 0.35; decal('ring', c.tx, c.tz, 0.5, 3, 0x6fe8b0, dur + 0.1, 0.6);
           if (d < 0.3) { landSwamp(h, h.x, h.z, c.r); return; }
@@ -533,7 +534,7 @@ const HERO_DEFS = {
         } },
       { name: '점액 연결', ic: '🔗', max: 3, cd: [100, 90, 80], mana: [90, 100, 110], aim: 'line', range: 8.5, w: 1.2, auto: 9.5, cast: 0.4, rec: 0.4, pose: 'r',
         recast(h) { if (h.link) { endLink(h, true); return true; } return false; },
-        desc: '8.5 거리의 직선상 첫 적 영웅에게 점액 밧줄을 건다. 연결된 동안 대상이 3보다 멀어지면 거리에 비례해 하린 쪽으로 끌려온다(초당 (거리-3)×1.1/1.4/1.7). 시간 제한은 없고, 대상이 11 이상 멀어지거나 한쪽이 죽거나 하린이 1초 넘게 기절·공중·끌려가거나 R을 다시 누르거나 마나(유지비 초당 14/12/10)가 바닥나면 끊어진다. 피해는 아주 낮고(초당 5/7/9 + 최대 체력 0.8% + 주문력 5%), 대상은 0.8초마다 점액 +1, 하린은 초당 최대 체력의 1.0/1.3/1.6%를 회복한다. 쿨타임은 연결이 끊긴 뒤부터 흐른다. 5중첩이면 대상은 이동 스킬을 못 쓰므로, 중첩이 쌓이기 전에 긴 돌진으로 거리를 벌려야 한다.',
+        desc: '8.5 거리의 직선상 첫 적 영웅에게 점액 밧줄을 건다. 연결된 동안 대상이 3보다 멀어지면 거리에 비례해 하린 쪽으로 끌려온다(초당 (거리-3)×1.1/1.4/1.7). 시간 제한은 없고, 대상이 11 이상 멀어지거나 한쪽이 죽거나 하린이 1초 넘게 기절·공중·끌려가거나 R을 다시 누르거나 마나(유지비 초당 14/12/10)가 바닥나면 끊어진다. 마법 피해는 아주 낮고(초당 5/7/9 + 최대 체력 0.8% + 주문력 5%), 대상은 0.8초마다 점액 +1, 하린은 초당 최대 체력의 1.0/1.3/1.6%를 회복한다. 쿨타임은 연결이 끊긴 뒤부터 흐른다. 5중첩이면 대상은 이동 스킬을 못 쓰므로, 중첩이 쌓이기 전에 긴 돌진으로 거리를 벌려야 한다.',
         fire(h, c) {
           addProj({ line: true, heroOnly: true, len: 1.8, rad: 0.25, x: h.x + c.dx * 0.8, y: 1.5, z: h.z + c.dz * 0.8, dx: c.dx, dz: c.dz, speed: 24, range: 8.5, width: 0.9, team: h.team, owner: h, color: 0x6fe8b0,
             onHit: (p, u) => { startLink(h, u, c.r); return true; } });
@@ -577,7 +578,7 @@ function makeTowerMesh(team, big) {
 function makeStructure(team, kind, x) {
   const big = kind === 'nexus';
   const u = mkUnit({
-    type: kind, team, x, z: 0, r: big ? 2.0 : 1.25, hp: big ? 3200 : 2400, armor: big ? 40 : 30, structure: true, h: big ? 5.4 : 5.2,
+    type: kind, team, x, z: 0, r: big ? 2.0 : 1.25, hp: big ? 3200 : 2400, armor: big ? 40 : 30, mr: big ? 40 : 30, structure: true, h: big ? 5.4 : 5.2,
     dmg: 125, as: 0.8, range: 7.8, tstack: 0, tlast: null,
   });
   u.maxhp = u.hp; u.obj = makeTowerMesh(team, big); u.obj.position.set(x, 0, 0); scene.add(u.obj);
@@ -704,7 +705,7 @@ const START_BY_HERO = { vanguard: ['dsword', 'dshield', 'dring'], beta: ['dshiel
 const startItemsFor = (h) => (START_BY_HERO[h.defKey] || START_BY_HERO.vanguard).slice();
 /** 인벤토리 합산 (장화 이동속도는 가장 높은 하나만) */
 function invSum(inv) {
-  const S = { hp: 0, mp: 0, ad: 0, ap: 0, as: 0, armor: 0, ms: 0, hpRegen: 0, mpRegen: 0, lifesteal: 0, omni: 0, armorPen: 0, hsp: 0, slowRes: 0, onHit: 0, onHitSlow: 0, thorns: 0, apMul: 0, oocMs: 0, lowShield: 0 };
+  const S = { hp: 0, mp: 0, ad: 0, ap: 0, as: 0, armor: 0, mr: 0, magicPen: 0, ms: 0, hpRegen: 0, mpRegen: 0, lifesteal: 0, omni: 0, armorPen: 0, hsp: 0, slowRes: 0, onHit: 0, onHitSlow: 0, thorns: 0, apMul: 0, oocMs: 0, lowShield: 0 };
   let bootMs = 0;
   for (const id of inv) {
     const it = ITEM[id]; if (!it) continue;
@@ -736,13 +737,14 @@ function recalc(h) {
   h.ad = B.ad + B.adg * L + S.ad;
   h.ap = (B.ap + B.apg * L + S.ap) * (1 + S.apMul);
   h.armor = B.armor + B.armorg * L + S.armor;
+  h.mr = B.mr + B.mrg * L + S.mr;   // 마법저항력 (아이템 stats.mr 합산)
   h.baseMs = B.ms / 100 + S.ms / 100;
   h.asBase = B.as * (1 + B.asg * L); h.asItem = S.as;
   h.as = Math.min(2.5, h.asBase * (1 + h.asItem));
   h.hpRegen = B.hr + 0.3 * L + S.hpRegen; h.mpRegen = 2.2 + 0.25 * L + S.mpRegen;
   h.range = B.range;
   // ITEM-HOOK: 고유 효과 값 (damage / msMul / applySlow / gainShield에서 읽음)
-  h.ls = S.lifesteal; h.omni = S.omni; h.armorPen = Math.min(0.6, S.armorPen); h.onHit = S.onHit; h.onHitSlow = S.onHitSlow; h.thorns = S.thorns;
+  h.ls = S.lifesteal; h.omni = S.omni; h.armorPen = Math.min(0.6, S.armorPen); h.magicPen = Math.min(0.6, S.magicPen); h.onHit = S.onHit; h.onHitSlow = S.onHitSlow; h.thorns = S.thorns;
   h.oocMs = S.oocMs; h.hsp = S.hsp; h.slowRes = Math.min(0.6, S.slowRes); h.lowShield = S.lowShield;
   if (om) h.hp = Math.max(1, Math.min(h.maxhp, h.hp + h.maxhp - om)); else h.hp = h.maxhp;
   if (omp) h.mp = Math.max(0, Math.min(h.maxmp, h.mp + h.maxmp - omp)); else h.mp = h.maxmp;
@@ -795,18 +797,20 @@ function spawnWave(team) {
 /* ------------------------------ 전투 ------------------------------ */
 const isFoe = (a, b) => a.team !== b.team;
 const targetable = (u) => !u.dead && !u.protected && !u.invis;
-function popText(src, tgt, amount, crit) {
+function popText(src, tgt, amount, type) {
   const involved = (src && src.type === 'hero') || tgt.type === 'hero';
   if (!involved) return;
   const toPlayer = tgt === G.player;
-  floater(tgt.x, tgt.h + 0.3, tgt.z, String(Math.round(amount)), toPlayer ? '#ff6b5e' : tgt.type === 'hero' ? '#ffe27a' : '#ffffff', tgt.type === 'hero');
+  floater(tgt.x, tgt.h + 0.3, tgt.z, String(Math.round(amount)), type === 'magic' ? '#b58cff' : type === 'true' ? '#ffffff' : toPlayer ? '#ff6b5e' : tgt.type === 'hero' ? '#ffe27a' : '#ffffff', tgt.type === 'hero');
 }
 function damage(src, tgt, raw, opt = {}) {
   if (tgt.dead || tgt.protected) return 0;
   if (src && src.sl > 0) raw *= 1 - SL_OUT * src.sl;   // 점액 중첩: 주는 피해 감소(단일 배율)
   if (tgt.type === 'hero' && src && src.type !== 'hero') tgt.lastMinHitT = G.t;   // 미니언·포탑에게 맞은 시각 (봇의 대응 판단용)
   if (statBasic && src && src.onHit && !opt.thorn) raw += src.onHit;   // ITEM-HOOK: 평타 추가 피해
-  let d = opt.pure ? raw : raw * 100 / (100 + Math.max(0, tgt.armor * (src && src.armorPen ? 1 - src.armorPen : 1)));   // ITEM-HOOK: 방어 관통
+  const type = opt.pure ? 'true' : opt.type || 'phys';   // 피해 유형: phys(방어력) / magic(마법저항력) / true(무시)
+  let d = type === 'true' ? raw : type === 'magic' ? raw * 100 / (100 + Math.max(0, tgt.mr * (src && src.magicPen ? 1 - src.magicPen : 1)))
+    : raw * 100 / (100 + Math.max(0, tgt.armor * (src && src.armorPen ? 1 - src.armorPen : 1)));   // ITEM-HOOK: 방어 관통 / 마법 관통
   if (tgt.drT > 0) d *= 1 - tgt.dr;
   if (tgt.shield > 0) { const a = Math.min(tgt.shield, d); tgt.shield -= a; d -= a; if (d <= 0.001) { if (a > 1 && (src && src.type === 'hero' || tgt.type === 'hero')) floater(tgt.x, tgt.h + 0.3, tgt.z, '방어', '#c9e8ff', false); return 0; } }   // 보호막이 전부 막은 피해는 피해로 취급하지 않음
   tgt.hp -= d; tgt.lastDmgT = G.t; if (src) src.lastDealT = G.t;
@@ -819,7 +823,7 @@ function damage(src, tgt, raw, opt = {}) {
   if (src && src.type === 'hero' && tgt.type === 'hero') { src.towerAggro = G.t + 3.2; src.drawT = G.t + 2.2; src.drawTeam = tgt.team; }   // 영웅을 때리면 피해자 팀 미니언이 그 영웅을 노린다(어그로)
   if (src && src.type === 'hero' && tgt.type !== 'hero') tgt.lastHeroHitBy = src;
   if (src && src.type === 'hero' && tgt.type === 'hero') tgt.lastHeroAtk = src;
-  if (d > 0) popText(src, tgt, d);
+  if (d > 0) popText(src, tgt, d, type);
   if (tgt.hp <= 0) { tgt.hp = 0; die(tgt, src); }
   return d;
 }
@@ -934,7 +938,7 @@ function lobShot(h, tx, tz, o) {
 function explode(owner, x, z, radius, dmg, opt = {}) {
   for (const u of G.units) {
     if (u.dead || u.team === owner.team || !targetable(u) || (u.structure && !opt.structs)) continue;
-    if (Math.hypot(u.x - x, u.z - z) < radius + u.r * 0.6) { damage(owner, u, dmg); if (opt.slow) applySlow(u, opt.slow[0], opt.slow[1]); }
+    if (Math.hypot(u.x - x, u.z - z) < radius + u.r * 0.6) { damage(owner, u, dmg, opt); if (opt.slow) applySlow(u, opt.slow[0], opt.slow[1]); }
   }
   decal('beam', x, z, 1.2, radius * 1.2, 0xff9a4a, 0.5, 0.7); decal('ring', x, z, 1, radius * 1.3, 0xffffff, 0.5, 0.9); decal('disc', x, z, radius, radius, 0xff7a3a, 0.35, 0.4);
   burst(x, 1, z, 0xffa050, 26, 8, 0.8, 1.3); SND.boom(x); G.shake = Math.max(G.shake, 0.3);
@@ -967,7 +971,7 @@ function startLink(h, u, r) {
 }
 function landSwamp(h, x, z, r) {   // E 착지: 작은 피해 + 점액 늪
   const dmg = rk([20, 30, 40, 50, 60], r) + 0.03 * h.maxhp + 0.15 * h.ap;
-  for (const u of G.units) { if (u.dead || u.team === h.team || u.structure || !targetable(u)) continue; if (Math.hypot(u.x - x, u.z - z) < 2.4 + u.r * 0.5) damage(h, u, u.type === 'hero' ? dmg : dmg * 0.7); }
+  for (const u of G.units) { if (u.dead || u.team === h.team || u.structure || !targetable(u)) continue; if (Math.hypot(u.x - x, u.z - z) < 2.4 + u.r * 0.5) damage(h, u, u.type === 'hero' ? dmg : dmg * 0.7, MAGIC); }
   h.swamps.push({ x, z, r: 3, t: 0, dur: 4, rank: r, stk: new Map(), tick: 0, mt: 0 });
   decal('disc', x, z, 3, 3, 0x2fbf80, 4, 0.3); decal('ring', x, z, 3, 3, 0x6fe8b0, 4, 0.5); burst(x, 0.6, z, 0x6fe8b0, 20, 6, 0.7); SND.boom(x); G.shake = Math.max(G.shake, 0.1);
 }
@@ -981,7 +985,7 @@ function harinTick(h, dt) {   // 매 프레임(죽어 있어도): 포옹 / 연�
     else {
       tg.rootT = Math.max(tg.rootT, 0.15); A.tick += dt; A.sec += dt;
       while (A.tick >= 0.5) {
-        A.tick -= 0.5; const d = damage(h, tg, (rk([10, 14, 18, 22, 26], A.r) + 0.02 * h.maxhp + 0.15 * h.ap) * 0.5);
+        A.tick -= 0.5; const d = damage(h, tg, (rk([10, 14, 18, 22, 26], A.r) + 0.02 * h.maxhp + 0.15 * h.ap) * 0.5, MAGIC);
         h.hp = Math.min(h.maxhp, h.hp + d * (tg.type === 'hero' ? 0.4 : 0.3)); burst(tg.x, 1.1, tg.z, 0x6fe8b0, 3, 3, 0.4);
       }
       while (A.sec >= 1) { A.sec -= 1; addSlime(tg, h, 1); }
@@ -998,7 +1002,7 @@ function harinTick(h, dt) {   // 매 프레임(죽어 있어도): 포옹 / 연�
       if (d > LINK_SPRING) { const mv = Math.min((d - LINK_SPRING) * rk([1.1, 1.4, 1.7], r) * dt, d - LINK_SPRING); tg.x -= dx / d * mv; tg.z -= dz / d * mv; boundsClamp(tg); }
       h.hp = Math.min(h.maxhp, h.hp + h.maxhp * rk([0.01, 0.013, 0.016], r) * dt);
       L.tick += dt; L.stk -= dt;
-      while (L.tick >= 0.5) { L.tick -= 0.5; damage(h, tg, (rk([5, 7, 9], r) + 0.008 * h.maxhp + 0.05 * h.ap) * 0.5); }
+      while (L.tick >= 0.5) { L.tick -= 0.5; damage(h, tg, (rk([5, 7, 9], r) + 0.008 * h.maxhp + 0.05 * h.ap) * 0.5, MAGIC); }
       if (L.stk <= 0) { L.stk += 0.8; addSlime(tg, h, 1); }
     }
   }
@@ -1010,7 +1014,7 @@ function harinTick(h, dt) {   // 매 프레임(죽어 있어도): 포옹 / 연�
       if (u.dead || u.team === h.team || u.structure || !targetable(u) || Math.hypot(u.x - s.x, u.z - s.z) > s.r + u.r * 0.3) continue;
       if (u.fslowT <= 0 || amt >= u.fslow) { u.fslow = amt; u.fsrc = h; } u.fslowT = 0.25;
       if (u.type === 'hero') { const a = (s.stk.get(u.id) ?? 0.6) + dt; if (a >= 0.8) { s.stk.set(u.id, a - 0.8); addSlime(u, h, 1); } else s.stk.set(u.id, a); }
-      else if (u.type === 'minion') { nm++; if (dotTick) damage(h, u, (rk([12, 17, 22, 27, 32], s.rank) + 0.015 * h.maxhp + 0.1 * h.ap) * 0.5); }
+      else if (u.type === 'minion') { nm++; if (dotTick) damage(h, u, (rk([12, 17, 22, 27, 32], s.rank) + 0.015 * h.maxhp + 0.1 * h.ap) * 0.5, MAGIC); }
     }
     if (nm) { nm = Math.min(6, nm); h.mp = Math.min(h.maxmp, h.mp + 1.5 * nm * dt); h.hp = Math.min(h.maxhp, h.hp + h.maxhp * 0.0015 * nm * dt); }
     if (s.tick >= 0.5) { s.tick -= 0.5; decal('ring', s.x, s.z, s.r * 0.6, s.r, 0x6fe8b0, 0.6, 0.4); burst(s.x + rnd(-2, 2), 0.4, s.z + rnd(-2, 2), 0x6fe8b0, 2, 2, 0.6, 0.8); }
@@ -1048,7 +1052,7 @@ function doAttack(a, t) {
   if (hero) burst(a.x + Math.sin(a.face) * 0.7, 1.4, a.z + Math.cos(a.face) * 0.7, 0xffffff, 3, 2, 0.15, 1.4);
   if (a.ranged || hero || a.type === 'tower') {
     const fx = a.type === 'tower' ? 0 : Math.sin(a.face) * 0.6, fz = a.type === 'tower' ? 0 : Math.cos(a.face) * 0.6;
-    addProj({ x: a.x + fx, y: a.type === 'tower' ? 4.3 : hero ? 1.45 : 1.15, z: a.z + fz, team: a.team, owner: a, target: t, dmg, speed: a.type === 'tower' ? 20 : hero ? a.def.pspeed : 12, color: hero ? a.def.proj[a.team] : COL[a.team], size: a.type === 'tower' ? 0.38 : hero ? 0.17 : 0.15 });
+    addProj({ x: a.x + fx, y: a.type === 'tower' ? 4.3 : hero ? 1.45 : 1.15, z: a.z + fz, team: a.team, owner: a, target: t, dmg, dtype: a.type === 'minion' && !a.siege ? 'magic' : 'phys', speed: a.type === 'tower' ? 20 : hero ? a.def.pspeed : 12, color: hero ? a.def.proj[a.team] : COL[a.team], size: a.type === 'tower' ? 0.38 : hero ? 0.17 : 0.15 });
   } else {
     damage(a, t, dmg); burst(t.x, 1.1, t.z, 0xffffff, 3, 2, 0.25, 0.7); if (a.type === 'minion') SND.hit(t.x);
   }
@@ -1068,7 +1072,7 @@ function updateProjs(dt) {
         if (d <= step + t.r * 0.5) {
           let dm = p.dmg;
           if (p.owner && p.owner.type === 'tower') { const o = p.owner; if (o.tlast === t) o.tstack = Math.min(o.tstack + 1, 5); else { o.tlast = t; o.tstack = 0; } dm *= 1 + 0.2 * o.tstack; }
-          statBasic = true; damage(p.owner, t, dm); statBasic = false; burst(t.x, 1.2, t.z, p.color, 4, 3, 0.3, 0.8);
+          statBasic = true; damage(p.owner, t, dm, { type: p.dtype }); statBasic = false; burst(t.x, 1.2, t.z, p.color, 4, 3, 0.3, 0.8);
           if (p.owner && p.owner.type === 'hero') { SND.hit(t.x); const P = p.owner.def.passive; if (P.onHit) P.onHit(p.owner, t); }
           done = true;
         } else { p.x += dx / d * step; p.z += dz / d * step; p.y += dy / d * step; }
@@ -1727,7 +1731,7 @@ function botSense(h, foe, fd, hpP) {
     S.foeFleeing = S.fp < 0.45 && B.cr < -1.2 && fd > 2.2 && (D.skillProb >= 0.7 || !!B.aggr);                       // 체력 낮은 적이 멀어지는 중 → 추격 후보
     S.foeCC = isRooted(foe) || foe.stunT > 0;
     // 내 즉발 폭딜 추정: 평타 2초 + 쓸 수 있는 스킬(레벨/랭크 기반 대략치) × 방어력 보정
-    { const mult = 100 / (100 + Math.max(0, foe.armor)); let sk = 0;
+    { const mult = 100 / (100 + Math.max(0, h.defKey === 'harin' ? foe.mr : foe.armor)); let sk = 0;   // 하린 스킬은 마법 피해
       for (let i = 0; i < 4; i++) if (h.rank[i] > 0 && h.cd[i] <= 0.4 && h.mp >= skMana(h, i)) sk += i === 3 ? 100 + 100 * h.rank[3] + h.ad * 0.8 : 40 + h.level * 12 + h.ad * 0.3;
       S.myBurst = heroDps(h, foe) * 2 + sk * mult; }
     S.killable = foe.hp + foe.shield <= S.myBurst * 0.9 && (D.skillProb >= 0.7 || !!B.aggr);   // 쉬움 난이도는 콤보 킬 판단을 공격성 롤이 켜진 때만 한다                           // 지금 콤보로 잡을 수 있다

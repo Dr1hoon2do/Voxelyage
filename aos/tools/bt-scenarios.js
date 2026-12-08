@@ -665,6 +665,39 @@ const HK_SETUP = `window.HK = async (s, foeDef = 'vanguard') => {
 async function hkEnsure(page) { await combatLib(page); await page.evaluate(HK_SETUP); }
 const near = (a, b, e = 0.02) => Math.abs(a - b) <= e;
 
+/** Damage types: phys uses armor (+armorPen), magic uses mr (+magicPen), true ignores both; base mr; skill/minion/tower tags. */
+async function damageTypes(page) {
+  await hkEnsure(page);
+  const r = await page.evaluate(async () => {
+    const { G, p, foe, A, keep, fresh, minion } = await HK(1, 'beta'); const o = {};
+    const loss = (dmg, ot, setup) => { p.armor = 100; p.mr = 0; foe.armorPen = foe.magicPen = 0; setup && setup(); p.hp = p.maxhp; p.shield = 0; const h0 = p.hp; A.damage(foe, p, dmg, ot); return (h0 - p.hp) / dmg; };
+    o.phys = loss(100, {}); o.physT = loss(100, { type: 'phys' }); o.magicA = loss(100, { type: 'magic' }); o.pure = loss(100, { pure: true }); o.true_ = loss(100, { type: 'true' });
+    p.armor = 0; p.mr = 100; p.hp = p.maxhp; A.damage(foe, p, 100, { type: 'magic' }); o.magicM = (p.maxhp - p.hp) / 100;
+    p.mr = 100; foe.magicPen = 0.5; p.hp = p.maxhp; A.damage(foe, p, 100, { type: 'magic' }); o.magicPen = (p.maxhp - p.hp) / 100; foe.magicPen = 0;
+    o.mr1 = p.mr; A.recalc(p); const mr6 = p.mr; p.level = 1; A.recalc(p); o.mrBase = [p.mr, mr6, p.level];
+    o.units = [G.towers[0][0].mr > 0, G.towers[1][0].mr > 0, p.mr > 0, foe.mr > 0];
+    // skills: armor 100 / mr 0 vs armor 0 / mr 100 on the target; a typed skill takes ~0.5 vs ~1 of its raw damage
+    const skill = (caster, tgt, i, frac, t) => {
+      const one = (a, m) => { for (const u of [p, foe]) { u.stunT = 0; u.airDur = 0; u.pull = null; u.rootT = 0; u.dash = null; u.cast = null; u.rec = null; }
+        tgt.armor = a; tgt.mr = m; tgt.hp = tgt.maxhp; tgt.sl = 0; fresh(); tgt.armor = a; tgt.mr = m; tgt.hp = tgt.maxhp; caster.mp = caster.maxmp; caster.cd = [0, 0, 0, 0]; caster.rank[i] = Math.max(caster.rank[i], 1);
+        T.place(caster, 0, 0); T.place(tgt, 3, 0); const dx = 1; A.castSkill(caster, i, dx, 0, frac); T.run(t, () => { tgt.hp = tgt.hp; caster.mp = caster.maxmp; }); const l = tgt.maxhp - tgt.hp; tgt.hp = tgt.maxhp; return l; };
+      const a = one(100, 0), m = one(0, 100); return a > 0 && m > 0 ? (a < m * 0.7 ? 'phys' : m < a * 0.7 ? 'magic' : 'mixed') : 'nohit ' + a + '/' + m;
+    };
+    o.hq = skill(p, foe, 0, 1, 0.6); o.hw = skill(p, foe, 1, 1, 0.6); o.he = skill(p, foe, 2, 3 / 6.5, 0.8); o.hr = skill(p, foe, 3, 1, 1.0);
+    // beta/vanguard: swap roles (foe casts at the player, who sits at +3)
+    const betaFoe = foe; o.bq = skill(betaFoe, p, 0, 1, 0.6); o.be = skill(betaFoe, p, 2, 1, 0.5); o.br = skill(betaFoe, p, 3, 1, 1.0);
+    return o;
+  });
+  const bad = [];
+  if (!near(r.phys, 0.5, 0.01) || !near(r.physT, 0.5, 0.01)) bad.push('phys vs armor 100 ' + r.phys);
+  if (!near(r.magicA, 1, 0.01) || !near(r.magicM, 0.5, 0.01)) bad.push(`magic ${r.magicA}/${r.magicM}`);
+  if (!near(r.pure, 1, 0.01) || !near(r.true_, 1, 0.01)) bad.push('true ' + r.pure + '/' + r.true_);
+  if (!near(r.magicPen, 100 / 150, 0.01)) bad.push('magicPen ' + r.magicPen);
+  if (!(r.mrBase[1] > r.mrBase[0]) || !near(r.mrBase[0], 36, 0.01)) bad.push('mr base/level ' + JSON.stringify(r.mrBase)); if (r.units.includes(false)) bad.push('mr missing ' + r.units);
+  const want = { hq: 'magic', hw: 'magic', he: 'magic', hr: 'magic', bq: 'phys', be: 'phys', br: 'phys' };
+  for (const k in want) if (r[k] !== want[k]) bad.push(`skill ${k} is ${r[k]}, want ${want[k]}`);
+  return { pass: bad.length === 0, info: bad.length ? bad : [JSON.stringify(r)], summary: bad.length ? bad[0] : 'phys=armor, magic=mr (+magicPen), true ignores both; harin Q/W/E/R magic, beta Q/E/R phys' };
+}
 /** Stacks: cap 5, hold 4 s then -1/s, contact refresh, one outgoing-damage multiplier (-7.6%/stack) and the slow table. */
 async function harinSlimeStacks(page) {
   await hkEnsure(page);
@@ -996,6 +1029,7 @@ async function ctrlTapLock(page, { seeds }) {
   return { pass: !r.skipped && r.lockedHit && r.unlockedHeroFirst && r.dropped, info: [JSON.stringify(r)], summary: 'tap-lock beats hero priority, unlocked prefers hero, lock drops out of sight' };
 }
 SCENARIOS.push(
+  { name: 'damage-types', fn: damageTypes },
   { name: 'ctrl-attack-chase', fn: ctrlChaseAndAttack },
   { name: 'ctrl-last-hit-minion', fn: ctrlLastHitMinion },
   { name: 'ctrl-tap-lock', fn: ctrlTapLock },
