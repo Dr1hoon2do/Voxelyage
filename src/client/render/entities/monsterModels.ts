@@ -19,6 +19,10 @@ function pivotAt(parent: THREE.Object3D, x: number, y: number, z: number): THREE
   return g;
 }
 
+interface Pose { armL: number; armR: number; lean: number; crouch: number; lunge: number; squash: number; shrink: number; jit: number }
+const NEUTRAL: Pose = { armL: 0, armR: 0, lean: 0, crouch: 0, lunge: 0, squash: 0, shrink: 1, jit: 0 };
+const POSE_KEYS = Object.keys(NEUTRAL) as (keyof Pose)[];
+
 export class MonsterModel implements EntityModel {
   readonly root = new THREE.Group();
   private readonly gait: GaitAnimator | null;
@@ -32,6 +36,8 @@ export class MonsterModel implements EntityModel {
   private armR: THREE.Group | null = null;
   private headZ = 0;
   private last = '';
+  private cur: Pose = { ...NEUTRAL };
+  private w = 0;
   private t0 = 0;
 
   constructor(e: Entity) {
@@ -118,22 +124,28 @@ export class MonsterModel implements EntityModel {
   update(e: Entity, dt: number, time: number): void {
     this.gait?.update(dt, e.speed);
     const t = time + e.id;
-    const pose = this.pose(e.action, time);
-    // 슬라임은 통통 튀고, 나머지는 숨 쉬듯 위아래로 조금 움직인다
-    const idle = this.bob.at(t) * (this.blob ? 3 : 0.6);
-    const squash = (pose?.squash ?? 0) + (pose ? 0 : idle);
-    const sy = Math.max(0.15, 1 + squash - (pose?.crouch ?? 0));
-    this.body.scale.set(Math.max(0.05, (1 - squash * 0.6) * (pose?.shrink ?? 1)), sy, Math.max(0.05, (1 - squash * 0.6) * (pose?.shrink ?? 1)));
-    this.body.rotation.x = -(pose?.lean ?? 0);
-    this.body.position.x = (pose?.jit ?? 0) * Math.sin(time * 70);
-    if (this.head) this.head.position.z = this.headZ - (pose?.lunge ?? 0) * 0.5 * this.def.width;
-    // 팔은 걸음 흔들림 위에 덮어쓴다 (+ 는 위로 들어 올림: 1.57 이 앞으로 뻗음, 2.8 이 머리 위)
-    if (pose && this.armR) this.armR.rotation.x = pose.armR;
-    if (pose && this.armL) this.armL.rotation.x = pose.armL;
+    const target = this.pose(e.action, time);
+    // 목표 자세로 바로 꺾지 않고 부드럽게 따라간다: 들어갈 때는 빠르게, 풀릴 때는 천천히 원래 걸음으로 돌아온다
+    const k = 1 - Math.exp(-dt * (target ? 24 : 7));
+    const c = this.cur;
+    const goal = target ?? NEUTRAL;
+    for (const key of POSE_KEYS) c[key] += (goal[key] - c[key]) * k;
+    this.w += ((target ? 1 : 0) - this.w) * k;
+    const idle = this.bob.at(t) * (this.blob ? 3 : 0.6) * (1 - this.w);
+    const squash = c.squash + idle;
+    const sy = Math.max(0.15, 1 + squash - c.crouch);
+    const sxz = Math.max(0.05, (1 - squash * 0.6) * c.shrink);
+    this.body.scale.set(sxz, sy, sxz);
+    this.body.rotation.x = -c.lean;
+    this.body.position.x = c.jit * Math.sin(time * 70);
+    if (this.head) this.head.position.z = this.headZ - c.lunge * 0.5 * this.def.width;
+    // 팔은 걸음 흔들림에서 공격 자세로 섞는다 (+ 는 위로 들어 올림: 1.57 이 앞으로 뻗음, 2.8 이 머리 위)
+    if (this.armR) this.armR.rotation.x += (c.armR - this.armR.rotation.x) * this.w;
+    if (this.armL) this.armL.rotation.x += (c.armL - this.armL.rotation.x) * this.w;
   }
 
   /** 공격 몸짓: "종류:단계" 와 그 단계가 시작된 뒤 지난 시간으로 자세를 정한다. 공격 중이 아니면 null */
-  private pose(action: string, time: number): { armL: number; armR: number; lean: number; crouch: number; lunge: number; squash: number; shrink: number; jit: number } | null {
+  private pose(action: string, time: number): Pose | null {
     if (action === 'none') {
       this.last = '';
       return null;
@@ -148,9 +160,10 @@ export class MonsterModel implements EntityModel {
     const dur = Math.max(0.05, ph === 'wind' ? a.wind : ph === 'act' ? a.act : a.rec);
     const p = Math.max(0, Math.min(1, (time - this.t0) / dur));
     // up: 힘을 모은 정도(준비에서 1 로 오르고, 실행에서 풀린다), go: 내지른 정도(실행에서 1, 마무리에서 풀린다)
-    const up = ph === 'wind' ? p : ph === 'act' ? Math.max(0, 1 - p * 3) : 0;
-    const go = ph === 'wind' ? 0 : ph === 'act' ? Math.min(1, p * 4) : 1 - p;
-    const z = { armL: 0, armR: 0, lean: 0, crouch: 0, lunge: 0, squash: 0, shrink: 1, jit: 0 };
+    const e = p * p * (3 - 2 * p);
+    const up = ph === 'wind' ? e : ph === 'act' ? Math.max(0, 1 - p * 3) : 0;
+    const go = ph === 'wind' ? 0 : ph === 'act' ? Math.min(1, p * 4) : 1 - e;
+    const z: Pose = { ...NEUTRAL };
     switch (kind) {
       case 'swing':
         z.armR = 2.7 * up + 0.7 * go; z.armL = 0.4 * up; z.lean = -0.25 * up + 0.35 * go;
