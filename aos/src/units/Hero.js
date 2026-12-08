@@ -26,7 +26,7 @@ export const xpNeed = (lv) => 110 + 70 * lv;
 export const MAX_LV = 12;
 export const R_LEVELS = [4, 8, 12];
 export const skS = (h, i) => h.def.sk[i];
-export const skCd = (h, i) => rk(skS(h, i).cd, h.rank[i]) * (1 - (h.cdr || 0));   // 쿨타임 감소(cdr, 최대 40%): 쿨타임이 시작될 때 적용
+export const skCd = (h, i) => rk(skS(h, i).cd, h.rank[i]) * 100 / (100 + (h.cdr || 0));   // 쿨감(cdr=가속 수치): 쿨타임*100/(100+cdr), 상한 없음. 쿨타임 시작 시 적용
 export const skMana = (h, i) => rk(skS(h, i).mana, h.rank[i]);
 export const skRange = (h, i) => { const r = skS(h, i).range; return Array.isArray(r) ? rk(r, h.rank[i]) : (r || 10); };
 export function canLearn(h, i) {
@@ -54,7 +54,7 @@ export function recalc(h) {
   h.range = B.range;
   // ITEM-HOOK: 고유 효과 값 (damage / msMul / applySlow / gainShield에서 읽음)
   h.ls = S.lifesteal; h.omni = S.omni; h.armorPen = Math.min(0.6, S.armorPen); h.magicPen = Math.min(0.6, S.magicPen); h.onHit = S.onHit; h.onHitSlow = S.onHitSlow; h.thorns = S.thorns;
-  h.cdr = Math.min(0.4, S.cdr);
+  h.cdr = S.cdr;
   h.fx = {}; h.fxN = 0; for (const id of h.inv) if (ITEM[id] && ITEM[id].tier === 'legend') { h.fx[id] = 1; h.fxN++; }   // ITEM-HOOK: 최상위 아이템 고유 효과 플래그
   h.fxAs = 0; h.armorB = h.armor; h.mrB = h.mr; h.apB = h.ap; h.lsDbl = !!h.fx.l_blood;
   h.oocMs = S.oocMs; h.hsp = S.hsp; h.slowRes = Math.min(0.6, S.slowRes); h.lowShield = S.lowShield;

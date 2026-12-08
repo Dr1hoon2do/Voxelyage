@@ -666,7 +666,7 @@ async function itemRecipeGraph(page) {
     && r.tabs.basic === 10 && r.tabs.epic === 13 && r.tabs.legend === 22 && r.tabs.boots === 8 && r.tabs.start === 3 && r.pos === 4 && r.sit >= 5 && Math.min(...r.costs) >= 1400 && Math.max(...r.costs) <= 2000;
   return { pass: ok, info: [JSON.stringify(r)], summary: ok ? '10/13/22 items, recipes resolve, every basic/epic is used, shop tabs list all tiers' : 'recipe graph / shop listing broken' };
 }
-/** 17. cdr stat shortens cooldowns when they start, capped at 40%. */
+/** 17. cdr stat shortens cooldowns as cd*100/(100+cdr), uncapped. */
 async function itemCdr(page) {
   const r = await page.evaluate(async () => {
     const G = await T.start({ blue: [{ def: 'vanguard', player: true }], red: [{ def: 'beta' }], diff: 1, auto: false }, 4);
@@ -678,8 +678,8 @@ async function itemCdr(page) {
     p.inv = ['clockglove', 'clockglove', 'glass']; A.recalc(p); o.cap = p.cdr; o.rcap = cast() / base;
     return o;
   });
-  const ok = Math.abs(r.none - 1) < 1e-6 && Math.abs(r.cdr30 - 0.3) < 1e-6 && Math.abs(r.r30 - 0.7) < 1e-6 && Math.abs(r.cap - 0.4) < 1e-6 && Math.abs(r.rcap - 0.6) < 1e-6;
-  return { pass: ok, info: [JSON.stringify(r)], summary: ok ? 'cooldowns scale by (1 - cdr), cdr capped at 40%' : 'cdr broken' };
+  const ok = Math.abs(r.none - 1) < 1e-6 && Math.abs(r.cdr30 - 30) < 1e-6 && Math.abs(r.r30 - 100 / 130) < 1e-6 && Math.abs(r.cap - 50) < 1e-6 && Math.abs(r.rcap - 100 / 150) < 1e-6;
+  return { pass: ok, info: [JSON.stringify(r)], summary: ok ? 'cooldown = cd*100/(100+cdr), no cap' : 'cdr broken' };
 }
 const FX_SETUP = `window.FX = async (def, foeDef, inv, s) => {
   const G = await T.start({ blue: [{ def, player: true }], red: [{ def: foeDef }], diff: 1, auto: false }, s);

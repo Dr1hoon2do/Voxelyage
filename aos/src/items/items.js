@@ -2,9 +2,9 @@
    tier: start(시작 아이템) / basic(기본) / epic(서사) / legend(전설) / boots1(조잡한 장화) / boots2(장화 업그레이드)
    cost = 완성품의 총 가격. 구매 시 보유한 하위 재료(재귀)를 소모하고 (cost − 소모 재료 가격)만 지불. 판매가 = floor(70%).
    stats 키: hp mp ad ap as(분율) armor ms(고정값, 25 = +0.25) hpRegen mpRegen lifesteal omni(모든 피해 흡혈) armorPen(분율) hsp(보호막·회복 효과)
-             mr(마법저항) magicPen(마법관통, 분율) cdr(쿨타임 감소 분율, 합산 상한 40%)
+             mr(마법저항) magicPen(마법관통, 분율) cdr(쿨감 가속 수치: 쿨타임×100/(100+cdr), 상한 없음)
              slowRes onHit(평타 추가 피해) onHitSlow(평타 둔화율) thorns(피해 반사) apMul(주문력 배율 보너스) oocMs(비전투 이속 비율) lowShield(저체력 보호막) */
-export const ITEM_VAL = { hp: 1.7, mp: 0.9, ad: 24, ap: 13, as: 1900, armor: 18, ms: 8, hpRegen: 70, mpRegen: 60, lifesteal: 2800, omni: 3200, armorPen: 3000, hsp: 1500, slowRes: 1000, onHit: 15, onHitSlow: 800, thorns: 2500, apMul: 3000, oocMs: 3000, lowShield: 400, mr: 18, magicPen: 3000, cdr: 2000 };
+export const ITEM_VAL = { hp: 1.7, mp: 0.9, ad: 24, ap: 13, as: 1900, armor: 18, ms: 8, hpRegen: 70, mpRegen: 60, lifesteal: 2800, omni: 3200, armorPen: 3000, hsp: 1500, slowRes: 1000, onHit: 15, onHitSlow: 800, thorns: 2500, apMul: 3000, oocMs: 3000, lowShield: 400, mr: 18, magicPen: 3000, cdr: 20 };
 export const ITEMS = [];
 (function buildItems() {
   const M = {};
@@ -32,7 +32,7 @@ export const ITEMS = [];
   I('orb', '푸른 구슬', '🔵', 'basic', [], { mp: 200 }, null, 150);
   I('moss', '이끼돌', '🪨', 'basic', [], { hpRegen: 2 }, null, 120);
   I('spring', '샘물 병', '🧴', 'basic', [], { mpRegen: 1.5 }, null, 80);
-  I('glass', '모래시계', '⏳', 'basic', [], { cdr: 0.1 }, null, 200);
+  I('glass', '모래시계', '⏳', 'basic', [], { cdr: 10 }, null, 200);
   // --- 장화 ---
   I('boots1', '조잡한 장화', '👢', 'boots1', [], { ms: 25 }, null, 250);
   I('bArm', '강철 장화', '🥾', 'boots2', ['boots1'], { armor: 22, ms: 25 }, null, 550);
@@ -52,7 +52,7 @@ export const ITEMS = [];
   I('heart', '거목 심장', '🌳', 'epic', ['fruit', 'fruit'], { hp: 380 });
   I('sage', '현자의 서', '📘', 'epic', ['shard', 'shard'], { ap: 44 });
   I('herbal', '약초 성서', '🌿', 'epic', ['shard', 'moss'], { ap: 28, hpRegen: 2, hsp: 0.15 });
-  I('clockglove', '시계 장갑', '🧤', 'epic', ['glass', 'glass'], { cdr: 0.2 });
+  I('clockglove', '시계 장갑', '🧤', 'epic', ['glass', 'glass'], { cdr: 20 });
   I('sigil', '야수의 인장', '🐺', 'epic', ['dsword', 'ingot'], { ad: 18, hp: 150 });
   I('thornshield', '가시 방패', '🔰', 'epic', ['dshield', 'vest'], { hp: 190, armor: 20, hpRegen: 2.5 });
   I('witchring', '마녀의 반지', '📿', 'epic', ['dring', 'shard'], { ap: 38, hp: 130 });
@@ -92,7 +92,7 @@ export function itemDesc(id) {
   if (s.hp) L.push('최대 체력 +' + s.hp); if (s.armor) L.push('방어력 +' + s.armor); if (s.mp) L.push('최대 마나 +' + s.mp);
   if (s.hpRegen) L.push('체력 재생 +' + n1(s.hpRegen)); if (s.mpRegen) L.push('마나 재생 +' + n1(s.mpRegen));
   if (s.lifesteal) L.push('생명력 흡수 +' + pc(s.lifesteal)); if (s.omni) L.push('모든 피해 흡혈 +' + pc(s.omni));
-  if (s.mr) L.push('마법 저항 +' + s.mr); if (s.cdr) L.push('쿨타임 감소 +' + pc(s.cdr)); if (s.magicPen) L.push('마법 관통 +' + pc(s.magicPen));
+  if (s.mr) L.push('마법 저항 +' + s.mr); if (s.cdr) L.push('쿨감 +' + s.cdr); if (s.magicPen) L.push('마법 관통 +' + pc(s.magicPen));
   if (s.armorPen) L.push('방어 관통 +' + pc(s.armorPen)); if (s.hsp) L.push('보호막·회복 효과 +' + pc(s.hsp)); if (s.slowRes) L.push('둔화 저항 +' + pc(s.slowRes));
   if (s.ms && !boots) L.push('이동 속도 +' + s.ms);
   if (it.passive) L.push('고유 효과 : ' + it.passive);
