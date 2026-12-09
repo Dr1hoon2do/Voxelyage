@@ -31,8 +31,12 @@ export const canTrade = (s) => s.has && s.foeSafe && drawOK(s) && !(s.disadv && 
 export const keepTrade = (s) => s.has && s.foeSafe && (s.enD < 2 || s.killable || s.odds > 1.2) && !(s.foeBeyondWave && s.hpP < 0.8 && !s.killable) && s.fd < 16 && s.hpP > (s.killable ? 0.25 : s.foeAtOwnTower ? 0.28 : 0.35)
   && s.foeDanger < s.hpAbs * 0.45 && s.dangerHere < s.hpAbs * 0.45
   && (s.melee ? s.odds > 0.7 || s.killable || s.foeFleeing : s.fp < 0.6 || s.hpP >= s.fp - 0.25 || s.killable);
-export const mustFallBack = (s) => s.has && s.melee && s.foeRanged && s.inFoeRange && !s.underTower && !s.LH.kill && !s.killable && !(s.foeAtOwnTower && s.hpP > 0.4) && (s.hpP < 0.6 || !s.ready || s.early);
-export const keepFallBack = (s) => s.has && s.melee && s.foeRanged && (s.fd < s.foe.range + 2.2) && (s.hpP < 0.9 || !s.ready || s.early) && !s.killable && !(s.foeAtOwnTower && s.hpP > 0.4);
+/** 붙잡기(grip) 교전: 내가 쌓은 디버프로 상대가 약해져 있으면(하린) 스킬이 쿨타임이어도 물러나지 않고 붙어서 평타로 디버프를 유지한다.
+    체력·위험·치명타·포탑만 지키면 계속한다 (킬각/도망 판단과 별개). */
+export const gripFight = (s) => s.has && s.grip >= 0.2 && s.foeSafe && s.hpP > 0.35 && !s.lethal && s.fd < 12
+  && s.foeDanger < s.hpAbs * 0.45 && s.dangerHere < s.hpAbs * 0.45 && !(s.foeBeyondWave && s.hpP < 0.45) && (s.odds > 0.6 || s.grip >= 0.5);
+export const mustFallBack = (s) => s.has && s.melee && s.foeRanged && s.inFoeRange && !s.underTower && !s.LH.kill && !s.killable && !(s.foeAtOwnTower && s.hpP > 0.4) && (s.hpP < 0.6 || !s.ready || s.early) && !gripFight(s);
+export const keepFallBack = (s) => s.has && s.melee && s.foeRanged && (s.fd < s.foe.range + 2.2) && (s.hpP < 0.9 || !s.ready || s.early) && !s.killable && !(s.foeAtOwnTower && s.hpP > 0.4) && !gripFight(s);
 export const strafeOK = (s) => s.has && !s.melee && !s.underTower && s.fd < s.h.range + 0.5 && s.fd > kiteRadius(s) && s.h.atkCd > 0 && s.danger(s.h.x, s.h.z) < s.hpAbs * 0.2;
 /** 팀전 수적 판단: 반경 20 안의 아군/적 영웅 수 (나 포함). 숫자가 같거나 우세하면 교전 가능, 크게 밀리면 빠진다 */
 export function fightNumbers(s) {
@@ -80,4 +84,4 @@ export const harassOK = (s) => !s.early && !s.minHeat && drawOK(s) && !(s.sustai
   && (s.fp < s.hpP + 0.25 || s.bot.hr || s.engaging || s.killable)
   && !(s.LH.kill && s.fp > 0.3 && !(s.foe.atkCd > 0.3 || dist(s.foe, s.LH.kill) < s.foe.range + 1));   // 적이 막타를 먹으러 접근하면 미니언 대신 적을 견제
 export const AttackFoe = Act((s) => { s.h.in.atk = true; s.h.in.prefer = s.foe; });
-export const heroAttack = Seq(Cond(canHitFoe), Sel(Seq(Cond(harassRetaliate), AttackFoe), Seq(Cond(harassOK), AttackFoe)));
+export const heroAttack = Seq(Cond(canHitFoe), Sel(Seq(Cond(harassRetaliate), AttackFoe), Seq(Cond(gripFight), AttackFoe), Seq(Cond(harassOK), AttackFoe)));

@@ -1,7 +1,7 @@
 import { G } from '../core/state.js';
 import { clamp, rnd } from '../util/math.js';
 import { allyMinionsNear } from '../world/Queries.js';
-import { canTrade, fightNumbers, keepTrade } from './Combat.js';
+import { canTrade, fightNumbers, gripFight, keepTrade } from './Combat.js';
 import { Jungle } from './Jungle.js';
 
 /* ======================================================================
@@ -49,8 +49,9 @@ export class Strategist {
     U.defend = (sgUrgent ? 0.9 : assault ? 0.8 : 0) * lin(s.hpP, 0.3, 0.5);
     // ---- 교전 ----
     const num = fightNumbers(s);
-    const tradeOK = s.has && num.a >= num.e && (cur === 'trade' || cur === 'fight' ? keepTrade(s) : canTrade(s));
-    U.trade = tradeOK ? 0.85 + (s.killable ? 0.12 : 0) : 0;
+    const grip = gripFight(s);   // 상대를 붙잡아 둔 상태(하린 점액 중첩)면 쿨타임·승산 문턱 없이 교전 유지
+    const tradeOK = s.has && num.a >= num.e && (grip || (cur === 'trade' || cur === 'fight' ? keepTrade(s) : canTrade(s)));
+    U.trade = tradeOK ? 0.85 + (s.killable || grip ? 0.12 : 0) : 0;
     s.fightLabel = num.a + num.e > 2 ? 'fight' : 'trade';
     // ---- 파밍 ----
     U.farm = 0.35 + 0.15 * Math.min(1, (W.aN + W.eN) / 4) + (s.enemyMin ? 0.1 : 0) - 0.1 * (1 - fav);   // 라인에 미니언이 없으면 파밍 가치도 낮다

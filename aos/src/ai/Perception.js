@@ -1,3 +1,4 @@
+import { slimeOut } from '../heroes/harinKit.js';
 import { G } from '../core/state.js';
 import { HALF_W } from '../util/constants.js';
 import { clamp, dist } from '../util/math.js';
@@ -59,11 +60,12 @@ export class Perception {
       s.inFoeRange = fd < foe.range + (s.early && !foe.def.melee ? 1.6 : 0.8);
       s.foeBeyondWave = W.aFront === null ? G.t > 30 : laneProg(team, foe) - W.aFront > 5.5;   // 적이 우리 웨이브 앞쪽 깊숙이 있음 → 쫓아가면 적 웨이브에 노출
       s.odds = engageOdds(h, foe);
+      s.grip = h.def.grip ? h.def.grip(h, foe) : 0;   // 영웅 교리: 상대를 붙잡아 둔 정도 (하린: 점액 중첩 비율)
       s.foeReady = 0; for (let i = 0; i < 4; i++) if (foe.rank[i] > 0 && foe.cd[i] <= 0.5 && foe.mp >= skMana(foe, i)) s.foeReady++;   // 적의 사용 가능한 스킬 수
       if (bot.pReady !== undefined && s.foeReady < bot.pReady) bot.foeCastT = G.t;                                                      // 적이 스킬을 방금 썼다 → 그 직후가 파고들 틈
       bot.pReady = s.foeReady;
       s.foeWindow = G.t - (bot.foeCastT || -99) < 2.5 && s.foeReady <= 1;
-      s.burst = heroDps(foe, h) * 3 + s.foeReady * (45 + foe.level * 14);   // 치명 피해 예측
+      s.burst = (heroDps(foe, h) * 3 + s.foeReady * (45 + foe.level * 14)) * (1 - slimeOut(foe.sl));   // 치명 피해 예측
       s.lethal = s.hpAbs <= s.burst * 1.2;
       { const dtt = Math.max(1e-3, G.t - (bot.pfdT === undefined ? G.t - 0.033 : bot.pfdT)); let raw = bot.pfd === undefined ? 0 : (bot.pfd - fd) / dtt; raw = clamp(raw, -15, 15); bot.cr = (bot.cr || 0) * 0.8 + raw * 0.2; bot.pfd = fd; bot.pfdT = G.t; }   // 접근 속도(+ = 다가옴) 지수 평활
       s.foeFleeing = s.fp < 0.45 && bot.cr < -1.2 && fd > 2.2 && (D.skillProb >= 0.7 || !!bot.aggr);

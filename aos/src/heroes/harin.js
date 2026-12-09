@@ -76,6 +76,8 @@ export const harin = new HeroDef({
       } },
   ],
   ready(h) { return canCast(h, 0) || canCast(h, 1) || canCast(h, 2); },
+  /** 봇 교리: 내가 쌓은 점액 중첩 비율(0~1). 중첩이 쌓인 적은 약해지고 도망도 못 가므로 쿨타임 중에도 붙어서 평타로 중첩을 유지한다 */
+  grip(h, foe) { return foe.slSrc === h && foe.sl > 0 ? foe.sl / SL_MAX : 0; },
   bot(h, c) {
     const { fd, roll, ang } = c, dx = Math.sin(ang), dz = Math.cos(ang);
     if (roll && fd > 2.8 && fd < 5.4 && canCast(h, 0)) castSkill(h, 0, dx, dz, 1);
@@ -98,7 +100,7 @@ export const harin = new HeroDef({
       Sel(
         // R: 도망/확킬 상황이나 교전 개시에서 연결(마나 여유 필요: 유지비)
         CastIf(3, (s) => s.roll && !s.h.link && s.fd < 8.3 && s.h.mp > 150 && s.foe.sl < SL_MAX && safe(s) && s.hpP > 0.4
-          && (s.foeFleeing || s.killable || s.fp < 0.4), AIM(1)),
+          && (s.foeFleeing || s.killable || s.fp < 0.4 || (s.grip >= 0.3 && s.fd > 3.6)), AIM(1)),
         // Q: 원거리 적을 끌어와 근접전으로 (위험하지 않을 때 견제 겸용)
         CastIf(0, (s) => s.roll && s.fd > 3.2 && s.fd < 5.4 && safe(s) && s.hpP > 0.45 && !s.lethal, AIM(1)),
         // E: 먼저 적 위로 도약해 늪을 깐다 (이후 W를 늪 안에서)

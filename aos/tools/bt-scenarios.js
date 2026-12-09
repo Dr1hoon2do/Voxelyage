@@ -1135,6 +1135,30 @@ async function harinBotKit(page, { seeds }) {
   const nl = lane.filter(okL).length, nf = fight.filter(okF).length;
   return { pass: nl === lane.length && nf === fight.length, info: [...lane.map((r) => 'lane ' + JSON.stringify(r)), ...fight.map((r) => 'fight ' + JSON.stringify(r))], summary: `${nl}/${lane.length} lane runs cast >=2 of Q/W/E on minions; ${nf}/${fight.length} fight runs used Q+W+E and reached >=4 stacks` };
 }
+/** 하린 봇이 상대 점액 중첩을 쌓아 둔 유리한 상황에서는 스킬 쿨타임 동안에도 붙어서 평타로 중첩을 유지하며 싸움을 이어간다 (뒤로 빠져 대기 X). */
+async function harinGripFight(page, { seeds }) {
+  await combatLib(page);
+  const rows = [];
+  for (const foeDef of ['vanguard', 'beta']) for (let s = 1; s <= Math.min(seeds, 3); s++) {
+    const r = await page.evaluate(async ([foeDef, s]) => {
+      const G = await T.start({ blue: [{ def: 'harin' }], red: [{ def: foeDef }], diff: 2, auto: true }, s + 40);
+      const bot = T.hero(G, 'harin'), foe = T.foeOf(G, bot); T.lvl(bot, 7); T.lvl(foe, 7);
+      T.run(20, () => {});                                    // 라인 정리
+      T.place(bot, -2, 0); T.place(foe, 2, 0); bot.cd = [7, 7, 7, 7]; bot.cdMax = [7, 7, 7, 7]; bot.mp = bot.maxmp; bot.hp = bot.maxhp * 0.75;
+      foe.sl = 12; foe.slSrc = bot; foe.slT = G.t; foe.hp = foe.maxhp * 0.7;
+      let eng = 0, n = 0, dsum = 0, hits = 0, prevHp = foe.hp, slMin = 99, wait = 0;
+      T.run(6, () => { n++; if (bot.bot.goal === 'trade' || bot.bot.goal === 'fight') eng++; dsum += Math.hypot(bot.x - foe.x, bot.z - foe.z);
+        slMin = Math.min(slMin, foe.sl); if (bot.bot.goal === 'farm' || bot.bot.goal === 'retreat') wait++;
+        foe.hp = Math.min(foe.maxhp * 0.7, Math.max(foe.hp, foe.maxhp * 0.3)); if (bot.hp < bot.maxhp * 0.55) bot.hp = bot.maxhp * 0.55; });
+      return { foeDef, s, eng: +(eng / n).toFixed(2), dist: +(dsum / n).toFixed(1), sl: foe.sl, slMin, wait: +(wait / n).toFixed(2) };
+    }, [foeDef, s]);
+    rows.push(r);
+  }
+  const okR = (r) => r.eng >= 0.7 && r.dist <= 4.5 && r.sl >= 10;
+  const n = rows.filter(okR).length;
+  return { pass: n >= rows.length - 1, info: rows.map((r) => JSON.stringify(r)), summary: `${n}/${rows.length} runs kept fighting (engaged>=70%, dist<=4.5, stacks kept>=10) while all skills were on cooldown` };
+}
+
 /** A bot opponent at 5 stacks never casts a movement skill; at 0 stacks its peel dash is used. */
 async function harinGateObeyed(page) {
   await hkEnsure(page);
@@ -1153,6 +1177,7 @@ async function harinGateObeyed(page) {
 }
 SCENARIOS.push(
   { name: 'harin-slime-stacks', fn: harinSlimeStacks },
+  { name: 'harin-grip-fight', fn: harinGripFight },
   { name: 'harin-max-stack-gate-regen', fn: harinMaxStack },
   { name: 'harin-slow-regen', fn: harinSlowRegen },
   { name: 'harin-q-pull', fn: harinQPull },

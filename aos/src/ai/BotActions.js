@@ -1,3 +1,4 @@
+import { slimeOut } from '../heroes/harinKit.js';
 import { G } from '../core/state.js';
 import { allyMinionsNear, targetable } from '../world/Queries.js';
 import { dist } from '../util/math.js';
@@ -25,7 +26,7 @@ export function botLastHit(h) {
 /* 교전 승산: 서로의 초당 피해로 '상대/나를 잡는 데 걸리는 시간'을 비교 (CC 있는 영웅은 보너스) */
 export const heroDps = (a, vs) => a.ad * (a.adMul || 1) * a.as * 100 / (100 + Math.max(0, vs.armor));
 export function engageOdds(h, foe) {
-  const myD = heroDps(h, foe) * (h.def.melee ? 1.5 : 1.2) + 30, foeD = heroDps(foe, h) * (foe.def.melee ? 1 : 1.1) + 20;
+  const myD = heroDps(h, foe) * (h.def.melee ? 1.5 : 1.2) + 30, foeD = (heroDps(foe, h) * (foe.def.melee ? 1 : 1.1) + 20) * (1 - slimeOut(foe.sl));   // 점액 중첩: 적이 주는 피해 감소
   return (h.hp + h.shield) / foeD / (foe.hp / myD);     // >1 이면 내가 유리
 }
 /* 이동 입력: 목표 (tx,tz) 로 걷되, 막고 있는 유닛(포탑/미니언/영웅)·정글 나무/바위(G.obstacles)를 비껴 가고
