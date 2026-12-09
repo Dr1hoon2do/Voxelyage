@@ -17,7 +17,7 @@ import { nodeDodge, runTactics } from './Tactics.js';
    ====================================================================== */
 export class BotController {
   constructor(h) {
-    this.h = h; this.goal = 'farm'; this.goalT = 0; this.camp = null; this.t = 0; this.think = 0; this.dodgeT = 0; this.dodgeDir = [0, 0];
+    this.h = h; this.flips = []; this.calmT = 0; this.goal = 'farm'; this.goalT = 0; this.camp = null; this.t = 0; this.think = 0; this.dodgeT = 0; this.dodgeDir = [0, 0];
     this.buyIdx = 0; this.queue = []; this.adaptN = 0; this.lastRecall = -99; this.jgDoneT = -99; this.laneOff = rnd(-0.6, 0.6);
     this.modes = {}; this.dly = {}; this.cd = {}; this.cdn = {}; this.sus = false; this.aggrT = 0; this.stuckT = 0; this.detourT = 0; this.recallCd = 0;
     this.stats = { goalT: {}, camps: 0, recalls: 0, switches: 0 };
@@ -50,6 +50,12 @@ export class BotController {
     this.strategist.decide(s);
     runTactics(s);
     this.atkPrev = !!I.atk;
+    // 진동 방지(프레임 속도와 무관): 1초 안에 이동 방향이 4번 이상 뒤집히면 0.8초간 제자리에 선다. 급박한 상황(후퇴·큰 위험)은 제외
+    const mv = Math.hypot(I.mx, I.mz) > 0.3;
+    if (mv) { if (this.pmx !== undefined && I.mx * this.pmx + I.mz * this.pmz < 0) this.flips.push(this.t); this.pmx = I.mx; this.pmz = I.mz; }
+    while (this.flips.length && this.t - this.flips[0] > 1) this.flips.shift();
+    if (this.flips.length >= 4) { this.calmT = this.t + 0.8; this.flips.length = 0; }
+    if (this.t < this.calmT && this.goal !== 'retreat' && this.goal !== 'recall' && s.dangerHere < s.hpAbs * 0.3) I.mx = I.mz = 0;
     // 귀환 기록: 채널이 끝나 분수에 도착하면 완료, 4초 안에 끊기면 5초간 재시도 금지
     if (h.recall) { this.recallOn = true; }
     else if (this.recallOn) { this.recallOn = false; if (s.inB) this.stats.recalls++; else this.recallCd = G.t + 5; }

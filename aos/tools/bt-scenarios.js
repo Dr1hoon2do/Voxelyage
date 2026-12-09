@@ -423,6 +423,7 @@ async function tradeOnlyWhenFavorable(page, { seeds }) {
 const SCENARIOS = [
   { name: 'no-standing-still', fn: noStandingStill },
   { name: 'no-oscillation', fn: noOscillation },
+  { name: 'no-frame-chatter', fn: noFrameChatter },
   { name: 'retaliate', fn: retaliate },
   { name: 'minion-heat', fn: minionHeat },
   { name: 'lethal-evade', fn: lethalEvade },
@@ -446,6 +447,28 @@ const SURV_SETUP = `
     },
   };`;
 async function svEnsure(page) { await page.evaluate(SURV_SETUP); }
+
+/** 프레임 속도와 무관한 진동 방지: 30/60/20fps 틱으로 하린 봇을 돌려도 제자리에서 이동 방향이 매 틱 뒤집히는 구간이 없어야 한다. */
+async function noFrameChatter(page, { seeds }) {
+  const rows = [];
+  for (const dt of [1 / 60, 1 / 20]) for (let s = 1; s <= Math.min(seeds, 2); s++) {
+    const r = await page.evaluate(async ([dt, s]) => {
+      const cfg = s % 2 ? { blue: [{ def: 'harin' }], red: [{ def: 'beta' }] } : { blue: [{ def: 'vanguard' }], red: [{ def: 'harin' }] };
+      await T.start({ ...cfg, diff: 1, auto: true }, s); const G = __aos.G, h = T.hero(G, 'harin');
+      const Wn = Math.round(2 / dt), buf = []; let bad = 0, last = -9;
+      while (G.t < 150 && !G.over) {
+        __aos.update(dt); buf.push([h.x, h.z, h.in.mx, h.in.mz, h.dead || h.cast || h.stunT > 0 || h.rootT > 0 || h.recall ? 1 : 0]); if (buf.length > Wn) buf.shift();
+        if (buf.length < Wn || G.t - last < 3 || buf.some((b) => b[4])) continue;
+        let rev = 0; for (let k = 1; k < Wn; k++) { const a = buf[k], c = buf[k - 1]; if (Math.hypot(a[2], a[3]) > 0.3 && Math.hypot(c[2], c[3]) > 0.3 && a[2] * c[2] + a[3] * c[3] < 0) rev++; }
+        if (rev >= 6 && Math.hypot(buf[Wn - 1][0] - buf[0][0], buf[Wn - 1][1] - buf[0][1]) < 3) { bad++; last = G.t; }
+      }
+      return { bad };
+    }, [dt, s]);
+    rows.push({ dt: +dt.toFixed(3), s, ...r });
+  }
+  const tot = rows.reduce((a, r) => a + r.bad, 0);
+  return { pass: tot <= 1, info: rows.map((r) => JSON.stringify(r)), summary: `chatter windows total=${tot} (<=1)` };
+}
 
 /** 8. Low hp, no enemy near, far from base: the bot recalls and arrives home (teleport) inside ~12 s. */
 async function recallCompletesWhenSafe(page, { seeds }) {

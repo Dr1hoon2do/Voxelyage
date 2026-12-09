@@ -122,7 +122,8 @@ export const farmMove = Act((s) => {
   const hot = s.minHeat && s.dangerHere > s.hpAbs * (s.cau ? (s.melee ? 0.3 : 0.12) : (s.melee ? 0.5 : 0.2)) && !s.engaging && !s.underTower;
   if (hot || (s.enN >= s.alN + 2 && !s.pushStance && !s.underTower)) bot.backT = G.t + 0.8;
   if (G.t < (bot.backT || 0) && !s.underTower) aimAt(s, backPoint(s, 4));
-  if (s.sustain && s.enD > 0 && !s.LH.kill) aimAt(s, backPoint(s, 3));   // 회복 중엔 미니언 사거리 밖에서 막타만
+  // 회복 중엔 미니언 사거리 밖에서 막타만. 경계(어그로 반경 7.5)에서 매 틱 앞/뒤로 뒤집히지 않도록, 물러난 뒤 1.2초는 제자리에서 기다린다
+  if (s.sustain && !s.LH.kill) { if (s.enD > 0) { bot.susT = G.t + 1.2; aimAt(s, backPoint(s, 3)); } else if (G.t < (bot.susT || 0)) hold(s); }
 });
 export const pushMove = Act((s) => {
   const { h, W, I } = s, q = I.target;
