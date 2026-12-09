@@ -1,6 +1,6 @@
 import { ST, ref } from '../core/state.js';
 import { burst, floater } from '../render/Fx.js';
-import { SL_OUT } from '../heroes/harinKit.js';
+import { slimeOut } from '../heroes/harinKit.js';
 import { applySlow } from '../units/StatusEffects.js';
 import { cancelRecall } from '../heroes/Skills.js';
 import { SND } from '../util/audio.js';
@@ -27,7 +27,7 @@ export class Combat {
     const t = this.state.t;
     if (tgt.dead || tgt.protected) return 0;
     if (src && src.bfPow > t) raw *= 1.1;   // 정글 버프(화염 골렘/나무정령): 주는 피해 +10%
-    if (src && src.sl > 0) raw *= 1 - SL_OUT * src.sl;   // 점액 중첩: 주는 피해 감소(단일 배율)
+    if (src && src.sl > 0) raw *= 1 - slimeOut(src.sl);   // 점액 중첩: 주는 피해 감소(단일 배율)
     if (tgt.type === 'hero' && src && src.type !== 'hero') tgt.lastMinHitT = t;   // 미니언·포탑에게 맞은 시각 (봇의 대응 판단용)
     if (ST.statBasic && src && src.onHit && !opt.thorn) raw += src.onHit;   // ITEM-HOOK: 평타 추가 피해
     raw = itemPre(src, tgt, raw, opt);   // ITEM-HOOK: 받는 피해 감소 / 방어력 감소 보정

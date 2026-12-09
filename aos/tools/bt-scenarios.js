@@ -931,59 +931,58 @@ async function harinSlimeStacks(page) {
   await hkEnsure(page);
   const r = await page.evaluate(async () => {
     const { G, p, foe, A, keep, fresh } = await HK(1); const o = {};
-    fresh(); A.addSlime(foe, p, 10); o.cap = foe.sl;
-    fresh(); T.place(foe, 30, 0); T.place(p, -20, 0); A.addSlime(foe, p, 3); const at = {};
-    T.run(3.5, () => keep()); at.t35 = foe.sl; T.run(2, () => keep()); at.t55 = foe.sl; T.run(1, () => keep()); at.t65 = foe.sl; T.run(1, () => keep()); at.t75 = foe.sl; o.decay = at;
+    fresh(); A.addSlime(foe, p, 40); o.cap = foe.sl;
+    fresh(); T.place(foe, 30, 0); T.place(p, -20, 0); A.addSlime(foe, p, 12); const at = {};
+    T.run(3.5, () => keep()); at.t35 = foe.sl; T.run(1.5, () => keep()); at.t50 = foe.sl; T.run(3, () => keep()); at.t80 = foe.sl; o.decay = at;
     fresh(); T.place(foe, 2.2, 0); T.place(p, 0, 0); A.addSlime(foe, p, 3); T.run(10, () => { keep(); p.in.atk = false; }); o.contact = foe.sl;
     fresh(); T.place(foe, 30, 0); T.place(p, -20, 0); A.addSlime(foe, p, 3); T.run(3, () => keep()); A.addSlime(foe, p, 1); T.run(3.5, () => keep()); o.refresh = foe.sl;   // reapplication restarts the 4 s hold
     const tbl = [];
-    for (let n = 0; n <= 5; n++) { fresh(); T.place(foe, 30, 0); T.place(p, -20, 0); foe.sl = n; p.hp = p.maxhp; const hp0 = p.hp; A.damage(foe, p, 100, { pure: true }); tbl.push({ n, out: (hp0 - p.hp) / 100, ms: A.msMul(foe) }); }
+    for (const n of [0, 5, 10, 15, 20, 25]) { fresh(); T.place(foe, 30, 0); T.place(p, -20, 0); foe.sl = n; p.hp = p.maxhp; const hp0 = p.hp; A.damage(foe, p, 100, { pure: true }); tbl.push({ n, out: (hp0 - p.hp) / 100, ms: A.msMul(foe) }); }
     o.tbl = tbl; return o;
   });
-  const exp = [0, 0.04, 0.08, 0.12, 0.17, 0.28];
-  const bad = [];
-  if (r.cap !== 5) bad.push('cap ' + r.cap);
-  if (!(r.decay.t35 === 3 && r.decay.t55 === 2 && r.decay.t65 === 1 && r.decay.t75 === 0)) bad.push('decay ' + JSON.stringify(r.decay));
+    const bad = [];
+  if (r.cap !== 25) bad.push('cap ' + r.cap);
+  if (!(r.decay.t35 === 12 && r.decay.t50 >= 5 && r.decay.t50 <= 9 && r.decay.t80 === 0)) bad.push('decay ' + JSON.stringify(r.decay));
   if (r.contact !== 3) bad.push('contact refresh ' + r.contact); if (r.refresh !== 4) bad.push('reapply refresh ' + r.refresh);
-  for (const t of r.tbl) { if (!near(t.out, 1 - 0.076 * t.n, 0.002)) bad.push(`out n=${t.n} ${t.out}`); if (!near(t.ms, 1 - exp[t.n], 0.002)) bad.push(`ms n=${t.n} ${t.ms}`); }
-  return { pass: bad.length === 0, info: bad.length ? bad : [JSON.stringify(r)], summary: bad.length ? bad[0] : 'cap 5, hold 4 s then -1/s, contact+reapply refresh, outgoing damage -7.6%/stack (-38% @5), slow 4/8/12/17/28%' };
+  for (const t of r.tbl) { if (!near(t.out, 1 - 0.45 * t.n / 25, 0.002)) bad.push(`out n=${t.n} ${t.out}`); if (!near(t.ms, 1 - 0.32 * Math.pow(t.n / 25, 1.15), 0.002)) bad.push(`ms n=${t.n} ${t.ms}`); }
+  return { pass: bad.length === 0, info: bad.length ? bad : [JSON.stringify(r)], summary: bad.length ? bad[0] : 'cap 25, hold 4 s then -1/0.2 s, contact+reapply refresh, outgoing damage -1.8%/stack (-45% @25), slow 32%*(n/25)^1.15' };
 }
 /** Max stacks: the foe's movement skills (mv) are locked while 5 stacks last (not rooted); Harin heals near a max-stack champion. */
 async function harinMaxStack(page) {
   await hkEnsure(page);
   const r = await page.evaluate(async () => {
     const { G, p, foe, A, keep, fresh } = await HK(2); const o = {};
-    fresh(); foe.sl = 4; o.c4 = A.canCast(foe, 2); foe.sl = 5; o.c5 = A.canCast(foe, 2); o.rooted5 = foe.rootT > 0; o.q5 = A.canCast(foe, 0);
+    fresh(); foe.sl = 24; o.c4 = A.canCast(foe, 2); foe.sl = 25; o.c5 = A.canCast(foe, 2); o.rooted5 = foe.rootT > 0; o.q5 = A.canCast(foe, 0);
     o.beta = null;
-    fresh(); T.place(foe, 30, 0); T.place(p, -20, 0); A.addSlime(foe, p, 5); T.run(5.5, () => keep()); o.after = { sl: foe.sl, can: A.canCast(foe, 2) };
+    fresh(); T.place(foe, 30, 0); T.place(p, -20, 0); A.addSlime(foe, p, 25); T.run(5.5, () => keep()); o.after = { sl: foe.sl, can: A.canCast(foe, 2) };
     // regeneration rate: near (<4) a max-stack champion vs far
-    fresh(); T.place(foe, 3, 0); T.place(p, 0, 0); A.addSlime(foe, p, 5); T.run(0.3, () => { keep(); foe.hp = foe.maxhp; }); p.hp = p.maxhp * 0.5; const hp0 = p.hp; T.run(2, () => { foe.hp = foe.maxhp; foe.mp = foe.maxmp; p.mp = p.maxmp; A.addSlime(foe, p, 5); }); o.nearRate = p.slRegen; o.nearGain = (p.hp - hp0) / 2 / p.maxhp;
-    T.place(foe, 9, 0); A.addSlime(foe, p, 5); T.run(0.1, () => { keep(); A.addSlime(foe, p, 5); p.hp = p.maxhp * 0.5; }); o.farRate = p.slRegen; o.lvl = p.level;
+    fresh(); T.place(foe, 3, 0); T.place(p, 0, 0); A.addSlime(foe, p, 25); T.run(0.3, () => { keep(); foe.hp = foe.maxhp; }); p.hp = p.maxhp * 0.5; const hp0 = p.hp; T.run(2, () => { foe.hp = foe.maxhp; foe.mp = foe.maxmp; p.mp = p.maxmp; A.addSlime(foe, p, 25); }); o.nearRate = p.slRegen; o.nearGain = (p.hp - hp0) / 2 / p.maxhp;
+    T.place(foe, 9, 0); A.addSlime(foe, p, 25); T.run(0.1, () => { keep(); A.addSlime(foe, p, 25); p.hp = p.maxhp * 0.5; }); o.farRate = p.slRegen; o.lvl = p.level;
     // a champion at 0 stacks gives nothing
     fresh(); T.place(foe, 3, 0); T.run(0.2, () => keep()); o.zero = p.slRegen;
     return o;
   });
   const bad = [];
   if (!r.c4 || r.c5 || r.rooted5 || !r.q5) bad.push('mv gate wrong ' + JSON.stringify({ c4: r.c4, c5: r.c5, rooted5: r.rooted5, q5: r.q5 }));
-  if (r.after.sl > 4 || !r.after.can) bad.push('gate not released after decay ' + JSON.stringify(r.after));
-  const base = 0.015 * 0.28, nearExp = base + 0.006 + 0.0003 * r.lvl;
+  if (r.after.sl >= 25 || !r.after.can) bad.push('gate not released after decay ' + JSON.stringify(r.after));
+  const base = 0.015 * 0.32, nearExp = base + 0.006 + 0.0003 * r.lvl;
   if (!near(r.nearRate, nearExp, 0.002)) bad.push(`near regen rate ${r.nearRate} want ${nearExp}`); if (!near(r.farRate, base, 0.002)) bad.push(`far regen ${r.farRate} want ${base}`);
   if (r.nearGain < r.nearRate * 0.8) bad.push('hp did not rise by the regen rate ' + r.nearGain); if (r.zero !== 0) bad.push('regen without stacks ' + r.zero);
-  return { pass: bad.length === 0, info: bad.length ? bad : [JSON.stringify(r)], summary: bad.length ? bad[0] : `5 stacks lock mv skills (no root), released on decay; regen near max-stack foe ${f(r.nearRate * 100, 2)}%/s vs ${f(r.farRate * 100, 2)}%/s far` };
+  return { pass: bad.length === 0, info: bad.length ? bad : [JSON.stringify(r)], summary: bad.length ? bad[0] : `25 stacks lock mv skills (no root), released on decay; regen near max-stack foe ${f(r.nearRate * 100, 2)}%/s vs ${f(r.farRate * 100, 2)}%/s far` };
 }
 /** Slow-based regen: slow fraction x 2% maxhp/s per champion, minions count 1/3, total capped at 1.2. */
 async function harinSlowRegen(page) {
   await hkEnsure(page);
   const r = await page.evaluate(async () => {
     const { G, p, foe, A, keep, fresh, minion, still } = await HK(3); const o = {};
-    fresh(); T.place(foe, 30, 0); foe.sl = 3; foe.slT = G.t; T.run(0.1, () => { keep(); foe.slT = G.t; }); o.hero = p.slRegen;   // 12% slow -> 0.24%/s
+    fresh(); T.place(foe, 30, 0); foe.sl = 15; foe.slT = G.t; T.run(0.1, () => { keep(); foe.slT = G.t; }); o.hero = p.slRegen;   // 15 stacks: 32%*(0.6)^1.15 = 17.8% slow
     fresh(); T.place(foe, 30, 0); T.run(0.1, () => keep()); o.none = p.slRegen;
     const ms = await minion(3); fresh(); T.place(p, 0, 0); T.place(foe, 30, 0); ms.forEach((m, i) => { T.place(m, 3 + i * 0.3, i - 1); still(m); m.fslow = 0.3; m.fslowT = 9; m.fsrc = p; });
     T.run(0.1, () => { keep(); ms.forEach((m) => { m.fslow = 0.3; m.fslowT = 9; m.fsrc = p; still(m); }); }); o.mins = p.slRegen;   // 3 x 0.3 / 3 = 0.3 -> 0.6%/s
     return o;
   });
   const bad = [];
-  if (!near(r.hero, 0.015 * 0.12, 0.0004)) bad.push('hero ' + r.hero); if (r.none !== 0) bad.push('none ' + r.none); if (!near(r.mins, 0.015 * 0.3, 0.0004)) bad.push('minions ' + r.mins);
+  if (!near(r.hero, 0.015 * 0.32 * Math.pow(0.6, 1.15), 0.0004)) bad.push('hero ' + r.hero); if (r.none !== 0) bad.push('none ' + r.none); if (!near(r.mins, 0.015 * 0.3, 0.0004)) bad.push('minions ' + r.mins);
   return { pass: bad.length === 0, info: bad.length ? bad : [JSON.stringify(r)], summary: bad.length ? bad[0] : 'slow regen = slow x 1.5% maxhp/s (minion 1/3)' };
 }
 /** Q: cone pull of every enemy (minions too) to Harin's front with small damage; heroes +2 stacks. */
@@ -1147,10 +1146,10 @@ async function harinGateObeyed(page) {
         if (stacks) { b.sl = stacks; b.slSrc = h; b.slT = G.t; } if (b.cd[2] > prev + 0.5) casts++; prev = b.cd[2]; });
       return casts;
     };
-    return { gated: (await run(5, 3)) + (await run(5, 4)), free: (await run(0, 3)) + (await run(0, 4)) };
+    return { gated: (await run(25, 3)) + (await run(25, 4)), free: (await run(0, 3)) + (await run(0, 4)) };
   });
   const ok = r.gated === 0 && r.free >= 1;
-  return { pass: ok, info: [JSON.stringify(r)], summary: ok ? `bot vanguard cast its dash ${r.free}x unlocked, 0x at 5 stacks` : 'gate not obeyed ' + JSON.stringify(r) };
+  return { pass: ok, info: [JSON.stringify(r)], summary: ok ? `bot vanguard cast its dash ${r.free}x unlocked, 0x at 25 stacks` : 'gate not obeyed ' + JSON.stringify(r) };
 }
 SCENARIOS.push(
   { name: 'harin-slime-stacks', fn: harinSlimeStacks },

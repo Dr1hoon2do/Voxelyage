@@ -11,8 +11,10 @@ import { SND } from '../util/audio.js';
 import { clampUnit } from '../units/Unit.js';
 
 /* ---- 하린: 점액 중첩(sl, 0~5) ---- */
-export const SL_MAX = 5, SL_HOLD = 4, SL_STEP = 1, SL_CONTACT = 3.5, SL_OUT = 0.076, SL_SLOW = [0, 0.04, 0.08, 0.12, 0.17, 0.28], LINK_BREAK = 11, LINK_SPRING = 3, SL_REGEN_CAP = 1.2;
-export const slimeSlow = (u) => SL_SLOW[u.sl || 0];   // 중첩에 따른 이동 속도 감소
+export const SL_MAX = 25, SL_HOLD = 4, SL_STEP = 0.2, SL_CONTACT = 3.5, SL_OUT_MAX = 0.45, SL_SLOW_MAX = 0.32, LINK_BREAK = 11, LINK_SPRING = 3, SL_REGEN_CAP = 1.2;
+/** 중첩 n(0~25)에 따른 주는 피해 감소(선형, 최대 45%)와 이동 속도 감소(완만한 곡선, 최대 32%) */
+export const slimeOut = (n) => SL_OUT_MAX * (n || 0) / SL_MAX;
+export const slimeSlow = (u) => SL_SLOW_MAX * Math.pow((u.sl || 0) / SL_MAX, 1.15);
 export const isSilenced = (u) => u.silT > 0;
 export function addSlime(u, src, n) {
   if (u.type !== 'hero' || u.dead || !src) return;
@@ -90,7 +92,7 @@ export function harinTick(h, dt) {   // 매 프레임(죽어 있어도): 포옹 
   let sum = 0, near = false;
   for (const u of G.units) {
     if (u.dead || u.team === h.team || u.structure) continue; const hero = u.type === 'hero';
-    let f = 0; if (hero && u.sl > 0 && u.slSrc === h) f += SL_SLOW[u.sl]; if (u.fslowT > 0 && u.fsrc === h) f += u.fslow;
+    let f = 0; if (hero && u.sl > 0 && u.slSrc === h) f += slimeSlow(u); if (u.fslowT > 0 && u.fsrc === h) f += u.fslow;
     if (f > 0) sum += Math.min(1, f) * (hero ? 1 : 1 / 3);
     if (hero && u.sl >= SL_MAX && u.slSrc === h && Math.hypot(u.x - h.x, u.z - h.z) < 4) near = true;
   }

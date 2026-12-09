@@ -30,7 +30,7 @@ export class StatusEffects {
     if (u.rootT > 0) u.rootT -= dt;
     if (u.silT > 0) u.silT -= dt;
     if (u.fslowT > 0 && (u.fslowT -= dt) <= 0) u.fslow = 0;
-    if (u.sl > 0) {   // 점액 중첩 감소: 하린이 계속 영향을 주면(3.5 이내 접촉 포함) 유지, 4초 지나면 1초마다 1중첩
+    if (u.sl > 0) {   // 점액 중첩 감소: 하린이 계속 영향을 주면(3.5 이내 접촉 포함) 유지, 4초 지나면 0.2초마다 1중첩
       const hs = u.slSrc;
       if (hs && !hs.dead && Math.hypot(hs.x - u.x, hs.z - u.z) < SL_CONTACT) u.slT = t;
       if (t - u.slT <= SL_HOLD) u.slDec = 0; else if ((u.slDec += dt) >= SL_STEP) { u.slDec = 0; u.sl--; }
