@@ -36,7 +36,6 @@ export class ArenaSetupUI {
       else if (a === 'edit' || a === 'slot') { this.openEditor(t.dataset.side === 'red' ? 1 : 0); return; }
       this.render();
     });
-    root.addEventListener('change', (e) => { if (e.target.dataset.act === 'inv') { this.S.red.invuln = e.target.checked; } });
     $('arCopy').addEventListener('click', () => { this.act('copy'); this.render(); });
     $('arClear').addEventListener('click', () => { this.S.blue.items.length = 0; this.S.red.items.length = 0; this.render(); });
     $('arStart').addEventListener('click', () => this.start());
@@ -63,8 +62,7 @@ export class ArenaSetupUI {
     $('arcols').innerHTML = SIDES.map(([sk, cls, label]) => {
       const S = this.S[sk];
       const chars = HERO_KEYS.map((k) => `<div class="char${S.def === k ? ' on' : ''}" data-act="hero" data-side="${sk}" data-v="${k}">${th[k] ? `<img src="${th[k]}" alt="">` : '<div class="rnd">?</div>'}<b>${HERO_DEFS[k].name}</b></div>`).join('');
-      const ctl = sk === 'red' ? `<div class="arctl">${CTL.map(([v, n]) => `<button data-act="ctl" data-side="red" data-v="${v}" class="${S.bot === v ? 'on' : ''}">${n}</button>`).join('')}</div>`
-        + (S.bot === 'dummy' ? `<label><input type="checkbox" data-act="inv"${S.invuln ? ' checked' : ''}> 무적 (맞아도 체력 유지)</label>` : '') : '';
+      const ctl = sk === 'red' ? `<div class="arctl">${CTL.map(([v, n]) => `<button data-act="ctl" data-side="red" data-v="${v}" class="${S.bot === v ? 'on' : ''}">${n}</button>`).join('')}</div>` : '';
       return `<div class="arside ${cls}"><div class="lbl">${label}</div><div class="chars">${chars}</div>${ctl}`
         + `<div class="arlv"><button data-act="lv" data-side="${sk}" data-v="-1">−</button><span>레벨 ${S.level}${S.level === MAX_LV ? ' (최대)' : ''}</span><button data-act="lv" data-side="${sk}" data-v="1">＋</button></div>`
         + `<div class="arslots">${this.slotsHtml(sk)}</div><button class="arbtn" data-act="edit" data-side="${sk}">🎒 아이템 편집</button></div>`;

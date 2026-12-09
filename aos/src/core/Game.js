@@ -58,7 +58,7 @@ export class Game {
     this.arenaUI = new ArenaSetupUI(this);
     this.loop = new GameLoop(this);
     // 시뮬레이션 틱 순서 (ARCHITECTURE.md 참고): 웨이브 → 유닛(상태이상·봇·영웅/미니언/구조물·분리) → 투사체 → 월드(정리) → 이펙트
-    this.loop.addSim(['wave', new WaveSystem(this)], ['objective', new ObjectiveSystem(this)], ['unit', new UnitSystem(this)], ['projectile', new ProjectileSystem(this)], ['world', this.world], ['fx', new FxSystem(this)], ['arena', { update: (dt) => this.arena.tick(dt) }]);
+    this.loop.addSim(['wave', new WaveSystem(this)], ['objective', new ObjectiveSystem(this)], ['unit', new UnitSystem(this)], ['projectile', new ProjectileSystem(this)], ['world', this.world], ['fx', new FxSystem(this)]);
     // 렌더 프레임 순서: 시각 동기화 → 카메라 → 조준선 → HUD (그 뒤 렌더 + 오버레이)
     this.loop.addFrame(['visual', this.visual], ['camera', this.camera], ['aim', this.aim], ['hud', this.hud], ['arena', this.arena]);
   }

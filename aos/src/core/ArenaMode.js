@@ -7,9 +7,9 @@ import { $ } from '../util/dom.js';
 import { fmtT } from '../combat/Combat.js';
 import { SND } from '../util/audio.js';
 
-export const ARENA_R = 24, ARENA_SPAWN = 12.5, SUDDEN_T = 60;   // 경기장 반경 / 양쪽 출발 x (두 영웅 사이 25)
+export const ARENA_R = 24, ARENA_SPAWN = 12.5;   // 경기장 반경 / 양쪽 출발 x (두 영웅 사이 25)
 /** 아레나 기본 설정: 만렙 양쪽, 상대는 봇(보통). bot: false(사람) | 'd0'|'d1'|'d2'(봇 난이도) | 'dummy'(제자리 허수아비) */
-export const arenaDefault = () => ({ blue: { def: 'vanguard', level: MAX_LV, items: [], bot: false }, red: { def: 'beta', level: MAX_LV, items: [], bot: 'd1', invuln: false } });
+export const arenaDefault = () => ({ blue: { def: 'vanguard', level: MAX_LV, items: [], bot: false }, red: { def: 'beta', level: MAX_LV, items: [], bot: 'd1' } });
 
 /* ------------------------------ 아레나(테스트 전투) ------------------------------
    라인/타워/정글/미니언이 없는 빈 원형 바닥에서 두 영웅이 1:1로 싸우는 모드. cfg = { mode:'arena', blue:{def,level,items,bot}, red:{...}, seed? }.
@@ -22,7 +22,7 @@ export class ArenaMode {
   normalize(cfg) {
     const side = (o, team) => {
       const bot = o.bot || (team === BLUE ? false : 'dummy');
-      return { def: o.def, player: bot === false, arena: { level: clamp(o.level ?? MAX_LV, 1, MAX_LV), items: (o.items || []).slice(), bot, invuln: !!o.invuln } };
+      return { def: o.def, player: bot === false, arena: { level: clamp(o.level ?? MAX_LV, 1, MAX_LV), items: (o.items || []).slice(), bot } };
     };
     const b = side(cfg.blue, BLUE), r = side(cfg.red, RED), d = [r, b].map((x) => /^d[0-2]$/.test(x.arena.bot) ? +x.arena.bot[1] : null).find((x) => x !== null);
     return { mode: 'arena', blue: [b], red: [r], diff: d ?? cfg.diff ?? G.diff, seed: cfg.seed };
@@ -66,14 +66,13 @@ export class ArenaMode {
     h.gold = 1e9; for (const id of ao.items) h.inventory.give(id);   // 골드 없이 (구매와 같은 슬롯/재료 규칙)
     h.gold = 0; h.recalc(); h.hp = h.maxhp; h.mp = h.maxmp;
     h.x = (team === BLUE ? -1 : 1) * ARENA_SPAWN; h.z = 0; h.face = h.faceT = team === BLUE ? Math.PI / 2 : -Math.PI / 2;
-    h.arenaOpt = ao; h.invuln = !!ao.invuln;
+    h.arenaOpt = ao;
     if (ao.bot === 'dummy') { h.bot = null; h.dummy = true; h.anchor = { x: h.x, z: h.z }; h.name += ' (허수아비)'; }
   }
   /* ---- 전투 훅 ---- */
   onDamage(src, tgt, d) {
     const A = G.arena;
     if (src && src.type === 'hero') { if (src.team === BLUE && tgt.team === RED) A.dealt += d; else if (src.team === RED && tgt.team === BLUE) A.taken += d; }
-    if (tgt.invuln) tgt.hp = Math.min(tgt.maxhp, tgt.hp + d);   // 무적 허수아비: 맞은 만큼 즉시 회복
   }
   onDeath(u, killer) {
     const A = G.arena; if (A.result) return;   // 동시 사망은 먼저 처리된 쪽이 진다
@@ -95,13 +94,6 @@ export class ArenaMode {
   async reset() {
     if (this.busy || !G.arena) return; this.busy = true;
     try { $('aend').classList.remove('show'); $('pause').classList.remove('show'); await this.game.newGame(G.lastCfg); } finally { this.busy = false; }
-  }
-  /** 시뮬레이션 틱(= sim 시스템 어댑터): 봇 대 봇 전투만 60초 뒤 서든 데스 — 회복/흡혈로 승부가 안 나는 거울전을 끝낸다 (사람/허수아비가 있으면 없음) */
-  tick(dt) {
-    const A = G.arena; if (!A || A.result || G.t < SUDDEN_T || !G.heroes.every((h) => h.bot)) return;
-    if (!A.sudden) { A.sudden = true; this.game.hud.banner('서든 데스: 체력이 점점 줄어듭니다', '#ff8a8a'); }
-    const k = (0.006 + 0.001 * (G.t - SUDDEN_T)) * dt;
-    for (const h of G.heroes) if (!h.dead) this.game.combat.damage(null, h, h.maxhp * k, { pure: true, quiet: true });
   }
   /* ---- 프레임: HUD 패널 ---- */
   update() {
