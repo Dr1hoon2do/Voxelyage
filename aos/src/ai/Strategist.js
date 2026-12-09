@@ -27,6 +27,7 @@ export class Strategist {
   /** 이번 틱 목표를 고른다 (bot.goal 갱신). 점수는 s.U 에 남긴다 */
   decide(s) {
     const { h, bot, D, I, W } = s, cur = bot.goal, U = {}, B = bot;
+    if (G.arena) { s.fightLabel = 'fight'; this.commit(s, 'fight', U); return; }   // 아레나: 항상 상대와 교전 (후퇴/귀환/상점/파밍 없음)
     const hpL = 1 - lin(s.hpP, 0.3, 0.9), danger = clamp(s.dangerHere / Math.max(1, s.hpAbs), 0, 1);
     const fav = s.has ? sig(1.6 * (0.7 * (h.level - s.foe.level) + 1.4 * (s.odds - 1) + 0.5 * (s.myReady - s.foeReady))) : 0.5;
     const foeDownT = I.foeDownT, mpP = s.mpP;

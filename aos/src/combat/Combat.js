@@ -37,6 +37,7 @@ export class Combat {
     if (tgt.drT > 0) d *= 1 - tgt.dr;
     if (tgt.shield > 0) { const a = Math.min(tgt.shield, d); tgt.shield -= a; d -= a; if (d <= 0.001) { if (a > 1 && (src && src.type === 'hero' || tgt.type === 'hero')) floater(tgt.x, tgt.h + 0.3, tgt.z, '방어', '#c9e8ff', false); return 0; } }   // 보호막이 전부 막은 피해는 피해로 취급하지 않음
     tgt.hp -= d; tgt.lastDmgT = t; if (src) src.lastDealT = t;
+    if (this.state.arena && tgt.type === 'hero') this.game.arena.onDamage(src, tgt, d);   // 아레나: 피해 집계 / 무적 허수아비
     // ITEM-HOOK: 흡혈(평타 생명력 흡수 + 모든 피해 흡혈) / 슬로우 / 반사 / 저체력 보호막
     if (src && src.type === 'hero' && d > 0 && !opt.thorn && (src.ls || src.omni)) { const lsx = src.hp < src.maxhp * 0.5 && src.lsDbl ? 2 : 1; src.hp = Math.min(src.maxhp, src.hp + d * ((ST.statBasic ? src.ls * lsx : 0) + src.omni) * (tgt.type === 'hero' || tgt.structure ? 1 : 0.33)); }
     if (ST.statBasic && src && src.onHitSlow && tgt.hp > 0) applySlow(tgt, src.onHitSlow, 1.2, src);

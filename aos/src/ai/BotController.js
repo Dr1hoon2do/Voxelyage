@@ -31,6 +31,7 @@ export class BotController {
     const h = this.h, D = DIFF[G.diff], I = h.in, st = this.stats.goalT;
     I.atk = false; I.prefer = null; this.t += dt; this.think -= dt; this.dodgeT -= dt; this.aggrT -= dt;
     st[this.goal] = (st[this.goal] || 0) + dt;
+    if (G.arena && (h.dead || G.over)) { I.mx = I.mz = 0; return; }   // 아레나: 라운드가 끝나면 가만히
     if (h.dead) {   // 죽은 동안엔 구매만 (부활 후 바로 출발)
       this.goal = 'base'; this.camp = null; this.modes = {}; I.mx = I.mz = 0; if (G.t >= (this.buyT || 0)) { this.buyT = G.t + 1; botBuy(h); } return;
     }

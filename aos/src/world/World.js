@@ -62,7 +62,7 @@ export class World {
         a.x -= dx / d * k * mb; a.z -= dz / d * k * mb; b.x += dx / d * k * ma; b.z += dz / d * k * ma;
       }
       for (const s of us) { if (!s.structure || s.dead) continue; const dx = a.x - s.x, dz = a.z - s.z, d = Math.hypot(dx, dz), rr = s.r + a.r; if (d < rr && d > 1e-4) { a.x = s.x + dx / d * rr; a.z = s.z + dz / d * rr; } }
-      if (a.type === 'hero') { this.pushOutObstacles(a); boundsClamp(a); } else clampUnit(a);
+      if (a.type === 'hero') { this.pushOutObstacles(a); boundsClamp(a); if (a.anchor) { a.x = a.anchor.x; a.z = a.anchor.z; } } else clampUnit(a);   // anchor = 허수아비(밀리지 않는다)
     }
   }
   /* ---- 생명주기 ---- */

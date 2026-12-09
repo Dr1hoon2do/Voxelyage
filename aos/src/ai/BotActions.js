@@ -90,7 +90,7 @@ export function botPlan(h) {
   return null;
 }
 export function botBuy(h) {
-  const b = h.bot; if (!b) return;
+  const b = h.bot; if (!b || G.arena) return;   // 아레나: 봇은 주어진 아이템만 쓴다
   // 자주 죽으면(킬보다 데스가 2 이상 많음) 방어 아이템을 우선 끼워 넣는다 (최대 2회)
   if (h.deaths > h.kills + 1 && b.adaptN < 2 && G.t > 200) { b.queue.unshift(['hide', 'heart'][b.adaptN]); b.adaptN++; }
   for (let guard = 0; guard < 8; guard++) {

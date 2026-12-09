@@ -7,7 +7,7 @@ Entry `src/main.js` registers heroes (`heroes/index.js`) and calls `game.boot()`
 
 | Folder | Role |
 |---|---|
-| `core/` | `Game` (state, world, combat, systems, loop, perf, newGame/boot/toMenu, `nextId`), `GameLoop` (tick/frame/frameStep), `Profiler` (`game.perf`, off by default), `state.js` (`G` = game state, `ST` = shared mutable UI/stat flags, `ref` = current-game reference for the function-style compat API), `aosHook.js` (`window.__aos` for tools) |
+| `core/` | `ArenaMode` (아레나, see 'Arena'), `Game` (state, world, combat, systems, loop, perf, newGame/boot/toMenu, `nextId`), `GameLoop` (tick/frame/frameStep), `Profiler` (`game.perf`, off by default), `state.js` (`G` = game state, `ST` = shared mutable UI/stat flags, `ref` = current-game reference for the function-style compat API), `aosHook.js` (`window.__aos` for tools) |
 | `world/` | `World` (units/towers/nexus accessors, the spatial queries `nearestFoe/foesRect/allyMinionsNear/targetable`, structure/camp helpers, `separate` (overlap/obstacle/bounds), `clear`, dead-minion reaping), `Queries.js` (function wrappers over `ref.game.world` for hero kits/AI), `Lane.js` (lane polyline `laneAt/projectToLane/laneProgress/laneDist`, `clampMap`, structure-chain/camp/monster queries) |
 | `systems/` | Simulation systems with `update(dt)`: `WaveSystem`, `ObjectiveSystem` (jungle camp + inhibitor respawn), `UnitSystem`, `ProjectileSystem`, `FxSystem`; frame systems `VisualSystem`, `CameraSystem` |
 | `units/` | Unit classes (see 'Classes' below): `Unit` (base), `Hero`, `Minion`, `Monster` (+`makeCamp`, meshes, `CAMP_LAYOUT`), `Structure` -> `Tower`/`Inhibitor`/`Nexus` (built from `STRUCTS` by `makeStructure`), `StatusEffects` (component `u.status`: slow/stun/root/shield ticks) |
@@ -18,6 +18,16 @@ Entry `src/main.js` registers heroes (`heroes/index.js`) and calls `game.boot()`
 | `render/` | `Renderer` (three.js renderer/scene/camera/light/quality/resize, singleton `gfx`), `assets.js` (model loading), `RigFactory.js` (rigs, VRM retarget), `Poses.js`, `WorldBuilder.js` (terrain), `Fx.js` (particles/decals/floaters), `UICanvas.js` (`OverlayRenderer`: bars, floaters, minimap) |
 | `ui/` | `InputController` (joystick, skill buttons, aim, tap-lock, keyboard), `Hud`, `ShopUI`, `MenuUI`, `AimIndicator` |
 | `util/` | `constants`, `math`, `dom`, `audio` (SND) |
+
+## Arena (test fight)
+
+`core/ArenaMode.js` (`game.arena`) + `ui/ArenaSetupUI.js` (`game.arenaUI`). Menu button 'arena' -> setup screen (hero/level 1..MAX_LV/opponent control bot d1, bot d2 or training dummy (optionally invulnerable)/6-slot item lists) -> start. Item editing reuses the shop modal in loadout mode (`ST.loadout`: `shopHero()` is a draft hero, clicking a card adds via `Inventory.give` (no gold, same slot/recipe rules, `strictBoots`: one pair of boots), tapping a slot removes, buttons clear / copy-to-opponent). Setup state persists across matches.
+- Config: `__aos.arenaStart({blue:{def,level,items,bot:false|'d0'|'d1'|'d2'|'dummy'}, red:{...,invuln}, seed})` = `newGame({mode:'arena',...})`; `Game.newGame` normalizes it (`ArenaMode.normalize`) and skips structures/camps. `G.lastCfg` keeps the original cfg incl. a fixed `seed`, so `arena.reset()` (= `newGame(G.lastCfg)`) restores the identical start. `G.arena = {R, dealt, taken, result}` is non-null only in arena (`G.diff` = the bot difficulty).
+- Map: empty round floor (`ArenaMode.build` group; main world `game.worldGrp` hidden, obstacles cleared, minimap shows the circle), spawns x=+-12.5, `clampMap` clamps to a circle (`ARENA_R` 24 - pad). No lane/towers/minions/camps: `WaveSystem` returns early, `TeamIntel` returns a stub (`W` empty, hero lists only), `Strategist.decide` forces goal `fight` (no retreat/recall/shop/farm; reactive Evade/Kite/Strafe and hero skill trees still run), `botBuy` is a no-op (bots keep the given items), `BotController` idles when the round is over.
+- `Hero.setLevel(n)`: level, all skill points spent (R first at `R_LEVELS`, rest by `def.lw`), hp/mp/cooldowns full. Dummy = hero with `bot=null` and `anchor` (`World.separate` pins it).
+- Round: `Hero.onDeath` -> `ArenaMode.onDeath` (no respawn, `G.over`, winner, result modal with time/damage dealt/taken/DPS, buttons again/setup/menu); pause menu has reset/setup. HUD: `#hud.arena` hides score/shop/gold/xp/recall and shows the arena panel (`ArenaMode.update` as frame system). Damage counters come from the `Combat.damage` hook (blue->red = dealt).
+- Sudden death: bot-vs-bot only, from 60 s the heroes lose a growing % of max hp (true damage) so mirror/regen stalemates end (~100 s).
+- Tests: `arena-basics`, `arena-duel` in `tools/bt-scenarios.js`.
 
 ## Tick order
 

@@ -1518,6 +1518,50 @@ SCENARIOS.push(
   { name: 'bot-defends-push', fn: botDefendsPush },
 );
 
+/* ------------------------------ arena (테스트 전투) ------------------------------ */
+async function arenaBasics(page) {
+  const r = await page.evaluate(async () => {
+    const out = {}, items = ['dsword', 'ingot', 'boots1'];
+    await T.start({ mode: 'arena', blue: { def: 'harin', level: 12, items, bot: false }, red: { def: 'vanguard', level: 7, items: [], bot: 'dummy' }, seed: 3 }, 3);
+    const G = __aos.G, b = G.heroes[0], d = G.heroes[1];
+    out.units = G.units.length; out.towers = G.towers[0].length + G.towers[1].length + G.camps.length;
+    out.lv = [b.level, d.level]; out.rank = b.rank.join(''); out.sp = [b.sp, d.sp]; out.inv = b.inv.join(',');
+    out.stat = b.ad > 0 && Math.abs(b.maxhp - (b.def.base.hp + b.def.base.hpg * 11 + 70)) < 1;
+    const snap = () => JSON.stringify([G.heroes.map((h) => [h.x, h.z, h.hp, h.mp, h.cd, h.rank, h.inv, h.level]), G.units.length]);
+    const s0 = snap(); const dx0 = d.x;
+    b.hp = 5; T.place(b, 10, 0); T.run(8);   // 허수아비는 입력이 없다 (bot=null): 가까이 있어도 때리지 않고 움직이지 않는다
+    out.dummyMoved = Math.abs(d.x - dx0) > 1e-6 || d.in.mx !== 0 || G.arena.taken > 0 || b.dead;
+    // 사망 -> 승자
+    d.hp = 1; T.place(b, d.x - 3, 0); T.run(0.1); b.hp = b.maxhp;
+    __aos.damage(b, d, 9999, { pure: true });
+    out.over = G.over; out.winner = G.winner; out.res = !!G.arena.result && G.arena.result.winner;
+    out.respawn = d.respawn > 1e6;
+    await __aos.arena.reset(); __aos.G.paused = true;
+    out.reset = snap() === s0 && !__aos.G.over;
+    // 경계: 오래 한쪽으로 달려도 밖으로 못 나간다
+    const b2 = __aos.G.heroes[0]; for (let i = 0; i < 300; i++) { b2.in.mx = 1; b2.in.mz = 0.3; __aos.update(1 / 30); }
+    out.bound = Math.hypot(b2.x, b2.z) <= __aos.G.arena.R;
+    return out;
+  });
+  const ok = r.units === 2 && r.towers === 0 && r.lv.join() === '12,7' && r.rank === '3333' && r.sp.join() === '0,0' && r.inv === 'dsword,ingot,boots1' && r.stat && !r.dummyMoved
+    && r.over && r.winner === 0 && r.res === 0 && r.respawn && r.reset && r.bound;
+  return { pass: ok, info: [JSON.stringify(r)], summary: `arena: lv/skills/items applied, no minions/structures, dummy still, death ends round (winner blue), reset identical, bounded` };
+}
+async function arenaDuel(page) {
+  const rows = []; let pass = true;
+  for (const [a, c] of [['harin', 'vanguard'], ['beta', 'harin'], ['vanguard', 'beta']]) {
+    const r = await page.evaluate(async ([a, c]) => {
+      await T.start({ mode: 'arena', blue: { def: a, level: 12, items: [], bot: 'd1' }, red: { def: c, level: 12, items: [], bot: 'd1' }, seed: 5 }, 5);
+      const G = __aos.G; let casts = 0;
+      T.run(150, () => { for (const h of G.heroes) for (let k = 0; k < 4; k++) if (h.cd[k] > 0 && h.cdMax[k] - h.cd[k] < 0.04) casts++; });
+      return { t: +G.t.toFixed(1), over: G.over, casts };
+    }, [a, c]);
+    rows.push(`${a}-${c} ${JSON.stringify(r)}`); if (!r.over || r.t > 130 || r.casts < 6) pass = false;
+  }
+  return { pass, info: rows, summary: 'arena bot duels (d1) finish < 130s with skill use' };
+}
+SCENARIOS.push({ name: 'arena-basics', fn: arenaBasics }, { name: 'arena-duel', fn: arenaDuel });
+
 /* ------------------------------ main ------------------------------ */
 (async () => {
   const browser = await chromium.launch({ args: LAUNCH_ARGS });

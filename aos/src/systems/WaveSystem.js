@@ -11,7 +11,7 @@ export class WaveSystem {
     comp.forEach((k, i) => G.queue.push({ t: G.t + i * 0.8, team, kind: k }));
   }
   update(dt) {
-    const G = this.game.state;
+    const G = this.game.state; if (G.arena) return;   // 아레나: 웨이브/미니언 없음
     G.waveT -= dt;
     if (G.waveT <= 0 && !G.over) { G.waveT = 28; this.spawnWave(BLUE); this.spawnWave(RED); G.waveN++; }
     for (let i = G.queue.length - 1; i >= 0; i--) { const q = G.queue[i]; if (G.t >= q.t) { new Minion(this.game, q.team, q.kind); G.queue.splice(i, 1); } }

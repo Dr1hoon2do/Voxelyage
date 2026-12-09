@@ -23,7 +23,7 @@ export function invSum(inv) {
    영웅이 소유(h.inventory). 슬롯 배열은 this.items 이고 영웅의 h.inv 게터가 같은 배열을 돌려준다(테스트는 h.inv 를 읽고/대입한다).
    금액/재계산은 영웅(this.h: gold, recalc())에 직접 반영한다. */
 export class Inventory {
-  constructor(hero) { this.h = hero; this.items = []; }
+  constructor(hero) { this.h = hero; this.items = []; this.strictBoots = false; }   // strictBoots: 로드아웃 편집기용 (신발은 하나만)
   get length() { return this.items.length; }
   quote(id) {
     const h = this.h, it = ITEM[id]; if (!it) return { price: 0, consumes: [], slotsAfter: this.items.length, ok: false, reason: '알 수 없는 아이템' };
@@ -32,6 +32,7 @@ export class Inventory {
     const slotsAfter = this.items.length - consumes.length + 1;
     let ok = true, reason = '';
     if (slotsAfter > INV_MAX) { ok = false; reason = '인벤토리가 가득 찼습니다'; } else if (h.gold < price) { ok = false; reason = '골드 부족'; }
+    else if (this.strictBoots && it.uniq === 'boots' && this.items.some((x) => ITEM[x].uniq === 'boots' && !consumes.includes(x))) { ok = false; reason = '신발은 하나만 가질 수 있어요'; }
     return { price, consumes, slotsAfter, ok, reason };
   }
   buy(id) {
@@ -39,6 +40,14 @@ export class Inventory {
     for (const c of q.consumes) this.items.splice(this.items.indexOf(c), 1);
     this.h.gold -= q.price; this.items.push(id); this.h.recalc(); return true;
   }
+  /** 골드 없이 추가 (아레나 로드아웃): 재료 소모/슬롯 규칙은 구매와 같다. {ok, reason} */
+  give(id) {
+    const q = this.quote(id); if (!q.ok) return q;
+    for (const c of q.consumes) this.items.splice(this.items.indexOf(c), 1);
+    this.items.push(id); this.h.recalc(); return q;
+  }
+  /** 골드 환급 없이 슬롯 i 제거 */
+  remove(i) { if (this.items[i] === undefined) return false; this.items.splice(i, 1); this.h.recalc(); return true; }
   sell(i) {
     const id = this.items[i]; if (id === undefined) return false;
     this.items.splice(i, 1); this.h.gold += sellValue(id); this.h.recalc(); return true;

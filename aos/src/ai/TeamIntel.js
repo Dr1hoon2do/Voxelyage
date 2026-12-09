@@ -15,6 +15,11 @@ export class TeamIntel {
   refresh() {
     if (this.t === G.t && this.u === G.units) return this;
     this.t = G.t; this.u = G.units;
+    if (G.arena) {   // 아레나: 구조물/웨이브 없음 → 영웅 목록만 채우고 나머지는 비어 있는 값
+      this.W = { aN: 0, eN: 0, aHp: 0, eHp: 0, aFront: null, eFront: null, oTw: null, eTw: null, oP: 0, eP: 0, eNear: 0, aNear: 0, eNear14: 0, aNear14: 0, aAtE: 0, eAtE: 0, sieged: null, adv: 0, crashed: false, eta: 99 };
+      this.foes = []; this.allies = []; for (const e of G.heroes) if (!e.dead) (e.team === this.team ? this.allies : this.foes).push(e);
+      this.foeDownT = 0; this.stale = 0; this.open = []; this.target = null; return this;
+    }
     const t = this.team, oTw = outerStruct(t), eTw = outerStruct(1 - t), oP = laneProg(t, oTw), eP = laneProg(t, eTw);
     const W = this.W = { aN: 0, eN: 0, aHp: 0, eHp: 0, aFront: null, eFront: null, oTw, eTw, oP, eP, eNear: 0, aNear: 0, eNear14: 0, aNear14: 0, aAtE: 0, eAtE: 0, sieged: null };
     const cnt = new Map();

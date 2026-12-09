@@ -29,6 +29,8 @@ import { AimIndicator } from '../ui/AimIndicator.js';
 import { Hud, resetHudCache } from '../ui/Hud.js';
 import { ShopUI } from '../ui/ShopUI.js';
 import { MenuUI } from '../ui/MenuUI.js';
+import { ArenaMode } from './ArenaMode.js';
+import { ArenaSetupUI } from '../ui/ArenaSetupUI.js';
 
 export const DEFAULT_CFG = { blue: [{ def: 'vanguard', player: true }], red: [{ def: 'beta' }] };
 
@@ -52,15 +54,17 @@ export class Game {
     this.shop = new ShopUI(this);
     this.overlay = new OverlayRenderer(this);
     this.menu = new MenuUI(this);
+    this.arena = new ArenaMode(this);   // 아레나(테스트 전투) 모드: 상태/훅/HUD 패널 (프레임 시스템으로도 등록)
+    this.arenaUI = new ArenaSetupUI(this);
     this.loop = new GameLoop(this);
     // 시뮬레이션 틱 순서 (ARCHITECTURE.md 참고): 웨이브 → 유닛(상태이상·봇·영웅/미니언/구조물·분리) → 투사체 → 월드(정리) → 이펙트
-    this.loop.addSim(['wave', new WaveSystem(this)], ['objective', new ObjectiveSystem(this)], ['unit', new UnitSystem(this)], ['projectile', new ProjectileSystem(this)], ['world', this.world], ['fx', new FxSystem(this)]);
+    this.loop.addSim(['wave', new WaveSystem(this)], ['objective', new ObjectiveSystem(this)], ['unit', new UnitSystem(this)], ['projectile', new ProjectileSystem(this)], ['world', this.world], ['fx', new FxSystem(this)], ['arena', { update: (dt) => this.arena.tick(dt) }]);
     // 렌더 프레임 순서: 시각 동기화 → 카메라 → 조준선 → HUD (그 뒤 렌더 + 오버레이)
-    this.loop.addFrame(['visual', this.visual], ['camera', this.camera], ['aim', this.aim], ['hud', this.hud]);
+    this.loop.addFrame(['visual', this.visual], ['camera', this.camera], ['aim', this.aim], ['hud', this.hud], ['arena', this.arena]);
   }
   /* 페이지 시작: 월드/입력/에셋을 준비하고 루프를 돌린다. ?auto 면 봇 대 봇 관전, 아니면 메뉴. */
   async boot() {
-    buildWorld(); gfx.resize(); this.input.setup();
+    this.worldGrp = buildWorld(); gfx.resize(); this.input.setup();
     G.pending = []; G.towers = [[], []]; G.nexus = []; G.inhib = []; G.chain = [[], []]; G.camps = [];
     await loadCoreModels();
     const touch = matchMedia('(pointer:coarse)').matches; Q.level = touch ? 1 : 2; gfx.applyQuality();
@@ -72,33 +76,45 @@ export class Game {
   }
   nextId() { return ++this.uid; }
   clear() { this.world.clear(); }
-  async newGame(cfg) {
-    G.running = false; G.lastCfg = cfg;
+  async newGame(cfg0) {
+    const arena = cfg0.mode === 'arena';   // 아레나: 구조물/캠프/웨이브 없음 (core/ArenaMode.js)
+    if (arena && cfg0.seed == null) cfg0.seed = Math.floor(Math.random() * 4294967296);   // 다시 하기/리셋이 같은 판을 재현하도록 한 번만 고정
+    const cfg = arena ? this.arena.normalize(cfg0) : cfg0;
+    G.running = false; G.lastCfg = cfg0;
     simRng.seed(cfg.seed ?? (Math.floor(Math.random() * 4294967296) ^ 0x165667B1));   // 로직 난수 재시드: 직전 게임/렌더 캐시 상태와 무관하게 같은 시드 = 같은 게임
     const jobs = []; [[BLUE, cfg.blue], [RED, cfg.red]].forEach(([team, list]) => list.forEach((o) => { o.__rig = buildHeroRig(o.def, team); jobs.push(o.__rig); }));
     await Promise.all(jobs);
     this.clear(); this.uid = 0; TeamIntel.reset(); ThreatMap.reset();
     Object.assign(G, { t: 0, waveN: 0, waveT: 9, over: false, winner: null, shake: 0, cfg, diff: cfg.diff ?? G.diff });
-    for (const t of [BLUE, RED]) {
-      const ch = STRUCTS.map((d) => makeStructure(this, t, d));   // STRUCTS 순서 = t1,t2,t3,inhib,twinA,twinB,nexus
-      G.chain[t] = ch; G.towers[t] = ch.filter((s) => s.type === 'tower'); G.inhib[t] = ch[3]; G.nexus[t] = ch[6];
+    if (arena) this.arena.enter(); else this.arena.leave();
+    if (!arena) {
+      for (const t of [BLUE, RED]) {
+        const ch = STRUCTS.map((d) => makeStructure(this, t, d));   // STRUCTS 순서 = t1,t2,t3,inhib,twinA,twinB,nexus
+        G.chain[t] = ch; G.towers[t] = ch.filter((s) => s.type === 'tower'); G.inhib[t] = ch[3]; G.nexus[t] = ch[6];
+      }
+      G.camps = CAMP_LAYOUT.map((d, i) => makeCamp(this, d, i));
+      this.combat.refreshProtection();
     }
-    G.camps = CAMP_LAYOUT.map((d, i) => makeCamp(this, d, i));
-    this.combat.refreshProtection();
     G.player = null;
     for (const [team, list] of [[BLUE, cfg.blue], [RED, cfg.red]]) {
-      for (let i = 0; i < list.length; i++) { const o = list[i]; const h = new Hero(this, team, o.def, !!o.player && !cfg.auto, i, list.length, await o.__rig); if (o.player && !cfg.auto) G.player = h; }
+      for (let i = 0; i < list.length; i++) { const o = list[i]; const h = new Hero(this, team, o.def, !!o.player && !cfg.auto, i, list.length, await o.__rig); if (o.player && !cfg.auto) G.player = h; if (arena) this.arena.setupHero(h, o.arena, team); }
     }
     const hero = G.player || G.heroes[0];
     for (let i = 0; i < 4; i++) { const b = $('b' + i); b.querySelector('.ic').textContent = hero.def.sk[i].ic; b.querySelector('.nm').textContent = hero.def.sk[i].name; }
-    for (const h of G.heroes) if (!h.isPlayer) h.rank = [0, 0, 0, 0];
-    G.cam.x = G.player ? G.player.x : baseX(BLUE); G.cam.z = 0;
-    $('hud').classList.remove('off'); $('end').classList.remove('show'); $('shop').classList.remove('show'); $('pause').classList.remove('show'); $('menu').classList.remove('show');
+    if (!arena) for (const h of G.heroes) if (!h.isPlayer) h.rank = [0, 0, 0, 0];
+    G.cam.x = G.player ? G.player.x : arena ? 0 : baseX(BLUE); G.cam.z = 0;
+    $('hud').classList.remove('off'); $('end').classList.remove('show'); $('shop').classList.remove('show'); $('pause').classList.remove('show'); $('menu').classList.remove('show'); $('arena').classList.remove('show'); $('aend').classList.remove('show'); $('shop').classList.remove('loadout'); ST.loadout = null;
     G.paused = false; G.running = true;
-    this.shop.closePop(); ST.shopSel = null; ST.shopTab = 'rec'; ST.shopFilter = 'all'; resetHudCache(); if (G.player) { $('shopnudge').textContent = '🛒 상점에서 시작 아이템을 사세요'; $('shopnudge').classList.add('show'); }
+    this.shop.closePop(); ST.shopSel = null; ST.shopTab = 'rec'; ST.shopFilter = 'all'; resetHudCache(); if (arena) { this.hud.banner('아레나 · 테스트 전투', '#ffe27a'); return; }
+    if (G.player) { $('shopnudge').textContent = '🛒 상점에서 시작 아이템을 사세요'; $('shopnudge').classList.add('show'); }
     this.hud.banner('스킬 포인트가 있어요! 스킬의 ＋ 버튼을 눌러 배우세요', '#ffe27a');
   }
+  /** 아레나 설정 화면으로 (진행 중인 전투를 정리) */
+  toArenaSetup() {
+    G.running = false; G.paused = true; for (const id of ['end', 'pause', 'shop', 'aend']) $(id).classList.remove('show'); $('hud').classList.add('off'); this.clear(); this.arena.leave(); this.arenaUI.show();
+  }
   toMenu() {
+    this.arena.leave(); $('arena').classList.remove('show');
     G.running = false; G.paused = true; $('end').classList.remove('show'); $('pause').classList.remove('show'); $('shop').classList.remove('show'); $('hud').classList.add('off'); $('menu').classList.add('show'); this.clear();
   }
 }

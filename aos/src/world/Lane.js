@@ -28,6 +28,8 @@ export const laneProgress = (team, p) => { const t = projectToLane(p).t; return 
 export const laneDist = (a, b) => Math.abs(projectToLane(a).s - projectToLane(b).s);
 /** 플레이 영역(마름모 |x|+|z|<=MAP_R-pad) 안으로 점을 당겨 넣는다 (영웅/몬스터/스킬 목표점) */
 export function clampMap(u, pad = 2.5) {
+  const A = ref.game && ref.game.state.arena;
+  if (A) { const m = A.R - Math.min(pad, 4), l = Math.hypot(u.x, u.z); if (l > m) { u.x *= m / l; u.z *= m / l; } return u; }   // 아레나: 원형 경계 (카메라용 큰 pad 는 4 로 제한)
   const lim = MAP_R - pad;
   u.x = Math.max(-LANE_HALF + 2, Math.min(LANE_HALF - 2, u.x));
   const m = lim - Math.abs(u.x); if (Math.abs(u.z) > m) u.z = Math.sign(u.z) * m;

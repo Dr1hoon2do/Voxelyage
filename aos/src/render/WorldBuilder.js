@@ -25,53 +25,55 @@ export function makeGrassTexture() {
 /* 고정 시드 난수: 맵 장식/장애물은 항상 같다 (벤치의 Math.random 시드와 무관) */
 function prng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 const segDist = (px, pz, ax, az, bx, bz) => { const dx = bx - ax, dz = bz - az, k = Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / (dx * dx + dz * dz))); return Math.hypot(px - ax - dx * k, pz - az - dz * k); };
+/* 맵 전체를 하나의 그룹(wg)에 담아 반환한다: 아레나 모드가 통째로 숨길 수 있다 */
 export function buildWorld() {
+  const wg = new THREE.Group(); scene.add(wg);
   const R = prng(20240607), rr = (a, b) => a + R() * (b - a);
   const grass = makeGrassTexture(); grass.repeat.set(70, 70);
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(420, 420), new THREE.MeshLambertMaterial({ map: grass }));
-  ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
+  ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; wg.add(ground);
   // 라인(폴리라인): 구간마다 바닥판 + 양쪽 연석
   const lt = makeLaneTexture(), curbM = new THREE.MeshLambertMaterial({ color: 0x6c6a62 });
   for (let i = 0; i + 1 < LANE_PATH.length; i++) {
     const a = LANE_PATH[i], b = LANE_PATH[i + 1], len = Math.hypot(b.x - a.x, b.z - a.z), ang = Math.atan2(-(b.z - a.z), b.x - a.x), nx = -(b.z - a.z) / len, nz = (b.x - a.x) / len;
     const tex = lt.clone(); tex.needsUpdate = true; tex.repeat.set(len / 8, 2 * (HALF_W + 1.4) / 8);
     const lane = new THREE.Mesh(new THREE.PlaneGeometry(len + 14, 2 * (HALF_W + 1.4)), new THREE.MeshLambertMaterial({ map: tex }));
-    lane.rotation.x = -Math.PI / 2; lane.rotation.z = ang; lane.position.set((a.x + b.x) / 2, 0.02, (a.z + b.z) / 2); lane.receiveShadow = true; scene.add(lane);
+    lane.rotation.x = -Math.PI / 2; lane.rotation.z = ang; lane.position.set((a.x + b.x) / 2, 0.02, (a.z + b.z) / 2); lane.receiveShadow = true; wg.add(lane);
     for (const sg of [-1, 1]) {
       const c = new THREE.Mesh(new THREE.BoxGeometry(len - 6, 0.5, 0.7), curbM);
-      c.position.set((a.x + b.x) / 2 + nx * sg * (HALF_W + 1.5), 0.25, (a.z + b.z) / 2 + nz * sg * (HALF_W + 1.5)); c.rotation.y = ang; c.castShadow = c.receiveShadow = true; scene.add(c);
+      c.position.set((a.x + b.x) / 2 + nx * sg * (HALF_W + 1.5), 0.25, (a.z + b.z) / 2 + nz * sg * (HALF_W + 1.5)); c.rotation.y = ang; c.castShadow = c.receiveShadow = true; wg.add(c);
     }
   }
   // 기지 바닥 + 우물
   for (const t of [BLUE, RED]) {
     const x = baseX(t) + (t === BLUE ? 2 : -2);
     const plat = new THREE.Mesh(new THREE.CylinderGeometry(FOUNTAIN_R, FOUNTAIN_R + 0.6, 0.4, 40), new THREE.MeshLambertMaterial({ color: 0x77736a }));
-    plat.position.set(x, 0.15, 0); plat.receiveShadow = true; scene.add(plat);
+    plat.position.set(x, 0.15, 0); plat.receiveShadow = true; wg.add(plat);
     const ring = new THREE.Mesh(new THREE.RingGeometry(FOUNTAIN_R - 0.9, FOUNTAIN_R - 0.4, 48), new THREE.MeshBasicMaterial({ color: COL[t], transparent: true, opacity: 0.8, side: THREE.DoubleSide }));
-    ring.rotation.x = -Math.PI / 2; ring.position.set(x, 0.38, 0); scene.add(ring);
+    ring.rotation.x = -Math.PI / 2; ring.position.set(x, 0.38, 0); wg.add(ring);
     const water = new THREE.Mesh(new THREE.CircleGeometry(FOUNTAIN_R - 1.2, 40), new THREE.MeshBasicMaterial({ color: COL[t], transparent: true, opacity: 0.18 }));
-    water.rotation.x = -Math.PI / 2; water.position.set(x, 0.37, 0); scene.add(water);
+    water.rotation.x = -Math.PI / 2; water.position.set(x, 0.37, 0); wg.add(water);
   }
   // 중앙 표식
   const mark = new THREE.Mesh(new THREE.RingGeometry(3.2, 3.5, 40), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.25, side: THREE.DoubleSide }));
-  mark.rotation.x = -Math.PI / 2; mark.position.y = 0.04; scene.add(mark);
+  mark.rotation.x = -Math.PI / 2; mark.position.y = 0.04; wg.add(mark);
   // 정글: 캠프 공터(흙 원판 + 종류색 링) + 라인으로 이어지는 샛길
   const dirtM = new THREE.MeshLambertMaterial({ color: 0x9a8458 }), pathM = new THREE.MeshLambertMaterial({ color: 0x86744d });
   const paths = [];
   for (const d of CAMP_LAYOUT) {
     const rad = d.kind === 'boss' ? 6.5 : 4.4, col = new THREE.Color(CAMP[d.kind].ic);
-    const disc = new THREE.Mesh(new THREE.CircleGeometry(rad, 28), dirtM); disc.rotation.x = -Math.PI / 2; disc.position.set(d.x, 0.03, d.z); disc.receiveShadow = true; scene.add(disc);
+    const disc = new THREE.Mesh(new THREE.CircleGeometry(rad, 28), dirtM); disc.rotation.x = -Math.PI / 2; disc.position.set(d.x, 0.03, d.z); disc.receiveShadow = true; wg.add(disc);
     const ring = new THREE.Mesh(new THREE.RingGeometry(rad - 0.45, rad, 32), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.7, side: THREE.DoubleSide }));
-    ring.rotation.x = -Math.PI / 2; ring.position.set(d.x, 0.05, d.z); scene.add(ring);
+    ring.rotation.x = -Math.PI / 2; ring.position.set(d.x, 0.05, d.z); wg.add(ring);
     const lp = projectToLane(d), ex = lp.x, ez = lp.z + Math.sign(d.z) * (HALF_W + 1.6), len = Math.hypot(d.x - ex, d.z - ez), ang = Math.atan2(-(d.z - ez), d.x - ex);
-    const path = new THREE.Mesh(new THREE.PlaneGeometry(len, 2.6), pathM); path.rotation.x = -Math.PI / 2; path.rotation.z = ang; path.position.set((d.x + ex) / 2, 0.025, (d.z + ez) / 2); path.receiveShadow = true; scene.add(path);
+    const path = new THREE.Mesh(new THREE.PlaneGeometry(len, 2.6), pathM); path.rotation.x = -Math.PI / 2; path.rotation.z = ang; path.position.set((d.x + ex) / 2, 0.025, (d.z + ez) / 2); path.receiveShadow = true; wg.add(path);
     paths.push([d.x, d.z, ex, ez]);
   }
   // 외곽 암벽: 마름모 네 변을 따라 낮은 바위 담
   const wallM = new THREE.MeshLambertMaterial({ color: 0x77726a });
   for (const [ax, az, bx, bz] of [[MAP_R, 0, 0, MAP_R], [0, MAP_R, -MAP_R, 0], [-MAP_R, 0, 0, -MAP_R], [0, -MAP_R, MAP_R, 0]]) {
     const len = Math.hypot(bx - ax, bz - az), nx = (ax + bx) / 2, nz = (az + bz) / 2, nl = Math.hypot(nx, nz), w = new THREE.Mesh(new THREE.BoxGeometry(len + 3, 3.2, 2.2), wallM);
-    w.position.set(nx + nx / nl * 1.1, 1.6, nz + nz / nl * 1.1); w.rotation.y = Math.atan2(-(bz - az), bx - ax); w.castShadow = w.receiveShadow = true; scene.add(w);
+    w.position.set(nx + nx / nl * 1.1, 1.6, nz + nz / nl * 1.1); w.rotation.y = Math.atan2(-(bz - az), bx - ax); w.castShadow = w.receiveShadow = true; wg.add(w);
   }
   // 숲: 인스턴스 나무/바위. 외곽 띠(담 바깥) + 정글 안쪽 군락(라인/캠프/샛길/기지 주변은 비움)
   // 나무는 먼저 목록에 모은 뒤(난수 순서는 그대로) 공간 청크별 InstancedMesh 로 만든다: 청크마다 경계구가 있어 화면 밖 숲은 프러스텀 컬링된다
@@ -107,7 +109,7 @@ export function buildWorld() {
   for (const list of cells.values()) {
     const meshes = [[trunkG, trunkM], [leafG, leafM], [leaf2G, leafM]].map(([g, m]) => new THREE.InstancedMesh(g, m, list.length));
     list.forEach((t, i) => { for (let k = 0; k < 3; k++) meshes[k].setMatrixAt(i, t.m[k]); meshes[1].setColorAt(i, t.col); meshes[2].setColorAt(i, t.col); });
-    meshes.forEach((m) => { m.castShadow = false; scene.add(m); });
+    meshes.forEach((m) => { m.castShadow = false; wg.add(m); });
   }
   const NR = 90, rocks = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(1, 0), new THREE.MeshLambertMaterial({ color: 0x8c8c86 }), NR);
   let k = 0;
@@ -119,5 +121,6 @@ export function buildWorld() {
     k++;
   }
   rocks.count = k;
-  rocks.castShadow = true; scene.add(rocks);
+  rocks.castShadow = true; wg.add(rocks);
+  return wg;
 }

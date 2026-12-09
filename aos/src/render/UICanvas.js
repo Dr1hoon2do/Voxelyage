@@ -15,6 +15,12 @@ export const mini = $('mini'), mctx = mini.getContext('2d');
 export function drawMini() {
   const W = mini.width, H = mini.height; mctx.clearRect(0, 0, W, H);
   const k = (W / 2 - 5) / (MAP_R * Math.SQRT1_2), M = (x, z) => { const [vx, vy] = worldToView(x, z); return [W / 2 + vx * k, H / 2 + vy * k]; };
+  if (G.arena) {   // 아레나: 빈 원형 경기장 + 영웅만
+    const ka = (W / 2 - 6) / G.arena.R; mctx.fillStyle = 'rgba(20,30,52,.92)'; mctx.fillRect(0, 0, W, H);
+    mctx.strokeStyle = 'rgba(140,190,255,.6)'; mctx.lineWidth = 2; mctx.beginPath(); mctx.arc(W / 2, H / 2, G.arena.R * ka, 0, 7); mctx.stroke();
+    for (const h of G.heroes) { if (h.dead) continue; const [vx, vy] = worldToView(h.x, h.z); mctx.fillStyle = CSS[h.team]; mctx.beginPath(); mctx.arc(W / 2 + vx * ka, H / 2 + vy * ka, h === G.player ? 8 : 6.5, 0, 7); mctx.fill(); mctx.lineWidth = 3; mctx.strokeStyle = h === G.player ? '#fff' : 'rgba(0,0,0,.6)'; mctx.stroke(); }
+    return;
+  }
   mctx.fillStyle = 'rgba(40,78,38,.92)'; mctx.fillRect(0, 0, W, H);
   mctx.strokeStyle = 'rgba(255,255,255,.25)'; mctx.lineWidth = 2; mctx.strokeRect(1, 1, W - 2, H - 2);
   // 라인 (폴리라인)

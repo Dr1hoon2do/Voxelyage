@@ -69,6 +69,16 @@ export class Hero extends Unit {
     this.rank[i]++; this.sp--; if (this === this.game.state.player) { SND.buy(); }
     burst(this.x, 1.6, this.z, 0xffe27a, 8, 3, 0.5); return true;
   }
+  /** 레벨을 n(1..MAX_LV)으로 맞추고 스킬 포인트를 전부 배운다 (R 먼저, 나머지는 def.lw 가중치 순). 체력/마나/쿨타임 초기화 — 아레나/테스트용 */
+  setLevel(n) {
+    this.level = clamp(Math.round(n), 1, MAX_LV); this.sp = this.level; this.rank = [0, 0, 0, 0]; this.xp = 0;
+    for (let g = 0; g < 60 && this.sp > 0; g++) {
+      let k = -1, bs = 1e9;
+      if (this.canLearn(3)) k = 3; else this.def.lw.forEach((w, i) => { if (w > 0 && this.canLearn(i) && this.rank[i] / w < bs) { bs = this.rank[i] / w; k = i; } });
+      if (k < 0) break; this.rank[k]++; this.sp--;
+    }
+    this.recalc(); this.hp = this.maxhp; this.mp = this.maxmp; this.cd = [0, 0, 0, 0];
+  }
   recalc() {
     const h = this;
     const L = h.level - 1, S = invSum(h.inv), om = h.maxhp || 0, omp = h.maxmp || 0, B = h.def.base;
@@ -297,6 +307,7 @@ export class Hero extends Unit {
   onDeath(killer) {
     const u = this, G = this.game.state, C = this.game.combat, hud = this.game.hud;
     u.deaths++; u.respawn = 8 + u.level * 2.6; u.cancelRecall(); u.dash = null; u.cast = null; u.aw = null; u.rec = null; u.pose = null; clearStatus(u);
+    if (G.arena) { u.respawn = 1e9; SND.kill(u.x); burst(u.x, 1, u.z, 0xffffff, 18, 6, 0.8); this.game.arena.onDeath(u, killer); return; }   // 아레나: 부활 없음, 라운드 종료
     const k2 = u.lastHeroAtk && G.t - u.lastHeroHitT < 6 ? u.lastHeroAtk : (killer && killer.type === 'hero' ? killer : null);
     if (k2) { k2.kills++; C.giveGold(k2, 300 + 20 * u.level); C.xpFor(k2.team, u.x, 100 + 30 * u.level); }
     else { C.xpFor(1 - u.team, u.x, 60); }

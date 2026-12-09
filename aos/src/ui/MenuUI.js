@@ -70,8 +70,9 @@ export class MenuUI {
     $('shopb').addEventListener('click', () => game.shop.toggle());
     $('shopclose').addEventListener('click', () => game.shop.toggle(false));
     $('qual').addEventListener('click', () => { Q.level = (Q.level + 1) % 3; applyQuality(); banner('화질: ' + ['낮음', '보통', '높음'][Q.level], '#fff'); });
-    $('startb').disabled = true; $('startb').textContent = '캐릭터 불러오는 중…';
-    const thumbs = await makeThumbs(); buildPickUI(thumbs);
-    $('startb').disabled = false; $('startb').textContent = '게임 시작';
+    game.arenaUI.bind();
+    $('startb').disabled = true; $('arenab').disabled = true; $('startb').textContent = '캐릭터 불러오는 중…';
+    const thumbs = this.thumbs = await makeThumbs(); buildPickUI(thumbs);
+    $('startb').disabled = false; $('arenab').disabled = false; $('startb').textContent = '게임 시작';
   }
 }
