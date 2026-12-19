@@ -1626,6 +1626,74 @@ async function page_arenaPolicy() {
 }
 SCENARIOS.push({ name: 'grid-bake', fn: gridBake }, { name: 'nav-around-wall', fn: navAroundWall }, { name: 'ai-mode-agnostic', fn: (page) => { _pg = page; return aiNoModeChecks(); } });
 
+/* ------------------------------ lumina (서포터 여사제) ------------------------------ */
+/** 각 스킬이 의도한 효과를 낸다: P 이동속도/스킬가속 전환, Q 1초 지연 피해+둔화, W 보호막+1회 강화(만료 시 소멸), E 장판(아군 이속/회복, 적 둔화/피해), R 밀치기+둔화 (자신에게도 가능) */
+async function luminaSkills(page) {
+  const r = await page.evaluate(async () => {
+    const A = __aos, o = {}, G = await T.start({ blue: [{ def: 'lumina' }, { def: 'beta' }], red: [{ def: 'vanguard' }], diff: 1, auto: true }, 11);
+    const L = T.hero(G, 'lumina'), B = T.hero(G, 'beta'), E = T.hero(G, 'vanguard');
+    for (const h of G.heroes) { h.bot.update = () => {}; h.setLevel(12); }
+    const reset = () => { for (const h of G.heroes) { h.hp = h.maxhp; h.mp = h.maxmp; h.cd = [0, 0, 0, 0]; h.shield = 0; h.stunT = 0; h.slows.length = 0; h.fslowT = 0; h.fslow = 0; h.wBuf = null; h.protected = false; } E.armor = 0; E.mr = 0; };
+    const aim = (a, p, rng) => { const d = Math.hypot(p.x - a.x, p.z - a.z); return d < 0.3 ? [0, 0, 0.15] : [(p.x - a.x) / d, (p.z - a.z) / d, Math.min(1, d / rng)]; };
+    const cast = (k, p, rng) => { L.cast = null; return A.castSkill(L, k, ...aim(L, p, rng)); };
+    const pos = (l, b, e) => { T.place(L, l[0], l[1]); T.place(B, b[0], b[1]); T.place(E, e[0], e[1]); };
+    // P
+    pos([0, -12], [-30, -12], [30, -12]); reset(); T.run(0.3); o.msOut = A.msMul(L);
+    L.lastDmgT = G.t; T.run(0.2); o.msIn = A.msMul(L); o.cdrIn = L.cdr; T.run(5); o.msBack = A.msMul(L); o.cdrBack = L.cdr;
+    // Q: 지연 1초 후 피해 + 둔화, 그 전엔 피해 없음
+    pos([0, -12], [-30, -12], [6, -12]); reset(); T.run(0.1); const h0 = E.hp; o.q0 = cast(0, E, 7.5); T.run(0.7); o.qEarly = E.hp - h0; T.run(0.9); o.qDmg = h0 - E.hp; o.qSlow = A.slowSum(E);
+    // W: 보호막 + 다음 한 번만 강화
+    pos([0, -12], [3, -12], [30, -12]); reset(); T.run(0.1); o.w0 = cast(1, B, 7); T.run(0.4); o.wShield = B.shield > 0 && L.shield === 0; o.wBuf = !!B.wBuf;
+    E.hp = E.maxhp; A.damage(B, E, 1); o.wHit1 = E.maxhp - E.hp; T.run(0.2); o.wGone = !B.wBuf; const e1 = E.hp; A.damage(B, E, 1); o.wHit2 = e1 - E.hp;
+    reset(); T.run(0.1); cast(1, L, 7); T.run(0.4); o.wSelf = L.shield > 0 && !!L.wBuf; T.run(5); o.wExpire = !L.wBuf || G.t > L.wBuf.until; E.hp = E.maxhp; A.damage(L, E, 1); o.wHitExp = E.maxhp - E.hp;
+    // E: 아군 이속+재생, 적 둔화+지속 피해
+    pos([0, -12], [1, -10.5], [2.5, -12]); reset(); B.hp = B.maxhp * 0.5; T.run(0.1); const bh = B.hp; o.e0 = cast(2, { x: 1.5, z: -11.5 }, 6.5); T.run(2.2); o.eMs = A.msMul(B); o.eHeal = (B.hp - bh) / B.maxhp; o.eSlow = A.slowSum(E); o.eDmg = E.maxhp - E.hp;
+    // R: 아군(여기선 자신) 위치에서 파동 → 적이 밀려나고 피해 + 둔화
+    pos([0, -12], [-30, -12], [2.5, -12]); reset(); T.run(0.1); const rx = E.x, rh = E.hp; o.r0 = cast(3, L, 7); T.run(0.9); o.rPush = E.x - rx; o.rDmg = rh - E.hp; o.rSlow = A.slowSum(E);
+    // R: 아군에게 (대상 위치 기준)
+    pos([-4, -12], [0, -12], [2.5, -12]); reset(); T.run(0.1); const rx2 = E.x; cast(3, B, 7); T.run(0.9); o.rAlly = E.x - rx2;
+    return o;
+  });
+  const bad = [];
+  if (!(r.msOut > 1.15 && r.msIn < 1.02 && r.msBack > 1.15)) bad.push('P ms ' + [r.msOut, r.msIn, r.msBack].map((v) => v.toFixed(2)));
+  if (!(r.cdrIn - r.cdrBack >= 11)) bad.push(`P cdr ${r.cdrIn}/${r.cdrBack}`);
+  if (!(r.q0 && r.qEarly === 0 && r.qDmg > 40 && r.qSlow > 0.3)) bad.push(`Q ${JSON.stringify([r.q0, r.qEarly, r.qDmg, r.qSlow])}`);
+  if (!(r.w0 && r.wShield && r.wBuf && r.wHit1 > 60 && r.wGone && r.wHit2 < 5 && r.wSelf && r.wExpire && r.wHitExp < 5)) bad.push(`W ${JSON.stringify([r.w0, r.wShield, r.wBuf, r.wHit1, r.wGone, r.wHit2, r.wSelf, r.wExpire, r.wHitExp])}`);
+  if (!(r.e0 && r.eMs > 1.15 && r.eHeal > 0.03 && r.eSlow > 0.15 && r.eDmg > 20)) bad.push(`E ${JSON.stringify([r.e0, r.eMs, r.eHeal, r.eSlow, r.eDmg])}`);
+  if (!(r.r0 && r.rPush > 2.5 && r.rDmg > 100 && r.rSlow > 0.3 && r.rAlly > 2)) bad.push(`R ${JSON.stringify([r.r0, r.rPush, r.rDmg, r.rSlow, r.rAlly])}`);
+  return { pass: !bad.length, info: bad.length ? bad : [JSON.stringify(r)], summary: bad.length ? bad[0] : 'lumina: P ooc ms/combat cdr, Q delayed hit+slow, W shield+single empowered hit (expires), E zone buff/debuff, R push+slow (self and ally)' };
+}
+/** 서포터 봇: 라인 게임(1v1, 2v2)에서 Q/W/E 중 둘 이상을 쓰고 게임이 끝까지 진행된다 (오류 없음) */
+async function luminaBotLine(page) {
+  const rows = []; let pass = true;
+  for (const [blue, red, seed] of [[['lumina'], ['beta'], 3], [['lumina', 'harin'], ['vanguard', 'beta'], 4]]) {
+    const before = page.errors.length;
+    const r = await page.evaluate(async ([blue, red, seed]) => {
+      const G = await T.start({ blue: blue.map((def) => ({ def })), red: red.map((def) => ({ def })), diff: 1, auto: true }, seed), L = T.hero(G, 'lumina'), n = [0, 0, 0, 0];
+      T.run(1800, () => { for (let k = 0; k < 4; k++) if (L.cd[k] > 0 && L.cdMax[k] - L.cd[k] < 0.04) n[k]++; });
+      return { n, over: G.over, t: +G.t.toFixed(0), winner: G.winner, kd: [L.kills, L.deaths], cs: L.cs, inv: L.inv.length };
+    }, [blue, red, seed]);
+    r.errors = page.errors.length - before; rows.push(`${blue}-${red} ${JSON.stringify(r)}`);
+    if (r.n.slice(0, 3).filter((c) => c > 0).length < 2 || r.errors || !r.over) pass = false;
+  }
+  return { pass, info: rows, summary: 'lumina bot: >=2 of Q/W/E used in 1v1 and 2v2 lane games, games end, no page errors' };
+}
+/** 아레나: 루미나 봇이 다른 3명과 각각 1:1로 싸운다 (끝나지 않아도 되나 스킬은 쓴다) */
+async function luminaArena(page) {
+  const rows = []; let pass = true;
+  for (const foe of ['vanguard', 'beta', 'harin']) {
+    const r = await page.evaluate(async (foe) => {
+      await T.start({ mode: 'arena', blue: { def: 'lumina', level: 12, items: [], bot: 'd1' }, red: { def: foe, level: 12, items: [], bot: 'd1' }, seed: 6 }, 6);
+      const G = __aos.G, L = G.heroes[0], n = [0, 0, 0, 0]; let dealt = 0;
+      T.run(120, () => { for (let k = 0; k < 4; k++) if (L.cd[k] > 0 && L.cdMax[k] - L.cd[k] < 0.04) n[k]++; });
+      return { n, over: G.over, hp: G.heroes.map((h) => Math.round(h.hp)), dealt: Math.round(G.arena.dealt) };
+    }, foe);
+    rows.push(`lumina-${foe} ${JSON.stringify(r)}`); if (r.n.filter((c) => c > 0).length < 2 || r.dealt <= 0) pass = false;
+  }
+  return { pass, info: rows, summary: 'arena duels vs vanguard/beta/harin: lumina casts >=2 skills and deals damage in each' };
+}
+SCENARIOS.push({ name: 'lumina-skills', fn: luminaSkills }, { name: 'lumina-bot-line', fn: luminaBotLine }, { name: 'lumina-arena', fn: luminaArena });
+
 /* ------------------------------ main ------------------------------ */
 (async () => {
   const browser = await chromium.launch({ args: LAUNCH_ARGS });
