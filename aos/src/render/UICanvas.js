@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { $ } from '../util/dom.js';
-import { BLUE, CSS, FOUNTAIN_R, HALF_W, MAP_R, RED, baseX, worldToView } from '../util/constants.js';
-import { LANE_PATH } from '../world/Lane.js';
+import { BLUE, CSS, FOUNTAIN_R, HALF_W, MAP_R, RED, RIVER_HALF, baseX, worldToView } from '../util/constants.js';
+import { LANES } from '../world/Lane.js';
 import { G } from '../core/state.js';
 import { UI, camera } from './Renderer.js';
 import { skS, validLock } from '../units/Hero.js';
@@ -23,9 +23,10 @@ export function drawMini() {
   }
   mctx.fillStyle = 'rgba(40,78,38,.92)'; mctx.fillRect(0, 0, W, H);
   mctx.strokeStyle = 'rgba(255,255,255,.25)'; mctx.lineWidth = 2; mctx.strokeRect(1, 1, W - 2, H - 2);
-  // 라인 (폴리라인)
-  mctx.lineCap = 'round'; mctx.lineJoin = 'round'; mctx.strokeStyle = 'rgba(214,200,150,.75)'; mctx.lineWidth = HALF_W * 2 * k * 0.8; mctx.beginPath();
-  LANE_PATH.forEach((p, i) => { const [px, py] = M(p.x, p.z); if (i) mctx.lineTo(px, py); else mctx.moveTo(px, py); }); mctx.stroke();
+  // 강 (x≈0 세로 띠) → 라인 3개 (폴리라인)
+  mctx.fillStyle = 'rgba(60,130,215,.85)'; mctx.beginPath(); [[-RIVER_HALF, -74], [RIVER_HALF, -74], [RIVER_HALF, 74], [-RIVER_HALF, 74]].forEach(([x, z], i) => { const [px, py] = M(x, z); if (i) mctx.lineTo(px, py); else mctx.moveTo(px, py); }); mctx.closePath(); mctx.fill();
+  mctx.lineCap = 'round'; mctx.lineJoin = 'round'; mctx.strokeStyle = 'rgba(214,200,150,.8)'; mctx.lineWidth = HALF_W * 2 * k * 0.7;
+  for (const L of LANES) { mctx.beginPath(); L.path.forEach((p, i) => { const [px, py] = M(p.x, p.z); if (i) mctx.lineTo(px, py); else mctx.moveTo(px, py); }); mctx.stroke(); }
   for (const t of [BLUE, RED]) { const [px, py] = M(baseX(t) + (t === BLUE ? 2 : -2), 0); mctx.fillStyle = t === BLUE ? 'rgba(53,167,255,.35)' : 'rgba(255,75,75,.35)'; mctx.beginPath(); mctx.arc(px, py, FOUNTAIN_R * k, 0, 7); mctx.fill(); }
   for (const c of G.camps || []) {   // 정글 캠프: 살아 있음 = 색 채움, 처치됨 = 속 빈 회색 (곧 부활하면 점선 링)
     const [px, py] = M(c.x, c.z), r = c.kind === 'boss' ? 8 : c.buff ? 6 : 5;

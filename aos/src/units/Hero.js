@@ -27,11 +27,11 @@ export { MAX_LV, R_LEVELS, xpNeed };
    메서드: recalc(스탯), skCd/skMana/skRange/canLearn/learnSkill, canCast/castSkill(스킬), startRecall/cancelRecall(귀환),
    pickAttackTarget/acquireTarget/validLock(평타 대상), update(봇 판단 → 틱), onDeath(사망 처리). */
 export class Hero extends Unit {
-  constructor(game, team, defKey, isPlayer, idx, n, rig) {
+  constructor(game, team, defKey, isPlayer, idx, n, rig, li = 1) {
     const def = HERO_DEFS[defKey] || HERO_DEFS.vanguard;
     const spawnZ = n > 1 ? (idx - (n - 1) / 2) * 3 : 0;
     super(game, {
-      type: 'hero', team, def, defKey, isPlayer, level: 1, sp: 1, rank: [0, 0, 0, 0], cdMax: [1, 1, 1, 1], xp: 0, gold: 400, kills: 0, deaths: 0, cs: 0, r: 0.7, h: 2.25,
+      type: 'hero', team, def, defKey, isPlayer, li, level: 1, sp: 1, rank: [0, 0, 0, 0], cdMax: [1, 1, 1, 1], xp: 0, gold: 400, kills: 0, deaths: 0, cs: 0, r: 0.7, h: 2.25,
       x: baseX(team) + teamDir(team) * 7, z: spawnZ, cd: [0, 0, 0, 0], respawn: 0, rig, obj: rig.grp, in: { mx: 0, mz: 0, atk: false, prefer: null },
       recall: null, dash: null, swamps: [], slRegen: 0, goldEarned: 0, aimT: 0, name: def.name, missile: null, pst: { n: 0, t: 0, last: -9 },
     });

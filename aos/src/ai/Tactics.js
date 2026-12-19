@@ -154,10 +154,10 @@ export const jungleAttack = Seq(Cond((s) => s.jt && dist(s.h, s.jt) - s.jt.r * 0
 /** 귀가: 기지로 걷는다(추격당하면 뒤쪽 가까운 아군 타워 쪽으로). 안전하면 귀환 채널, 위험하면 탈출 스킬/반격 */
 export const homeMove = Run((s) => {
   const { h, bot: B } = s, I = h.in;
-  let p = s.map.point(h.team, 6, 0);
+  let p = s.map.home(h.team);
   if (s.hunted) {
     let bt = null, bp = -1;
-    for (const t of s.map.towers(h.team)) if (!t.dead) { const tp = s.map.prog(h.team, t); if (tp < s.pr - 3 && tp > bp) { bp = tp; bt = t; } }
+    for (const t of s.map.chain(h.team)) if (t.type === 'tower' && !t.dead) { const tp = s.map.prog(h.team, t); if (tp < s.pr - 3 && tp > bp) { bp = tp; bt = t; } }
     if (bt) p = s.map.point(h.team, bp - 2.5, 0);
   }
   aimAt(s, p);
@@ -169,7 +169,7 @@ export const homeMove = Run((s) => {
   return OK;
 });
 /** 분수: 구매 + 회복 */
-export const baseMove = Act((s) => { const h = s.h; botBuy(h); s.bot.lastRecall = G.t; aimAt(s, s.map.point(h.team, 6, 0)); });
+export const baseMove = Act((s) => { const h = s.h; botBuy(h); s.bot.lastRecall = G.t; aimAt(s, s.map.home(h.team)); });
 
 /* ---------------- 목표별 트리 ---------------- */
 const laneTree = (move, att) => Par(Sel(reactiveMove, move), att, nodeSafety, nodeSkills, nodeClear, nodeFinalize);

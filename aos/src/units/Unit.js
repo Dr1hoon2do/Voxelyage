@@ -1,6 +1,6 @@
 import { clamp } from '../util/math.js';
 import { HALF_W } from '../util/constants.js';
-import { clampMap } from '../world/Lane.js';
+import { clampMap, projectToLane } from '../world/Lane.js';
 import { StatusEffects } from './StatusEffects.js';
 
 /* ------------------------------ 유닛 기반 클래스 ------------------------------
@@ -28,4 +28,9 @@ export class Unit {
 
 /* 영웅/몬스터: 마름모 플레이 영역(정글 포함) 안 어디든 이동. 미니언은 라인 폭 안으로만 */
 export function boundsClamp(u) { clampMap(u); }
-export function clampUnit(u) { if (u.type === 'minion') u.z = clamp(u.z, -HALF_W, HALF_W); else clampMap(u); }
+/* 미니언은 자기 라인(u.li) 폭 안으로만: 라인 중심선에서 HALF_W 를 넘으면 안쪽으로 당긴다 */
+export function clampUnit(u) {
+  if (u.type !== 'minion') return clampMap(u);
+  const p = projectToLane(u, u.li), o = Math.abs(p.off);
+  if (o > HALF_W) { const k = HALF_W / o; u.x = p.x + (u.x - p.x) * k; u.z = p.z + (u.z - p.z) * k; }
+}

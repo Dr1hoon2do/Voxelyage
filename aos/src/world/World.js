@@ -16,15 +16,15 @@ export class World {
   get inhib() { return this.state.inhib; }
   get camps() { return this.state.camps; }
   /* ---- 라인/정글 헬퍼 ---- */
-  laneAt(t) { return laneAt(t); }
-  projectToLane(p) { return projectToLane(p); }
-  laneProgress(team, p) { return laneProgress(team, p); }
+  laneAt(t, li) { return laneAt(t, li); }
+  projectToLane(p, li) { return projectToLane(p, li); }
+  laneProgress(team, p, li) { return laneProgress(team, p, li); }
   /** 팀 구조물을 파괴 순서대로: [t1,t2,t3,inhib,twinA,twinB,nexus] (죽은 것 포함) */
-  structChain(team) { return this.state.chain[team]; }
-  /** 팀의 살아 있는 가장 바깥(적이 처음 만나는) 포탑/넥서스 (억제기 제외) */
-  outerStruct(team) { return this.state.chain[team].find((s) => !s.dead && s.type !== 'inhib') || this.state.nexus[team]; }
-  /** 지금 공격 가능한(보호 해제된) 팀 구조물들 */
-  openStructs(team) { return this.state.chain[team].filter((s) => !s.dead && !s.protected); }
+  structChain(team, li = 1) { return this.state.chains[team][li]; }
+  /** 팀의 라인 li 에서 살아 있는 가장 바깥(적이 처음 만나는) 포탑/넥서스 (억제기 제외) */
+  outerStruct(team, li = 1) { return this.state.chains[team][li].find((s) => !s.dead && s.type !== 'inhib') || this.state.nexus[team]; }
+  /** 지금 공격 가능한(보호 해제된) 팀 구조물들 (라인 li 의 사슬 + 공용 기지 구조물) */
+  openStructs(team, li = 1) { return this.state.chains[team][li].filter((s) => !s.dead && !s.protected); }
   campList() { return this.state.camps || []; }
   neutralMonsters() { return this.state.units.filter((u) => u.type === 'monster' && !u.dead); }
   monstersNear(x, z, r) { return this.state.units.filter((u) => u.type === 'monster' && !u.dead && Math.hypot(u.x - x, u.z - z) < r); }
@@ -73,7 +73,7 @@ export class World {
     for (const d of FX.decals) scene.remove(d.mesh);
     for (const p of FX.parts) { scene.remove(p.mesh); partPool.push(p); }
     FX.parts.length = 0; FX.decals.length = 0; FX.floaters.length = 0;
-    G.units = []; G.heroes = []; G.projs = []; G.queue = []; G.pending = []; G.towers = [[], []]; G.nexus = []; G.inhib = []; G.chain = [[], []]; G.camps = [];
+    G.units = []; G.heroes = []; G.projs = []; G.queue = []; G.pending = []; G.towers = [[], []]; G.nexus = []; G.inhib = []; G.inhibs = [[], []]; G.chain = [[], []]; G.chains = [[], []]; G.camps = [];
   }
   /* 시스템 인터페이스: 죽은 지 1.1초 지난 미니언 제거 */
   update() {

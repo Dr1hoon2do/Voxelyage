@@ -23,7 +23,7 @@ export async function makeThumbs() {
   r.dispose(); r.forceContextLoss && r.forceContextLoss();
   return out;
 }
-export const PICK = { me: 'vanguard', opp: 'beta' };
+export const PICK = { me: 'vanguard', opp: 'beta', lane: 1 };   // lane: 0 탑 1 미드 2 바텀
 export function showKit(k) {
   const d = HERO_DEFS[k], B = d.base, rows = [];
   rows.push(`<div class="m">체력 ${B.hp} · 공격력 ${B.ad} · 공격속도 ${B.as} · 이동속도 ${B.ms} · 사거리 ${Math.round(B.range * 100)}${B.ap ? ' · 주문력 ' + B.ap : ''}</div>`);
@@ -49,7 +49,7 @@ export function buildPickUI(thumbs) {
 }
 export function makeCfg() {
   const opp = PICK.opp === 'random' ? HERO_KEYS[Math.floor(Math.random() * HERO_KEYS.length)] : PICK.opp;
-  return { blue: [{ def: PICK.me, player: true }], red: [{ def: opp }], diff: G.diff };
+  return { blue: [{ def: PICK.me, player: true }], red: [{ def: opp }], diff: G.diff, lane: PICK.lane };
 }
 
 /* 메뉴 화면: 난이도/캐릭터 선택, 시작/다시하기/메뉴로/일시정지/상점/화질 버튼 연결 */
@@ -58,6 +58,7 @@ export class MenuUI {
   async bind() {
     const game = this.game;
     document.querySelectorAll('#diff button').forEach((b) => b.addEventListener('click', () => { document.querySelectorAll('#diff button').forEach((x) => x.classList.remove('on')); b.classList.add('on'); G.diff = +b.dataset.d; }));
+    document.querySelectorAll('#laneSel button').forEach((b) => b.addEventListener('click', () => { document.querySelectorAll('#laneSel button').forEach((x) => x.classList.remove('on')); b.classList.add('on'); PICK.lane = +b.dataset.l; }));
     let busy = false;
     const start = async (cfg) => { if (busy) return; busy = true; const sb = $('startb'); sb.textContent = '불러오는 중…'; try { await game.newGame(cfg); } finally { busy = false; sb.textContent = '게임 시작'; } };
     $('startb').addEventListener('click', () => { ac(); AC && AC.resume && AC.resume(); start(makeCfg()); });
