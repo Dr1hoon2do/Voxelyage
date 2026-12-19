@@ -1,3 +1,4 @@
+import { clamp } from '../util/math.js';
 import { $ } from '../util/dom.js';
 import { G, ref } from '../core/state.js';
 import { MAX_LV, canLearn, skMana, skS, xpNeed } from '../units/Hero.js';
@@ -5,7 +6,7 @@ import { updateItemUI } from './ShopUI.js';
 import { fmtT } from '../combat/Combat.js';
 import { BLUE, RED } from '../util/constants.js';
 import { inFountain } from '../heroes/Skills.js';
-import { drawMini } from '../render/UICanvas.js';
+import { drawMini, ghostStep } from '../render/UICanvas.js';
 import { isRooted, slowSum } from '../units/StatusEffects.js';
 import { SL_MAX, isSilenced } from '../heroes/harinKit.js';
 
@@ -24,11 +25,14 @@ const wr = (key, v, fn) => { if (hudCache[key] !== v) { hudCache[key] = v; fn();
 const SK = [];   // 스킬 버튼별 하위 요소 캐시
 const skEls = (i) => SK[i] || (SK[i] = (() => { const b = E('b' + i); return { b, cd: b.querySelector('.cd'), up: b.querySelector('.up'), rk: b.querySelector('.rk'), ct: b.querySelector('.ct'), nm: b.querySelector('.nm') }; })());
 const pct = (v) => Math.round(v * 1000) / 10 + '%';   // 0.1% 단위로 양자화 (너비 문자열이 같으면 쓰지 않는다)
-export function updateHud() {
+const HG = {};
+export function updateHud(dt = 0.016) {
   const G = ref.game.state, h = G.player || G.heroes[0]; if (!h) return;
   setTxt('lv', h.level); setTxt('hname', h.name + (G.player ? '' : ' (관전)'));
   const hb = E('hpbar'), hpw = pct(h.hp / h.maxhp);
-  wr('hpw', hpw, () => { hb.firstChild.style.width = hpw; }); wr('hplow', h.hp / h.maxhp < 0.3, (v) => hb.classList.toggle('low', hudCache.hplow));
+  wr('hpw', hpw, () => { hb.firstChild.style.width = hpw; });
+  const hf = clamp(h.hp / h.maxhp, 0, 1), gf = ghostStep(HG, hf, dt), gl = pct(hf), gw = pct(Math.max(0, gf - hf)), sw = pct(h.shield > 0 ? Math.min(1 - hf, h.shield / h.maxhp) : 0);   // 잔상(흰주황) + 보호막(하늘색) 구간
+  wr('hgl', gl + gw, () => { hb.children[1].style.left = gl; hb.children[1].style.width = gw; }); wr('hsl', gl + sw, () => { hb.children[2].style.left = gl; hb.children[2].style.width = sw; }); wr('hplow', h.hp / h.maxhp < 0.3, (v) => hb.classList.toggle('low', hudCache.hplow));
   wr('hpt', Math.ceil(h.hp) + (h.shield > 0 ? ' +' + Math.ceil(h.shield) : '') + ' / ' + h.maxhp, () => { hb.lastChild.textContent = hudCache.hpt; });
   const mb = E('mpbar'), mpw = pct(h.mp / h.maxmp);
   wr('mpw', mpw, () => { mb.firstChild.style.width = mpw; }); wr('mpt', Math.ceil(h.mp) + ' / ' + h.maxmp, () => { mb.lastChild.textContent = hudCache.mpt; });
@@ -58,7 +62,7 @@ export function updateHud() {
   const now = performance.now(); if (now - miniT >= MINI_MS) { miniT = now; drawMini(); }   // 미니맵은 ~15Hz 로만 다시 그린다
 }
 let miniT = -1e9; const MINI_MS = 66;
-export const resetHudCache = () => { for (const k in hudCache) delete hudCache[k]; miniT = -1e9; };
+export const resetHudCache = () => { delete HG.f; for (const k in hudCache) delete hudCache[k]; miniT = -1e9; };
 export function fxList(u) {
   const a = [];
   if (u.stunT > 0) a.push([u.airDur > 0 ? '⬆' : '💫', 1, u.stunT]);
@@ -85,6 +89,6 @@ export function updateFxBar(h) {
 
 export class Hud {
   constructor(game) { this.game = game; }
-  update() { updateHud(); }
+  update(dt) { updateHud(dt); }
   banner(text, color) { banner(text, color); }
 }

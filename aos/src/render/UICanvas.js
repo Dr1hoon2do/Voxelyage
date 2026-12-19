@@ -66,7 +66,14 @@ export function drawCastBar(c, sc) {
   c.textAlign = 'right'; c.font = `bold ${10 * sc}px sans-serif`; const tm = Math.max(0, ca.dur - ca.t).toFixed(1); c.strokeText(tm, x + w - 3, y + bh / 2); c.fillText(tm, x + w - 3, y + bh / 2);
   c.restore();
 }
-export function drawUI() {
+/* 체력 잔상(렌더 전용 상태): 실제 체력은 즉시, 잔상은 0.4초 머문 뒤 ~0.6초에 걸쳐 따라 내려온다. 회복은 즉시 */
+export function ghostStep(r, f, dt) {
+  if (r.f === undefined || f >= r.g) { r.g = f; r.hold = 0.4; }
+  else { if (f < r.f - 1e-4) r.hold = 0.4; if ((r.hold -= dt) <= 0) r.g += (f - r.g) * (1 - Math.exp(-dt * 5)); if (r.g - f < 0.002) r.g = f; }
+  r.f = f; return r.g;
+}
+const GH = new WeakMap();
+export function drawUI(dt = 0.016) {
   const c = UI.ctx; c.setTransform(UI.dpr, 0, 0, UI.dpr, 0, 0); c.clearRect(0, 0, UI.w, UI.h);
   const sc = clamp(UI.h / 420, 0.8, 1.6);
   for (const u of G.units) {
@@ -77,8 +84,13 @@ export function drawUI() {
     const w = (u.type === 'hero' ? 74 : u.structure ? 82 : u.boss ? 80 : u.type === 'monster' ? 44 : 38) * sc, hh = (u.type === 'hero' ? 9 : u.structure ? 10 : 5) * sc;
     const x = p.x - w / 2, y = p.y - hh;
     c.fillStyle = 'rgba(0,0,0,.65)'; c.fillRect(x - 1, y - 1, w + 2, hh + 2);
-    c.fillStyle = u.protected ? '#888' : (u === G.player ? '#4de07a' : CSS[u.team]); c.fillRect(x, y, w * clamp(u.hp / u.maxhp, 0, 1), hh);
-    if (u.shield > 0) { c.fillStyle = 'rgba(255,255,255,.85)'; c.fillRect(x, y, w * clamp(u.shield / u.maxhp, 0, 1), hh * 0.35); }
+    let gr = GH.get(u); if (!gr) GH.set(u, gr = {});
+    const hf = clamp(u.hp / u.maxhp, 0, 1), gf = ghostStep(gr, hf, dt);
+    if (gf > hf) { c.fillStyle = '#ffd9a0'; c.fillRect(x + w * hf, y, w * (gf - hf), hh); }
+    c.fillStyle = u.protected ? '#888' : (u === G.player ? '#4de07a' : CSS[u.team]); c.fillRect(x, y, w * hf, hh);
+    if (u.shield > 0) { c.fillStyle = '#7fd8ff'; c.fillRect(x + w * hf, y, w * Math.min(1 - hf, u.shield / u.maxhp), hh); }
+    if (u.type === 'hero' && w * 250 / u.maxhp >= 3) { c.fillStyle = 'rgba(0,0,0,.55)'; for (let k = 250; k < u.maxhp; k += 250) c.fillRect(x + w * k / u.maxhp, y, 1, hh); }   // 체력 250마다 눈금
+    if (u.maxmp > 0) { const mh = hh * 0.4, my = y + hh + 1; c.fillStyle = 'rgba(0,0,0,.65)'; c.fillRect(x - 1, my, w + 2, mh + 1); c.fillStyle = '#3d86ff'; c.fillRect(x, my, w * clamp(u.mp / u.maxmp, 0, 1), mh); }
     if (u.type === 'hero') {
       c.fillStyle = 'rgba(0,0,0,.8)'; c.beginPath(); c.arc(x - 9 * sc, y + hh / 2, 9 * sc, 0, 7); c.fill();
       c.fillStyle = '#fff'; c.font = `bold ${11 * sc}px sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(u.level, x - 9 * sc, y + hh / 2 + 1);
@@ -113,5 +125,5 @@ export function drawUI() {
 /* 프레임 시스템: 캔버스 오버레이(체력바/플로터/조준·시전 표시/미니맵) */
 export class OverlayRenderer {
   constructor(game) { this.game = game; }
-  draw() { drawUI(); }
+  draw(dt) { drawUI(dt); }
 }

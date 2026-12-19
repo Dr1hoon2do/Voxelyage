@@ -23,7 +23,7 @@ canvas#ui{pointer-events:none}
 .bar{position:relative;height:calc(11*var(--u));background:rgba(0,0,0,.55);border-radius:calc(6*var(--u));overflow:hidden;margin-top:calc(3*var(--u))}
 .bar i{position:absolute;left:0;top:0;bottom:0;border-radius:inherit;transition:width .08s linear}
 .bar b{position:absolute;inset:0;text-align:center;font-size:calc(9*var(--u));line-height:calc(11*var(--u));text-shadow:0 1px 2px #000;font-weight:700}
-#hpbar i{background:linear-gradient(#59e07a,#1fa84a)}#hpbar.low i{background:linear-gradient(#ff7b6b,#d6322a)}
+#hpbar s,#hpbar em{position:absolute;top:0;bottom:0;width:0;text-decoration:none}#hpbar s{background:linear-gradient(#fff2d8,#ffb55a)}#hpbar em{background:linear-gradient(#b8ecff,#4fb8ee)}.bar b{z-index:2}#hpbar i{background:linear-gradient(#59e07a,#1fa84a)}#hpbar.low i{background:linear-gradient(#ff7b6b,#d6322a)}
 #mpbar i{background:linear-gradient(#5aa8ff,#2a64d8)}
 #xpbar{height:calc(4*var(--u));margin-top:calc(3*var(--u))}#xpbar i{background:#f2c94c}
 #fxbar{position:absolute;left:50%;bottom:calc(60*var(--u));transform:translateX(-50%);display:flex;gap:calc(3*var(--u));pointer-events:none;min-height:calc(22*var(--u))}
@@ -182,7 +182,7 @@ canvas#ui{pointer-events:none}
     <div id="fxbar"></div>
     <div id="status" class="panel"><div id="stl">
       <div class="row"><div id="lv">1</div><div id="hname">뱅가드</div><div id="gold">● 0</div></div>
-      <div class="bar" id="hpbar"><i></i><b></b></div><div class="bar" id="mpbar"><i></i><b></b></div>
+      <div class="bar" id="hpbar"><i></i><s></s><em></em><b></b></div><div class="bar" id="mpbar"><i></i><b></b></div>
       <div class="bar" id="xpbar"><i></i></div></div>
       <div id="slots"></div></div>
     <div id="topc"><div id="score" class="panel"><span class="b" id="sb">0</span><span class="t" id="tm">0:00</span><span class="r" id="sr">0</span></div>
