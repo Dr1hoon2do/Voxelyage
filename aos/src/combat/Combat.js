@@ -1,6 +1,7 @@
 import { ST, ref } from '../core/state.js';
 import { burst, floater } from '../render/Fx.js';
 import { slimeOut } from '../heroes/harinKit.js';
+import { wHit } from '../heroes/luminaKit.js';
 import { applySlow } from '../units/StatusEffects.js';
 import { cancelRecall } from '../heroes/Skills.js';
 import { SND } from '../util/audio.js';
@@ -50,6 +51,7 @@ export class Combat {
     if (d > 0 && !opt.quiet) this.popText(src, tgt, d, type);
     if (d > 0) itemHit(src, tgt, d, opt);   // ITEM-HOOK: 적중 시 고유 효과
     if (tgt.hp <= 0) { tgt.hp = 0; this.die(tgt, src); }
+    if (src && (src.wBuf || src.wLast) && !tgt.dead) wHit(src, tgt, opt);   // 루미나 W 강화
     return d;
   }
   /* 평타: 근접은 즉시 피해, 원거리/영웅/포탑은 투사체 */

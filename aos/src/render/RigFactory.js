@@ -12,14 +12,14 @@ import { HERO_DEFS } from '../heroes/registry.js';
 /* ------------------------------ 모델 생성 ------------------------------ */
 export const BONES = ['mixamorigSpine1', 'mixamorigSpine2', 'mixamorigRightArm', 'mixamorigRightForeArm', 'mixamorigLeftArm', 'mixamorigLeftForeArm', 'mixamorigHead', 'mixamorigHips', 'mixamorigRightHand'];
 /* hero=true 면 항상 그림자를 드리우고, 미니언은 화질 2(높음)에서만 드리운다(스키닝 메시의 그림자 패스 비용이 크다) */
-export function makeRig(kind, height, team, tint, hero = false) {
+export function makeRig(kind, height, team, tint, hero = false, col = COL[team]) {
   const src = MODELS[kind];
   const obj = skClone(src.scene);
   const s = height / src.height;
   obj.scale.multiplyScalar(s);
   obj.position.y = -src.minY * s;
   const grp = new THREE.Group(); grp.add(obj); if (src.flip) obj.rotation.y = Math.PI;
-  const tc = new THREE.Color(COL[team]);
+  const tc = new THREE.Color(col);
   obj.traverse((o) => {
     if (o.isMesh || o.isSkinnedMesh) {
       o.castShadow = hero || Q.level >= 2; o.userData.hero = hero; o.frustumCulled = false;
@@ -106,5 +106,5 @@ export async function makeVrmRig(team, height) {
 export async function buildHeroRig(defKey, team) {
   const def = HERO_DEFS[defKey];
   if (def.model === 'girl') return await makeVrmRig(team, 1.82);
-  return makeRig(def.model, 1.95, team, 0.12, true);
+  return makeRig(def.model, 1.95, team, def.tint ? 0.55 : 0.12, true, def.tint);
 }

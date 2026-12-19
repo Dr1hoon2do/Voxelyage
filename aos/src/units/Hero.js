@@ -14,6 +14,7 @@ import { clearStatus, isRooted, msMul } from './StatusEffects.js';
 import { cancelRecall, inFountain } from '../heroes/Skills.js';
 import { SL_MAX, isSilenced } from '../heroes/harinKit.js';
 import { dashPush } from '../heroes/beta.js';
+import { lowAlly } from '../heroes/luminaKit.js';
 import { ease } from '../render/Poses.js';
 import { itemCast, itemTick } from '../items/ItemFx.js';
 import { ITEM } from '../items/items.js';
@@ -120,7 +121,7 @@ export class Hero extends Unit {
     const h = this, world = this.game.world;
     let tx, tz; const rng = S.range;
     if (dx === null || dx === undefined) {
-      const t = world.nearestFoe(h, rng + 1.5, (u) => u.type === 'hero') || world.nearestFoe(h, rng, (u) => u.type === 'minion');
+      const t = S.ally ? lowAlly(h, rng) : world.nearestFoe(h, rng + 1.5, (u) => u.type === 'hero') || world.nearestFoe(h, rng, (u) => u.type === 'minion');
       if (t) { tx = t.x + (t.vx || 0) * 0.5; tz = t.z + (t.vz || 0) * 0.5; } else { tx = h.x + Math.sin(h.face) * rng * 0.7; tz = h.z + Math.cos(h.face) * rng * 0.7; }
     } else { const l = Math.hypot(dx, dz) || 1, dd = rng * clamp(power == null ? 0.7 : power, 0.15, 1); tx = h.x + dx / l * dd; tz = h.z + dz / l * dd; }
     const dd = Math.hypot(tx - h.x, tz - h.z); if (dd > rng) { tx = h.x + (tx - h.x) / dd * rng; tz = h.z + (tz - h.z) / dd * rng; }
