@@ -6,6 +6,9 @@ import { rnd, rand } from '../util/math.js';
 import { OK } from './bt.js';
 import { Perception } from './Perception.js';
 import { Strategist } from './Strategist.js';
+import { Navigator } from './Navigator.js';
+import { policyOf } from './GoalPolicy.js';
+import { gridOf } from '../world/MapGrid.js';
 import { nodeDodge, runTactics } from './Tactics.js';
 
 /* ======================================================================
@@ -21,7 +24,8 @@ export class BotController {
     this.buyIdx = 0; this.queue = []; this.adaptN = 0; this.lastRecall = -99; this.jgDoneT = -99; this.laneOff = rnd(-0.6, 0.6);
     this.modes = {}; this.dly = {}; this.cd = {}; this.cdn = {}; this.sus = false; this.aggrT = 0; this.stuckT = 0; this.detourT = 0; this.recallCd = 0;
     this.stats = { goalT: {}, camps: 0, recalls: 0, switches: 0 };
-    this.perception = new Perception(this); this.strategist = new Strategist(this);
+    this.perception = new Perception(this); this.strategist = new Strategist(this); this.nav = new Navigator(this);
+    this.policy = policyOf(gridOf());   // 모드의 목표 정책 (맵은 영웅 생성 전에 구워져 있다)
   }
   get state() { return this.h.dead || this.goal === 'base' ? 'base' : this.goal === 'recall' || this.goal === 'retreat' ? 'retreat' : 'lane'; }
   set state(_) { /* 파생값 (테스트가 대입해도 무시) */ }
@@ -31,7 +35,7 @@ export class BotController {
     const h = this.h, D = DIFF[G.diff], I = h.in, st = this.stats.goalT;
     I.atk = false; I.prefer = null; this.t += dt; this.think -= dt; this.dodgeT -= dt; this.aggrT -= dt;
     st[this.goal] = (st[this.goal] || 0) + dt;
-    if (G.arena && (h.dead || G.over)) { I.mx = I.mz = 0; return; }   // 아레나: 라운드가 끝나면 가만히
+    if (this.policy.frozen(h)) { I.mx = I.mz = 0; return; }   // 정책이 멈추라는 상태 (결투: 죽었거나 라운드 종료)
     if (h.dead) {   // 죽은 동안엔 구매만 (부활 후 바로 출발)
       this.goal = 'base'; this.camp = null; this.modes = {}; I.mx = I.mz = 0; if (G.t >= (this.buyT || 0)) { this.buyT = G.t + 1; botBuy(h); } return;
     }

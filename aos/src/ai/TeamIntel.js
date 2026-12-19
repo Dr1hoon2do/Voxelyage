@@ -1,5 +1,5 @@
 import { G } from '../core/state.js';
-import { laneProg, openStructs, outerStruct } from '../world/Lane.js';
+import { gridOf } from '../world/MapGrid.js';
 
 /* ======================================================================
    팀 정보(TeamIntel): 팀 단위로 틱당 한 번 계산하는 공유 관측 (웨이브·구조물·영웅 부재·교착 타이머).
@@ -15,24 +15,19 @@ export class TeamIntel {
   refresh() {
     if (this.t === G.t && this.u === G.units) return this;
     this.t = G.t; this.u = G.units;
-    if (G.arena) {   // 아레나: 구조물/웨이브 없음 → 영웅 목록만 채우고 나머지는 비어 있는 값
-      this.W = { aN: 0, eN: 0, aHp: 0, eHp: 0, aFront: null, eFront: null, oTw: null, eTw: null, oP: 0, eP: 0, eNear: 0, aNear: 0, eNear14: 0, aNear14: 0, aAtE: 0, eAtE: 0, sieged: null, adv: 0, crashed: false, eta: 99 };
-      this.foes = []; this.allies = []; for (const e of G.heroes) if (!e.dead) (e.team === this.team ? this.allies : this.foes).push(e);
-      this.foeDownT = 0; this.stale = 0; this.open = []; this.target = null; return this;
-    }
-    const t = this.team, oTw = outerStruct(t), eTw = outerStruct(1 - t), oP = laneProg(t, oTw), eP = laneProg(t, eTw);
+    const t = this.team, map = gridOf(), oTw = map.outer(t), eTw = map.outer(1 - t), oP = oTw ? map.prog(t, oTw) : 0, eP = eTw ? map.prog(t, eTw) : 0;   // 구조물이 없는 맵: null/0 (웨이브·공성 값은 비어 있다)
     const W = this.W = { aN: 0, eN: 0, aHp: 0, eHp: 0, aFront: null, eFront: null, oTw, eTw, oP, eP, eNear: 0, aNear: 0, eNear14: 0, aNear14: 0, aAtE: 0, eAtE: 0, sieged: null };
     const cnt = new Map();
     for (const u of G.units) {
       if (u.dead || u.type !== 'minion') continue;
-      const p = laneProg(t, u), v = (u.siege ? 2.5 : 1) * u.hp / u.maxhp;
+      const p = map.prog(t, u), v = (u.siege ? 2.5 : 1) * u.hp / u.maxhp;
       if (u.team === t) {
         W.aN++; W.aHp += v; if (W.aFront === null || p > W.aFront) W.aFront = p;
-        if (p < oP + 9) W.aNear++; if (p < oP + 14) W.aNear14++; if (Math.hypot(u.x - eTw.x, u.z - eTw.z) < eTw.range + 1) W.aAtE++;
+        if (p < oP + 9) W.aNear++; if (p < oP + 14) W.aNear14++; if (eTw && Math.hypot(u.x - eTw.x, u.z - eTw.z) < eTw.range + 1) W.aAtE++;
       } else {
         W.eN++; W.eHp += v; if (W.eFront === null || p < W.eFront) W.eFront = p;
-        if (p < oP + 9) W.eNear++; if (p < oP + 14) W.eNear14++; if (Math.hypot(u.x - oTw.x, u.z - oTw.z) < oTw.range + 1) W.eAtE++;
-        for (const q of G.chain[t]) if (!q.dead && Math.hypot(u.x - q.x, u.z - q.z) < q.range + 2) cnt.set(q, (cnt.get(q) || 0) + 1);
+        if (p < oP + 9) W.eNear++; if (p < oP + 14) W.eNear14++; if (oTw && Math.hypot(u.x - oTw.x, u.z - oTw.z) < oTw.range + 1) W.eAtE++;
+        for (const q of map.chain(t)) if (!q.dead && Math.hypot(u.x - q.x, u.z - q.z) < q.range + 2) cnt.set(q, (cnt.get(q) || 0) + 1);
       }
     }
     let bn = 0; for (const [q, n] of cnt) if (n > bn) { bn = n; W.sieged = { q, n }; }
@@ -42,10 +37,10 @@ export class TeamIntel {
     for (const e of G.heroes) { if (e.team === t) { if (!e.dead) this.allies.push(e); continue; } if (!e.dead) this.foes.push(e); else down = Math.min(down, Math.max(0, e.respawn) + 7); }
     this.foeDownT = this.foes.length || down === 1e9 ? 0 : down;
     // 교착 타이머: 적 구조물 체력 합이 줄어든 마지막 시각 (내 팀이 마지막으로 압박한 때)
-    let hp = 0; for (const q of G.chain[1 - t]) hp += q.dead ? 0 : q.hp;
+    let hp = 0; for (const q of map.chain(1 - t)) hp += q.dead ? 0 : q.hp;
     if (hp < this.hpSum - 1 || this.lastHitT > G.t) this.lastHitT = G.t; this.hpSum = hp;
-    this.stale = G.t - this.lastHitT;
-    this.open = openStructs(1 - t); this.target = this.open.find((q) => q.type !== 'inhib') || this.open[0] || null;   // 지금 부술 구조물 (부활한 억제기보다 쌍둥이/넥서스 우선)
+    this.stale = map.has.structures ? G.t - this.lastHitT : 0;
+    this.open = map.openStructs(1 - t); this.target = this.open.find((q) => q.type !== 'inhib') || this.open[0] || null;   // 지금 부술 구조물 (부활한 억제기보다 쌍둥이/넥서스 우선)
     return this;
   }
 }

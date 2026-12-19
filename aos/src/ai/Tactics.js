@@ -3,21 +3,19 @@ import { dist, rnd, rand } from '../util/math.js';
 import { Act, Cond, FAIL, OK, Par, Run, Sel, Seq } from './bt.js';
 import { botBuy, botMove } from './BotActions.js';
 import { heroAttack, backPoint, engageMove, reactiveMove, Evade, Kite, Strafe } from './Combat.js';
-import { towerThreat } from './ThreatMap.js';
 import { startRecall } from '../heroes/Skills.js';
 import { allyMinionsNear } from '../world/Queries.js';
-import { laneProg, lanePoint } from '../world/Lane.js';
 
 /* ======================================================================
    전술 계층(Tactics): 목표(goal)별 행동 트리. 트리는 Par(이동 · 공격 · 스킬 · 마무리) 채널 병행 구조이고,
-   이동 노드는 목표 지점 s.tx,s.tz 만 정하고 마지막 Finalize 가 안전 필터(포탑 어그로 회피 등) → botMove(장애물 조향)로 입력을 낸다.
-   모든 라인 위치는 lanePoint(team, 진행거리, 법선오프셋) / laneProg 로 계산한다.
+   이동 노드는 목표 지점 s.tx,s.tz 만 정하고 마지막 Finalize 가 안전 필터(포탑 어그로 회피 등) → botMove(Navigator 경로 + 단거리 유닛 조향)로 입력을 낸다.
+   모든 라인 위치는 s.map.point(team, 진행거리, 법선오프셋) / s.map.prog 로 계산한다.
    트리: farm push defend siege (라인 전투 = 반응 이동 > 목표 이동, 라인 공격)  trade fight (교전 접근 + 스킬)
          jungle buff boss (캠프 접근·공격)  recall retreat (귀가·채널·탈출)  base (분수 구매·회복)
    ====================================================================== */
 const escapeSkill = (s) => { const t = s.h.def.tree; if (t && t.escape) t.escape(s); else if (s.foe && s.h.def.esc) s.h.def.esc(s.h, s.foe, 1); };
 /** 구조물 q 를 치기 좋은 자리: 라인 안쪽(내 기지 쪽)에서 사거리-0.8 */
-const siegePoint = (s, q) => { const b = lanePoint(s.h.team, laneProg(s.h.team, q) - 1, 0), k = Math.max(0.6, s.h.range - 0.8); return { x: q.x - b.fx * k, z: q.z - b.fz * k }; };
+const siegePoint = (s, q) => { const b = s.map.point(s.h.team, s.map.prog(s.h.team, q) - 1, 0), k = Math.max(0.6, s.h.range - 0.8); return { x: q.x - b.fx * k, z: q.z - b.fz * k }; };
 const standAt = (s, f) => { const d = dist(s.h, f) || 1, k = Math.max(0.6, s.h.range - 0.9); return { x: f.x + (s.h.x - f.x) / d * k, z: f.z + (s.h.z - f.z) / d * k }; };
 const aimAt = (s, p) => { s.tx = p.x; s.tz = p.z; };
 const hold = (s) => { s.tx = s.h.x; s.tz = s.h.z; };
@@ -55,7 +53,7 @@ export const nodeSkills = Run((s) => {
   const lead = fd / 26 * D.lead, px = foe.x + (foe.vx || 0) * lead, pz = foe.z + (foe.vz || 0) * lead;
   s.ang = decide ? Math.atan2(px - h.x, pz - h.z) + rnd(-D.aimErr, D.aimErr) : 0; s.dx = Math.sin(s.ang); s.dz = Math.cos(s.ang);
   if (decide) B.think = D.react + rnd(0.1, 0.3);
-  if (decide && towerThreat(h.x, h.z, h.team, 0) && !h.def.melee) return FAIL;
+  if (decide && s.map.towerThreat(h.x, h.z, h.team, 0) && !h.def.melee) return FAIL;
   if (t && t.skills) return t.skills(s);
   h.def.bot(h, { foe, fd, fp: s.fp, roll: s.roll, ang: s.ang, hpP: s.hpP, S: s }); return OK;
 });
@@ -65,7 +63,7 @@ export const nodeClear = Run((s) => { const t = s.h.def.tree; if (t && t.clear &
 export const nodeSafety = Act((s) => {
   const { h, bot, foe } = s; let { tx, tz } = s;
   const go = s.goal === 'siege' || s.goal === 'push' || s.goal === 'defend', need = go ? 1 : 2, ex = s.goal === 'siege' ? s.I.target : null;
-  const th = towerThreat(tx, tz, h.team, 0.4);
+  const th = s.map.towerThreat(tx, tz, h.team, 0.4);
   if (th && th !== ex && cover(s, th) < need) { const d = Math.hypot(tx - th.x, tz - th.z) || 1, r = th.range + 1.2; tx = th.x + (tx - th.x) / d * r; tz = th.z + (tz - th.z) / d * r; }
   if (s.underTower && s.underTower !== ex && cover(s, s.underTower) < need) { const p = backPoint(s, 4); tx = p.x; tz = p.z; }
   if (s.has && !s.engaging && s.goal !== 'jungle' && s.goal !== 'buff' && s.goal !== 'boss') {
@@ -103,7 +101,7 @@ const approachFocus = (s, focus) => {
   const lone = allyMinionsNear(h.team, focus, 6) === 0;
   if (s.cau && !s.LH.kill && (lone || s.danger(ap.x, ap.z) > s.hpAbs * (s.early ? 0.12 : 0.2))) return false;
   // 아군 미니언 없이 3기 이상의 적 웨이브로는 우리 포탑 사거리 밖에서 걸어 들어가지 않는다 (타워 밑에서 맞이한다)
-  if (lone && s.W.eN >= 3 && !s.LH.kill && !G.towers[h.team].some((t) => !t.dead && Math.hypot(ap.x - t.x, ap.z - t.z) < t.range + 1)) return false;
+  if (lone && s.W.eN >= 3 && !s.LH.kill && !s.map.nearOwnTower(h.team, ap, 1)) return false;
   // 근접 영웅이 사거리 긴 적의 견제 범위 안으로 미니언을 따라 들어가지 않는다 (체력/진입기 충분할 때만 예외)
   const poked = s.has && s.melee && s.foeRanged && Math.hypot(ap.x - s.foe.x, ap.z - s.foe.z) < s.foe.range + (s.early ? 1.6 : 0.8);
   if (poked && (s.early || !(s.hpP > 0.85 && s.ready))) return false;
@@ -111,7 +109,7 @@ const approachFocus = (s, focus) => {
 };
 /** 서 있을 자리(웨이브 선두 뒤)로: 데드밴드를 둬서 앞뒤로 들락날락하지 않는다 */
 const standMove = (s) => {
-  const st = lanePoint(s.h.team, s.stand, s.bot.laneOff), dp = s.pr - s.stand;
+  const st = s.map.point(s.h.team, s.stand, s.bot.laneOff), dp = s.pr - s.stand;
   if (dp > (s.cau ? 0.6 : 2.5) || dp < -1.8 || Math.abs(s.off - s.bot.laneOff) > 2.5) aimAt(s, st); else hold(s);
 };
 export const farmMove = Act((s) => {
@@ -130,9 +128,9 @@ export const pushMove = Act((s) => {
   if (q && allyMinionsNear(h.team, q, q.range + 2) >= 1) { aimAt(s, siegePoint(s, q)); return; }   // 구조물이 아군 미니언 사거리 안: 앞에 서서 철거 (미니언이 탱킹)
   const f = s.LH.kill || s.LH.soon || s.anyEnemyMin;
   if (f && dist(h, f) < 14 && approachFocus(s, f)) return;                                           // 앞을 막는 적 미니언 정리하며 전진
-  if (W.aFront !== null) aimAt(s, lanePoint(h.team, W.aFront + 1.0, s.bot.laneOff)); else standMove(s);   // 웨이브 맨 앞을 따라 (미니언 없이 홀로 가지 않는다)
+  if (W.aFront !== null) aimAt(s, s.map.point(h.team, W.aFront + 1.0, s.bot.laneOff)); else standMove(s);   // 웨이브 맨 앞을 따라 (미니언 없이 홀로 가지 않는다)
   // 적 영웅이 살아 있는 동안엔 웨이브 선두보다 3 이상 앞서 나가지 않는다
-  if (s.has && I.foeDownT <= 0 && W.aFront !== null && laneProg(h.team, { x: s.tx, z: s.tz }) > W.aFront + (s.cau ? 1.5 : 3)) aimAt(s, lanePoint(h.team, W.aFront + (s.cau ? 1.5 : 3), s.bot.laneOff));
+  if (s.has && I.foeDownT <= 0 && W.aFront !== null && s.map.prog(h.team, { x: s.tx, z: s.tz }) > W.aFront + (s.cau ? 1.5 : 3)) aimAt(s, s.map.point(h.team, W.aFront + (s.cau ? 1.5 : 3), s.bot.laneOff));
 });
 export const siegeMove = Act((s) => { const q = s.I.target; if (q) aimAt(s, siegePoint(s, q)); else farmMove(s); });
 export const defendMove = Act((s) => {
@@ -140,7 +138,7 @@ export const defendMove = Act((s) => {
   for (const u of G.units) { if (u.dead || u.type !== 'minion' || u.team === h.team) continue; const d = Math.hypot(u.x - q.x, u.z - q.z); if (d < bd) { bd = d; f = u; } }
   if (f && bd < q.range + 4 && approachFocus(s, f)) return;
   if (f && bd < q.range + 4) { hold(s); return; }
-  aimAt(s, lanePoint(h.team, laneProg(h.team, q) + 3.0, s.bot.laneOff));   // 도착 전: 구조물 사거리 안쪽에서 대기
+  aimAt(s, s.map.point(h.team, s.map.prog(h.team, q) + 3.0, s.bot.laneOff));   // 도착 전: 구조물 사거리 안쪽에서 대기
 });
 export const tradeMove = Sel(Evade, Kite, Strafe, engageMove);
 /** 정글: 캠프 몬스터 중 가장 가까운 놈에게 접근, 사거리 안이면 제자리에서 약한 놈부터 */
@@ -156,11 +154,11 @@ export const jungleAttack = Seq(Cond((s) => s.jt && dist(s.h, s.jt) - s.jt.r * 0
 /** 귀가: 기지로 걷는다(추격당하면 뒤쪽 가까운 아군 타워 쪽으로). 안전하면 귀환 채널, 위험하면 탈출 스킬/반격 */
 export const homeMove = Run((s) => {
   const { h, bot: B } = s, I = h.in;
-  let p = lanePoint(h.team, 6, 0);
+  let p = s.map.point(h.team, 6, 0);
   if (s.hunted) {
     let bt = null, bp = -1;
-    for (const t of G.towers[h.team]) if (!t.dead) { const tp = laneProg(h.team, t); if (tp < s.pr - 3 && tp > bp) { bp = tp; bt = t; } }
-    if (bt) p = lanePoint(h.team, bp - 2.5, 0);
+    for (const t of s.map.towers(h.team)) if (!t.dead) { const tp = s.map.prog(h.team, t); if (tp < s.pr - 3 && tp > bp) { bp = tp; bt = t; } }
+    if (bt) p = s.map.point(h.team, bp - 2.5, 0);
   }
   aimAt(s, p);
   const safe = !s.hunted && !s.recentHit && !s.underTower && s.dangerHere < 20 && (!s.has || s.fd > 12);
@@ -171,7 +169,7 @@ export const homeMove = Run((s) => {
   return OK;
 });
 /** 분수: 구매 + 회복 */
-export const baseMove = Act((s) => { const h = s.h; botBuy(h); s.bot.lastRecall = G.t; aimAt(s, lanePoint(h.team, 6, 0)); });
+export const baseMove = Act((s) => { const h = s.h; botBuy(h); s.bot.lastRecall = G.t; aimAt(s, s.map.point(h.team, 6, 0)); });
 
 /* ---------------- 목표별 트리 ---------------- */
 const laneTree = (move, att) => Par(Sel(reactiveMove, move), att, nodeSafety, nodeSkills, nodeClear, nodeFinalize);

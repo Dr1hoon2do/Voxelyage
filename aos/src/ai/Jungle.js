@@ -1,6 +1,5 @@
 import { G } from '../core/state.js';
 import { clamp, dist } from '../util/math.js';
-import { campList } from '../world/Lane.js';
 import { heroDps } from './BotActions.js';
 
 /* ======================================================================
@@ -40,7 +39,7 @@ export class Jungle {
     bot.jgT = G.t + 0.4; let best = null, bv = 0;
     // 교전 중인 캠프는 끝까지 (캠프를 갈아타면 먼저 건드린 몬스터가 쫓아오거나 회복해 버린다)
     if (bot.camp && bot.camp.alive && JG_GOALS.has(bot.goal)) { const r = Jungle.assess(s, bot.camp, true); if (r) return (bot.jgBest = r); }
-    for (const c of campList()) {
+    for (const c of s.map.camps()) {
       const cur = bot.camp === c, r = Jungle.assess(s, c, cur && JG_GOALS.has(bot.goal));
       if (!r) continue; const v = r.val * (cur ? 1.35 : 1);
       if (v > bv) { bv = v; best = r; }

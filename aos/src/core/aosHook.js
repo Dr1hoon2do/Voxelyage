@@ -13,7 +13,7 @@ import { syncVisual } from '../systems/VisualSystem.js';
 import { updateCamera } from '../systems/CameraSystem.js';
 import { ITEM, ITEMS, itemDesc, itemFull, itemUpgrades, sellValue } from '../items/items.js';
 import { buyItem, buyQuote, sellItem, startItemsFor } from '../items/Inventory.js';
-import { botBuy, botPlan } from '../ai/BotActions.js';
+import { botBuy, botMove, botPlan } from '../ai/BotActions.js';
 import { ST } from './state.js';
 import { renderShop } from '../ui/ShopUI.js';
 import * as Lane from '../world/Lane.js';
@@ -36,6 +36,7 @@ export function createAosHook(game) {
     arenaStart: (cfg) => game.newGame({ mode: 'arena', ...cfg }),   // 아레나 시작: {blue:{def,level,items,bot}, red:{...}, seed}
     perf: game.perf,                              // 프로파일러: perf.start() → 프레임 → perf.report()
     frameStep: (dt) => game.loop.frameStep(dt),   // 렌더 프레임 1개를 고정 dt 로 직접 실행 (측정용)
+    map: game.map, botMove,                       // 격자 맵(MapGrid)과 봇 이동 입력 (테스트용)
     game,
   };
 }

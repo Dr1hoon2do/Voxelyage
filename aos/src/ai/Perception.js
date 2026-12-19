@@ -1,15 +1,11 @@
 import { slimeOut } from '../heroes/harinKit.js';
 import { G } from '../core/state.js';
-import { HALF_W } from '../util/constants.js';
 import { clamp, dist } from '../util/math.js';
 import { skMana } from '../units/Hero.js';
 import { isRooted } from '../units/StatusEffects.js';
-import { inFountain } from '../heroes/Skills.js';
-import { baseX } from '../util/constants.js';
-import { laneProg, lanePoint, projectToLane } from '../world/Lane.js';
+import { gridOf } from '../world/MapGrid.js';
 import { botLastHit, engageOdds, heroDps, botPlan } from './BotActions.js';
 import { TeamIntel } from './TeamIntel.js';
-import { ThreatMap, towerThreat } from './ThreatMap.js';
 import { buyQuote } from '../items/Inventory.js';
 
 /* ======================================================================
@@ -22,16 +18,16 @@ import { buyQuote } from '../items/Inventory.js';
 export class Perception {
   constructor(bot) { this.bot = bot; }
   sense(dt, D) {
-    const bot = this.bot, h = bot.h, team = h.team, I = TeamIntel.of(team).refresh(), W = I.W, melee = !!h.def.melee;
+    const bot = this.bot, h = bot.h, team = h.team, map = gridOf(), I = TeamIntel.of(team).refresh(), W = I.W, melee = !!h.def.melee;
     let foe = null, fd = 1e9;
     for (const e of I.foes) { const d = dist(h, e); if (d < fd) { fd = d; foe = e; } }
     const has = !!foe, hpP = h.hp / h.maxhp, mpP = h.mp / h.maxmp;
-    const lp = projectToLane(h), pr = laneProg(team, h), here = lanePoint(team, pr, 0);
-    const s = { h, B: bot, bot, D, dt, I, W, melee, foe, fd: has ? fd : 1e9, has, hpP, mpP, hpAbs: h.hp + h.shield, pr, off: lp.off, fx: here.fx, fz: here.fz, nx: team === 0 ? -here.fz : here.fz, nz: team === 0 ? here.fx : -here.fx, seen: {}, level: h.level };
+    const off = map.laneOff(h), pr = map.prog(team, h), here = map.point(team, pr, 0);
+    const s = { h, B: bot, bot, D, dt, I, W, map, policy: bot.policy, melee, foe, fd: has ? fd : 1e9, has, hpP, mpP, hpAbs: h.hp + h.shield, pr, off, fx: here.fx, fz: here.fz, nx: team === 0 ? -here.fz : here.fz, nz: team === 0 ? here.fx : -here.fx, seen: {}, level: h.level };
     s.engaging = bot.goal === 'trade' || bot.goal === 'fight';
-    s.inB = inFountain(h, team); s.baseD = Math.hypot(h.x - baseX(team), h.z);
-    s.underTower = towerThreat(h.x, h.z, team, 0.5);
-    s.ownTowerNear = G.towers[team].some((t) => !t.dead && Math.hypot(h.x - t.x, h.z - t.z) < t.range + 1);
+    s.inB = map.inHome(h, team); s.baseD = map.homeDist(team, h); s.zone = map.zoneAt(h.x, h.z);
+    s.underTower = map.towerThreat(h.x, h.z, team, 0.5);
+    s.ownTowerNear = map.nearOwnTower(team, h, 1);
     // 웨이브 기준 서는 위치(진행 거리): 아군 선두 뒤. 미니언이 없으면 내 가장 바깥 구조물 앞
     s.front = W.aFront;
     s.stand = W.aFront !== null ? W.aFront - (melee ? (h.level < 3 ? 2.0 : 0.8) : 2.6) : W.oP + 3;
@@ -55,10 +51,10 @@ export class Perception {
     s.sustain = !!bot.sus && h.level < 10;
     if (has) {
       s.fp = foe.hp / foe.maxhp;
-      s.foeSafe = !towerThreat(foe.x, foe.z, team, 0.8) && !s.underTower;
+      s.foeSafe = !map.towerThreat(foe.x, foe.z, team, 0.8) && !s.underTower;
       s.foeRanged = !foe.def.melee;
       s.inFoeRange = fd < foe.range + (s.early && !foe.def.melee ? 1.6 : 0.8);
-      s.foeBeyondWave = W.aFront === null ? G.t > 30 : laneProg(team, foe) - W.aFront > 5.5;   // 적이 우리 웨이브 앞쪽 깊숙이 있음 → 쫓아가면 적 웨이브에 노출
+      s.foeBeyondWave = W.aFront === null ? G.t > 30 : map.prog(team, foe) - W.aFront > 5.5;   // 적이 우리 웨이브 앞쪽 깊숙이 있음 → 쫓아가면 적 웨이브에 노출
       s.odds = engageOdds(h, foe);
       s.grip = h.def.grip ? h.def.grip(h, foe) : 0;   // 영웅 교리: 상대를 붙잡아 둔 정도 (하린: 점액 중첩 비율)
       s.foeReady = 0; for (let i = 0; i < 4; i++) if (foe.rank[i] > 0 && foe.cd[i] <= 0.5 && foe.mp >= skMana(foe, i)) s.foeReady++;   // 적의 사용 가능한 스킬 수
@@ -76,20 +72,20 @@ export class Perception {
       s.killable = foe.hp + foe.shield <= s.myBurst * 0.9 && (D.skillProb >= 0.7 || !!bot.aggr);
       { let my = 0; for (let i = 0; i < 4; i++) if (h.rank[i] > 0 && h.cd[i] <= 0.5 && h.mp >= skMana(h, i)) my++; s.myReady = my;
         s.disadv = h.level < 8 && !s.killable && (foe.level > h.level || s.odds < 0.8 || s.foeReady > my + 1); }
-      s.wallZ = Math.abs(lp.off) < HALF_W + 1 ? HALF_W - Math.abs(lp.off) : 9;   // 정글에선 라인 벽 없음
+      s.wallZ = map.edgeRoom(h);   // 벽/경계까지 여유 (라인 맵: 정글에선 라인 벽 없음 = 9)
       s.backRoom = s.baseD - 6; s.cornered = s.wallZ < 2.2 || s.backRoom < 5;
-      s.foeAtOwnTower = G.towers[team].some((tw) => !tw.dead && Math.hypot(foe.x - tw.x, foe.z - tw.z) < tw.range + 1.2);
+      s.foeAtOwnTower = map.nearOwnTower(team, foe, 1.2);
     }
     // 주변 위협 평가: 지점 (x,z)에서 3초간 적 미니언·포탑에게 받을 예상 피해
     s.danger = (x, z) => {
       let dps = 0;
       for (const u of G.units) { if (u.dead || u.team === team || u.type !== 'minion') continue; const dd = Math.hypot(u.x - x, u.z - z), rr = u.range + 1.0, w = dd < rr ? 1 : dd < rr + 4 ? 0.4 : 0; if (w) dps += w * u.dmg * u.as * 100 / (100 + Math.max(0, h.armor)); }
-      if (towerThreat(x, z, team, 0.3)) dps += 110;
+      if (map.towerThreat(x, z, team, 0.3)) dps += 110;
       return dps * 3;
     };
     s.foeDanger = has ? s.danger(foe.x, foe.z) : 0;
     s.dangerHere = s.danger(h.x, h.z);
-    s.threatHere = ThreatMap.of(team).at(h.x, h.z) * 3;
+    s.threatHere = map.threat(team, h.x, h.z) * 3;
     s.retaliate = G.t - (h.lastHeroHitT || -99) < 2.5;                  // 최근 적 영웅에게 맞았다
     s.minHeat = !s.retaliate && G.t - (h.lastMinHitT || -99) < 1.5;     // 미니언/포탑에게만 맞고 있다
     s.recentHit = G.t - (h.lastDmgT || -99) < 2.5;

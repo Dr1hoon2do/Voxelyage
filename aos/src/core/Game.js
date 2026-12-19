@@ -8,6 +8,7 @@ import { loadCoreModels } from '../render/assets.js';
 import { buildHeroRig } from '../render/RigFactory.js';
 import { OverlayRenderer } from '../render/UICanvas.js';
 import { World } from '../world/World.js';
+import { MapGrid } from '../world/MapGrid.js';
 import { BLUE, RED, STRUCTS, baseX } from '../util/constants.js';
 import { $ } from '../util/dom.js';
 import { Combat } from '../combat/Combat.js';
@@ -45,6 +46,7 @@ export class Game {
     this.uid = 0;   // 유닛 id 카운터 (newGame 마다 0 으로)
     this.gfx = gfx;
     this.world = new World(G);
+    this.map = new MapGrid(this);   // 격자 맵: 모드 스펙으로 newGame 마다 bake, 동적 레이어는 시뮬레이션 시스템으로 갱신
     this.combat = new Combat(this);
     this.input = new InputController(this);
     this.visual = new VisualSystem(this);
@@ -58,7 +60,7 @@ export class Game {
     this.arenaUI = new ArenaSetupUI(this);
     this.loop = new GameLoop(this);
     // 시뮬레이션 틱 순서 (ARCHITECTURE.md 참고): 웨이브 → 유닛(상태이상·봇·영웅/미니언/구조물·분리) → 투사체 → 월드(정리) → 이펙트
-    this.loop.addSim(['wave', new WaveSystem(this)], ['objective', new ObjectiveSystem(this)], ['unit', new UnitSystem(this)], ['projectile', new ProjectileSystem(this)], ['world', this.world], ['fx', new FxSystem(this)]);
+    this.loop.addSim(['wave', new WaveSystem(this)], ['objective', new ObjectiveSystem(this)], ['unit', new UnitSystem(this)], ['map', this.map], ['projectile', new ProjectileSystem(this)], ['world', this.world], ['fx', new FxSystem(this)]);
     // 렌더 프레임 순서: 시각 동기화 → 카메라 → 조준선 → HUD (그 뒤 렌더 + 오버레이)
     this.loop.addFrame(['visual', this.visual], ['camera', this.camera], ['aim', this.aim], ['hud', this.hud], ['arena', this.arena]);
   }
@@ -95,6 +97,7 @@ export class Game {
       G.camps = CAMP_LAYOUT.map((d, i) => makeCamp(this, d, i));
       this.combat.refreshProtection();
     }
+    this.map.bake(arena ? 'arena' : 'canyon');   // 구조물/캠프/장애물이 정해진 뒤, 영웅(봇 정책 선택) 생성 전에
     G.player = null;
     for (const [team, list] of [[BLUE, cfg.blue], [RED, cfg.red]]) {
       for (let i = 0; i < list.length; i++) { const o = list[i]; const h = new Hero(this, team, o.def, !!o.player && !cfg.auto, i, list.length, await o.__rig); if (o.player && !cfg.auto) G.player = h; if (arena) this.arena.setupHero(h, o.arena, team); }

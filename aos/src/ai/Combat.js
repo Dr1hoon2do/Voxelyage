@@ -1,7 +1,6 @@
 import { G } from '../core/state.js';
 import { dist, rnd, rand } from '../util/math.js';
 import { Act, Cond, Mode, Sel, Seq } from './bt.js';
-import { threatAt, towerThreat } from './ThreatMap.js';
 
 /* ==================================================================
    영웅 대 영웅 전술(Combat): 어느 목표(goal)에서든 적 영웅이 가까우면 끼어드는 반응 이동·공격 판단.
@@ -56,8 +55,8 @@ export const Kite = Seq(Cond(tooClose), Act((s) => {
     const px = -(foe.z - h.z) / fd, pz = (foe.x - h.x) / fd, sg = ((px * s.nx + pz * s.nz) * -s.off) >= 0 ? 1 : -1;
     ax = px * sg + ax * 0.3; az = pz * sg + az * 0.3;
   }
-  { let l = Math.hypot(ax, az) || 1, best = threatAt(h.team, h.x + ax / l * 5, h.z + az / l * 5) - 10, ba = 0;   // 위협 지도: 더 안전한 쪽으로 비껴 빠진다
-    for (const a of [-0.7, 0.7]) { const c = Math.cos(a), sn = Math.sin(a), vx = ax * c - az * sn, vz = ax * sn + az * c, q = threatAt(h.team, h.x + vx / l * 5, h.z + vz / l * 5); if (q < best) { best = q; ba = a; } }
+  { let l = Math.hypot(ax, az) || 1, best = s.map.threat(h.team, h.x + ax / l * 5, h.z + az / l * 5) - 10, ba = 0;   // 위협 지도: 더 안전한 쪽으로 비껴 빠진다
+    for (const a of [-0.7, 0.7]) { const c = Math.cos(a), sn = Math.sin(a), vx = ax * c - az * sn, vz = ax * sn + az * c, q = s.map.threat(h.team, h.x + vx / l * 5, h.z + vz / l * 5); if (q < best) { best = q; ba = a; } }
     if (ba) { const c = Math.cos(ba), sn = Math.sin(ba), vx = ax * c - az * sn; az = ax * sn + az * c; ax = vx; }
     l = Math.hypot(ax, az) || 1; s.tx = h.x + ax / l * 5; s.tz = h.z + az / l * 5; }
 }));
@@ -78,7 +77,7 @@ export const engageMove = Act((s) => {
   if (s.foeFleeing && s.killable) { s.tx = f.x + (f.vx || 0) * 0.35; s.tz = f.z + (f.vz || 0) * 0.35; }
 });
 /* ---- 공격 판단 ---- */
-export const canHitFoe = (s) => s.has && s.fd - s.foe.r * 0.6 <= s.h.range && !towerThreat(s.h.x, s.h.z, s.h.team, 0.3);
+export const canHitFoe = (s) => s.has && s.fd - s.foe.r * 0.6 <= s.h.range && !s.map.towerThreat(s.h.x, s.h.z, s.h.team, 0.3);
 export const harassRetaliate = (s) => s.retaliate && (s.enD === 0 || s.odds > 0.9 || s.killable);                                                          // 영웅에게 맞으면 반격이 최우선
 export const harassOK = (s) => !s.early && !s.minHeat && drawOK(s) && !(s.sustain && !s.killable && s.enD > 0) && s.dangerHere < s.hpAbs * (s.melee ? 0.35 : 0.15)       // 미니언에게 맞는 중엔 영웅 견제로 어그로를 더 끌지 않는다
   && (s.fp < s.hpP + 0.25 || s.bot.hr || s.engaging || s.killable)

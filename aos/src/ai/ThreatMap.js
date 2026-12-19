@@ -43,9 +43,3 @@ export class ThreatMap {
     return v > 0 ? v : 0;
   }
 }
-export function towerThreat(x, z, team, margin = 1) {
-  for (const s of G.towers[1 - team]) { if (!s.dead && Math.hypot(x - s.x, z - s.z) < s.range + margin) return s; }
-  return null;
-}
-/** 팀 team 의 영웅이 (x,z)에 서 있을 때 초당 예상 피해(방어력 0 기준) */
-export const threatAt = (team, x, z) => ThreatMap.of(team).at(x, z);

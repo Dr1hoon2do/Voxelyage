@@ -1562,6 +1562,70 @@ async function arenaDuel(page) {
 }
 SCENARIOS.push({ name: 'arena-basics', fn: arenaBasics }, { name: 'arena-duel', fn: arenaDuel });
 
+/* ------------------------------ MapGrid / Navigator / GoalPolicy ------------------------------ */
+async function gridBake(page) {
+  const r = await page.evaluate(async () => {
+    const out = {}, Z = { WALL: 0, OPEN: 1, LANE: 2, JUNGLE: 3, BASE: 4 };
+    const cnt = (m) => { const c = [0, 0, 0, 0, 0]; for (let i = 0; i < m.zone.length; i++) if (m.walk[i]) c[m.zone[i]]++; return c; };
+    let G = await T.start({ blue: [{ def: 'vanguard' }], red: [{ def: 'beta' }], diff: 1, auto: true }, 1);
+    const m = __aos.map; out.key = m.spec.key; out.zones = cnt(m); out.walk = m.walk.reduce((a, v) => a + v, 0);
+    let prev = -1, mono = true; for (let x = -58; x <= 58; x += 2) { const t = m.laneT(x, 1); if (t < prev) mono = false; prev = t; } out.mono = mono && m.laneT(-58, 1) < 0.1 && m.laneT(58, 1) > 0.9;
+    out.camps = G.camps.length; out.campTag = G.camps.filter((c) => m.campAt(c.x, c.z) === c.id).length;
+    out.obs = G.obstacles.length; out.obsBlocked = G.obstacles.filter((o) => !m.walkable(o.x, o.z)).length;
+    out.wallOut = !m.walkable(70, 40) && !m.walkable(0, 90) && m.zoneName(0, 0) === 'lane' && m.zoneName(0, 30) === 'jungle' && m.zoneName(-56, 0) === 'base';
+    out.fount = m.fnt[m.at(-58, 0)] === 0 && m.fnt[m.at(58, 0)] === 1;
+    T.run(2); out.dynThr = m.thr[0].some((v) => v > 0) || m.thr[1].some((v) => v > 0); const sf = m.findSafest(0, 0, 0, 10); out.safest = !!sf && m.walkable(sf.x, sf.z);
+    G = await T.start({ mode: 'arena', blue: { def: 'harin', level: 5, items: [], bot: 'd1' }, red: { def: 'vanguard', level: 5, items: [], bot: 'd1' }, seed: 2 }, 2);
+    const a = __aos.map; out.akey = a.spec.key; out.az = cnt(a); out.aHas = JSON.stringify(a.has); out.aCamp = a.camp.every((v) => v < 0);
+    out.aIn = a.walkable(0, 0) && a.walkable(20, 0) && !a.walkable(23.5, 0) && !a.walkable(0, -30);
+    out.aPol = G.heroes.every((h) => h.bot.policy === G.heroes[0].bot.policy && h.bot.policy.shop === false);
+    return out;
+  });
+  const ok = r.key === 'canyon' && r.zones[2] > 300 && r.zones[3] > 800 && r.zones[4] > 20 && r.zones[0] === 0 && r.mono && r.camps === 14 && r.campTag === 14 && r.obs > 20 && r.obsBlocked === r.obs && r.wallOut && r.fount && r.dynThr && r.safest
+    && r.akey === 'arena' && r.az[2] === 0 && r.az[3] === 0 && r.az[1] > 200 && r.aCamp && r.aIn && r.aPol && /"lane":false/.test(r.aHas);
+  return { pass: ok, info: [JSON.stringify(r)], summary: `grid bakes: canyon lane/jungle/base zones + monotonic lane t + ${r.campTag}/${r.camps} camps tagged + ${r.obsBlocked}/${r.obs} obstacles blocked; arena open cells only, duel policy` };
+}
+async function navAroundWall(page) {
+  const rows = []; let pass = true;
+  for (const seed of [1, 2]) {
+    const r = await page.evaluate(async (seed) => {
+      const G = await T.start({ blue: [{ def: 'vanguard' }], red: [{ def: 'beta' }], diff: 1, auto: true }, seed), saved = G.obstacles;
+      try {
+        G.obstacles = []; for (let z = 12; z <= 42; z += 2.5) G.obstacles.push({ x: 0, z, r: 2 });   // 정글을 가로막는 바위 벽 (z 12..42, 라인 위쪽 끝 열려 있음 → 위로는 지도 경계, 아래로 돌아가야 한다)
+        __aos.map.bake('canyon');
+        const h = T.hero(G, 'vanguard'); h.bot.update = () => {}; for (const u of G.units) if (u.type === 'hero' && u !== h) { u.bot && (u.bot.update = () => {}); T.place(u, u.team ? 60 : -60, 0); }
+        const sx = -12, sz = 30, tx = 12, tz = 30; T.place(h, sx, sz);
+        const direct = __aos.map.rayClear(sx, sz, tx, tz, 1.7); let inside = 0, minSep = 99, reached = -1, maxz = 0;
+        T.run(25, (G, i) => {
+          h.hp = h.maxhp; __aos.botMove(h, tx, tz, 0.7);
+          for (const o of G.obstacles) { const d = Math.hypot(h.x - o.x, h.z - o.z) - o.r; if (d < minSep) minSep = d; if (d < 0.3) inside++; }
+          if (reached < 0 && Math.hypot(h.x - tx, h.z - tz) < 1.5) { reached = i / 30; return 'stop'; }
+          maxz = Math.max(maxz, h.z);
+        });
+        return { direct, reached, inside, minSep: +minSep.toFixed(2), x: +h.x.toFixed(1), z: +h.z.toFixed(1) };
+      } finally { G.obstacles = saved; }
+    }, seed);
+    rows.push(`seed${seed} ${JSON.stringify(r)}`); if (r.direct || r.reached < 0 || r.inside > 0) pass = false;
+  }
+  return { pass, info: rows, summary: 'navigator routes around a rock wall in the jungle (direct line blocked, target reached, never inside an obstacle)' };
+}
+async function aiNoModeChecks() {
+  const fs = require('fs'), dir = path.join(__dirname, '..', 'src', 'ai'), bad = [];
+  for (const f of fs.readdirSync(dir)) fs.readFileSync(path.join(dir, f), 'utf8').split('\n').forEach((l, i) => { if (/mode\s*===?\s*['"]arena|G\.arena|state\.arena|\.arena\b/.test(l)) bad.push(`${f}:${i + 1}`); });
+  const r = await page_arenaPolicy();
+  return { pass: !bad.length && r.ok, info: [bad.join(' '), JSON.stringify(r)], summary: `no arena checks in src/ai (${bad.length} hits); duel bots use DuelPolicy (no shop, goal only fight)` };
+}
+let _pg = null;
+async function page_arenaPolicy() {
+  return _pg.evaluate(async () => {
+    await T.start({ mode: 'arena', blue: { def: 'harin', level: 8, items: ['dsword'], bot: 'd1' }, red: { def: 'vanguard', level: 8, items: [], bot: 'd1' }, seed: 4 }, 4);
+    const G = __aos.G, goals = new Set(), inv0 = G.heroes.map((h) => h.inv.join());
+    T.run(20, (G, i) => { for (const h of G.heroes) { if (i > 2) goals.add(h.bot.goal); h.gold = 5000; } });
+    return { ok: [...goals].join() === 'fight' && G.heroes.every((h, k) => h.inv.join() === inv0[k] && h.gold >= 5000), goals: [...goals].join() };
+  });
+}
+SCENARIOS.push({ name: 'grid-bake', fn: gridBake }, { name: 'nav-around-wall', fn: navAroundWall }, { name: 'ai-mode-agnostic', fn: (page) => { _pg = page; return aiNoModeChecks(); } });
+
 /* ------------------------------ main ------------------------------ */
 (async () => {
   const browser = await chromium.launch({ args: LAUNCH_ARGS });

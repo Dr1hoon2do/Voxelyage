@@ -2,7 +2,7 @@ import { slimeOut } from '../heroes/harinKit.js';
 import { G } from '../core/state.js';
 import { allyMinionsNear, targetable } from '../world/Queries.js';
 import { dist } from '../util/math.js';
-import { threatAt, towerThreat } from './ThreatMap.js';
+import { gridOf } from '../world/MapGrid.js';
 import { canLearn } from '../units/Hero.js';
 import { ITEM } from '../items/items.js';
 import { INV_MAX, buyItem, buyQuote, sellItem } from '../items/Inventory.js';
@@ -17,7 +17,7 @@ export function botLastHit(h) {
     let inc = 0; for (const p of G.projs) if (p.target === u && !p.line) inc += p.dmg * mult;
     let dps = 0; for (const a of G.units) if (!a.dead && a.team === h.team && a.type === 'minion' && a.tgt === u) dps += a.dmg * a.as * mult;
     const eta = 0.3 + (melee ? 0 : Math.max(0, d) / h.def.pspeed), pred = u.hp - inc - dps * eta;
-    if (towerThreat(u.x, u.z, h.team, 0) && allyMinionsNear(h.team, u, 9) < 2) continue;   // 포탑 밑 미니언은 아군 없이 건드리지 않음
+    if (gridOf().towerThreat(u.x, u.z, h.team, 0) && allyMinionsNear(h.team, u, 9) < 2) continue;   // 포탑 밑 미니언은 아군 없이 건드리지 않음
     if (pred > 0 && pred <= my * 1.0) { if (d <= h.range) { const sc = pred - (u.siege ? 400 : u.ranged ? 80 : 0); if (sc < ks) { ks = sc; res.kill = u; } } else if (pred < ss) { ss = pred; res.soon = u; } }
     else if (pred > my && pred <= my * 2.3 && pred < ss) { ss = pred; res.soon = u; }
   }
@@ -29,34 +29,34 @@ export function engageOdds(h, foe) {
   const myD = heroDps(h, foe) * (h.def.melee ? 1.5 : 1.2) + 30, foeD = (heroDps(foe, h) * (foe.def.melee ? 1 : 1.1) + 20) * (1 - slimeOut(foe.sl));   // 점액 중첩: 적이 주는 피해 감소
   return (h.hp + h.shield) / foeD / (foe.hp / myD);     // >1 이면 내가 유리
 }
-/* 이동 입력: 목표 (tx,tz) 로 걷되, 막고 있는 유닛(포탑/미니언/영웅)·정글 나무/바위(G.obstacles)를 비껴 가고
-   위협 지도에서 목적지·현 위치보다 더 위험한 길목은 돌아간다(교전 중 제외). 막혀서 멈추면 한동안 한쪽으로 우회한다 */
-export function botMove(h, tx, tz, stop = 0.5) {
-  const dx = tx - h.x, dz = tz - h.z, d = Math.hypot(dx, dz);
-  if (d < stop) { h.in.mx = h.in.mz = 0; return; }
-  const m = Math.min(1, d / 1.5); let ux = dx / d, uz = dz / d;
-  const L = 2.6, obs = [], bot = h.bot, detour = bot && bot.detourT > G.t ? bot.detourSign : 0;
+/* 이동 입력: 목표 (tx,tz) 로 걷는다. 정적 지형(정글 나무/바위, 경계)은 bot.nav(Navigator: 격자 A*)가 웨이포인트로 비껴 가고,
+   여기서는 단거리 조향만 한다: 막고 있는 유닛(포탑/미니언/영웅)을 비껴 가고 위협 지도에서 목적지·현 위치보다 더 위험한 길목은 돌아간다(교전 중 제외).
+   막혀서 멈추면 한동안 한쪽으로 우회한다 */
+export function botMove(h, rx, rz, stop = 0.5) {
+  const bot = h.bot, rd = Math.hypot(rx - h.x, rz - h.z);
+  if (rd < stop) { h.in.mx = h.in.mz = 0; return; }
+  const hb = bot && bot.goal !== 'trade' && bot.goal !== 'fight' ? bot : null;
+  let wx = rx, wz = rz; if (bot && bot.nav) { const w = bot.nav.next(h, rx, rz, !hb); wx = w[0]; wz = w[1]; }
+  const dx = wx - h.x, dz = wz - h.z, d = Math.hypot(dx, dz) || 1e-6, fin = wx === rx && wz === rz;
+  const m = fin ? Math.min(1, d / 1.5) : 1; let ux = dx / d, uz = dz / d;
+  const L = 2.6, obs = [], detour = bot && bot.detourT > G.t ? bot.detourSign : 0, map = gridOf();
   for (const o of G.units) {
     if (o === h || o.dead || o.dash) continue;
     const ox = o.x - h.x, oz = o.z - h.z; if (ox * ux + oz * uz < -0.3 || ox * ox + oz * oz > (L + o.r + 1.5) * (L + o.r + 1.5)) continue;
-    if (Math.hypot(o.x - tx, o.z - tz) < o.r + stop + 0.9) continue;   // 목적지(공격 대상 등) 자체는 피하지 않음
+    if (Math.hypot(o.x - rx, o.z - rz) < o.r + stop + 0.9) continue;   // 목적지(공격 대상 등) 자체는 피하지 않음
     obs.push(o);
   }
-  for (const o of G.obstacles) {   // 정글의 큰 나무/바위: 영웅은 밀려 나가기만 하므로 미리 비껴 걷는다
-    const ox = o.x - h.x, oz = o.z - h.z; if (ox * ux + oz * uz < -0.3 || ox * ox + oz * oz > (L + o.r + 1.5) * (L + o.r + 1.5)) continue;
-    obs.push({ x: o.x, z: o.z, r: o.r, rock: true });
-  }
-  const hb = bot && bot.goal !== 'trade' && bot.goal !== 'fight' ? bot : null, hs = hb ? Math.max(40, h.hp + h.shield) : 0, tHere = hb ? threatAt(h.team, h.x, h.z) : 0, tDst = hb ? threatAt(h.team, tx, tz) : 0;
+  const hs = hb ? Math.max(40, h.hp + h.shield) : 0, tHere = hb ? map.threat(h.team, h.x, h.z) : 0, tDst = hb ? map.threat(h.team, rx, rz) : 0;
   if (obs.length || hb || detour) {
     const prev = h._sa || 0; let best = -9, ba = 0;
     for (let k = -6; k <= 6; k++) {
       const a = k * 0.42, c = Math.cos(a), s = Math.sin(a), vx = ux * c - uz * s, vz = ux * s + uz * c; let pen = 0;
       for (const o of obs) {
         const px = o.x - h.x, pz = o.z - h.z, t = px * vx + pz * vz; if (t < -o.r) continue;
-        const perp = Math.abs(px * vz - pz * vx), cl = o.r + h.r + (o.structure ? 0.55 : o.rock ? 0.3 : o.type === 'hero' ? 0.35 : 0.2);
-        if (perp < cl && t < L + o.r) pen += (1 - perp / cl) * (1 - Math.max(0, t) / (L + o.r)) * (o.structure ? 3.5 : o.rock ? 2.2 : 1.2);
+        const perp = Math.abs(px * vz - pz * vx), cl = o.r + h.r + (o.structure ? 0.55 : o.type === 'hero' ? 0.35 : 0.2);
+        if (perp < cl && t < L + o.r) pen += (1 - perp / cl) * (1 - Math.max(0, t) / (L + o.r)) * (o.structure ? 3.5 : 1.2);
       }
-      if (hb) { const q = threatAt(h.team, h.x + vx * L, h.z + vz * L) - Math.max(tHere, tDst); if (q > 0) pen += Math.min(1.5, q * 3 / hs); }
+      if (hb) { const q = map.threat(h.team, h.x + vx * L, h.z + vz * L) - Math.max(tHere, tDst); if (q > 0) pen += Math.min(1.5, q * 3 / hs); }
       const sc = c - pen + (obs.length && k !== 0 && Math.sign(k) === Math.sign(prev) ? 0.3 : 0) - Math.abs(a) * 0.05 + (detour && Math.sign(k) === detour ? 0.5 : 0);
       if (sc > best) { best = sc; ba = a; }
     }
@@ -90,7 +90,7 @@ export function botPlan(h) {
   return null;
 }
 export function botBuy(h) {
-  const b = h.bot; if (!b || G.arena) return;   // 아레나: 봇은 주어진 아이템만 쓴다
+  const b = h.bot; if (!b || !b.policy.shop) return;   // 상점을 쓰지 않는 정책(결투): 주어진 아이템만
   // 자주 죽으면(킬보다 데스가 2 이상 많음) 방어 아이템을 우선 끼워 넣는다 (최대 2회)
   if (h.deaths > h.kills + 1 && b.adaptN < 2 && G.t > 200) { b.queue.unshift(['hide', 'heart'][b.adaptN]); b.adaptN++; }
   for (let guard = 0; guard < 8; guard++) {
