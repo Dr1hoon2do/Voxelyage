@@ -46,7 +46,7 @@ export class Structure extends Unit {
     const big = def.type === 'nexus', inh = def.type === 'inhib', { x, z } = structPos(team, def, li);
     super(game, {
       type: def.type, team, x, z, li, r: big ? 2.0 : inh ? 1.6 : 1.25, hp: def.hp, armor: def.armor, mr: def.armor, structure: true, h: big ? 5.4 : inh ? 4.2 : 5.2,
-      dmg: def.dmg || 0, as: 0.8, range: 7.8, tstack: 0, tlast: null, tier: def.tier, key: def.k, twin: !!def.twin,
+      dmg: def.dmg || 0, as: 0.9, range: 7.8, tstack: 0, tlast: null, tier: def.tier, key: def.k, twin: !!def.twin,
     });
     this.maxhp = this.hp; this.obj = inh ? makeInhibMesh(team) : makeTowerMesh(team, big);
     if (!big && !inh) this.obj.scale.setScalar(0.6 + 0.04 * def.tier);

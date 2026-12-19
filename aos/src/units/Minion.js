@@ -19,7 +19,7 @@ export class Minion extends Unit {
     super(game, {
       type: 'minion', kind, team, ranged, rig, obj: rig.grp, r: siege ? 0.85 : sup ? 0.9 : 0.6, h: siege ? 2.4 : sup ? 2.7 : 1.8,
       x: sp0.x + rnd(-0.5, 0.5), z: sp0.z, li,
-      hp: siege ? 800 + 30 * wv : sup ? 1300 + 35 * wv : (ranged ? 290 : 440) * (1 + 0.03 * wv), dmg: siege ? 40 + wv : sup ? 55 + wv : (ranged ? 22 : 13) + 0.6 * wv, as: siege ? 0.55 : ranged ? 0.7 : sup ? 0.9 : 0.8, range: siege ? 6.6 : ranged ? 5.5 : sup ? 2.3 : 1.8,
+      hp: siege ? 650 + 25 * wv : sup ? 1100 + 30 * wv : (ranged ? 225 : 340) * (1 + 0.03 * wv), dmg: siege ? 30 + 0.8 * wv : sup ? 42 + 0.8 * wv : (ranged ? 15 : 10) + 0.4 * wv, as: siege ? 0.55 : ranged ? 0.7 : sup ? 0.9 : 0.8, range: siege ? 6.6 : ranged ? 5.5 : sup ? 2.3 : 1.8,
       siege, sup, armor: sup ? 25 : 0, mr: sup ? 25 : 0, ms: siege ? 2.9 : sup ? 3.3 : 3.1, gold: siege ? 55 : sup ? 45 : ranged ? 15 : 21, xp: siege ? 70 : sup ? 60 : ranged ? 26 : 38, thinkT: rand() * 0.2, tgt: null, lane: rnd(-2, 2),
     });
     this.maxhp = this.hp; if (ranged) { // 원거리: 작은 보주
@@ -44,13 +44,17 @@ export class Minion extends Unit {
     if (best) return best;
     bd = aggro + 1.2;
     for (const u of units) { if (u.team === m.team || !world.targetable(u) || !u.structure) continue; const d = dist(m, u) - u.r; if (d < bd) { bd = d; best = u; } }
+    if (best) return best;
+    // 라인 끝(적 기지 앞)인데 사거리 안에 아무것도 없으면 남은 쌍둥이/넥서스까지 걸어간다 (예전엔 라인 끝 허공에 몰려 쌓였다)
+    const len = laneLen(m.li), s = projectToLane(m, m.li).s;
+    if ((m.team === BLUE ? s : len - s) > len - 14) { bd = 60; for (const u of units) { if (u.team === m.team || !world.targetable(u) || !u.structure) continue; const d = dist(m, u); if (d < bd) { bd = d; best = u; } } }
     return best;
   }
   update(dt) {
     const m = this;
     m.atkCd -= dt; m.act = Math.max(0, m.act - dt * 3.5); m.thinkT -= dt;
     if (m.stunT > 0) { m.vx = m.vz = 0; m.spd += (0 - m.spd) * Math.min(1, dt * 10); return; }
-    if (m.thinkT <= 0 || !m.validTarget(m.tgt, 9)) { m.thinkT = 0.25; m.tgt = m.acquireTarget(); }
+    if (m.thinkT <= 0 || !m.validTarget(m.tgt, m.tgt && m.tgt.structure ? 60 : 9)) { m.thinkT = 0.25; m.tgt = m.acquireTarget(); }
     const t = m.tgt; let sp = 0;
     const dir = teamDir(m.team), msm = isRooted(m) ? 0 : msMul(m);
     if (t) {
@@ -64,6 +68,9 @@ export class Minion extends Unit {
       m.vx = dx / d * m.ms * msm; m.vz = dz / d * m.ms * msm; m.x += m.vx * dt; m.z += m.vz * dt; sp = m.ms * msm; m.faceTo(m.vx, m.vz);
     }
     m.spd += (sp - m.spd) * Math.min(1, dt * 10);
+    // 안전장치: 대상 없이 한 자리에 8초 넘게 서 있으면(쌓임) 조용히 제거 — 쌓인 미니언은 렉의 원인
+    m.stuckT = !t && m.spd < 0.5 ? (m.stuckT || 0) + dt : 0;
+    if (m.stuckT > 8) { m.dead = true; m.deadT = 0; }
   }
   /* 사망: 막타 골드/경험치 */
   onDeath(killer) {

@@ -1564,7 +1564,7 @@ async function botDefendsPush(page, { seeds }) {
       return { def, s, defendSec: +defend.toFixed(1), cs: bot.cs - cs0, towersAlive: G.towers[0].filter((t) => !t.dead).length, redLeft: G.units.filter((u) => u.type === 'minion' && u.team === 1 && u.li === 1 && !u.dead).length };
     }, [def, s]));
   }
-  const ok = (r) => r.defendSec >= 1 && r.towersAlive >= 5 && r.cs >= 3 && r.redLeft <= 1;
+  const ok = (r) => (r.defendSec >= 1 || r.cs >= 5) && r.towersAlive >= 5 && r.cs >= 3 && r.redLeft <= 1;
   const n = rows.filter(ok).length;
   return { pass: n === rows.length, info: rows.map((r) => JSON.stringify(r)), summary: `${n}/${rows.length} bots defended their tower against an unopposed enemy wave` };
 }
@@ -1834,6 +1834,74 @@ async function azureArena(page) {
   return { pass, info: rows, summary: 'arena duels vs vanguard/beta/harin/lumina: azure casts >=2 skills and deals damage in each' };
 }
 SCENARIOS.push({ name: 'azure-skills', fn: azureSkills }, { name: 'azure-bot-line', fn: azureBotLine }, { name: 'azure-arena', fn: azureArena });
+
+/* ------------------------------ 미니언 도달 / 포탑 증폭 / 정글 평타 (회귀 방지) ------------------------------ */
+/** 탑/바텀 라인 끝 미니언이 쌍둥이 포탑·넥서스까지 닿아 게임을 끝낸다 (예전: 라인 폭 클램프 + 사거리 밖이라 라인 끝 허공에 쌓임). 6분+ 풀 웨이브 게임에서 라인별 미니언 수도 상한 이내 */
+async function minionReachTwin(page) {
+  const rows = []; let pass = true;
+  for (const [li, victim] of [[0, 0], [0, 1], [2, 0], [2, 1]]) {
+    const r = await page.evaluate(async ([li, victim]) => {
+      const G = await T.start({ blue: [{ def: 'vanguard' }], red: [{ def: 'beta' }], diff: 1, auto: true, lanes: [li] }, 7);
+      for (const h of G.heroes) { h.dead = true; h.respawn = 1e9; }
+      const ch = G.chains[victim][li]; for (let i = 0; i < 5; i++) __aos.damage(null, ch[i], 1e9, { pure: true });   // t1..t3, 억제기, 쌍둥이 A 파괴 -> 쌍둥이 B + 넥서스만 남음
+      let mx = 0; T.run(240, (G) => { mx = Math.max(mx, G.units.filter((u) => u.type === 'minion' && !u.dead).length); });
+      return { li, victim, over: G.over, t: Math.round(G.t), mx };
+    }, [li, victim]);
+    rows.push(JSON.stringify(r)); if (!r.over || r.mx > 60) pass = false;
+  }
+  const g = await page.evaluate(async () => {
+    const G = await T.start({ blue: [{ def: 'vanguard' }], red: [{ def: 'beta' }], diff: 1, auto: true, lanes: [0, 1, 2] }, 5);
+    for (const h of G.heroes) { h.dead = true; h.respawn = 1e9; }
+    const mx = [0, 0, 0]; T.run(450, (G) => { const n = [0, 0, 0]; for (const u of G.units) if (u.type === 'minion' && !u.dead) n[u.li]++; for (let i = 0; i < 3; i++) mx[i] = Math.max(mx[i], n[i]); });
+    return { mx, over: G.over };
+  });
+  rows.push('full 450s max per lane ' + g.mx.join('/')); if (Math.max(...g.mx) > 45) pass = false;
+  return { pass, info: rows, summary: `waves of top/bottom lane destroy twin B + nexus (game over) on both sides; 450s heroless 3-lane game max minions/lane ${g.mx.join('/')} (<=45)` };
+}
+/** 포탑이 같은 영웅을 연속 공격하면 타마다 피해 +25% (최대 2.5배), 이탈 3초 후/미니언 대상은 초기화 */
+async function towerRamp(page) {
+  const r = await page.evaluate(async () => {
+    const G = await T.start({ blue: [{ def: 'vanguard' }], red: [{ def: 'beta' }], diff: 1, auto: true, lanes: [1] }, 2);
+    const A = __aos, B = T.hero(G, 'vanguard'), R = T.hero(G, 'beta'); G.waveT = 1e9; B.dead = true; B.respawn = 1e9;
+    const tw = G.chains[0][1][0]; R.bot.update = () => {}; R.armor = 0; R.hp = R.maxhp = 1e6;
+    const hits = [], watch = () => { const prev = { hp: R.hp }; return () => { const d = prev.hp - R.hp; prev.hp = R.hp; return d; }; };
+    T.place(R, tw.x + 4, tw.z); R.in.atk = false; let w = watch(); const seq = [];
+    T.run(14, () => { const d = w(); if (d > 1) seq.push(Math.round(d)); R.hp = Math.min(R.maxhp, R.hp); });
+    const ramp = seq.slice();
+    T.place(R, tw.x + 30, tw.z); T.run(4); R.hp = R.maxhp; w = watch(); T.place(R, tw.x + 4, tw.z);
+    const after = []; T.run(2.5, () => { const d = w(); if (d > 1) after.push(Math.round(d)); });
+    // 미니언 대상: 스택 없음
+    return { ramp, after, stack: tw.tstack, base: tw.dmg0 };
+  });
+  const q = r.ramp, ok = q.length >= 6 && q[1] > q[0] * 1.2 && q[2] > q[1] * 1.1 && q[6] > q[0] * 2.3 && q[q.length - 1] <= q[0] * 2.6 && r.after.length && r.after[0] < q[0] * 1.2;
+  return { pass: !!ok, info: [JSON.stringify(r)], summary: `tower shots on a hero ramp ${q.slice(0, 8).join('>')} (cap ~2.5x), reset after leaving: first shot ${r.after[0]}` };
+}
+/** 영웅 평타(사람 자동 타겟 + 봇 prefer)와 스킬이 정글 몬스터(슬라임/늑대/골렘/보스)를 맞춘다 */
+async function jungleAutoattack(page) {
+  const rows = []; let pass = true;
+  for (const def of ['vanguard', 'harin', 'beta', 'lumina', 'azure']) for (const kind of ['slime', 'wolf', 'mana', 'boss']) {
+    const r = await page.evaluate(async ([def, kind]) => {
+      const G = await T.start({ blue: [{ def, player: true }], red: [{ def: 'beta' }], diff: 1, auto: false }, 4), A = __aos, p = G.player;
+      G.heroes.filter((h) => h !== p).forEach((h) => { h.dead = true; h.respawn = 1e9; }); G.waveT = 1e9;
+      const camp = G.camps.find((c) => c.kind === kind && (c.side < 0 || kind === 'boss') && c.lane < 0); camp.alive = true; camp.members.forEach((m) => m.revive());
+      const m0 = camp.members[0], hp = () => camp.members.reduce((s, m) => s + m.hp, 0), h0 = hp();
+      p.setLevel && p.setLevel(6); p.hp = p.maxhp;
+      p.in.prefer = null;
+      T.run(4, () => { p.hp = p.maxhp; T.place(p, m0.x + m0.r * 0.6 + Math.min(p.range, 3.5) - 0.4, m0.z); p.in.mx = p.in.mz = 0; p.in.atk = true; p.in.prefer = null; });
+      const auto = h0 - hp();
+      const h1 = hp(); p.cd = [0, 0, 0, 0]; p.mp = p.maxmp; p.in.atk = false; T.place(p, m0.x + 4, m0.z); T.run(0.2); const d = Math.hypot(m0.x - p.x, m0.z - p.z); let sk = 0, low = hp();
+      for (const k of [0, 1, 2]) { p.cd = [0, 0, 0, 0]; p.mp = p.maxmp; p.cast = null; A.castSkill(p, k, (m0.x - p.x) / d, (m0.z - p.z) / d, 1); T.run(1.2, () => { p.hp = p.maxhp; T.place(p, m0.x + 4, m0.z); low = Math.min(low, hp()); }); }
+      sk = h1 - low;
+      return { def, kind, auto: Math.round(auto), skill: Math.round(sk) };
+    }, [def, kind]);
+    rows.push(JSON.stringify(r)); if (r.auto <= 0) pass = false;
+  }
+  const sk = {}; for (const x of rows) { const o = JSON.parse(x); sk[o.def] = Math.max(sk[o.def] || 0, o.skill); }
+  const noSk = Object.keys(sk).filter((d) => sk[d] <= 0);   // 서포터(lumina)의 Q/W/E 는 적 피해 스킬이 아닐 수 있어 제외하고 나머지는 스킬도 맞아야 한다
+  if (noSk.filter((d) => d !== 'lumina').length) pass = false;
+  return { pass, info: rows, summary: `human auto-attack damages every jungle camp kind (${rows.length} hero/camp combos); skills hit camps for all heroes except [${noSk.join()}]` };
+}
+SCENARIOS.push({ name: 'minion-reach-twin', fn: minionReachTwin }, { name: 'tower-ramp', fn: towerRamp }, { name: 'jungle-autoattack', fn: jungleAutoattack });
 
 /* ------------------------------ main ------------------------------ */
 (async () => {

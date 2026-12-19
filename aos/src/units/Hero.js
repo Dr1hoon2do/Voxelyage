@@ -184,6 +184,9 @@ export class Hero extends Unit {
     for (const u of units) { if (u.team === h.team || !world.targetable(u) || u.type !== 'minion' || !inR(u)) continue; const s = u.hp + dist(h, u) * 10; if (s < bs) { bs = s; best = u; } }
     if (best) return best;
     bs = 1e9;
+    for (const u of units) { if (u.team === h.team || !world.targetable(u) || u.type !== 'monster' || !inR(u)) continue; const d = dist(h, u); if (d < bs) { bs = d; best = u; } }   // 정글 몬스터 (예전엔 빠져 평타가 안 맞았다)
+    if (best) return best;
+    bs = 1e9;
     for (const u of units) { if (u.team === h.team || !world.targetable(u) || !u.structure || !inR(u)) continue; const d = dist(h, u); if (d < bs) { bs = d; best = u; } }
     return best;
   }

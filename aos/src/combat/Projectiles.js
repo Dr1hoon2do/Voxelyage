@@ -49,7 +49,7 @@ export class Projectiles {
           const ty = t.structure ? 2.2 : 1.3, dx = t.x - p.x, dz = t.z - p.z, dy = ty - p.y, d = Math.hypot(dx, dz, dy), step = p.speed * dt;
           if (d <= step + t.r * 0.5) {
             let dm = p.dmg;
-            if (p.owner && p.owner.type === 'tower') { const o = p.owner; if (o.tlast === t) o.tstack = Math.min(o.tstack + 1, 5); else { o.tlast = t; o.tstack = 0; } dm *= 1 + 0.2 * o.tstack; }
+            if (p.owner && p.owner.type === 'tower') { const o = p.owner; if (t.type === 'hero' && o.tlast === t && G.t - o.tT < 3) o.tstack = Math.min(o.tstack + 1, 6); else { o.tlast = t; o.tstack = 0; } o.tT = G.t; dm *= 1 + 0.25 * o.tstack; }   // 롤식: 같은 영웅 연속 적중 +25%/타(최대 +150%), 3초 끊기거나 대상 변경·미니언이면 초기화
             ST.statBasic = true; C.damage(p.owner, t, dm, { type: p.dtype }); ST.statBasic = false; burst(t.x, 1.2, t.z, p.color, 4, 3, 0.3, 0.8);
             if (p.owner && p.owner.type === 'hero') { SND.hit(t.x); const P = p.owner.def.passive; if (P.onHit) P.onHit(p.owner, t); }
             done = true;

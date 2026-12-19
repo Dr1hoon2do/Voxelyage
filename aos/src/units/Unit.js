@@ -30,7 +30,7 @@ export class Unit {
 export function boundsClamp(u) { clampMap(u); }
 /* 미니언은 자기 라인(u.li) 폭 안으로만: 라인 중심선에서 HALF_W 를 넘으면 안쪽으로 당긴다 */
 export function clampUnit(u) {
-  if (u.type !== 'minion') return clampMap(u);
+  if (u.type !== 'minion' || Math.abs(u.x) > 52) return clampMap(u);   // 기지 앞(|x|>52)은 라인 폭 제한 없음: 쌍둥이 포탑/넥서스가 라인 끝에서 HALF_W 밖이라 예전엔 닿지 못했다
   const p = projectToLane(u, u.li), o = Math.abs(p.off);
   if (o > HALF_W) { const k = HALF_W / o; u.x = p.x + (u.x - p.x) * k; u.z = p.z + (u.z - p.z) * k; }
 }
