@@ -1694,6 +1694,73 @@ async function luminaArena(page) {
 }
 SCENARIOS.push({ name: 'lumina-skills', fn: luminaSkills }, { name: 'lumina-bot-line', fn: luminaBotLine }, { name: 'lumina-arena', fn: luminaArena });
 
+/* ------------------------------ azure (푸른 마법사) ------------------------------ */
+/** P 스킬 뒤 첫 평타 범위 피해/기운 둔화, Q 3명 관통+기운 사거리 2배, W 1초 vs 0.25초, E 둔화 vs 속박, R 이속 감소 곡선 */
+async function azureSkills(page) {
+  const r = await page.evaluate(async () => {
+    const A = __aos, o = {}, G = await T.start({ blue: [{ def: 'azure' }], red: [{ def: 'vanguard' }, { def: 'beta' }, { def: 'harin' }], diff: 1, auto: true }, 12);
+    const Z = T.hero(G, 'azure'), V = T.hero(G, 'vanguard'), B = T.hero(G, 'beta'), H = T.hero(G, 'harin'), foes = [V, B, H];
+    for (const h of G.heroes) { h.bot.update = () => {}; h.setLevel(12); }
+    Z.az = { aura: 0, p: false, ms: 0, blasts: [], fxT: 0 };
+    const reset = () => { for (const h of G.heroes) { h.hp = h.maxhp; h.mp = h.maxmp; h.cd = [0, 0, 0, 0]; h.shield = 0; h.stunT = 0; h.rootT = 0; h.slows.length = 0; h.fslowT = 0; h.fslow = 0; h.protected = false; h.atkCd = 99; h.armor = 0; h.mr = 0; } Z.az.aura = 0; Z.az.p = false; Z.az.blasts.length = 0; };
+    const cast = (k, p, rng) => { Z.cast = null; const d = Math.hypot(p.x - Z.x, p.z - Z.z); return A.castSkill(Z, k, (p.x - Z.x) / d, (p.z - Z.z) / d, Math.min(1, d / rng)); };
+    const pos = (v, b, hh) => { T.place(Z, 0, -12); T.place(V, ...v); T.place(B, ...b); T.place(H, ...hh); };
+    const far = [[60, 60], [62, 60], [64, 60]];
+    // R: 이속 곡선
+    pos(...far); reset(); T.run(0.1); o.r0 = cast(3, V, 1); T.run(0.15); o.ms0 = A.msMul(Z); T.run(1); o.ms1 = A.msMul(Z); T.run(1.2); o.ms2 = A.msMul(Z); o.auraEnd = Z.az.aura;
+    // Q: 3명 관통(일렬) + 4번째 이후 미적중, 기운 없을 땐 사거리 8, 있으면 16
+    pos([5, -12], [6.5, -12], [8, -12]); reset(); T.run(0.1); o.q0 = cast(0, { x: 5, z: -12 }, 1); T.run(1); o.qHit = foes.map((u) => u.hp < u.maxhp);
+    pos([12, -12], [60, 60], [62, 60]); reset(); T.run(0.1); cast(0, { x: 12, z: -12 }, 1); T.run(1.2); o.qFar = V.hp < V.maxhp;
+    reset(); Z.az.aura = 2; Z.az.ms = 0.5; T.run(0.05); cast(0, { x: 12, z: -12 }, 1); T.run(1); o.qFarAura = V.hp < V.maxhp;
+    // W: 1초 지연 vs 기운 0.25초
+    pos([5, -12], [60, 60], [62, 60]); reset(); T.run(0.1); let h0 = V.hp; cast(1, V, 7.5); T.run(0.7); o.wEarly = h0 - V.hp; T.run(0.6); o.wDmg = h0 - V.hp; o.wSlow = A.slowSum(V);
+    reset(); V.hp = V.maxhp; Z.az.aura = 2; Z.az.ms = 0.5; T.run(0.05); h0 = V.hp; cast(1, V, 7.5); T.run(0.1); o.wFastEarly = h0 - V.hp; T.run(0.4); o.wFast = h0 - V.hp;
+    // E: 둔화 vs 속박
+    reset(); T.run(0.1); h0 = V.hp; o.e0 = cast(2, V, 7); T.run(0.4); o.eDmg = h0 - V.hp; o.eSlow = A.slowSum(V); o.eRoot = V.rootT;
+    reset(); Z.az.aura = 2; Z.az.ms = 0.5; T.run(0.05); cast(2, V, 7); T.run(0.4); o.eRoot2 = V.rootT; o.eSlow2 = A.slowSum(V);
+    // P: 스킬 뒤 첫 평타만 범위 추가 피해, 기운이면 둔화
+    pos([5, -12], [6, -12], [60, 60]); reset(); T.run(0.1); Z.az.p = true; B.hp = B.maxhp; V.hp = V.maxhp; Z.def.passive.onHit(Z, V); o.pV = V.maxhp - V.hp; o.pB = B.maxhp - B.hp; o.pSlow = A.slowSum(B); o.pUsed = !Z.az.p;
+    const b0 = B.hp; Z.def.passive.onHit(Z, V); o.pNone = b0 - B.hp;
+    reset(); Z.az.aura = 2; Z.az.ms = 0.5; Z.az.p = true; Z.def.passive.onHit(Z, V); o.pSlowAura = A.slowSum(B);
+    return o;
+  });
+  const bad = [], ms = [r.ms0, r.ms1, r.ms2];
+  if (!(r.r0 && r.ms0 > 1.5 && r.ms1 < r.ms0 - 0.15 && r.ms1 > r.ms2 && r.ms2 < 1.15 && r.auraEnd === 0)) bad.push('R ' + ms.map((v) => v.toFixed(2)));
+  if (!(r.q0 && r.qHit.every(Boolean) && !r.qFar && r.qFarAura)) bad.push(`Q ${JSON.stringify([r.q0, r.qHit, r.qFar, r.qFarAura])}`);
+  if (!(r.wEarly === 0 && r.wDmg > 100 && r.wSlow > 0.2 && r.wFastEarly === 0 && r.wFast > 100)) bad.push(`W ${JSON.stringify([r.wEarly, r.wDmg, r.wSlow, r.wFastEarly, r.wFast])}`);
+  if (!(r.e0 && r.eDmg > 50 && r.eSlow > 0.3 && r.eRoot === 0 && r.eRoot2 > 0.5 && r.eSlow2 < 0.1)) bad.push(`E ${JSON.stringify([r.e0, r.eDmg, r.eSlow, r.eRoot, r.eRoot2, r.eSlow2])}`);
+  if (!(r.pV > 20 && r.pB > r.pV && r.pSlow < 0.01 && r.pUsed && r.pNone === 0 && r.pSlowAura > 0.2)) bad.push(`P ${JSON.stringify([r.pV, r.pB, r.pSlow, r.pUsed, r.pNone, r.pSlowAura])}`);
+  return { pass: !bad.length, info: bad.length ? bad : [JSON.stringify(r)], summary: bad.length ? bad[0] : 'azure: P aoe + aura slow, Q pierce3 + 2x range, W 1s vs 0.25s, E slow vs root, R ms decay' };
+}
+async function azureBotLine(page) {
+  const rows = []; let pass = true;
+  for (const [blue, red, seed] of [[['azure'], ['beta'], 3], [['azure', 'harin'], ['vanguard', 'beta'], 4]]) {
+    const before = page.errors.length;
+    const r = await page.evaluate(async ([blue, red, seed]) => {
+      const G = await T.start({ blue: blue.map((def) => ({ def })), red: red.map((def) => ({ def })), diff: 1, auto: true }, seed), Z = T.hero(G, 'azure'), n = [0, 0, 0, 0];
+      T.run(1800, () => { for (let k = 0; k < 4; k++) if (Z.cd[k] > 0 && Z.cdMax[k] - Z.cd[k] < 0.04) n[k]++; });
+      return { n, over: G.over, t: +G.t.toFixed(0), winner: G.winner, kd: [Z.kills, Z.deaths], cs: Z.cs };
+    }, [blue, red, seed]);
+    r.errors = page.errors.length - before; rows.push(`${blue}-${red} ${JSON.stringify(r)}`);
+    if (r.n.filter((c) => c > 0).length < 2 || r.errors || !r.over) pass = false;
+  }
+  return { pass, info: rows, summary: 'azure bot: >=2 skills used in 1v1 and 2v2 lane games, games end, no page errors' };
+}
+async function azureArena(page) {
+  const rows = []; let pass = true;
+  for (const foe of ['vanguard', 'beta', 'harin', 'lumina']) {
+    const r = await page.evaluate(async (foe) => {
+      await T.start({ mode: 'arena', blue: { def: 'azure', level: 12, items: [], bot: 'd1' }, red: { def: foe, level: 12, items: [], bot: 'd1' }, seed: 6 }, 6);
+      const G = __aos.G, Z = G.heroes[0], n = [0, 0, 0, 0];
+      T.run(120, () => { for (let k = 0; k < 4; k++) if (Z.cd[k] > 0 && Z.cdMax[k] - Z.cd[k] < 0.04) n[k]++; });
+      return { n, over: G.over, hp: G.heroes.map((h) => Math.round(h.hp)), dealt: Math.round(G.arena.dealt) };
+    }, foe);
+    rows.push(`azure-${foe} ${JSON.stringify(r)}`); if (r.n.filter((c) => c > 0).length < 2 || r.dealt <= 0) pass = false;
+  }
+  return { pass, info: rows, summary: 'arena duels vs vanguard/beta/harin/lumina: azure casts >=2 skills and deals damage in each' };
+}
+SCENARIOS.push({ name: 'azure-skills', fn: azureSkills }, { name: 'azure-bot-line', fn: azureBotLine }, { name: 'azure-arena', fn: azureArena });
+
 /* ------------------------------ main ------------------------------ */
 (async () => {
   const browser = await chromium.launch({ args: LAUNCH_ARGS });

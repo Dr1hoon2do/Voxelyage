@@ -7,7 +7,7 @@ export function recipeConsume(id, pool) {
   for (const c of ITEM[id].from) { const i = pool.indexOf(c); if (i >= 0) { pool.splice(i, 1); used.push(c); } else used.push(...recipeConsume(c, pool)); }
   return used;
 }
-export const START_BY_HERO = { vanguard: ['dsword', 'dshield', 'dring'], beta: ['dshield', 'dsword', 'dring'], harin: ['dshield', 'dring', 'dsword'], lumina: ['dring', 'dshield', 'dring'] };
+export const START_BY_HERO = { vanguard: ['dsword', 'dshield', 'dring'], beta: ['dshield', 'dsword', 'dring'], harin: ['dshield', 'dring', 'dsword'], lumina: ['dring', 'dshield', 'dring'], azure: ['dring', 'dshield', 'dring'] };
 /** 인벤토리 합산 (장화 이동속도는 가장 높은 하나만) */
 export function invSum(inv) {
   const S = { hp: 0, mp: 0, ad: 0, ap: 0, as: 0, armor: 0, mr: 0, magicPen: 0, ms: 0, hpRegen: 0, mpRegen: 0, lifesteal: 0, omni: 0, armorPen: 0, hsp: 0, slowRes: 0, onHit: 0, onHitSlow: 0, thorns: 0, apMul: 0, oocMs: 0, lowShield: 0, cdr: 0 };
