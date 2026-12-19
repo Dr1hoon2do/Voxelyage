@@ -7,6 +7,6 @@ export class ObjectiveSystem {
       if (c.alive) continue;
       if (G.t >= c.respawnAt) { c.alive = true; for (const m of c.members) m.revive(); }
     }
-    for (const ih of G.inhib || []) if (ih && ih.dead && G.t >= ih.respawnAt) ih.revive();
+    for (const t of G.inhibs || []) for (const ih of t) if (ih && ih.dead && G.t >= ih.respawnAt) ih.revive();
   }
 }

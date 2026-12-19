@@ -29,13 +29,13 @@ export const CAMP = {
   boss: { name: '고대 나무정령', members: [['treant', 0, 0]], respawn: 240, first: 120, buff: 'team', ic: '#d9a8ff' },
 };
 export const BUFF_T = 90;
-/* 캠프 배치(시뮬레이션 좌표). 4개 사분면(블루쪽/레드쪽 × 라인 양쪽) + 라인 양쪽 중앙 보스 */
+/* 캠프 배치(시뮬레이션 좌표). 정글 4구역(블루/레드쪽 × 탑-미드 사이(z<0)/미드-바텀 사이(z>0))마다 슬라임·늑대·버프 골렘(위쪽 마나, 아래쪽 화염) + 강 한가운데 보스 2마리 */
 export const CAMP_LAYOUT = (() => {
   const out = [];
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-    out.push({ kind: 'slime', x: sx * 16, z: sz * 22 }, { kind: 'wolf', x: sx * 38, z: sz * 17 }, { kind: sz < 0 ? 'mana' : 'power', x: sx * 31, z: sz * 31 });
+    out.push({ kind: 'slime', x: sx * 16, z: sz * 28 }, { kind: 'wolf', x: sx * 30, z: sz * 18 }, { kind: sz < 0 ? 'mana' : 'power', x: sx * 13, z: sz * 15 });
   }
-  for (const sz of [-1, 1]) out.push({ kind: 'boss', x: 0, z: sz * 38 });
+  for (const sz of [-1, 1]) out.push({ kind: 'boss', x: 0, z: sz * 34 });
   return out;
 })();
 

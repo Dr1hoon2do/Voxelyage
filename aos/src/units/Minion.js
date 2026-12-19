@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { makeRig } from '../render/RigFactory.js';
-import { BLUE, COL, HALF_W, baseX, teamDir } from '../util/constants.js';
+import { BLUE, COL, teamDir } from '../util/constants.js';
 import { Unit } from './Unit.js';
-import { laneAt, projectToLane } from '../world/Lane.js';
+import { laneAt, laneLen, lanePoint, projectToLane } from '../world/Lane.js';
 import { clamp, dist, rnd, rand } from '../util/math.js';
 import { scene } from '../render/Renderer.js';
 import { isRooted, msMul } from './StatusEffects.js';
@@ -12,12 +12,13 @@ import { itemKill } from '../items/ItemFx.js';
 /* ------------------------------ 미니언 ------------------------------
    Minion = Unit + 라인 행군/표적 획득/평타. kind: melee | ranged | siege | super */
 export class Minion extends Unit {
-  constructor(game, team, kind) {
+  constructor(game, team, kind, li = 1) {
+    const sp0 = lanePoint(team, li === 1 ? 6.5 : 1.5, rnd(-2.2, 2.2), li);
     const wv = game.state.waveN, siege = kind === 'siege', sup = kind === 'super', ranged = kind === 'ranged' || siege;
     const rig = makeRig(team === BLUE ? 'soldier' : 'xbot', siege ? 1.9 : sup ? 2.1 : ranged ? 1.35 : 1.45, team, sup ? 0.8 : 0.55);
     super(game, {
       type: 'minion', kind, team, ranged, rig, obj: rig.grp, r: siege ? 0.85 : sup ? 0.9 : 0.6, h: siege ? 2.4 : sup ? 2.7 : 1.8,
-      x: baseX(team) + teamDir(team) * 6.5 + rnd(-0.5, 0.5), z: rnd(-2.2, 2.2),
+      x: sp0.x + rnd(-0.5, 0.5), z: sp0.z, li,
       hp: siege ? 800 + 30 * wv : sup ? 1300 + 35 * wv : (ranged ? 290 : 440) * (1 + 0.03 * wv), dmg: siege ? 40 + wv : sup ? 55 + wv : (ranged ? 22 : 13) + 0.6 * wv, as: siege ? 0.55 : ranged ? 0.7 : sup ? 0.9 : 0.8, range: siege ? 6.6 : ranged ? 5.5 : sup ? 2.3 : 1.8,
       siege, sup, armor: sup ? 25 : 0, mr: sup ? 25 : 0, ms: siege ? 2.9 : sup ? 3.3 : 3.1, gold: siege ? 55 : sup ? 45 : ranged ? 15 : 21, xp: siege ? 70 : sup ? 60 : ranged ? 26 : 38, thinkT: rand() * 0.2, tgt: null, lane: rnd(-2, 2),
     });
@@ -57,11 +58,12 @@ export class Minion extends Unit {
       if (d > reach) { sp = m.ms * msm; m.vx = dx / d * sp; m.vz = dz / d * sp; m.x += m.vx * dt; m.z += m.vz * dt; m.faceTo(dx, dz); }
       else { m.faceTo(dx, dz); m.vx = m.vz = 0; if (m.atkCd <= 0) this.game.combat.attack(m, t); }
     } else {
-      // 라인 경로(폴리라인)를 따라 전진, 법선 방향 오프셋은 m.lane 으로 서서히 수렴
-      const pr = projectToLane(m), L = laneAt(pr.t), lat = clamp((m.lane - pr.off) * 0.8, -1, 1);
-      m.vx = (L.dx * dir * m.ms + L.nx * lat) * msm; m.vz = (L.dz * dir * m.ms + L.nz * lat) * msm; m.x += m.vx * dt; m.z += m.vz * dt; sp = m.ms * msm; m.faceTo(m.vx, m.vz);
+      // 라인 경로(폴리라인)를 따라 전진: 자기 라인 위 투영점에서 3.5 앞 지점(+법선 오프셋 m.lane)을 향해 걷는다 (꺾임점에서도 라인을 따라 돌고, 끝을 넘으면 마지막 방향으로 계속)
+      const pr = projectToLane(m, m.li), len = laneLen(m.li), st = pr.s + dir * 3.5, L = laneAt(clamp(st / len, 0, 1), m.li), ex = st - clamp(st, 0, len);
+      const dx = L.x + L.dx * ex + L.nx * m.lane - m.x, dz = L.z + L.dz * ex + L.nz * m.lane - m.z, d = Math.hypot(dx, dz) || 1;
+      m.vx = dx / d * m.ms * msm; m.vz = dz / d * m.ms * msm; m.x += m.vx * dt; m.z += m.vz * dt; sp = m.ms * msm; m.faceTo(m.vx, m.vz);
     }
-    m.z = clamp(m.z, -HALF_W + 0.5, HALF_W - 0.5); m.spd += (sp - m.spd) * Math.min(1, dt * 10);
+    m.spd += (sp - m.spd) * Math.min(1, dt * 10);
   }
   /* 사망: 막타 골드/경험치 */
   onDeath(killer) {

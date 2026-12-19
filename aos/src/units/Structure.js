@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { BLUE, COL, INHIB_RESPAWN, RED, TEAM_NAME } from '../util/constants.js';
+import { COL, INHIB_RESPAWN, RED, TEAM_NAME } from '../util/constants.js';
+import { structPos } from '../world/Lane.js';
 import { Unit } from './Unit.js';
 import { scene } from '../render/Renderer.js';
 import { dist } from '../util/math.js';
@@ -39,17 +40,17 @@ export function makeInhibMesh(team) {
 }
 /* ------------------------------ 구조물 클래스 ------------------------------
    Structure = Unit + 메시/크리스탈 회전. 하위 클래스: Tower(포탑 공격), Inhibitor(부활), Nexus(파괴 시 게임 종료).
-   def = constants.STRUCTS 항목. 팀 t 의 x = ∓rx. 포탑 티어가 높을수록 크고 단단하다. */
+   def = constants.STRUCTS 항목 (위치는 structPos: 라인 구조물은 라인 li 의 호 길이, 기지 구조물은 ∓rx). 포탑 티어가 높을수록 크고 단단하다. */
 export class Structure extends Unit {
-  constructor(game, team, def) {
-    const big = def.type === 'nexus', inh = def.type === 'inhib', x = (team === BLUE ? -1 : 1) * def.rx;
+  constructor(game, team, def, li = -1) {
+    const big = def.type === 'nexus', inh = def.type === 'inhib', { x, z } = structPos(team, def, li);
     super(game, {
-      type: def.type, team, x, z: def.z, r: big ? 2.0 : inh ? 1.6 : 1.25, hp: def.hp, armor: def.armor, mr: def.armor, structure: true, h: big ? 5.4 : inh ? 4.2 : 5.2,
+      type: def.type, team, x, z, li, r: big ? 2.0 : inh ? 1.6 : 1.25, hp: def.hp, armor: def.armor, mr: def.armor, structure: true, h: big ? 5.4 : inh ? 4.2 : 5.2,
       dmg: def.dmg || 0, as: 0.8, range: 7.8, tstack: 0, tlast: null, tier: def.tier, key: def.k, twin: !!def.twin,
     });
     this.maxhp = this.hp; this.obj = inh ? makeInhibMesh(team) : makeTowerMesh(team, big);
     if (!big && !inh) this.obj.scale.setScalar(0.6 + 0.04 * def.tier);
-    this.obj.position.set(x, 0, def.z); scene.add(this.obj);
+    this.obj.position.set(x, 0, z); scene.add(this.obj);
     this.spawn();
   }
   update(dt) {
@@ -107,4 +108,4 @@ export class Nexus extends Structure {
   onDeath(killer) { super.onDeath(killer); this.game.combat.endGame(1 - this.team); this.obj.visible = false; }
 }
 const KIND = { tower: Tower, inhib: Inhibitor, nexus: Nexus };
-export const makeStructure = (game, team, def) => new KIND[def.type](game, team, def);
+export const makeStructure = (game, team, def, li) => new KIND[def.type](game, team, def, li);

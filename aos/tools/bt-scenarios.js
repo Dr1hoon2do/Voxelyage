@@ -32,13 +32,13 @@ const MELEE = ['harin', 'beta'];
 function installPageLib() {
   window.__seed = (s) => { let a = s >>> 0; Math.random = () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; };
   const DT = 1 / 30;
-  window.MAPCFG_ = { blue: [{ def: 'vanguard' }], red: [{ def: 'beta' }], diff: 1, auto: true };
+  window.MAPCFG_ = { blue: [{ def: 'vanguard' }], red: [{ def: 'beta' }], diff: 1, auto: true, lanes: [0, 1, 2] };
   window.T = {
     DT,
     /** New game with the render loop paused so only our ticks advance the sim. */
     async start(cfg, seed) {
       window.__seed(seed);
-      await __aos.newGame(cfg);
+      await __aos.newGame(cfg.mode === 'arena' ? cfg : { lanes: cfg.blue.length > 1 || cfg.red.length > 1 ? [0, 1, 2] : [1], ...cfg });   // 1v1 scenarios are single-lane unit tests (waves only in mid) unless cfg.lanes says otherwise; teams get all lanes
       __aos.G.paused = true;
       return __aos.G;
     },
@@ -1287,56 +1287,65 @@ SCENARIOS.push(
   { name: 'ctrl-tap-lock', fn: ctrlTapLock },
 );
 
-/* ------------------------------ map: diagonal lane / jungle / structure chain ------------------------------ */
-/** structure chain gating: t1 -> t2 -> t3 -> inhibitor -> twins (both) -> nexus; inhibitor respawn does not re-lock the rest */
+/* ------------------------------ map: 3 lanes (top/mid/bottom) + river + jungle + per-lane structure chains ------------------------------ */
+/** per-lane chain gating: t1 -> t2 -> t3 -> inhibitor in each of the 3 lanes; the twins open after ANY lane's inhibitor fell, the nexus after both twins; inhibitor respawn keeps it open */
 async function mapTowerGating(page) {
   const r = await page.evaluate(async () => {
-    const G = await T.start(MAPCFG_, 1), A = __aos, out = {}, foe = G.heroes[0], ch = G.chain[1];
-    const prot = () => ch.map((s) => (s.protected ? 1 : 0)).join('');
-    out.init = prot();                                                   // t1 open, everything else protected
-    const hpBefore = ch[1].hp; A.damage(foe, ch[1], 1e6); out.protectedTakesNoDamage = ch[1].hp === hpBefore && !ch[1].dead;
+    const G = await T.start(MAPCFG_, 1), A = __aos, out = { lanes: [] }, foe = G.heroes[0];
     const kill = (s) => { A.damage(foe, s, 1e7); };
-    kill(ch[0]); out.afterT1 = prot(); kill(ch[1]); out.afterT2 = prot(); kill(ch[2]); out.afterT3 = prot();
-    kill(ch[3]); out.afterInhib = prot(); out.inhibDead = ch[3].dead;
-    kill(ch[4]); out.afterTwinA = prot(); kill(ch[5]); out.afterTwinB = prot();
+    out.counts = [G.chains[1].length, G.towers[1].length, G.inhibs[1].length, G.chain[1].length];
+    G.chains[1].forEach((ch, li) => {
+      const prot = () => ch.map((s) => (s.protected ? 1 : 0)).join(''), o = { li };
+      o.init = prot(); const hp0 = ch[1].hp; A.damage(foe, ch[1], 1e6); o.protectedTakesNoDamage = ch[1].hp === hp0 && !ch[1].dead;
+      kill(ch[0]); o.t1 = prot(); kill(ch[1]); o.t2 = prot(); kill(ch[2]); o.t3 = prot(); kill(ch[3]); o.inhib = prot(); o.inhibDead = ch[3].dead;
+      o.pos = ch.slice(0, 4).map((s) => A.Lane.projectToLane(s).li === li && Math.abs(A.Lane.projectToLane(s).off) < 0.01).every(Boolean);   // on its own lane's center line
+      out.lanes.push(o);
+    });
+    const ch = G.chains[1][1]; kill(ch[4]); out.afterTwinA = ch.map((s) => (s.protected ? 1 : 0)).join(''); kill(ch[5]); out.afterTwinB = ch.map((s) => (s.protected ? 1 : 0)).join('');
     out.tiers = ch.map((s) => s.maxhp + '/' + s.dmg).join(' ');
-    G.t = ch[3].respawnAt + 0.1; __aos.update(1 / 30); out.inhibBack = !ch[3].dead; out.afterRespawn = prot();   // inhibitor respawn must not re-protect twins/nexus
+    const ih = G.inhibs[1][0]; G.t = ih.respawnAt + 0.1; __aos.update(1 / 30); out.inhibBack = !ih.dead; out.afterRespawn = G.chains[1][0].map((s) => (s.protected ? 1 : 0)).join('');
     return out;
   });
-  const pass = r.init === '0111111' && r.protectedTakesNoDamage && r.afterT1 === '0011111' && r.afterT2 === '0001111' && r.afterT3 === '0000111' && r.inhibDead
-    && r.afterInhib === '0000001' && r.afterTwinA === '0000001' && r.afterTwinB === '0000000' && r.inhibBack && r.afterRespawn === '0000000';
-  return { pass, info: [JSON.stringify(r)], summary: 'chain t1>t2>t3>inhib>twins>nexus gating (hp/dmg ' + r.tiers + '), inhib respawn keeps chain open' };
+  const L = r.lanes, pass = r.counts.join() === '3,11,3,15' && L[0].init === '0111111' && L[1].init === '0111001' && L[2].init === '0111001' && L.every((o) => o.protectedTakesNoDamage && o.inhibDead && o.pos)
+    && L[0].t1 === '0011111' && L[0].t2 === '0001111' && L[0].t3 === '0000111' && L[0].inhib === '0000001' && L[1].t1 === '0011001' && L[1].t2 === '0001001' && L[1].t3 === '0000001' && L[2].t3 === '0000001'
+    && r.afterTwinA === '0000001' && r.afterTwinB === '0000000' && r.inhibBack && r.afterRespawn === '0000000';
+  return { pass, info: [JSON.stringify(r)], summary: 'per-lane chain t1>t2>t3>inhib gating in top/mid/bottom (hp/dmg ' + r.tiers + '), twins open after any inhib, nexus after twins, inhib respawn keeps chain open' };
 }
-/** destroying the enemy inhibitor adds a super minion to our waves until it respawns (INHIB_RESPAWN) */
+/** destroying a lane's enemy inhibitor adds a super minion to OUR wave in that lane only until it respawns (INHIB_RESPAWN) */
 async function mapInhibSuper(page) {
   const r = await page.evaluate(async () => {
-    const G = await T.start(MAPCFG_, 2), A = __aos, ih = G.inhib[1], supers = new Set(), seenAt = [];
+    const G = await T.start(MAPCFG_, 2), A = __aos, LI = 2, ih = G.inhibs[1][LI], supers = new Set(), seenAt = [];
     for (const h of G.heroes) { h.dead = true; h.respawn = 1e9; }
     for (const s of G.chain[1]) if (s.type !== 'inhib') s.hp = s.maxhp = 1e9;   // keep the base standing while unopposed minions march in
-    const watch = () => { for (const u of G.units) if (u.type === 'minion' && u.kind === 'super' && !supers.has(u.id)) { supers.add(u.id); seenAt.push({ t: +G.t.toFixed(0), team: u.team }); } };
+    const watch = () => { for (const u of G.units) if (u.type === 'minion' && u.kind === 'super' && !supers.has(u.id)) { supers.add(u.id); seenAt.push({ t: +G.t.toFixed(0), team: u.team, li: u.li }); } };
     T.run(60, watch); const before = supers.size;
     ih.protected = false; A.damage(G.heroes[0], ih, 1e7); const tDead = G.t, respawnAt = ih.respawnAt;
-    T.run(120, watch); const during = supers.size, blueOnly = seenAt.every((x) => x.team === 0);
+    T.run(120, watch); const during = supers.size, only = seenAt.every((x) => x.team === 0 && x.li === LI);
     const sm = G.units.find((u) => u.kind === 'super');
     T.run(respawnAt - G.t + 10); const back = !ih.dead;
     watch(); const n0 = supers.size; T.run(70, watch);
-    return { before, during, blueOnly, respawnIn: +(respawnAt - tDead).toFixed(0), back, afterRespawn: supers.size - n0, superHp: sm ? Math.round(sm.maxhp) : null };
+    return { before, during, only, respawnIn: +(respawnAt - tDead).toFixed(0), back, afterRespawn: supers.size - n0, superHp: sm ? Math.round(sm.maxhp) : null };
   });
-  return { pass: r.before === 0 && r.during >= 3 && r.blueOnly && r.respawnIn === 240 && r.back && r.afterRespawn === 0, info: [JSON.stringify(r)], summary: `super minions only while enemy inhibitor is down (${r.during} spawned, respawn ${r.respawnIn}s, none after)` };
+  return { pass: r.before === 0 && r.during >= 3 && r.only && r.respawnIn === 240 && r.back && r.afterRespawn === 0, info: [JSON.stringify(r)], summary: `super minions only in the lane whose enemy inhibitor is down (${r.during} spawned, respawn ${r.respawnIn}s, none after)` };
 }
-/** minions walk the lane polyline to the enemy base; the lane reads as bottom-left -> top-right on screen */
+/** every lane spawns a wave on the same cycle and its minions walk that lane's polyline to the enemy base; top lane reads up-left, bottom lane down-right on screen */
 async function mapMinionsFollowLane(page) {
   const r = await page.evaluate(async () => {
     const G = await T.start(MAPCFG_, 3), A = __aos, L = A.Lane;
     for (const h of G.heroes) { h.dead = true; h.respawn = 1e9; }
-    for (const s of [...G.chain[0], ...G.chain[1]]) s.protected = true;   // nobody fights: all minions untargetable, they just walk the lane
-    const a = L.laneAt(0), b = L.laneAt(1), [vx0, vy0] = A.worldToView(a.x, a.z), [vx1, vy1] = A.worldToView(b.x, b.z);
-    let maxOff = 0; const maxProg = { 0: 0, 1: 0 };
-    T.run(70, () => { for (const u of G.units) if (u.type === 'minion' && !u.dead) { u.invis = true; const p = L.projectToLane(u); maxOff = Math.max(maxOff, Math.abs(p.off)); const pr = L.laneProgress(u.team, u); if (pr > maxProg[u.team]) maxProg[u.team] = pr; } });
-    return { screenBlue: [+vx0.toFixed(1), +vy0.toFixed(1)], screenRed: [+vx1.toFixed(1), +vy1.toFixed(1)], maxOff: +maxOff.toFixed(2), maxProg: { b: +maxProg[0].toFixed(2), r: +maxProg[1].toFixed(2) } };
+    for (const s of [...G.chain[0], ...G.chain[1]]) s.protected = true;   // nobody fights: all minions untargetable, they just walk their lane
+    const view = (li, t) => { const a = L.laneAt(t, li); return A.worldToView(a.x, a.z).map((v) => +v.toFixed(1)); };
+    const out = { screen: [0, 1, 2].map((li) => [view(li, 0), view(li, 0.5), view(li, 1)]), maxOff: [0, 0, 0], maxProg: [[0, 0], [0, 0], [0, 0]], first: [null, null, null], n: [0, 0, 0] }, seen = new Set();
+    T.run(110, () => { for (const u of G.units) if (u.type === 'minion' && !u.dead) {
+      u.invis = true; const p = L.projectToLane(u, u.li); out.maxOff[u.li] = Math.max(out.maxOff[u.li], Math.abs(p.off)); const pr = L.laneProgress(u.team, u, u.li); if (pr > out.maxProg[u.li][u.team]) out.maxProg[u.li][u.team] = pr;
+      if (!seen.has(u.id)) { seen.add(u.id); out.n[u.li]++; if (out.first[u.li] === null) out.first[u.li] = +G.t.toFixed(1); }
+    } });
+    out.maxOff = out.maxOff.map((v) => +v.toFixed(2)); out.maxProg = out.maxProg.map((a) => a.map((v) => +v.toFixed(2)));
+    return out;
   });
-  const diag = r.screenBlue[0] < 0 && r.screenBlue[1] > 0 && r.screenRed[0] > 0 && r.screenRed[1] < 0;   // blue base lower-left, red upper-right (screen y grows downward)
-  return { pass: diag && r.maxOff < 4.5 && r.maxProg.b > 0.9 && r.maxProg.r > 0.9, info: [JSON.stringify(r)], summary: `lane runs lower-left -> upper-right on screen; minions stay within ${r.maxOff} of the lane and reach progress b=${r.maxProg.b} r=${r.maxProg.r}` };
+  const sc = r.screen, midDiag = sc[1][0][0] < 0 && sc[1][0][1] > 0 && sc[1][2][0] > 0 && sc[1][2][1] < 0, topUp = sc[0][1][0] < -20 && sc[0][1][1] < -20, botDown = sc[2][1][0] > 20 && sc[2][1][1] > 20;   // blue base lower-left, red upper-right (screen y grows downward)
+  const pass = midDiag && topUp && botDown && r.maxOff.every((v) => v < 4.5) && r.maxProg.every((a) => a[0] > 0.9 && a[1] > 0.9) && r.n.every((n) => n >= 12) && Math.max(...r.first) - Math.min(...r.first) < 1;
+  return { pass, info: [JSON.stringify(r)], summary: `3 lanes spawn waves together (first at ${r.first.join('/')}s, ${r.n.join('/')} minions each) and follow their own polyline (maxOff ${r.maxOff.join('/')}), reaching the enemy end in every lane` };
 }
 /** jungle camps: start dead, spawn on schedule, give gold/xp, respawn after their timer, buffs, aggro + leash */
 async function mapJungleCamps(page) {
@@ -1365,7 +1374,7 @@ async function mapJungleCamps(page) {
     out.manaBuff = p.bfMana > G.t; out.noPowerBuff = !(p.bfPow > G.t);
     const g1 = p.gold; for (const m of boss.members) A.damage(p, m, 1e6); out.bossGold = Math.round(p.gold - g1); out.bossBuff = p.bfPow > G.t && p.bfMana > G.t;
     T.place(p, -30, -30); T.run(0.2, () => T.drive(p, { atk: false })); out.jungleFree = Math.abs(p.x + 30) < 0.5 && Math.abs(p.z + 30) < 0.5;
-    T.place(p, -60, -60); T.run(0.2, () => T.drive(p, { atk: false })); out.clamped = Math.abs(p.x) + Math.abs(p.z) <= 78;
+    T.place(p, -60, -60); T.run(0.2, () => T.drive(p, { atk: false })); out.clamped = Math.abs(p.x) + Math.abs(p.z) <= 90;
     return out;
   });
   const pass = r.n === 14 && r.aliveAt0 === 0 && r.aliveAt130 === 14 && r.sizes.join() === '3,3,1' && r.aggro && r.leashHome && r.gold >= r.expectGold && r.xpGain && r.campDead && r.timer === 75 && r.respawned && r.manaBuff && r.noPowerBuff && r.bossBuff && r.bossGold >= 150 && r.jungleFree && r.clamped;
@@ -1377,7 +1386,7 @@ async function mapFullGame(page) {
   for (const d of [1, 2]) for (const [a, b] of [['vanguard', 'beta'], ['harin', 'vanguard'], ['beta', 'harin']]) {
     const before = page.errors.length;
     const r = await page.evaluate(async ([a, b, d]) => {
-      const G = await T.start({ blue: [{ def: a }], red: [{ def: b }], diff: d, auto: true }, 7 + d);
+      const G = await T.start({ blue: [{ def: a }], red: [{ def: b }], diff: d, auto: true, lanes: [0, 1, 2] }, 7 + d);
       T.run(1500);
       return { a, b, d, over: G.over, t: +G.t.toFixed(0), winner: G.winner, nexusDead: G.nexus.some((n) => n.dead), towersDown: G.towers.map((t) => t.filter((x) => x.dead).length) };
     }, [a, b, d]);
@@ -1386,20 +1395,79 @@ async function mapFullGame(page) {
   const bad = rows.filter((r) => !(r.over && r.nexusDead && r.t <= 1500 && r.errors === 0));
   return { pass: bad.length === 0, info: rows.map((r) => JSON.stringify(r)), summary: `${rows.length - bad.length}/${rows.length} bot games ended with a destroyed nexus within 25 min and no page errors (` + rows.map((r) => `d${r.d} ${r.a}-${r.b} ${r.t}s`).join(', ') + ')' };
 }
-/** minimap canvas shows the diagonal lane, base fountains, towers and camps */
+/** minimap canvas shows the 3 lanes, the river, base fountains, towers and camps */
 async function mapMinimap(page) {
   const r = await page.evaluate(async () => {
-    const G = await T.start({ blue: [{ def: 'vanguard' }], red: [{ def: 'beta' }], diff: 1, auto: true }, 5), A = __aos;
+    const G = await T.start({ blue: [{ def: 'vanguard' }], red: [{ def: 'beta' }], diff: 1, auto: true, lanes: [0, 1, 2] }, 5), A = __aos;
     T.run(130); A.drawMini();
     const c = document.getElementById('mini'), g = c.getContext('2d'), W = c.width, px = (x, y) => Array.from(g.getImageData(Math.round(x), Math.round(y), 1, 1).data);
-    const k = (W / 2 - 5) / (78 * Math.SQRT1_2);
+    const k = (W / 2 - 5) / (90 * Math.SQRT1_2);
     const at = (x, z) => { const [vx, vy] = A.worldToView(x, z); return px(W / 2 + vx * k, W / 2 + vy * k); }, tan = (c) => c[0] > 140 && c[1] > 130 && c[2] < 190 && c[2] > 90;
-    const cp = G.camps.find((q) => q.kind === 'boss' && q.lane > 0);
-    return { square: c.width === c.height, laneTan: [[6, 3], [-6, -3], [12, 2], [-12, -2], [0, 4], [28, 0]].filter(([x, z]) => tan(at(x, z))).length, jungle: at(-6, 26), camp: at(cp.x, cp.z), blueTower: at(-22, 0), redTower: at(22, 0), bossAlive: cp.alive };
+    const cp = G.camps.find((q) => q.kind === 'boss' && q.lane > 0), lp = (li, t) => { const a = A.Lane.laneAt(t, li); return at(a.x, a.z); };
+    const water = (c) => c[2] > c[0] + 60 && c[2] > 150;
+    return { square: c.width === c.height, midTan: [[6, 3], [-6, -3], [12, 2], [-12, -2], [28, 0]].filter(([x, z]) => tan(at(x, z))).length, topTan: [0.2, 0.35, 0.65, 0.8].filter((t) => tan(lp(0, t))).length, botTan: [0.2, 0.35, 0.65, 0.8].filter((t) => tan(lp(2, t))).length,
+      river: [[0, 18], [0, -18], [1, 50], [-1, -50]].filter(([x, z]) => water(at(x, z))).length, jungle: at(-23, -22), camp: at(cp.x, cp.z), blueTower: at(-22, 0), redTower: at(22, 0), bossAlive: cp.alive };
   });
-  const pass = r.square && r.laneTan >= 3 && r.jungle[1] > r.jungle[0] && r.jungle[1] > r.jungle[2] && r.blueTower[2] > r.blueTower[0] + 60 && r.redTower[0] > r.redTower[2] + 60 && r.camp[3] > 200 && r.bossAlive;
-  return { pass, info: [JSON.stringify(r)], summary: 'minimap: square canvas, lane (tan) diagonal vs jungle (green), blue/red towers, camp dot' };
+  const pass = r.square && r.midTan >= 3 && r.topTan >= 3 && r.botTan >= 3 && r.river >= 3 && r.jungle[1] > r.jungle[0] && r.jungle[1] > r.jungle[2] && r.blueTower[2] > r.blueTower[0] + 60 && r.redTower[0] > r.redTower[2] + 60 && r.camp[3] > 200 && r.bossAlive;
+  return { pass, info: [JSON.stringify(r)], summary: 'minimap: square canvas, 3 lanes (tan), river (blue) crossing them, jungle (green), blue/red towers, camp dot' };
 }
+/** in-page helper: fraction of (alive, sampled) time each hero spends near its own lane / standing inside another lane's band (away from the bases) */
+const LANE_WATCH = `window.laneWatch = (li) => {
+  const G = __aos.G, L = __aos.Lane, rec = G.heroes.map(() => ({ n: 0, own: 0, other: 0 }));
+  return { rec, tick(i) { if (i % 15) return; G.heroes.forEach((h, k) => { if (h.dead) return; const r = rec[k], mine = L.projectToLane(h, h.li);
+    if (Math.hypot(Math.abs(h.x) - 58, h.z) < 24) return; r.n++; if (mine.d < 16) r.own++;
+    for (let o = 0; o < 3; o++) if (o !== h.li && L.projectToLane(h, o).d < 8.2 && mine.d > 12) { r.other++; break; } }); },
+    sum() { return rec.map((r) => ({ own: +(r.own / Math.max(1, r.n)).toFixed(2), other: +(r.other / Math.max(1, r.n)).toFixed(2) })); } };
+};`;
+/** team lane assignment: 1v1 = same lane (player choice), 2v2+ = allies on different lanes, the other team mirrors the pairs */
+async function laneAssign(page) {
+  const r = await page.evaluate(async () => {
+    const lis = async (cfg) => { const G = await T.start({ diff: 1, ...cfg }, 1); return [G.heroes.filter((h) => h.team === 0).map((h) => h.li).join(''), G.heroes.filter((h) => h.team === 1).map((h) => h.li).join('')]; };
+    const o = {};
+    o.d11 = await lis({ blue: [{ def: 'vanguard', player: true }], red: [{ def: 'beta' }], auto: false });                       // default = mid
+    o.top = await lis({ blue: [{ def: 'vanguard', player: true }], red: [{ def: 'beta' }], auto: false, lane: 0 });
+    o.bot = await lis({ blue: [{ def: 'vanguard', player: true }], red: [{ def: 'beta' }], auto: false, lane: 2 });
+    o.v2 = await lis({ blue: [{ def: 'vanguard', player: true }, { def: 'harin' }], red: [{ def: 'beta' }, { def: 'vanguard' }], auto: false, lane: 2 });
+    o.v3 = await lis({ blue: [{ def: 'vanguard', player: true }, { def: 'harin' }, { def: 'beta' }], red: [{ def: 'beta' }, { def: 'vanguard' }, { def: 'harin' }], auto: false });
+    o.auto3 = await lis({ blue: [{ def: 'vanguard' }, { def: 'harin' }, { def: 'beta' }], red: [{ def: 'beta' }, { def: 'vanguard' }, { def: 'harin' }], auto: true });
+    o.explicit = await lis({ blue: [{ def: 'vanguard', lane: 0 }, { def: 'harin', lane: 2 }], red: [{ def: 'beta', lane: 0 }, { def: 'vanguard', lane: 2 }], auto: true });
+    return o;
+  });
+  const same = (x, y) => x.join('/') === y;
+  const pass = same(r.d11, '1/1') && same(r.top, '0/0') && same(r.bot, '2/2') && same(r.v2, '21/21') && same(r.v3, '102/102') && same(r.auto3, '102/102') && same(r.explicit, '02/02');
+  return { pass, info: [JSON.stringify(r)], summary: `lane assignment: 1v1 same lane (default mid, chosen top/bottom), 2v2 ${r.v2.join(' vs ')}, 3v3 ${r.v3.join(' vs ')} (distinct lanes per team, enemy mirrors)` };
+}
+/** bot 1v1 in each lane: the game ends with a destroyed nexus, both heroes stay in their lane's area and not in the other lanes, no page errors */
+async function laneBots1v1(page) {
+  await page.evaluate(LANE_WATCH);
+  const rows = [];
+  for (const [li, a, b] of [[0, 'vanguard', 'beta'], [1, 'harin', 'vanguard'], [2, 'beta', 'harin']]) {
+    const before = page.errors.length;
+    const r = await page.evaluate(async ([li, a, b]) => {
+      const G = await T.start({ blue: [{ def: a, lane: li }], red: [{ def: b, lane: li }], diff: 1, auto: true, lanes: [0, 1, 2] }, 20 + li), W = laneWatch(li);
+      T.run(1500, (G, i) => W.tick(i));
+      return { li, a, b, over: G.over, t: Math.round(G.t), winner: G.winner, nexusDead: G.nexus.some((n) => n.dead), lane: W.sum(), laneTowers: G.chains.map((c) => c.map((ch) => ch.slice(0, 3).filter((s) => s.dead).length)) };
+    }, [li, a, b]);
+    r.errors = page.errors.length - before; rows.push(r);
+  }
+  const ok = (r) => r.over && r.nexusDead && r.t <= 1500 && r.errors === 0 && r.lane.every((x) => x.own >= 0.45 && x.other <= 0.2);
+  const bad = rows.filter((r) => !ok(r));
+  return { pass: bad.length === 0, info: rows.map((r) => JSON.stringify(r)), summary: `${rows.length - bad.length}/${rows.length} lane 1v1 bot games (top/mid/bottom) ended in a destroyed nexus; heroes stayed in their lane (own-lane time ` + rows.map((r) => r.lane.map((x) => x.own).join('/')).join(', ') + ')' };
+}
+/** 3v3 bots (auto): every hero works its own lane (allies split top/mid/bottom, the enemy mirrors), nobody wanders into other lanes, all 3 lanes see wave fights and tower damage */
+async function laneBotsTeam(page) {
+  await page.evaluate(LANE_WATCH);
+  const before = page.errors.length;
+  const r = await page.evaluate(async () => {
+    const G = await T.start({ blue: [{ def: 'vanguard' }, { def: 'harin' }, { def: 'beta' }], red: [{ def: 'beta' }, { def: 'vanguard' }, { def: 'harin' }], diff: 1, auto: true, lanes: [0, 1, 2] }, 33), W = laneWatch(0), cs0 = G.heroes.map((h) => h.cs);
+    T.run(420, (G, i) => W.tick(i));
+    return { li: G.heroes.map((h) => h.li).join(''), lane: W.sum(), cs: G.heroes.map((h, k) => h.cs - cs0[k]), t: Math.round(G.t), laneDmg: G.chains.map((c) => c.map((ch) => ch.slice(0, 3).reduce((a, s) => a + (s.maxhp - s.hp), 0)).map(Math.round)), deaths: G.heroes.map((h) => h.deaths) };
+  });
+  r.errors = page.errors.length - before;
+  const ok = r.errors === 0 && r.li === '102102' && r.lane.every((x) => x.own >= 0.4 && x.other <= 0.25) && r.cs.every((c) => c >= 5);
+  return { pass: ok, info: [JSON.stringify(r)], summary: `3v3 bots: lanes ${r.li}, own-lane time ` + r.lane.map((x) => x.own).join('/') + `, cs ${r.cs.join('/')}, ${r.errors} page errors` };
+}
+SCENARIOS.push({ name: 'lane-assign', fn: laneAssign }, { name: 'lane-bots-1v1', fn: laneBots1v1 }, { name: 'lane-bots-team', fn: laneBotsTeam });
 SCENARIOS.push(
   { name: 'map-tower-gating', fn: mapTowerGating },
   { name: 'map-inhib-super', fn: mapInhibSuper },
@@ -1456,7 +1524,7 @@ async function botSiegesInOrder(page, { seeds }) {
   const rows = [];
   for (let s = 1; s <= Math.min(seeds, 2); s++) {
     rows.push(await page.evaluate(async (s) => {
-      const G = await T.start({ blue: [{ def: s === 1 ? 'vanguard' : 'harin' }], red: [{ def: 'beta' }], diff: 2, auto: true }, 40 + s);
+      const G = await T.start({ blue: [{ def: s === 1 ? 'vanguard' : 'harin' }], red: [{ def: 'beta' }], diff: 2, auto: true, lanes: [0, 1, 2] }, 40 + s);
       const hs = G.heroes; let hits = 0, covered = 0, exposed = 0, ticks = 0, order = true; const fell = [[], []];
       const near = (team, q, r) => G.units.filter((u) => !u.dead && u.type === 'minion' && u.team === team && Math.hypot(u.x - q.x, u.z - q.z) < r).length;
       T.run(900, (G) => {
@@ -1465,9 +1533,14 @@ async function botSiegesInOrder(page, { seeds }) {
           const pr = h.in.prefer; if (h.in.atk && pr && pr.structure && pr.type === 'tower' && Math.hypot(h.x - pr.x, h.z - pr.z) - pr.r * 0.6 <= h.range) { hits++; if (near(h.team, pr, pr.range + 1) >= 1 || pr.hp < pr.maxhp * 0.3) covered++; }
           for (const q of G.towers[1 - h.team]) if (!q.dead && Math.hypot(h.x - q.x, h.z - q.z) < q.range && near(h.team, q, q.range + 1) === 0) { exposed++; break; }
         }
-        for (const t of [0, 1]) G.chain[t].forEach((q, i) => { if (q.dead && !fell[t].includes(i)) { fell[t].push(i); if (fell[t].length > 1 && i < fell[t][fell[t].length - 2]) order = false; } });
+        for (const t of [0, 1]) G.chains[t].forEach((ch, li) => ch.forEach((q, i) => { const k = i < 4 ? li * 10 + i : 100 + i; if (q.dead && !fell[t].includes(k)) {   // lane chain index 0..3 per lane; base (twins/nexus) 4..6 shared
+          fell[t].push(k); const lane = fell[t].filter((x) => x < 100 && Math.floor(x / 10) === li);
+          if (i < 4 && lane.length > 1 && i < lane[lane.length - 2] % 10) order = false;   // within a lane: t1 < t2 < t3 < inhib
+          if (i >= 4 && !G.inhibs[t].some((x) => x.fallen)) order = false;               // twins/nexus only after some inhibitor fell
+          if (i === 6 && !(G.chains[t][1][4].fallen && G.chains[t][1][5].fallen)) order = false;
+        } }));
       });
-      return { s, hits, covered, exposedPct: +(exposed / Math.max(1, ticks) * 100).toFixed(1), order, fell: fell.map((f) => f.join('')), over: G.over, t: Math.round(G.t) };
+      return { s, hits, covered, exposedPct: +(exposed / Math.max(1, ticks) * 100).toFixed(1), order, fell: fell.map((f) => f.map((x) => (x < 100 ? 'TMB'[Math.floor(x / 10)] + (x % 10 + 1) : 'x' + (x - 100))).join(' ')), over: G.over, t: Math.round(G.t) };
     }, s));
   }
   const ok = (r) => r.order && (r.hits === 0 || r.covered / r.hits >= 0.9) && r.exposedPct <= 4 && (r.fell[0].length + r.fell[1].length) >= 1;
@@ -1488,7 +1561,7 @@ async function botDefendsPush(page, { seeds }) {
         if (G.t >= 14 && !set) { set = true; cs0 = bot.cs; G.waveT = 1e9; for (const u of G.units) if (u.type === 'minion' && u.team === 0) u.dead = true; }   // blue wave gone, red wave marches in alone
         if (set) { if (bot.bot.goal === 'defend') defend += T.DT; bot.hp = Math.max(bot.hp, bot.maxhp * 0.7); }
       });
-      return { def, s, defendSec: +defend.toFixed(1), cs: bot.cs - cs0, towersAlive: G.towers[0].filter((t) => !t.dead).length, redLeft: G.units.filter((u) => u.type === 'minion' && u.team === 1 && !u.dead).length };
+      return { def, s, defendSec: +defend.toFixed(1), cs: bot.cs - cs0, towersAlive: G.towers[0].filter((t) => !t.dead).length, redLeft: G.units.filter((u) => u.type === 'minion' && u.team === 1 && u.li === 1 && !u.dead).length };
     }, [def, s]));
   }
   const ok = (r) => r.defendSec >= 1 && r.towersAlive >= 5 && r.cs >= 3 && r.redLeft <= 1;
@@ -1565,14 +1638,15 @@ SCENARIOS.push({ name: 'arena-basics', fn: arenaBasics }, { name: 'arena-duel', 
 /* ------------------------------ MapGrid / Navigator / GoalPolicy ------------------------------ */
 async function gridBake(page) {
   const r = await page.evaluate(async () => {
-    const out = {}, Z = { WALL: 0, OPEN: 1, LANE: 2, JUNGLE: 3, BASE: 4 };
-    const cnt = (m) => { const c = [0, 0, 0, 0, 0]; for (let i = 0; i < m.zone.length; i++) if (m.walk[i]) c[m.zone[i]]++; return c; };
+    const out = {}, Z = { WALL: 0, OPEN: 1, LANE: 2, JUNGLE: 3, BASE: 4, RIVER: 5 };
+    const cnt = (m) => { const c = [0, 0, 0, 0, 0, 0]; for (let i = 0; i < m.zone.length; i++) if (m.walk[i]) c[m.zone[i]]++; return c; };
     let G = await T.start({ blue: [{ def: 'vanguard' }], red: [{ def: 'beta' }], diff: 1, auto: true }, 1);
     const m = __aos.map; out.key = m.spec.key; out.zones = cnt(m); out.walk = m.walk.reduce((a, v) => a + v, 0);
     let prev = -1, mono = true; for (let x = -58; x <= 58; x += 2) { const t = m.laneT(x, 1); if (t < prev) mono = false; prev = t; } out.mono = mono && m.laneT(-58, 1) < 0.1 && m.laneT(58, 1) > 0.9;
+    out.laneT = [0, 1, 2].every((li) => { let pv = -1, ok = true; for (let t = 0.12; t <= 0.88; t += 0.04) { const a = __aos.Lane.laneAt(t, li), q = m.laneT(a.x, a.z); if (q < pv || m.ln[m.at(a.x, a.z)] !== li || m.zoneName(a.x, a.z) !== 'lane') ok = false; pv = q; } return ok; });   // each lane's polyline bakes as lane zone, own index, monotonic progress
     out.camps = G.camps.length; out.campTag = G.camps.filter((c) => m.campAt(c.x, c.z) === c.id).length;
     out.obs = G.obstacles.length; out.obsBlocked = G.obstacles.filter((o) => !m.walkable(o.x, o.z)).length;
-    out.wallOut = !m.walkable(70, 40) && !m.walkable(0, 90) && m.zoneName(0, 0) === 'lane' && m.zoneName(0, 30) === 'jungle' && m.zoneName(-56, 0) === 'base';
+    out.wallOut = !m.walkable(70, 40) && !m.walkable(0, 90) && m.zoneName(0, 0) === 'lane' && m.zoneName(0, 30) === 'river' && m.zoneName(-23, -22) === 'jungle' && m.zoneName(-56, 0) === 'base';
     out.fount = m.fnt[m.at(-58, 0)] === 0 && m.fnt[m.at(58, 0)] === 1;
     T.run(2); out.dynThr = m.thr[0].some((v) => v > 0) || m.thr[1].some((v) => v > 0); const sf = m.findSafest(0, 0, 0, 10); out.safest = !!sf && m.walkable(sf.x, sf.z);
     G = await T.start({ mode: 'arena', blue: { def: 'harin', level: 5, items: [], bot: 'd1' }, red: { def: 'vanguard', level: 5, items: [], bot: 'd1' }, seed: 2 }, 2);
@@ -1581,9 +1655,9 @@ async function gridBake(page) {
     out.aPol = G.heroes.every((h) => h.bot.policy === G.heroes[0].bot.policy && h.bot.policy.shop === false);
     return out;
   });
-  const ok = r.key === 'canyon' && r.zones[2] > 300 && r.zones[3] > 800 && r.zones[4] > 20 && r.zones[0] === 0 && r.mono && r.camps === 14 && r.campTag === 14 && r.obs > 20 && r.obsBlocked === r.obs && r.wallOut && r.fount && r.dynThr && r.safest
+  const ok = r.key === 'canyon' && r.zones[2] > 700 && r.zones[3] > 800 && r.zones[4] > 20 && r.zones[5] > 100 && r.zones[0] === 0 && r.mono && r.laneT && r.camps === 14 && r.campTag === 14 && r.obs > 20 && r.obsBlocked === r.obs && r.wallOut && r.fount && r.dynThr && r.safest
     && r.akey === 'arena' && r.az[2] === 0 && r.az[3] === 0 && r.az[1] > 200 && r.aCamp && r.aIn && r.aPol && /"lane":false/.test(r.aHas);
-  return { pass: ok, info: [JSON.stringify(r)], summary: `grid bakes: canyon lane/jungle/base zones + monotonic lane t + ${r.campTag}/${r.camps} camps tagged + ${r.obsBlocked}/${r.obs} obstacles blocked; arena open cells only, duel policy` };
+  return { pass: ok, info: [JSON.stringify(r)], summary: `grid bakes: canyon lane/jungle/river/base zones + per-lane polyline layer + monotonic lane t + ${r.campTag}/${r.camps} camps tagged + ${r.obsBlocked}/${r.obs} obstacles blocked; arena open cells only, duel policy` };
 }
 async function navAroundWall(page) {
   const rows = []; let pass = true;

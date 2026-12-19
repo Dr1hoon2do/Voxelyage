@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<title>라인 워즈 — 3D 원라인 AOS</title>
+<title>라인 워즈 — 3D 3라인 AOS</title>
 <style>
 :root{--u:clamp(.62px,min(.2vh,.1vw),1.15px);--blue:#35a7ff;--red:#ff4b4b;--gold:#ffd24a}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none}
@@ -210,7 +210,8 @@ canvas#ui{pointer-events:none}
 
   <div id="menu" class="modal show"><div class="card">
     <h1>라인 워즈</h1>
-    <p>3D 원라인 AOS · 1 vs 1 봇 대전 (프로토타입)</p>
+    <p>3D 3라인 AOS(탑·미드·바텀 + 강·정글) · 1 vs 1 봇 대전 (프로토타입)</p>
+    <div class="seg" id="laneSel" title="내 라인"><button data-l="0">탑</button><button data-l="1" class="on">미드</button><button data-l="2">바텀</button></div>
     <div class="seg" id="diff"><button data-d="0">쉬움</button><button data-d="1" class="on">보통</button><button data-d="2">어려움</button></div>
     <div class="picks"><div class="pick"><div class="lbl">내 캐릭터</div><div class="chars" id="pickMe"></div></div>
     <div class="pick"><div class="lbl">상대 캐릭터</div><div class="chars" id="pickOpp"></div></div></div>

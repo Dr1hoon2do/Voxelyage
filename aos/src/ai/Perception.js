@@ -11,14 +11,14 @@ import { buyQuote } from '../items/Inventory.js';
 /* ======================================================================
    인식 계층(Perception / Blackboard): 영웅 한 명이 '아는 것'을 매 틱 하나의 객체 s(블랙보드)로 모은다.
    안개는 모델링하지 않으므로 적 위치를 그대로 읽되, 반응은 난이도별 지연/오차(Strategist 의 반응 지연, 스킬 조준 오차)로 둔다.
-   라인 좌표: pr = laneProg(team, h) = 내 쪽 라인 끝에서의 호 길이, off = 라인에서의 법선 거리. fx,fz = 지금 위치에서 적 기지 쪽 단위 방향.
+   라인 좌표(영웅의 담당 라인 h.li 기준: map = 그 라인 뷰): pr = laneProg(team, h, li) = 내 쪽 라인 끝에서의 호 길이, off = 라인에서의 법선 거리. fx,fz = 지금 위치에서 적 기지 쪽 단위 방향.
    영웅 트리 훅이 읽는 필드: h B(=컨트롤러) D foe fd fp has hpP hpAbs danger underTower pushStance roll dx dz ang missileLive killable foeRanged
                               foeFleeing lethal retaliate engaging foeDanger fx fz (+ cornered ready odds)
    ====================================================================== */
 export class Perception {
   constructor(bot) { this.bot = bot; }
   sense(dt, D) {
-    const bot = this.bot, h = bot.h, team = h.team, map = gridOf(), I = TeamIntel.of(team).refresh(), W = I.W, melee = !!h.def.melee;
+    const bot = this.bot, h = bot.h, team = h.team, map = gridOf().forLane(h.li ?? 1), I = TeamIntel.of(team).view(h.li ?? 1), W = I.W, melee = !!h.def.melee;
     let foe = null, fd = 1e9;
     for (const e of I.foes) { const d = dist(h, e); if (d < fd) { fd = d; foe = e; } }
     const has = !!foe, hpP = h.hp / h.maxhp, mpP = h.mp / h.maxmp;

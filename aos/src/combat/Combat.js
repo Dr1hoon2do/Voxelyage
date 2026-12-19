@@ -99,8 +99,9 @@ export class Combat {
   refreshProtection() {
     const G = this.state;
     for (const t of [0, 1]) {
-      const [t1, t2, t3] = G.towers[t], ih = G.inhib[t], [twA, twB] = [G.towers[t][3], G.towers[t][4]], nx = G.nexus[t];
-      t1.protected = false; t2.protected = !t1.fallen; t3.protected = !t2.fallen; ih.protected = !t3.fallen; twA.protected = twB.protected = !ih.fallen; nx.protected = !(twA.fallen && twB.fallen);
+      const [twA, twB] = G.chains[t][1].slice(4, 6), nx = G.nexus[t];
+      for (const [t1, t2, t3, ih] of G.chains[t]) { t1.protected = false; t2.protected = !t1.fallen; t3.protected = !t2.fallen; ih.protected = !t3.fallen; }   // 라인별 사슬
+      twA.protected = twB.protected = !G.inhibs[t].some((ih) => ih.fallen); nx.protected = !(twA.fallen && twB.fallen);   // 쌍둥이 = 어느 라인이든 억제기가 한 번 무너지면, 넥서스 = 쌍둥이 둘
       for (const s of G.chain[t]) if (s.obj && s.obj.glowMat && !(s.type === 'inhib' && s.dead)) s.obj.glowMat.color.setHex(s.protected ? 0x777777 : COL[s.team]);
     }
   }

@@ -33,6 +33,16 @@ import { MenuUI } from '../ui/MenuUI.js';
 import { ArenaMode } from './ArenaMode.js';
 import { ArenaSetupUI } from '../ui/ArenaSetupUI.js';
 
+/** 라인 배정(0 탑 1 미드 2 바텀): 명시 o.lane > 플레이어 선택 cfg.lane(기본 미드) > 남는 라인을 [미드,탑,바텀] 순. 상대 팀은 같은 순번의 아군 라인과 맞춘다(1v1 = 같은 라인, 2v2+ = 라인 쌍) */
+const LANE_ORDER = [1, 0, 2];
+export function assignLanes(cfg) {
+  const own = (list) => {
+    const out = list.map((o) => o.lane ?? (o.player ? (cfg.lane ?? 1) : null)), used = new Set(out.filter((l) => l !== null)); let k = 0;
+    return out.map((l) => { if (l !== null) return l; const v = LANE_ORDER.find((x) => !used.has(x)) ?? LANE_ORDER[k++ % 3]; used.add(v); return v; });
+  };
+  const redFirst = cfg.red.some((o) => o.player) && !cfg.blue.some((o) => o.player), first = own(redFirst ? cfg.red : cfg.blue), other = (redFirst ? cfg.blue : cfg.red).map((o, i) => o.lane ?? first[i % first.length]);
+  return redFirst ? [other, first] : [first, other];
+}
 export const DEFAULT_CFG = { blue: [{ def: 'vanguard', player: true }], red: [{ def: 'beta' }] };
 
 /* ------------------------------ 게임 ------------------------------
@@ -67,7 +77,7 @@ export class Game {
   /* 페이지 시작: 월드/입력/에셋을 준비하고 루프를 돌린다. ?auto 면 봇 대 봇 관전, 아니면 메뉴. */
   async boot() {
     this.worldGrp = buildWorld(); gfx.resize(); this.input.setup();
-    G.pending = []; G.towers = [[], []]; G.nexus = []; G.inhib = []; G.chain = [[], []]; G.camps = [];
+    G.pending = []; G.towers = [[], []]; G.nexus = []; G.inhib = []; G.inhibs = [[], []]; G.chain = [[], []]; G.chains = [[], []]; G.camps = [];
     await loadCoreModels();
     const touch = matchMedia('(pointer:coarse)').matches; Q.level = touch ? 1 : 2; gfx.applyQuality();
     this.loop.start();
@@ -91,16 +101,17 @@ export class Game {
     if (arena) this.arena.enter(); else this.arena.leave();
     if (!arena) {
       for (const t of [BLUE, RED]) {
-        const ch = STRUCTS.map((d) => makeStructure(this, t, d));   // STRUCTS 순서 = t1,t2,t3,inhib,twinA,twinB,nexus
-        G.chain[t] = ch; G.towers[t] = ch.filter((s) => s.type === 'tower'); G.inhib[t] = ch[3]; G.nexus[t] = ch[6];
+        const base = STRUCTS.slice(4).map((d) => makeStructure(this, t, d)), lanes = [0, 1, 2].map((li) => STRUCTS.slice(0, 4).map((d) => makeStructure(this, t, d, li)));   // 라인별 t1,t2,t3,inhib + 공용 twinA,twinB,nexus
+        G.chains[t] = lanes.map((l) => [...l, ...base]); G.chain[t] = [...lanes.flat(), ...base]; G.towers[t] = G.chain[t].filter((s) => s.type === 'tower');
+        G.inhibs[t] = lanes.map((l) => l[3]); G.inhib[t] = G.inhibs[t][1]; G.nexus[t] = base[2];
       }
       G.camps = CAMP_LAYOUT.map((d, i) => makeCamp(this, d, i));
       this.combat.refreshProtection();
     }
     this.map.bake(arena ? 'arena' : 'canyon');   // 구조물/캠프/장애물이 정해진 뒤, 영웅(봇 정책 선택) 생성 전에
-    G.player = null;
+    G.player = null; const lanes = arena ? [[], []] : assignLanes(cfg);
     for (const [team, list] of [[BLUE, cfg.blue], [RED, cfg.red]]) {
-      for (let i = 0; i < list.length; i++) { const o = list[i]; const h = new Hero(this, team, o.def, !!o.player && !cfg.auto, i, list.length, await o.__rig); if (o.player && !cfg.auto) G.player = h; if (arena) this.arena.setupHero(h, o.arena, team); }
+      for (let i = 0; i < list.length; i++) { const o = list[i]; const h = new Hero(this, team, o.def, !!o.player && !cfg.auto, i, list.length, await o.__rig, lanes[team][i]); if (o.player && !cfg.auto) G.player = h; if (arena) this.arena.setupHero(h, o.arena, team); }
     }
     const hero = G.player || G.heroes[0];
     for (let i = 0; i < 4; i++) { const b = $('b' + i); b.querySelector('.ic').textContent = hero.def.sk[i].ic; b.querySelector('.nm').textContent = hero.def.sk[i].name; }

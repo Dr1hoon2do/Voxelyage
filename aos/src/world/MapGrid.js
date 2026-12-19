@@ -1,6 +1,6 @@
 import { ref } from '../core/state.js';
-import { BLUE, FOUNTAIN_R, HALF_W, baseX } from '../util/constants.js';
-import { LANE_LEN, clampMap, laneAt, laneProg, lanePoint, projectToLane } from './Lane.js';
+import { BLUE, FOUNTAIN_R, HALF_W, RIVER_HALF, baseX } from '../util/constants.js';
+import { LANE_LEN, clampMap, laneProg, lanePoint, projectToLane } from './Lane.js';
 import { ThreatMap } from '../ai/ThreatMap.js';
 
 /* ======================================================================
@@ -13,11 +13,11 @@ import { ThreatMap } from '../ai/ThreatMap.js';
    질의: at/walkable/zone/laneT/threatCell/findSafest/bestCell/rayClear + 점 질의 façade(prog/point/towerThreat/camps ...). 점 위협(threat)은 ThreatMap 해석값 (정확),
         격자 위협(threatCell)은 경로/탐색용 근사.
    ====================================================================== */
-export const Z = { WALL: 0, OPEN: 1, LANE: 2, JUNGLE: 3, BASE: 4 };
+export const Z = { WALL: 0, OPEN: 1, LANE: 2, JUNGLE: 3, BASE: 4, RIVER: 5 };
 export const CS = 2;
 /** 모드별 맵 스펙. lane/structures/camps/fountain = 이 맵이 제공하는 것 (없으면 질의가 '없음'을 돌려준다), policy = ai/GoalPolicy 의 정책 키 */
 export const MAP_SPECS = {
-  canyon: { key: 'canyon', ext: 80, lane: true, structures: true, camps: true, fountain: true, policy: 'canyon' },
+  canyon: { key: 'canyon', ext: 92, lane: true, structures: true, camps: true, fountain: true, policy: 'canyon' },
   arena: { key: 'arena', ext: 26, lane: false, structures: false, camps: false, fountain: false, policy: 'duel', axis: { x: 1, z: 0 } },
 };
 export const gridOf = () => ref.game.map;
@@ -30,7 +30,7 @@ export class MapGrid {
     this.has = { lane: S.lane, structures: S.structures, camps: S.camps, fountain: S.fountain };
     this.R = G.arena ? G.arena.R : 0; this.len = S.lane ? LANE_LEN : 2 * this.R;
     const f32 = () => new Float32Array(N);
-    this.walk = new Uint8Array(N); this.cost = f32(); this.zone = new Uint8Array(N); this.lt = f32(); this.loff = f32();
+    this.walk = new Uint8Array(N); this.cost = f32(); this.zone = new Uint8Array(N); this.lt = f32(); this.loff = f32(); this.ln = new Int8Array(N); this.views = [];
     this.camp = new Int8Array(N).fill(-1); this.fnt = new Int8Array(N).fill(-1); this.open = new Uint8Array(N);
     this.thr = [f32(), f32()]; this.tower = [new Uint8Array(N), new Uint8Array(N)]; this.minions = [new Uint8Array(N), new Uint8Array(N)]; this.seen = [f32().fill(-99), f32().fill(-99)]; this.obj = f32();
     const obs = G.obstacles || [], camps = G.camps || [];
@@ -40,11 +40,11 @@ export class MapGrid {
       let blocked = false; for (const o of obs) if (Math.hypot(x - o.x, z - o.z) < o.r + 1.1) { blocked = true; break; }   // 영웅 push-out 반경(r+0.42) + 반 셀
       let zn = Z.OPEN;
       if (S.lane) {
-        const lp = projectToLane({ x, z }); this.lt[i] = lp.t; this.loff[i] = lp.off;
-        zn = Math.abs(x) > 46 && Math.abs(lp.off) < HALF_W + 2 ? Z.BASE : Math.abs(lp.off) < HALF_W ? Z.LANE : Z.JUNGLE;
+        const lp = projectToLane({ x, z }); this.lt[i] = lp.t; this.loff[i] = lp.off; this.ln[i] = lp.li;   // 가장 가까운 라인 기준
+        zn = Math.abs(x) > 46 && Math.hypot(x - baseX(x < 0 ? 0 : 1), z) < 20 ? Z.BASE : Math.abs(lp.off) < HALF_W ? Z.LANE : Math.abs(x) < RIVER_HALF ? Z.RIVER : Z.JUNGLE;
         for (const t of [0, 1]) if (Math.hypot(x - (baseX(t) + (t === BLUE ? 2 : -2)), z) < FOUNTAIN_R - 0.5) this.fnt[i] = t;
       } else { const a = S.axis; this.lt[i] = (x * a.x + z * a.z + this.R) / (2 * this.R); this.loff[i] = -x * a.z + z * a.x; }
-      this.zone[i] = zn; this.walk[i] = blocked ? 0 : 1; this.cost[i] = zn === Z.JUNGLE ? 1.15 : 1;
+      this.zone[i] = zn; this.walk[i] = blocked ? 0 : 1; this.cost[i] = zn === Z.JUNGLE ? 1.15 : zn === Z.RIVER ? 1.05 : 1;
     }
     for (const c of camps) {   // 캠프 터(정글 공터): 가장 가까운 캠프의 id
       const rad = c.kind === 'boss' ? 9 : 7, i0 = this.idx(c.x, c.z); if (i0 < 0) continue;
@@ -72,7 +72,10 @@ export class MapGrid {
   /* ---- 정적 레이어 질의 ---- */
   walkable(x, z) { const i = this.at(x, z); return i >= 0 && this.walk[i] === 1; }
   zoneAt(x, z) { const i = this.at(x, z); return i < 0 ? Z.WALL : this.zone[i]; }
-  zoneName(x, z) { return ['wall', 'open', 'lane', 'jungle', 'base'][this.zoneAt(x, z)]; }
+  zoneName(x, z) { return ['wall', 'open', 'lane', 'jungle', 'base', 'river'][this.zoneAt(x, z)]; }
+  /** 영웅 한 명의 라인(li) 관점 뷰: prog/point/laneOff/outer/chain/openStructs 가 그 라인을 기준으로 답한다 (격자 데이터는 공유). 봇 Perception 이 s.map 으로 쓴다 */
+  forLane(li) { return this.views[li] || (this.views[li] = Object.assign(Object.create(this), { lane: li })); }
+  laneAtCell(x, z) { const i = this.at(x, z); return i < 0 ? 1 : this.ln[i]; }
   laneT(x, z) { const i = this.at(x, z); return i < 0 ? 0 : this.lt[i]; }
   campAt(x, z) { const i = this.at(x, z); return i < 0 ? -1 : this.camp[i]; }
   choke(x, z) { const i = this.at(x, z); return i >= 0 && this.walk[i] === 1 && this.open[i] <= 4; }
@@ -114,29 +117,32 @@ export class MapGrid {
   }
   /* ---- 점 질의 façade: AI 가 G.towers/Lane/baseX 를 직접 보지 않고 묻는다 (맵이 제공하지 않으면 '없음') ---- */
   /** 팀 관점 진행 거리 (라인 맵: 호 길이, 라인 없는 맵: 스펙 축 투영) 0 = 자기 쪽 끝 .. len = 적 쪽 끝 */
-  prog(team, p) { if (this.spec.lane) return laneProg(team, p); const a = this.spec.axis, v = p.x * a.x + p.z * a.z; return team === BLUE ? v + this.R : this.R - v; }
+  prog(team, p) { if (this.spec.lane) return laneProg(team, p, this.lane); const a = this.spec.axis, v = p.x * a.x + p.z * a.z; return team === BLUE ? v + this.R : this.R - v; }
   /** 진행 거리 prog, 법선 오프셋 off 의 점 + 적 쪽 단위 방향 {x,z,fx,fz} */
   point(team, prog, off = 0) {
-    if (this.spec.lane) return lanePoint(team, prog, off);
+    if (this.spec.lane) return lanePoint(team, prog, off, this.lane ?? 1);
     const a = this.spec.axis, k = team === BLUE ? 1 : -1, al = (team === BLUE ? prog - this.R : this.R - prog);
     return { x: a.x * al - a.z * off, z: a.z * al + a.x * off, fx: a.x * k, fz: a.z * k };
   }
   /** 라인(축) 법선 방향 오프셋 */
-  laneOff(p) { return this.spec.lane ? projectToLane(p).off : -p.x * this.spec.axis.z + p.z * this.spec.axis.x; }
+  laneOff(p) { return this.spec.lane ? projectToLane(p, this.lane).off : -p.x * this.spec.axis.z + p.z * this.spec.axis.x; }
   /** 벽/경계까지 여유 (최대 9): 라인 맵은 라인 폭 안에서만, 라인 없는 맵은 경계까지 */
   edgeRoom(p) {
-    if (this.spec.lane) { const o = Math.abs(projectToLane(p).off); return o < HALF_W + 1 ? HALF_W - o : 9; }
+    if (this.spec.lane) { const o = Math.abs(projectToLane(p, this.lane).off); return o < HALF_W + 1 ? HALF_W - o : 9; }
     return Math.min(9, this.R - 2.5 - Math.hypot(p.x, p.z));
   }
+  /** 귀환/분수 지점 (분수가 없는 맵: 내 쪽 라인 끝 근처) */
+  home(team) { return this.spec.fountain ? { x: baseX(team) + (team === BLUE ? 2 : -2), z: 0 } : this.point(team, 6, 0); }
   homeDist(team, p) { return this.spec.fountain ? Math.hypot(p.x - baseX(team), p.z) : 99; }
   inHome(p, team) { return this.spec.fountain && Math.hypot(p.x - (baseX(team) + (team === BLUE ? 2 : -2)), p.z) < FOUNTAIN_R - 0.5; }
   towers(team) { return this.state.towers[team] || []; }
   /** 팀 관점에서 (x,z) 를 사거리에 두는 적 포탑 (margin 만큼 여유) */
   towerThreat(x, z, team, margin = 1) { for (const s of this.towers(1 - team)) if (!s.dead && Math.hypot(x - s.x, z - s.z) < s.range + margin) return s; return null; }
   nearOwnTower(team, p, margin = 1) { return this.towers(team).some((t) => !t.dead && Math.hypot(p.x - t.x, p.z - t.z) < t.range + margin); }
-  outer(team) { return this.has.structures ? this.game.world.outerStruct(team) : null; }
-  chain(team) { return this.state.chain[team] || []; }
-  openStructs(team) { return this.has.structures ? this.game.world.openStructs(team) : []; }
+  outer(team) { return this.has.structures ? this.game.world.outerStruct(team, this.lane ?? 1) : null; }
+  /** 라인 뷰: 그 라인의 사슬 [t1,t2,t3,inhib,twinA,twinB,nexus], 기본 맵: 모든 구조물 */
+  chain(team) { return this.lane === undefined ? this.state.chain[team] || [] : (this.state.chains[team] || [])[this.lane] || []; }
+  openStructs(team) { return this.has.structures ? this.game.world.openStructs(team, this.lane ?? 1) : []; }
   camps() { return this.has.camps ? this.game.world.campList() : []; }
   /** (x,z) 에 서 있을 팀 영웅이 받을 초당 예상 피해 (해석값) */
   threat(team, x, z) { return ThreatMap.of(team).at(x, z); }
