@@ -126,6 +126,15 @@ Tiers: `start` (3 Doran items), `basic` (10, stats only), `epic` (13, two basics
 
 - Bars (`UICanvas.drawUI`, `Hud.updateHud`): HP 잔상 = render-only state (`ghostStep(rec, frac, dt)`: WeakMap per unit / `HG` for the HUD, no sim state or RNG; dt = render dt passed via `overlay.draw(dt)` / `hud.update(dt)`): real hp drops at once, the light-orange trail waits 0.4 s then eases down (~0.6 s), heals fill instantly. Shield = sky-blue segment after the hp. Heroes get a tick every 250 hp (skipped when < 3 px) and a thin (40%) blue mana bar under the hp bar (only units with `maxmp`). HUD hpbar has extra `<s>` (trail) / `<em>` (shield) children. Perf: overlay +0.04 ms/frame, total +0.4%.
 
+## Late-game balance (lv 10-12, full builds)
+
+Measured with arena duels (`tools/bt-scenarios.js` `late-mana`, `late-ttk`). Findings: AD heroes (vanguard/beta) had no mana growth/items (740/580 pool, regen 5/s -> 2 rotations, dry in ~40 s); stacked armor (165 at lv12) + beta passive (x6 regen at 20 stacks = 3%/s) + harin slime regen (up to ~1.9%/s) + guardrune shield-heal made tank mirrors/beta-harin/harin-lumina unkillable (200 s, ~0 net damage).
+- Mana: `Hero.recalc` `mpRegen = 2.2 + 0.45*L` (was 0.25*L); vanguard mp 340/mpg 60 (was 300/40), beta 300/50 (250/30), harin mpg 52 (45) -> every full build can do >= 3 full QWER rotations from a full pool.
+- Defence inflation: hero `armorg` x0.8 (vanguard 2.7, beta 3.0, harin 2.8, lumina/azure 2.4), `hide` armor 38->32, `mantle` mr 38->32, `bArm` armor 22->18 (the 100/(100+x) formula is unchanged).
+- Sustain: beta passive +10% regen per damage stack (was 25%, max x3 instead of x6); harin slime regen 1.5%->0.5% per slowed-enemy unit and near-25-stack bonus 0.6%+0.03%L -> 0.2%+0.01%L, slime outgoing-damage cut max 45%->35%; `l_guardrune` shield 40+50%AP+3%maxhp (was 60%/4%), cooldown 14 s (10), heal 30% of shield (50%).
+- Damage: `Combat.damage` hero->hero: x(1 + 5%*(attacker level - 6)) above lv6 (`LATE_LV`/`LATE_AMP`, +30% at lv12; lanes up to lv6 untouched), and 'combat fatigue' (`FATIGUE_T/FATIGUE_AMP`): after an uninterrupted (gaps < 6 s) hero fight lasting > 12 s the attacker's hero damage grows +8%/s up to +600% (guarantees no endless tank mirror; typical 8-30 s fights are unaffected).
+- Result (lv12, d1 bots, def.build): dealer vs dealer 9-20 s, beta/harin vs dealer 27-40 s, tank mirrors 28-130 s (was never ending for beta-beta, beta-harin, harin-harin, harin-lumina, lumina-lumina).
+
 ## Notes
 
 - `G` (game state) stays a shared object so tools can read/write it; classes receive `game` by constructor injection and use `game.state` / `game.world` / `game.combat`. `units/`, `systems/` (except the `syncVisual/updateCamera` wrappers), `combat/` and `world/World.js` do not import `G`; `core/state.js` keeps `G`, `ST` and `ref` (current game) for the function-style API used by hero kits, AI, items and tools (`damage`, `nearestFoe`, `castSkill`, `buyItem`, `msMul` ...: one-line wrappers that delegate to the class methods). Still importing `G` directly: `ai/*`, `heroes/*`, `items/ItemFx.js`, `ui/*`, `render/UICanvas.js`, `render/WorldBuilder.js`, `util/audio.js`.

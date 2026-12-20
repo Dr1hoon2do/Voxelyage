@@ -16,16 +16,16 @@ import { waveClearSkills } from '../ai/waveClear.js';
 
 export const beta = new HeroDef({
   id: 'beta', name: '베타', title: '근거리 전사 · 돌격', model: 'xbot', melee: true, pspeed: 0, proj: [0x9fe0ff, 0xffb0a0],
-  base: { hp: 600, hpg: 95, mp: 250, mpg: 30, ad: 60, adg: 3.5, ap: 0, apg: 0, armor: 30, armorg: 3.8, mr: 32, mrg: 1.25, as: 0.65, asg: 0.02, ms: 345, range: 2.7, hr: 1.8 },
+  base: { hp: 600, hpg: 95, mp: 300, mpg: 50, ad: 60, adg: 3.5, ap: 0, apg: 0, armor: 30, armorg: 3, mr: 32, mrg: 1.25, as: 0.65, asg: 0.02, ms: 345, range: 2.7, hr: 1.8 },
   lw: [2, 1.5, 2, 0], build: ['dshield', 'bArm', 'thornshield', 'sigil', 'l_thornaxe', 'heart', 'hide', 'l_ember', 'fang', 'l_blood'],
   passive: {
-    name: '재생의 의지', ic: '💚', desc: '전투 중 매초 최대 체력의 0.2%(레벨 12에는 0.5%)를 회복한다. 피해를 입을 때마다 회복량이 25%씩 증가 (최대 20중첩, 6초간 피해가 없으면 초기화)',
+    name: '재생의 의지', ic: '💚', desc: '전투 중 매초 최대 체력의 0.2%(레벨 12에는 0.5%)를 회복한다. 피해를 입을 때마다 회복량이 10%씩 증가 (최대 20중첩, 6초간 피해가 없으면 초기화)',
     tick(h, dt) {
       const P = h.pst; if (P.t > 0) { P.t -= dt; if (P.t <= 0) P.n = 0; }
-      if (G.t - Math.max(h.lastDmgT, h.lastDealT) < 3.5) h.hp = Math.min(h.maxhp, h.hp + h.maxhp * regenPct(h) * (1 + 0.25 * P.n) * dt);
+      if (G.t - Math.max(h.lastDmgT, h.lastDealT) < 3.5) h.hp = Math.min(h.maxhp, h.hp + h.maxhp * regenPct(h) * (1 + 0.1 * P.n) * dt);
     },
     onHurt(h, src) { const P = h.pst; if (G.t - P.last > 0.3) { P.last = G.t; P.n = Math.min(20, P.n + 1); P.t = 6; } },
-    text(h) { return h.pst.n ? '재생 ×' + (1 + 0.25 * h.pst.n).toFixed(2) + ' (' + h.pst.n + ')' : ''; },
+    text(h) { return h.pst.n ? '재생 ×' + (1 + 0.1 * h.pst.n).toFixed(2) + ' (' + h.pst.n + ')' : ''; },
   },
   sk: [
     { name: '돌진 강타', ic: '🐗', max: 5, cd: [13, 12, 11, 10, 9], mana: [40, 40, 45, 45, 50], aim: 'line', range: 6.5, w: 1.9, auto: 9, cast: 0.1, rec: 0.3, pose: 'q', mv: true,
