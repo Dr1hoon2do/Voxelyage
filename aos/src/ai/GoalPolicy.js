@@ -76,7 +76,7 @@ export class CanyonPolicy extends GoalPolicy {
     // ---- 공성 ----
     U.siege = 0;
     if (tgt) {
-      const cover = allyMinionsNear(h.team, tgt, tgt.range + 3) + I.allies.filter((a) => a !== h && Math.hypot(a.x - tgt.x, a.z - tgt.z) < tgt.range + 6).length;
+      const cover = allyMinionsNear(h.team, tgt, tgt.range + 1) + I.allies.filter((a) => a !== h && Math.hypot(a.x - tgt.x, a.z - tgt.z) < tgt.range + 6).length;
       const stale = I.stale, late = G.t > 480 && stale > 45, need = late ? 1 : 2;
       const quick = tgt.hp < tgt.maxhp * 0.3 && s.hpP > 0.5;
       let v = 0;

@@ -1403,12 +1403,14 @@ async function mapMinimap(page) {
     const c = document.getElementById('mini'), g = c.getContext('2d'), W = c.width, px = (x, y) => Array.from(g.getImageData(Math.round(x), Math.round(y), 1, 1).data);
     const k = (W / 2 - 5) / (90 * Math.SQRT1_2);
     const at = (x, z) => { const [vx, vy] = A.worldToView(x, z); return px(W / 2 + vx * k, W / 2 + vy * k); }, tan = (c) => c[0] > 140 && c[1] > 130 && c[2] < 190 && c[2] > 90;
+    /* mid-road samples away from hero dots (they have rings) and towers: >= 60% of the clear ones must be road colour */
+    const midPts = Array.from({ length: 50 }, (_, k) => [(k - 25) * 2.5 + 1.2, k % 2 ? 3 : -3]).filter(([x, z]) => ![...G.heroes, ...G.chains.flat(2)].some((u) => u && !u.dead && Math.hypot(u.x - x, u.z - z) < (u.type === 'hero' ? 7 : 5)));
     const cp = G.camps.find((q) => q.kind === 'boss' && q.lane > 0), lp = (li, t) => { const a = A.Lane.laneAt(t, li); return at(a.x, a.z); };
     const water = (c) => c[2] > c[0] + 60 && c[2] > 150;
-    return { square: c.width === c.height, midTan: [[6, 3], [-6, -3], [12, 2], [-12, -2], [28, 0]].filter(([x, z]) => tan(at(x, z))).length, topTan: [0.2, 0.35, 0.65, 0.8].filter((t) => tan(lp(0, t))).length, botTan: [0.2, 0.35, 0.65, 0.8].filter((t) => tan(lp(2, t))).length,
+    return { square: c.width === c.height, midTan: midPts.filter(([x, z]) => tan(at(x, z))).length, midN: midPts.length, topTan: [0.2, 0.35, 0.65, 0.8].filter((t) => tan(lp(0, t))).length, botTan: [0.2, 0.35, 0.65, 0.8].filter((t) => tan(lp(2, t))).length,
       river: [[0, 18], [0, -18], [1, 50], [-1, -50]].filter(([x, z]) => water(at(x, z))).length, jungle: at(-23, -22), camp: at(cp.x, cp.z), blueTower: at(-22, 0), redTower: at(22, 0), bossAlive: cp.alive };
   });
-  const pass = r.square && r.midTan >= 3 && r.topTan >= 3 && r.botTan >= 3 && r.river >= 3 && r.jungle[1] > r.jungle[0] && r.jungle[1] > r.jungle[2] && r.blueTower[2] > r.blueTower[0] + 60 && r.redTower[0] > r.redTower[2] + 60 && r.camp[3] > 200 && r.bossAlive;
+  const pass = r.square && r.midN >= 8 && r.midTan >= 0.6 * r.midN && r.topTan >= 3 && r.botTan >= 3 && r.river >= 3 && r.jungle[1] > r.jungle[0] && r.jungle[1] > r.jungle[2] && r.blueTower[2] > r.blueTower[0] + 60 && r.redTower[0] > r.redTower[2] + 60 && r.camp[3] > 200 && r.bossAlive;
   return { pass, info: [JSON.stringify(r)], summary: 'minimap: square canvas, 3 lanes (tan), river (blue) crossing them, jungle (green), blue/red towers, camp dot' };
 }
 /** in-page helper: fraction of (alive, sampled) time each hero spends near its own lane / standing inside another lane's band (away from the bases) */

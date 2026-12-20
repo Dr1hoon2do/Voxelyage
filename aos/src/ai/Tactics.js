@@ -138,7 +138,7 @@ export const defendMove = Act((s) => {
   const { h, W } = s, q = W.sieged ? W.sieged.q : W.oTw; let f = null, bd = 1e9;
   for (const u of G.units) { if (u.dead || u.type !== 'minion' || u.team === h.team) continue; const d = Math.hypot(u.x - q.x, u.z - q.z); if (d < bd) { bd = d; f = u; } }
   if (f && bd < q.range + 4 && approachFocus(s, f)) return;
-  if (f && bd < q.range + 4) { hold(s); return; }
+  if (f && bd < q.range + 4 && Math.abs(s.off) < 25) { hold(s); return; }   // 라인 안에서만 제자리 대기 (정글 등 라인 밖에 있으면 아래처럼 구조물 쪽으로 복귀)
   aimAt(s, s.map.point(h.team, s.map.prog(h.team, q) + 3.0, s.bot.laneOff));   // 도착 전: 구조물 사거리 안쪽에서 대기
 });
 export const tradeMove = Sel(Evade, Kite, Strafe, engageMove);
