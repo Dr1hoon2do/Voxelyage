@@ -944,8 +944,8 @@ async function harinSlimeStacks(page) {
   if (r.cap !== 25) bad.push('cap ' + r.cap);
   if (!(r.decay.t35 === 12 && r.decay.t50 >= 5 && r.decay.t50 <= 9 && r.decay.t80 === 0)) bad.push('decay ' + JSON.stringify(r.decay));
   if (r.contact !== 3) bad.push('contact refresh ' + r.contact); if (r.refresh !== 4) bad.push('reapply refresh ' + r.refresh);
-  for (const t of r.tbl) { if (!near(t.out, 1 - 0.35 * t.n / 25, 0.002)) bad.push(`out n=${t.n} ${t.out}`); if (!near(t.ms, 1 - 0.32 * Math.pow(t.n / 25, 1.15), 0.002)) bad.push(`ms n=${t.n} ${t.ms}`); }
-  return { pass: bad.length === 0, info: bad.length ? bad : [JSON.stringify(r)], summary: bad.length ? bad[0] : 'cap 25, hold 4 s then -1/0.2 s, contact+reapply refresh, outgoing damage -1.4%/stack (-35% @25), slow 32%*(n/25)^1.15' };
+  for (const t of r.tbl) { if (!near(t.out, 1 - 0.25 * t.n / 25, 0.002)) bad.push(`out n=${t.n} ${t.out}`); if (!near(t.ms, 1 - 0.32 * Math.pow(t.n / 25, 1.15), 0.002)) bad.push(`ms n=${t.n} ${t.ms}`); }
+  return { pass: bad.length === 0, info: bad.length ? bad : [JSON.stringify(r)], summary: bad.length ? bad[0] : 'cap 25, hold 4 s then -1/0.2 s, contact+reapply refresh, outgoing damage -1%/stack (-25% @25), slow 32%*(n/25)^1.15' };
 }
 /** Max stacks: the foe's movement skills (mv) are locked while 5 stacks last (not rooted); Harin heals near a max-stack champion. */
 async function harinMaxStack(page) {
@@ -965,7 +965,7 @@ async function harinMaxStack(page) {
   const bad = [];
   if (!r.c4 || r.c5 || r.rooted5 || !r.q5) bad.push('mv gate wrong ' + JSON.stringify({ c4: r.c4, c5: r.c5, rooted5: r.rooted5, q5: r.q5 }));
   if (r.after.sl >= 25 || !r.after.can) bad.push('gate not released after decay ' + JSON.stringify(r.after));
-  const base = 0.005 * 0.32, nearExp = base + 0.002 + 0.0001 * r.lvl;
+  const base = 0.002 * 0.32, nearExp = base + 0.002 + 0.0001 * r.lvl;
   if (!near(r.nearRate, nearExp, 0.002)) bad.push(`near regen rate ${r.nearRate} want ${nearExp}`); if (!near(r.farRate, base, 0.002)) bad.push(`far regen ${r.farRate} want ${base}`);
   if (r.nearGain < r.nearRate * 0.8) bad.push('hp did not rise by the regen rate ' + r.nearGain); if (r.zero !== 0) bad.push('regen without stacks ' + r.zero);
   return { pass: bad.length === 0, info: bad.length ? bad : [JSON.stringify(r)], summary: bad.length ? bad[0] : `25 stacks lock mv skills (no root), released on decay; regen near max-stack foe ${f(r.nearRate * 100, 2)}%/s vs ${f(r.farRate * 100, 2)}%/s far` };
@@ -982,8 +982,8 @@ async function harinSlowRegen(page) {
     return o;
   });
   const bad = [];
-  if (!near(r.hero, 0.005 * 0.32 * Math.pow(0.6, 1.15), 0.0001)) bad.push('hero ' + r.hero); if (r.none !== 0) bad.push('none ' + r.none); if (!near(r.mins, 0.005 * 0.9, 0.0001)) bad.push('minions ' + r.mins);
-  return { pass: bad.length === 0, info: bad.length ? bad : [JSON.stringify(r)], summary: bad.length ? bad[0] : 'slow regen = slow x 0.5% maxhp/s (minions weighted like heroes)' };
+  if (!near(r.hero, 0.002 * 0.32 * Math.pow(0.6, 1.15), 0.0001)) bad.push('hero ' + r.hero); if (r.none !== 0) bad.push('none ' + r.none); if (!near(r.mins, 0.002 * 0.9, 0.0001)) bad.push('minions ' + r.mins);
+  return { pass: bad.length === 0, info: bad.length ? bad : [JSON.stringify(r)], summary: bad.length ? bad[0] : 'slow regen = slow x 0.2% maxhp/s (minions weighted like heroes)' };
 }
 /** Q: cone pull of every enemy (minions too) to Harin's front with small damage; heroes +2 stacks. */
 async function harinQPull(page) {
@@ -1920,8 +1920,8 @@ async function lateMana(page) {
 }
 async function lateTtk(page) {
   const rows = []; let pass = true;
-  // [blue, red, 허용 최대 시간(초)]: 같은 급 딜러 <= 45s, 탱커 거울/탱커 vs 서포터 <= 150s, 탱커 vs 딜러 <= 60s (def.build 그대로, 도망/교전 중단 없이 d1 봇)
-  for (const [a, b, lim] of [['azure', 'azure', 45], ['vanguard', 'azure', 45], ['lumina', 'azure', 45], ['beta', 'azure', 60], ['beta', 'harin', 60], ['beta', 'beta', 150], ['harin', 'harin', 150], ['harin', 'lumina', 150]]) {
+  // [blue, red, 허용 최대 시간(초)]: 딜러 관련 <= 45~60s, 회복/보호막 탱커가 낀 매치업은 끝나기만 하면 됨(<= 200s; 치유 감소 아이템은 따로 만들 예정) (def.build 그대로, 도망/교전 중단 없이 d1 봇)
+  for (const [a, b, lim] of [['azure', 'azure', 45], ['vanguard', 'azure', 45], ['lumina', 'azure', 45], ['beta', 'azure', 60], ['beta', 'harin', 200], ['beta', 'beta', 200], ['harin', 'harin', 200], ['harin', 'lumina', 200]]) {
     const r = await page.evaluate(async ([a, b]) => {
       const bd = (d) => __aos.HERO_DEFS[d].build;
       await T.start({ mode: 'arena', blue: { def: a, level: 12, items: bd(a), bot: 'd1' }, red: { def: b, level: 12, items: bd(b), bot: 'd1' }, seed: 7 }, 7);
@@ -1929,7 +1929,7 @@ async function lateTtk(page) {
     }, [a, b]);
     rows.push(`${a}-${b} ${JSON.stringify(r)} (<=${lim}s)`); if (!r.over || r.t > lim) pass = false;
   }
-  return { pass, info: rows, summary: 'lv12 full-build bot duels end in time (dealers <=45s, tank vs dealer <=60s, tank mirrors <=150s)' };
+  return { pass, info: rows, summary: 'lv12 full-build bot duels end in time (dealer matchups <=45-60s, tank matchups <=200s)' };
 }
 SCENARIOS.push({ name: 'late-mana', fn: lateMana }, { name: 'late-ttk', fn: lateTtk });
 
