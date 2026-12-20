@@ -8,7 +8,7 @@ import { rand } from '../util/math.js';
 
 export const lumina = new HeroDef({
   id: 'lumina', name: '루미나', title: '서포터 · 빛의 여사제', model: 'xbot', tint: 0xffe9a8, melee: false, pspeed: 16, proj: [LUM, 0xfff2c0],
-  base: { hp: 480, hpg: 80, mp: 420, mpg: 55, ad: 40, adg: 2.4, ap: 0, apg: 0, armor: 22, armorg: 3, mr: 30, mrg: 1.3, as: 0.65, asg: 0.02, ms: 330, range: 5.5, hr: 1.2 },
+  base: { hp: 480, hpg: 80, mp: 420, mpg: 55, ad: 40, adg: 2.4, ap: 0, apg: 0, armor: 22, armorg: 2.4, mr: 30, mrg: 1.3, as: 0.65, asg: 0.02, ms: 330, range: 5.5, hr: 1.2 },
   lw: [2, 2, 1.5, 0], build: ['dring', 'bMag', 'herbal', 'witchring', 'l_moon', 'clockglove', 'sage', 'l_guardrune', 'l_hat', 'l_runeshield'],
   passive: {
     name: '기도의 걸음', ic: '🙏', desc: '최근 4초 동안 피해를 주지도 받지도 않았다면 이동 속도 +20%. 전투 중에는 이동 속도 대신 스킬 가속 +12.',

@@ -10,7 +10,7 @@ import { targetable } from '../world/Queries.js';
 export const healU = (u, a) => { u.hp = Math.min(u.maxhp, u.hp + a * (1 + (u.hsp || 0))); };
 export function gainShield(u, amt, dur) {
   amt *= 1 + (u.hsp || 0); u.shield += amt; u.shieldT = Math.max(u.shieldT, dur);
-  if (u.fx && u.fx.l_guardrune) u.hp = Math.min(u.maxhp, u.hp + amt * 0.5);   // 수호 룬 갑옷: 보호막을 얻을 때 체력도 회복
+  if (u.fx && u.fx.l_guardrune) u.hp = Math.min(u.maxhp, u.hp + amt * 0.3);   // 수호 룬 갑옷: 보호막을 얻을 때 체력도 회복 (30%)
 }
 /** 같은 태그의 둔화는 갱신만 한다 (중복 합산 방지) */
 export function fxSlow(u, amt, t, src, tag) {
@@ -51,7 +51,7 @@ export function itemHit(src, tgt, d, opt) {
   }
   if (tf && tgt.type === 'hero') {
     if (tf.l_moon && tgt.hp > 0 && tgt.hp < tgt.maxhp * 0.3 && t >= (tgt.moonCd || 0)) { tgt.moonCd = t + 60; gainShield(tgt, 80 + 1.2 * tgt.ap, 3); }
-    if (tf.l_guardrune && tgt.hp > 0 && t >= (tgt.grCd || 0)) { tgt.grCd = t + 10; gainShield(tgt, 40 + 0.6 * tgt.ap + 0.04 * tgt.maxhp, 3); }
+    if (tf.l_guardrune && tgt.hp > 0 && t >= (tgt.grCd || 0)) { tgt.grCd = t + 14; gainShield(tgt, 40 + 0.5 * tgt.ap + 0.03 * tgt.maxhp, 3); }
     if (tf.l_thornaxe) {
       tgt.taN = Math.min(8, (tgt.taT > t ? tgt.taN : 0) + 1); tgt.taT = t + 4;
       if (src && !src.structure && !src.dead && opt.type !== 'magic' && opt.type !== 'true' && !opt.thorn) damage(tgt, src, d * 0.15, { pure: true, thorn: true, fx: 1, quiet: 1 });

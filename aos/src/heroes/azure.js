@@ -8,7 +8,7 @@ import { rand } from '../util/math.js';
 
 export const azure = new HeroDef({
   id: 'azure', name: '아즈린', title: '마법사 · 푸른 마법사', model: 'xbot', tint: AZ, melee: false, pspeed: 18, proj: [AZ, 0x9fd8ff],
-  base: { hp: 520, hpg: 84, mp: 400, mpg: 50, ad: 44, adg: 2.2, ap: 0, apg: 0, armor: 22, armorg: 3, mr: 30, mrg: 1.3, as: 0.66, asg: 0.02, ms: 330, range: 6.5, hr: 1.2 },
+  base: { hp: 520, hpg: 84, mp: 400, mpg: 50, ad: 44, adg: 2.2, ap: 0, apg: 0, armor: 22, armorg: 2.4, mr: 30, mrg: 1.3, as: 0.66, asg: 0.02, ms: 330, range: 6.5, hr: 1.2 },
   lw: [2, 2, 1.5, 0], build: ['dring', 'bMag', 'herbal', 'witchring', 'l_thunder', 'clockglove', 'sage', 'l_hat', 'l_moon', 'l_fuse'],
   passive: {
     name: '푸른 여운', ic: '🔷', desc: '스킬을 쓴 뒤 첫 기본 공격이 대상 주변 반경 2의 적에게 기본 공격 피해(대상 제외)와 추가 마법 피해(14 + 레벨×3 + 주문력 40%)를 준다. 마법의 기운 중이면 피해를 입은 적이 1.2초 동안 30% 둔화된다.',

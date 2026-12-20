@@ -92,7 +92,7 @@ export class Hero extends Unit {
     h.baseMs = B.ms / 100 + S.ms / 100;
     h.asBase = B.as * (1 + B.asg * L); h.asItem = S.as;
     h.as = Math.min(2.5, h.asBase * (1 + h.asItem));
-    h.hpRegen = B.hr + 0.3 * L + S.hpRegen; h.mpRegen = 2.2 + 0.25 * L + S.mpRegen;
+    h.hpRegen = B.hr + 0.3 * L + S.hpRegen; h.mpRegen = 2.2 + 0.45 * L + S.mpRegen;
     h.range = B.range;
     // ITEM-HOOK: 고유 효과 값 (damage / msMul / applySlow / gainShield에서 읽음)
     h.ls = S.lifesteal; h.omni = S.omni; h.armorPen = Math.min(0.6, S.armorPen); h.magicPen = Math.min(0.6, S.magicPen); h.onHit = S.onHit; h.onHitSlow = S.onHitSlow; h.thorns = S.thorns;
