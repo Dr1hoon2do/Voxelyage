@@ -34,7 +34,8 @@ export class CanyonPolicy extends GoalPolicy {
     const foeDownT = I.foeDownT, mpP = s.mpP;
     // ---- 상점 여행 가치 ----
     const tripG = Math.max(450, s.planPrice), tripV = lin(h.gold / tripG, 0.8, 1.6), sinceR = lin(G.t - B.lastRecall, 15, 45);
-    const tripWant = s.canBuy && h.gold >= tripG && (!s.has || s.fd > 18) && G.t - B.lastRecall > 45 && s.baseD > 14 && !(foeDownT > 8 && s.hpP > 0.5 && h.gold < 1500) && !(s.has && s.foe.recall);
+    const decisive = !!I.target && (I.target.twin || I.target.type === 'nexus');   // 쌍둥이/넥서스가 열렸다: 상점·정글·버프로 시간을 쓰지 않는다 (이 구간에 웨이브가 박혀 있어도 영웅이 자리를 비워 열린 채 수백 초를 흘려보냈다)
+    const tripWant = !decisive && s.canBuy && h.gold >= tripG && (!s.has || s.fd > 18) && G.t - B.lastRecall > 45 && s.baseD > 14 && !(foeDownT > 8 && s.hpP > 0.5 && h.gold < 1500) && !(s.has && s.foe.recall);
     const laneBusy = !jgr && (W.eAtE >= 2 || W.eNear14 >= 4 || cur === 'defend');
     const recallGood = jgr || W.crashed || W.eNear14 === 0 || h.gold >= tripG * 1.8;
     // ---- 후퇴 ----
@@ -83,8 +84,10 @@ export class CanyonPolicy extends GoalPolicy {
       if (tgt.type === 'inhib') v = 0.9;   // 억제기는 공격하지 않아 엄호 없이도 친다
       else if (tgt.type === 'nexus') v = cover >= 1 || foeDownT > 4 || stale > 40 ? 1.05 : 0;
       else if (cover >= need || quick || (foeDownT > 8 && cover >= 1) || (late && foeDownT > 4 && s.hpP > 0.8)) v = 0.9;   // 후반: 적 영웅이 죽어 있는 동안은 엄호 없이도 밀어붙인다
+      if (decisive && stale > 40 && G.t > 480 && s.hpP > 0.75) v = Math.max(v, 0.92);   // 웨이브가 쌍둥이/넥서스에 닿지 못해 엄호가 영영 없으면: 구조물 체력은 회복되지 않으므로 체력이 가득할 때 홀로 들어가 깎고(후퇴 문턱까지) 나온다
       if (late && cover >= 1) v = Math.max(v, 0.92);   // 교착 해소: 오래 압박이 없으면 미니언 한 기만 있어도 들어간다
-      U.siege = v * lin(s.hpP, 0.35, 0.6) * (s.has && s.fd < 12 && s.foeDanger > s.hpAbs * 0.4 ? 0.7 : 1);
+      const fin = tgt.hp < 400 && s.hpP > 0.3;   // 마무리: 몇 초면 부서지는 구조물은 체력이 낮아도 끝낸다 (도망쳐 봐야 구조물 체력은 회복되지 않아 다음 왕복이 필요해진다)
+      U.siege = v * (fin ? 1 : cover >= 3 ? lin(s.hpP, 0.25, 0.45) : lin(s.hpP, 0.35, 0.6)) * (s.has && s.fd < 12 && s.foeDanger > s.hpAbs * 0.4 ? 0.7 : 1);
       s.siegeTgt = tgt; s.cover = cover; s.late = late;
     }
     // 교착 해소: 오래 압박이 없으면 정글/파밍보다 공성·푸시를 우선한다
@@ -101,6 +104,8 @@ export class CanyonPolicy extends GoalPolicy {
       const p = partnerOf(h);
       if (p && !p.dead && !s.inB && p.bot && (p.bot.goal === 'recall' || p.bot.goal === 'retreat' || p.bot.goal === 'base') && !(s.has && s.fd < 10)) U.recall = Math.max(U.recall, 0.8);
     }
+    if (decisive) { U.farm -= 0.15; for (const j of ['jungle', 'buff', 'boss']) delete U[j]; }
+    if (decisive && !jgr && s.hpP < 0.6 && !(s.cover >= 2) && (!s.has || s.fd > 16) && !s.underTower && s.baseD > 25 && G.t - B.lastRecall > 20 && !(s.has && s.foe.recall)) U.recall = Math.max(U.recall, 0.95);   // 열린 쌍둥이 앞에서 체력 40~60%로 서성이지 않고 귀환해 채운다
     s.tripWant = tripWant;
     // ---- 분수(기지): 구매·회복 ----
     const leaveEarly = (sg && s.hpP > 0.6 && mpP > 0.3 && sgUrgent) || (foeDownT > 6 && s.hpP > 0.7 && mpP > 0.4) || (sg && sg.q.type === 'nexus' && s.hpP > 0.5);

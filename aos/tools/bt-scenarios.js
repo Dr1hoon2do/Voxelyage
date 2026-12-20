@@ -1556,17 +1556,18 @@ async function botDefendsPush(page, { seeds }) {
   for (const def of ['vanguard', 'beta', 'harin']) for (let s = 1; s <= Math.min(seeds, 2); s++) {
     rows.push(await page.evaluate(async ([def, s]) => {
       const { G, bot, p } = await SV.make(def, 0, s);
-      let defend = 0, set = false, cs0 = 0;
+      let defend = 0, hit = 0, set = false, cs0 = 0;
       T.run(75, (G) => {
         T.drive(p, { atk: false }); T.place(p, 56, 0);
         if (G.t < 14) T.place(bot, -34, 0);
         if (G.t >= 14 && !set) { set = true; cs0 = bot.cs; G.waveT = 1e9; for (const u of G.units) if (u.type === 'minion' && u.team === 0) u.dead = true; }   // blue wave gone, red wave marches in alone
-        if (set) { if (bot.bot.goal === 'defend') defend += T.DT; bot.hp = Math.max(bot.hp, bot.maxhp * 0.7); }
+        if (set) { if (bot.bot.goal === 'defend') defend += T.DT; if (bot.in.atk && bot.in.prefer && bot.in.prefer.type === 'minion' && bot.in.prefer.team === 1) hit += T.DT; bot.hp = Math.max(bot.hp, bot.maxhp * 0.7); }
       });
-      return { def, s, defendSec: +defend.toFixed(1), cs: bot.cs - cs0, towersAlive: G.towers[0].filter((t) => !t.dead).length, redLeft: G.units.filter((u) => u.type === 'minion' && u.team === 1 && u.li === 1 && !u.dead).length };
+      return { def, s, defendSec: +defend.toFixed(1), hitSec: +hit.toFixed(1), cs: bot.cs - cs0, towersAlive: G.towers[0].filter((t) => !t.dead).length, redLeft: G.units.filter((u) => u.type === 'minion' && u.team === 1 && u.li === 1 && !u.dead).length };
     }, [def, s]));
   }
-  const ok = (r) => (r.defendSec >= 1 || r.cs >= 5) && r.towersAlive >= 5 && r.cs >= 3 && r.redLeft <= 1;
+  // 미니언 골드는 막타 영웅만 받으므로 cs 는 '포탑이 마무리한 미니언'을 세지 않는다: 영웅이 실제로 적 미니언을 공격한 시간(hitSec)으로 방어 참여를 본다
+  const ok = (r) => (r.defendSec >= 1 || r.cs >= 5) && r.towersAlive >= 5 && (r.hitSec >= 3 || r.cs >= 3) && r.redLeft <= 1;
   const n = rows.filter(ok).length;
   return { pass: n === rows.length, info: rows.map((r) => JSON.stringify(r)), summary: `${n}/${rows.length} bots defended their tower against an unopposed enemy wave` };
 }
