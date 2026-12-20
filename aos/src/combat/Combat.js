@@ -80,7 +80,8 @@ export class Combat {
   xpFor(team, x, amount, z) {
     const near = this.state.heroes.filter((h) => h.team === team && !h.dead && (z === undefined ? Math.abs(h.x - x) < 20 : Math.hypot(h.x - x, h.z - z) < 21));
     if (!near.length) return;
-    near.forEach((h) => this.gainXp(h, amount / near.length));
+    const n = near.length, each = amount * (1 + 0.25 * (n - 1)) / n;   // 나눠 받아도 합계는 +25%/명 (같은 라인 듀오가 솔로 라인보다 덜 크지 않게)
+    near.forEach((h) => this.gainXp(h, each));
   }
   gainXp(h, a) {
     if (h.level >= MAX_LV) return;

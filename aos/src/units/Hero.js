@@ -29,11 +29,11 @@ export { MAX_LV, R_LEVELS, xpNeed };
    메서드: recalc(스탯), skCd/skMana/skRange/canLearn/learnSkill, canCast/castSkill(스킬), startRecall/cancelRecall(귀환),
    pickAttackTarget/acquireTarget/validLock(평타 대상), update(봇 판단 → 틱), onDeath(사망 처리). */
 export class Hero extends Unit {
-  constructor(game, team, defKey, isPlayer, idx, n, rig, li = 1) {
+  constructor(game, team, defKey, isPlayer, idx, n, rig, li = 1, role = null) {
     const def = HERO_DEFS[defKey] || HERO_DEFS.vanguard;
     const spawnZ = n > 1 ? (idx - (n - 1) / 2) * 3 : 0;
     super(game, {
-      type: 'hero', team, def, defKey, isPlayer, li, level: 1, sp: 1, rank: [0, 0, 0, 0], cdMax: [1, 1, 1, 1], xp: 0, gold: 400, kills: 0, deaths: 0, cs: 0, r: 0.7, h: 2.25,
+      type: 'hero', team, def, defKey, isPlayer, li, role, level: 1, sp: 1, rank: [0, 0, 0, 0], cdMax: [1, 1, 1, 1], xp: 0, gold: 400, kills: 0, deaths: 0, cs: 0, r: 0.7, h: 2.25,
       x: baseX(team) + teamDir(team) * 7, z: spawnZ, cd: [0, 0, 0, 0], respawn: 0, rig, obj: rig.grp, in: { mx: 0, mz: 0, atk: false, prefer: null },
       recall: null, dash: null, swamps: [], slRegen: 0, goldEarned: 0, aimT: 0, name: def.name, missile: null, pst: { n: 0, t: 0, last: -9 },
     });
@@ -246,7 +246,7 @@ export class Hero extends Unit {
     else { h.hp = Math.min(h.maxhp, h.hp + h.hpRegen * healMul(h) * dt); h.mp = Math.min(h.maxmp, h.mp + h.mpRegen * dt); }
     if (h.bfMana > G.t) h.mp = Math.min(h.maxmp, h.mp + (h.mpRegen * 1.5 + 2) * dt);   // 정글 마나 버프
     if (inFountain(h, 1 - h.team, 3.6)) C.damage(null, h, h.maxhp * 0.5 * dt, { pure: true });
-    C.giveGold(h, 1.6 * dt);
+    C.giveGold(h, (h.role === 'support' ? 3.2 : 1.6) * dt);   // 서포터는 CS를 양보하므로 기본 수입이 두 배 (역할 규칙, 시간/레벨 보정 아님)
     const I = h.in;
     if (h.isPlayer) h.validLock();
     let moved = 0;
@@ -319,8 +319,8 @@ export class Hero extends Unit {
     u.cancelRecall(); u.dash = null; u.cast = null; u.aw = null; u.rec = null; u.pose = null; clearStatus(u);
     if (G.arena) { u.respawn = 1e9; SND.kill(u.x); burst(u.x, 1, u.z, 0xffffff, 18, 6, 0.8); this.game.arena.onDeath(u, killer); return; }   // 아레나: 부활 없음, 라운드 종료
     const k2 = u.lastHeroAtk && G.t - u.lastHeroHitT < 6 ? u.lastHeroAtk : (killer && killer.type === 'hero' ? killer : null);
-    if (k2) { k2.kills++; C.giveGold(k2, 300 + 20 * u.level); C.xpFor(k2.team, u.x, 100 + 30 * u.level); }
-    else { C.xpFor(1 - u.team, u.x, 60); }
+    if (k2) { k2.kills++; C.giveGold(k2, 300 + 20 * u.level); C.xpFor(k2.team, u.x, 100 + 30 * u.level, u.z); }
+    else { C.xpFor(1 - u.team, u.x, 60, u.z); }
     const kn = k2 ? k2.name : (killer ? (killer.type === 'minion' ? '미니언' : killer.type === 'monster' ? '정글 몬스터' : '타워') : '?');
     hud.banner(`${TEAM_NAME[1 - u.team]} ${kn} → ${TEAM_NAME[u.team]} ${u.name}`, k2 && k2.team === BLUE ? '#7cc4ff' : '#ff8a8a');
     SND.kill(u.x); burst(u.x, 1, u.z, 0xffffff, 18, 6, 0.8);

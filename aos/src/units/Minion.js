@@ -78,7 +78,7 @@ export class Minion extends Unit {
     const kh = killer && killer.type === 'hero' ? killer : (u.lastHeroHitBy && G.t - u.lastDmgT < 4 ? u.lastHeroHitBy : null);
     if (kh && kh.fxN) itemKill(kh);
     if (kh) { C.giveGold(kh, u.gold); kh.cs++; floater(u.x, u.h + 0.8, u.z, '+' + u.gold, '#ffd24a', false); }
-    C.xpFor(1 - u.team, u.x, u.xp);
+    C.xpFor(1 - u.team, u.x, u.xp, u.z);
     burst(u.x, 1, u.z, COL[u.team], 6, 3, 0.5);
   }
 }

@@ -17,7 +17,7 @@ import { clamp } from '../util/math.js';
      jungle/buff/boss = Jungle.utility (.35~.85) × lin(hp,.35,.6) — 웨이브가 안전하게 비울 수 있을 때(leaveOK)만
    ====================================================================== */
 export const lin = (x, a, b) => clamp((x - a) / (b - a), 0, 1), sig = (x) => 1 / (1 + Math.exp(-x));
-export const DWELL = { farm: 0, trade: 1.8, fight: 1.8, push: 2, defend: 1.5, jungle: 3, buff: 3, boss: 5, recall: 0, retreat: 1.5, siege: 2.5, base: 0 };
+export const DWELL = { farm: 0, trade: 1.8, fight: 1.8, push: 2, defend: 1.5, jungle: 3, buff: 3, boss: 5, recall: 0, retreat: 1.5, siege: 2.5, base: 0, gank: 1.5 };
 export const EAGER = new Set(['trade', 'fight', 'jungle', 'buff', 'boss', 'siege', 'push']);   // 바꿀 때 반응 지연이 붙는 (공격적/자발적) 목표
 export class Strategist {
   constructor(bot) { this.bot = bot; this.noise = {}; this.noiseT = 0; this.pend = null; }

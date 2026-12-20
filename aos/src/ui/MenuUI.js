@@ -9,6 +9,7 @@ import { AC, ac } from '../util/audio.js';
 import { banner } from './Hud.js';
 import { mountSpellPick } from './SpellUI.js';
 import { applyQuality } from '../render/Renderer.js';
+import { make5v5Cfg, ROLE_HERO } from '../core/TeamMode.js';
 
 /* 선택 화면 썸네일: 임시 렌더러로 각 캐릭터를 한 장씩 찍는다 */
 export async function makeThumbs() {
@@ -24,7 +25,7 @@ export async function makeThumbs() {
   r.dispose(); r.forceContextLoss && r.forceContextLoss();
   return out;
 }
-export const PICK = { me: 'vanguard', opp: 'beta', lane: 1 };   // lane: 0 탑 1 미드 2 바텀
+export const PICK = { me: 'vanguard', opp: 'beta', lane: 1, mode: '1v1', role: 'mid' };   // lane: 0 탑 1 미드 2 바텀 (1v1) / mode: '1v1' | '5v5', role: 5v5 에서 내 역할
 export function showKit(k) {
   const d = HERO_DEFS[k], B = d.base, rows = [];
   rows.push(`<div class="m">체력 ${B.hp} · 공격력 ${B.ad} · 공격속도 ${B.as} · 이동속도 ${B.ms} · 사거리 ${Math.round(B.range * 100)}${B.ap ? ' · 주문력 ' + B.ap : ''}</div>`);
@@ -49,6 +50,7 @@ export function buildPickUI(thumbs) {
   mk('pickMe', 'me', false); mk('pickOpp', 'opp', true);
 }
 export function makeCfg() {
+  if (PICK.mode === '5v5') return make5v5Cfg({ role: PICK.role, def: PICK.me, diff: G.diff });
   const opp = PICK.opp === 'random' ? HERO_KEYS[Math.floor(Math.random() * HERO_KEYS.length)] : PICK.opp;
   return { blue: [{ def: PICK.me, player: true }], red: [{ def: opp }], diff: G.diff, lane: PICK.lane };
 }
@@ -60,10 +62,16 @@ export class MenuUI {
     const game = this.game;
     document.querySelectorAll('#diff button').forEach((b) => b.addEventListener('click', () => { document.querySelectorAll('#diff button').forEach((x) => x.classList.remove('on')); b.classList.add('on'); G.diff = +b.dataset.d; }));
     document.querySelectorAll('#laneSel button').forEach((b) => b.addEventListener('click', () => { document.querySelectorAll('#laneSel button').forEach((x) => x.classList.remove('on')); b.classList.add('on'); PICK.lane = +b.dataset.l; }));
+    const syncMode = () => $('menu').classList.toggle('m5', PICK.mode === '5v5');
+    document.querySelectorAll('#modeSel button').forEach((b) => b.addEventListener('click', () => { document.querySelectorAll('#modeSel button').forEach((x) => x.classList.remove('on')); b.classList.add('on'); PICK.mode = b.dataset.m; syncMode(); }));
+    document.querySelectorAll('#roleSel button').forEach((b) => b.addEventListener('click', () => {
+      document.querySelectorAll('#roleSel button').forEach((x) => x.classList.remove('on')); b.classList.add('on'); PICK.role = b.dataset.r;
+      PICK.me = ROLE_HERO[PICK.role]; document.querySelectorAll('#pickMe .char').forEach((x) => x.classList.toggle('on', x.dataset.k === PICK.me));   // 역할을 고르면 그 역할의 기본 영웅이 선택된다 (영웅 카드로 바꿀 수 있다)
+    }));
     let busy = false;
     const start = async (cfg) => { if (busy) return; busy = true; const sb = $('startb'); sb.textContent = '불러오는 중…'; try { await game.newGame(cfg); } finally { busy = false; sb.textContent = '게임 시작'; } };
     $('startb').addEventListener('click', () => { ac(); AC && AC.resume && AC.resume(); start(makeCfg()); });
-    $('again').addEventListener('click', () => { $('end').classList.remove('show'); const c = G.lastCfg; c.red[0].def = PICK.opp === 'random' ? HERO_KEYS[Math.floor(Math.random() * HERO_KEYS.length)] : c.red[0].def; start(c); });
+    $('again').addEventListener('click', () => { $('end').classList.remove('show'); const c = G.lastCfg; if (c.mode !== '5v5') c.red[0].def = PICK.opp === 'random' ? HERO_KEYS[Math.floor(Math.random() * HERO_KEYS.length)] : c.red[0].def; start(c); });
     const toMenu = () => game.toMenu();
     $('tomenu').addEventListener('click', toMenu); $('quit').addEventListener('click', toMenu);
     $('resume').addEventListener('click', () => game.shop.togglePause(false));

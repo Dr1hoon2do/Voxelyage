@@ -112,7 +112,7 @@ export class Game {
     this.map.bake(arena ? 'arena' : 'canyon');   // 구조물/캠프/장애물이 정해진 뒤, 영웅(봇 정책 선택) 생성 전에
     G.player = null; const lanes = arena ? [[], []] : assignLanes(cfg);
     for (const [team, list] of [[BLUE, cfg.blue], [RED, cfg.red]]) {
-      for (let i = 0; i < list.length; i++) { const o = list[i]; const h = new Hero(this, team, o.def, !!o.player && !cfg.auto, i, list.length, await o.__rig, lanes[team][i]); if (o.player && !cfg.auto) G.player = h; h.setSpells(o.spells || (o.player && !cfg.auto && CHOSEN.me) || null, o.role);   // 소환사 스펠: 지정 > 메뉴에서 고른 값 > 영웅 기본값. role==='jungle' 이면 강타 필수
+      for (let i = 0; i < list.length; i++) { const o = list[i]; const h = new Hero(this, team, o.def, !!o.player && !cfg.auto, i, list.length, await o.__rig, lanes[team][i], o.role); if (o.player && !cfg.auto) G.player = h; h.setSpells(o.spells || (o.player && !cfg.auto && CHOSEN.me) || null, o.role);   // 소환사 스펠: 지정 > 메뉴에서 고른 값 > 영웅 기본값. role==='jungle' 이면 강타 필수
            if (arena) this.arena.setupHero(h, o.arena, team); }
     }
     const hero = G.player || G.heroes[0];
