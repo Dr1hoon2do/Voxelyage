@@ -1868,8 +1868,8 @@ async function towerRamp(page) {
     T.place(R, tw.x + 4, tw.z); R.in.atk = false; let w = watch(); const seq = [];
     T.run(14, () => { const d = w(); if (d > 1) seq.push(Math.round(d)); R.hp = Math.min(R.maxhp, R.hp); });
     const ramp = seq.slice();
-    T.place(R, tw.x + 30, tw.z); T.run(4); R.hp = R.maxhp; w = watch(); T.place(R, tw.x + 4, tw.z);
-    const after = []; T.run(2.5, () => { const d = w(); if (d > 1) after.push(Math.round(d)); });
+    T.place(R, tw.x + 30, tw.z); T.run(6); R.hp = R.maxhp; w = watch(); T.place(R, tw.x + 4, tw.z);   // 날아가던 포탄이 맞을 수 있어 3초 초기화보다 넉넉히 떨어져 있는다
+    const after = []; T.run(4, () => { const d = w(); if (d > 1) after.push(Math.round(d)); });
     // 미니언 대상: 스택 없음
     return { ramp, after, stack: tw.tstack, base: tw.dmg0 };
   });

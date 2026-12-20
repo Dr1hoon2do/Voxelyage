@@ -22,13 +22,13 @@ export const worldToView = (x, z) => [x * Math.cos(VIEW_YAW) + z * Math.sin(VIEW
    arcs = [탑,미드,바텀] 라인의 블루 쪽 끝에서의 호 길이 (레드는 반대쪽 끝 기준 거울), 미드 값은 예전 x 위치와 같다 (22/34/44/49.5).
    rx,z = 기지 구조물 위치 (블루 x=-rx, 레드 +rx) */
 export const STRUCTS = [
-  { k: 't1', type: 'tower', tier: 1, arcs: [46, 38, 46], hp: 1700, armor: 25, dmg: 125 },
-  { k: 't2', type: 'tower', tier: 2, arcs: [28, 26, 28], hp: 1900, armor: 30, dmg: 140 },
-  { k: 't3', type: 'tower', tier: 3, arcs: [14, 16, 14], hp: 2100, armor: 35, dmg: 155 },
+  { k: 't1', type: 'tower', tier: 1, arcs: [46, 38, 46], hp: 1700, armor: 25, dmg: 110 },
+  { k: 't2', type: 'tower', tier: 2, arcs: [28, 26, 28], hp: 1900, armor: 30, dmg: 125 },
+  { k: 't3', type: 'tower', tier: 3, arcs: [14, 16, 14], hp: 2100, armor: 35, dmg: 140 },
   { k: 'inhib', type: 'inhib', tier: 4, arcs: [6, 10.5, 6], hp: 1500, armor: 20 },
-  { k: 'twinA', type: 'tower', tier: 4, rx: 54, z: -5.5, hp: 1900, armor: 40, dmg: 165, twin: true },
-  { k: 'twinB', type: 'tower', tier: 4, rx: 54, z: 5.5, hp: 1900, armor: 40, dmg: 165, twin: true },
-  { k: 'nexus', type: 'nexus', tier: 5, rx: 60, z: 0, hp: 2800, armor: 40 },
+  { k: 'twinA', type: 'tower', tier: 4, rx: 54, z: -5.5, hp: 1600, armor: 40, dmg: 150, twin: true },
+  { k: 'twinB', type: 'tower', tier: 4, rx: 54, z: 5.5, hp: 1600, armor: 40, dmg: 150, twin: true },
+  { k: 'nexus', type: 'nexus', tier: 5, rx: 60, z: 0, hp: 2200, armor: 40 },
 ];
 export const INHIB_RESPAWN = 240;     // 억제기 부활 시간(초)
 export const teamDir = (t) => (t === BLUE ? 1 : -1);      // 적 기지를 향하는 x 방향

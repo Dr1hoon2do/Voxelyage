@@ -19,7 +19,7 @@ export class Minion extends Unit {
     super(game, {
       type: 'minion', kind, team, ranged, rig, obj: rig.grp, r: siege ? 0.85 : sup ? 0.9 : 0.6, h: siege ? 2.4 : sup ? 2.7 : 1.8,
       x: sp0.x + rnd(-0.5, 0.5), z: sp0.z, li,
-      hp: siege ? 650 + 25 * wv : sup ? 1100 + 30 * wv : (ranged ? 225 : 340) * (1 + 0.03 * wv), dmg: siege ? 30 + 0.8 * wv : sup ? 42 + 0.8 * wv : (ranged ? 15 : 10) + 0.4 * wv, as: siege ? 0.55 : ranged ? 0.7 : sup ? 0.9 : 0.8, range: siege ? 6.6 : ranged ? 5.5 : sup ? 2.3 : 1.8,
+      hp: siege ? 650 + 25 * wv : sup ? 1100 + 30 * wv : (ranged ? 250 : 380) * (1 + 0.045 * wv), dmg: siege ? 30 + 0.8 * wv : sup ? 42 + 0.8 * wv : (ranged ? 18 : 12) + 0.8 * wv, as: siege ? 0.55 : ranged ? 0.7 : sup ? 0.9 : 0.8, range: siege ? 6.6 : ranged ? 5.5 : sup ? 2.3 : 1.8,
       siege, sup, armor: sup ? 25 : 0, mr: sup ? 25 : 0, ms: siege ? 2.9 : sup ? 3.3 : 3.1, gold: siege ? 55 : sup ? 45 : ranged ? 15 : 21, xp: siege ? 70 : sup ? 60 : ranged ? 26 : 38, thinkT: rand() * 0.2, tgt: null, lane: rnd(-2, 2),
     });
     this.maxhp = this.hp; if (ranged) { // 원거리: 작은 보주

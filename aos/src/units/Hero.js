@@ -310,7 +310,8 @@ export class Hero extends Unit {
   /* 사망: 리스폰 타이머, 킬 보상(어시스트 포함), 배너 */
   onDeath(killer) {
     const u = this, G = this.game.state, C = this.game.combat, hud = this.game.hud;
-    u.deaths++; u.respawn = 8 + u.level * 2.6; u.cancelRecall(); u.dash = null; u.cast = null; u.aw = null; u.rec = null; u.pose = null; clearStatus(u);
+    u.deaths++; u.respawn = (8 + u.level * 2.6) * (1 + Math.min(1, Math.max(0, G.t - 600) / 1200));   // 롤식: 시간이 지날수록 죽은 시간이 길어진다 (30분 x2)
+    u.cancelRecall(); u.dash = null; u.cast = null; u.aw = null; u.rec = null; u.pose = null; clearStatus(u);
     if (G.arena) { u.respawn = 1e9; SND.kill(u.x); burst(u.x, 1, u.z, 0xffffff, 18, 6, 0.8); this.game.arena.onDeath(u, killer); return; }   // 아레나: 부활 없음, 라운드 종료
     const k2 = u.lastHeroAtk && G.t - u.lastHeroHitT < 6 ? u.lastHeroAtk : (killer && killer.type === 'hero' ? killer : null);
     if (k2) { k2.kills++; C.giveGold(k2, 300 + 20 * u.level); C.xpFor(k2.team, u.x, 100 + 30 * u.level); }

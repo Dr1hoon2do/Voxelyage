@@ -80,13 +80,15 @@ export class CanyonPolicy extends GoalPolicy {
       let v = 0;
       if (tgt.type === 'inhib') v = 0.9;   // 억제기는 공격하지 않아 엄호 없이도 친다
       else if (tgt.type === 'nexus') v = cover >= 1 || foeDownT > 4 || stale > 40 ? 1.05 : 0;
-      else if (cover >= need || quick || (foeDownT > 8 && cover >= 1)) v = 0.9;
+      else if (cover >= need || quick || (foeDownT > 8 && cover >= 1) || (late && foeDownT > 4 && s.hpP > 0.8)) v = 0.9;   // 후반: 적 영웅이 죽어 있는 동안은 엄호 없이도 밀어붙인다
       if (late && cover >= 1) v = Math.max(v, 0.92);   // 교착 해소: 오래 압박이 없으면 미니언 한 기만 있어도 들어간다
       U.siege = v * lin(s.hpP, 0.35, 0.6) * (s.has && s.fd < 12 && s.foeDanger > s.hpAbs * 0.4 ? 0.7 : 1);
       s.siegeTgt = tgt; s.cover = cover; s.late = late;
     }
     // 교착 해소: 오래 압박이 없으면 정글/파밍보다 공성·푸시를 우선한다
     if (I.stale > 75 && G.t > 480) { U.farm -= 0.12; for (const j of ['jungle', 'buff', 'boss']) if (U[j]) U[j] -= 0.2; U.push = Math.max(U.push, 0.66 * lin(s.hpP, 0.4, 0.6)); }
+    // 만렙(경험치 무의미)인 후반에는 캠프 사냥보다 라인 압박: 이기는 쪽이 보스/버프/파밍에 시간을 쓰다 게임이 늘어지던 문제
+    if (G.t > 600 && h.level >= 12 && tgt) { U.farm -= 0.1; for (const j of ['jungle', 'buff', 'boss']) if (U[j]) U[j] -= 0.25; }
     // ---- 귀환 ----
     U.recall = tripWant && !laneBusy && recallGood ? (0.55 + 0.35 * lin(h.gold / tripG, 1, 2)) : 0;
     s.tripWant = tripWant;
