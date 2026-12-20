@@ -52,7 +52,7 @@ export class Combat {
     if (tgt.type === 'hero') { cancelRecall(tgt); if (src && src.type === 'hero') { tgt.lastHeroHitT = t; } if (src && tgt.def.passive.onHurt) tgt.def.passive.onHurt(tgt, src, d); }
     if (src && src.type === 'hero' && tgt.type === 'hero') { src.towerAggro = t + 3.2; src.drawT = t + 2.2; src.drawTeam = tgt.team; }   // 영웅을 때리면 피해자 팀 미니언이 그 영웅을 노린다(어그로)
     if (src && src.type === 'hero' && tgt.type !== 'hero') tgt.lastHeroHitBy = src;
-    if (src && src.type === 'hero' && tgt.type === 'hero') tgt.lastHeroAtk = src;
+    if (src && src.type === 'hero' && tgt.type === 'hero') { tgt.lastHeroAtk = src; (tgt.assisters || (tgt.assisters = new Map())).set(src, t); }   // 어시스트 후보 (사망 시 10초 안에 피해를 준 영웅)
     if (d > 0 && !opt.quiet) this.popText(src, tgt, d, type);
     if (d > 0) itemHit(src, tgt, d, opt);   // ITEM-HOOK: 적중 시 고유 효과
     if (tgt.hp <= 0) { tgt.hp = 0; this.die(tgt, src); }

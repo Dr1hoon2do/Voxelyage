@@ -2209,3 +2209,31 @@ SCENARIOS.push({ name: '5v5-assign', fn: fiveAssign }, { name: '5v5-roles', fn: 
   } finally { await browser.close(); }
   process.exit(failed ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });
+
+/** 골드 규칙: 미니언·정글몹은 막타 영웅만, 영웅 처치는 어시스트(10초 안, 현상금 40%)에게도 */
+async function goldLastHit(page) {
+  const r = await page.evaluate(async () => {
+    const G = await T.start({ blue: [{ def: 'vanguard' }, { def: 'beta' }], red: [{ def: 'harin' }, { def: 'azure' }], diff: 1, auto: true, lanes: [1] }, 5), A = __aos, [a, b] = G.heroes.filter((h) => h.team === 0), [e1, e2] = G.heroes.filter((h) => h.team === 1);
+    const o = {}, mins = (team) => G.units.find((q) => q.type === 'minion' && q.team === team && !q.dead); let n = 0; while (n++ < 400 && !(mins(0) && mins(1))) T.run(0.5);
+    const goldOf = (h) => h.gold;
+    // 1) 미니언: a 가 때리고 포탑/미니언이 마무리 → 아무도 골드 없음. a 가 마무리 → a 만.
+    const m1 = mins(1);
+    if (!m1) return { err: 'no minion' };
+    const g0 = [goldOf(a), goldOf(b)]; A.damage(a, m1, 1, { quiet: true }); m1.hp = 1; A.damage(mins(0) || e1, m1, 999);
+    o.nonHeroKill = [goldOf(a) - g0[0], goldOf(b) - g0[1]];
+    n = 0; while (n++ < 400 && !mins(1)) T.run(0.5); const m2 = mins(1); if (!m2) return { err: 'no minion 2', o };
+    const g1 = [goldOf(a), goldOf(b)]; A.damage(b, m2, 1, { quiet: true }); m2.hp = 1; A.damage(a, m2, 999);
+    o.heroLast = [goldOf(a) - g1[0], goldOf(b) - g1[1]];
+    // 2) 영웅 킬: b 가 먼저 때리고 a 가 마무리 → b 는 40% + 어시스트 1, 10초 지나면 없음
+    const bounty = 300 + 20 * e1.level, ass0 = b.assists || 0, g2 = [goldOf(a), goldOf(b)];
+    e1.hp = e1.maxhp; A.damage(b, e1, 10); T.run(1); e1.hp = 5; A.damage(a, e1, 999);
+    o.assist = [Math.round(goldOf(a) - g2[0]), Math.round(goldOf(b) - g2[1]), bounty, (b.assists || 0) - ass0];
+    e2.hp = e2.maxhp; const ass1 = b.assists || 0, g3 = goldOf(b); A.damage(b, e2, 10); T.run(11); e2.hp = 5; A.damage(a, e2, 999);
+    o.stale = [Math.round(goldOf(b) - g3), (b.assists || 0) - ass1];
+    return o;
+  });
+  const near = (x, y) => Math.abs(x - y) < 40;   // 수동 골드 수입(초당)이 섞이므로 오차 허용
+  const pass = !r.err && r.nonHeroKill[0] < 40 && r.nonHeroKill[1] < 40 && r.heroLast[0] > 5 && r.heroLast[1] < 40 && near(r.assist[1], Math.round(r.assist[2] * 0.4)) && r.assist[3] === 1 && r.stale[1] === 0 && r.stale[0] < 40;
+  return { pass, info: [JSON.stringify(r)], summary: 'minion gold only to the last-hitting hero (tower/minion finish = nobody); hero kill pays assisters within 10 s 40% of the bounty (assists+1), stale damage pays nothing' };
+}
+SCENARIOS.push({ name: 'gold-lasthit', fn: goldLastHit });

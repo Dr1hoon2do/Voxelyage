@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { SND } from '../util/audio.js';
-import { burst, decal } from '../render/Fx.js';
+import { burst, decal, floater } from '../render/Fx.js';
 import { Inventory, invSum } from '../items/Inventory.js';
 import { HERO_DEFS } from '../heroes/registry.js';
 import { Unit, boundsClamp } from './Unit.js';
@@ -319,8 +319,12 @@ export class Hero extends Unit {
     u.cancelRecall(); u.dash = null; u.cast = null; u.aw = null; u.rec = null; u.pose = null; clearStatus(u);
     if (G.arena) { u.respawn = 1e9; SND.kill(u.x); burst(u.x, 1, u.z, 0xffffff, 18, 6, 0.8); this.game.arena.onDeath(u, killer); return; }   // 아레나: 부활 없음, 라운드 종료
     const k2 = u.lastHeroAtk && G.t - u.lastHeroHitT < 6 ? u.lastHeroAtk : (killer && killer.type === 'hero' ? killer : null);
-    if (k2) { k2.kills++; C.giveGold(k2, 300 + 20 * u.level); C.xpFor(k2.team, u.x, 100 + 30 * u.level, u.z); }
+    if (k2) {
+      k2.kills++; C.giveGold(k2, 300 + 20 * u.level); C.xpFor(k2.team, u.x, 100 + 30 * u.level, u.z);
+      for (const [a, at] of u.assisters || []) if (a !== k2 && a.team === k2.team && G.t - at < 10) { a.assists = (a.assists || 0) + 1; const ag = Math.round((300 + 20 * u.level) * 0.4); C.giveGold(a, ag); floater(a.x, a.h + 0.8, a.z, '어시 +' + ag, '#ffd24a', false); }   // 어시스트: 킬 현상금의 40% (영웅 처치에만; 미니언·몬스터는 막타만)
+    }
     else { C.xpFor(1 - u.team, u.x, 60, u.z); }
+    if (u.assisters) u.assisters.clear();
     const kn = k2 ? k2.name : (killer ? (killer.type === 'minion' ? '미니언' : killer.type === 'monster' ? '정글 몬스터' : '타워') : '?');
     hud.banner(`${TEAM_NAME[1 - u.team]} ${kn} → ${TEAM_NAME[u.team]} ${u.name}`, k2 && k2.team === BLUE ? '#7cc4ff' : '#ff8a8a');
     SND.kill(u.x); burst(u.x, 1, u.z, 0xffffff, 18, 6, 0.8);
