@@ -75,7 +75,7 @@ export class Minion extends Unit {
   /* 사망: 막타 골드/경험치 */
   onDeath(killer) {
     const u = this, G = this.game.state, C = this.game.combat;
-    const kh = killer && killer.type === 'hero' ? killer : (u.lastHeroHitBy && G.t - u.lastDmgT < 4 ? u.lastHeroHitBy : null);
+    const kh = killer && killer.type === 'hero' ? killer : null;   // 막타를 친 영웅만 골드 (미니언·포탑이 마무리하면 아무도 못 받음)
     if (kh && kh.fxN) itemKill(kh);
     if (kh) { C.giveGold(kh, u.gold); kh.cs++; floater(u.x, u.h + 0.8, u.z, '+' + u.gold, '#ffd24a', false); }
     C.xpFor(1 - u.team, u.x, u.xp, u.z);

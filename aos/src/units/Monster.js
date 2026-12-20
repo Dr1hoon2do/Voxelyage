@@ -113,7 +113,7 @@ export class Monster extends Unit {
   /* 사망: 처치 보상, 캠프 전멸 시 리스폰 예약 + 버프 */
   onDeath(killer) {
     const u = this, G = this.game.state, C = this.game.combat, c = u.camp;
-    const kh = killer && killer.type === 'hero' ? killer : (u.lastHeroHitBy && G.t - u.lastDmgT < 6 ? u.lastHeroHitBy : null);
+    const kh = killer && killer.type === 'hero' ? killer : null;   // 막타를 친 영웅만 보상
     if (G.stats.jg) G.stats.jg[kh ? kh.team : 2] += u.gold;
     if (kh) {
       C.giveGold(kh, u.gold); floater(u.x, u.h + 0.8, u.z, '+' + u.gold, '#ffd24a', false); C.xpFor(kh.team, u.x, u.xp, u.z); if (kh.fxN) itemKill(kh); jungleKill(kh, u);
