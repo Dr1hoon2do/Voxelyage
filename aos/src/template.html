@@ -63,6 +63,12 @@ canvas#ui{pointer-events:none}
 #b3{right:calc(10*var(--u));bottom:calc(136*var(--u));width:calc(70*var(--u));height:calc(70*var(--u));border-color:#ff9bf0}
 #rcl{right:calc(210*var(--u));bottom:calc(30*var(--u));width:calc(52*var(--u));height:calc(52*var(--u))}
 #rcl .ic{font-size:calc(22*var(--u))}
+#sp0{right:calc(272*var(--u));bottom:calc(30*var(--u))}#sp1{right:calc(272*var(--u));bottom:calc(84*var(--u))}
+.btn.sp{width:calc(46*var(--u));height:calc(46*var(--u));border-width:calc(2*var(--u))}.btn.sp .ic{font-size:calc(19*var(--u))}.btn.sp .nm{font-size:calc(8*var(--u));bottom:calc(2*var(--u))}.btn.sp .ct{font-size:calc(15*var(--u))}.btn.sp .key{left:calc(5*var(--u));top:calc(1*var(--u));font-size:calc(8*var(--u))}
+.sppick{display:flex;gap:calc(3*var(--u));justify-content:center;align-items:center;margin-top:calc(3*var(--u))}.sppick b{width:calc(14*var(--u));font-size:calc(12*var(--u));color:#9fb4d8}
+.spb{font:inherit;color:#fff;display:flex;flex-direction:column;align-items:center;font-size:calc(15*var(--u));line-height:1.1;width:calc(44*var(--u));padding:calc(2*var(--u)) 0;border-radius:calc(8*var(--u));border:1px solid rgba(255,255,255,.22);background:rgba(255,255,255,.07);cursor:pointer}.spb small{font-size:calc(9*var(--u));color:#cfd8e8}.spb.on{background:#2f6df0;border-color:#9cc7ff}
+.spdesc{font-size:calc(11*var(--u));color:#b9c6df;min-height:calc(15*var(--u));margin-top:calc(3*var(--u))}#spellSel .lbl{font-size:calc(13*var(--u));color:#9fb4d8;font-weight:700}#spellSel{margin:calc(4*var(--u)) 0}
+.arside .spdesc{display:none}.arside .spb{width:calc(30*var(--u))}.arside .spb small{display:none}.arside .sppick{margin-top:calc(1*var(--u))}
 #banner{position:absolute;left:50%;top:22%;transform:translateX(-50%);font-size:calc(26*var(--u));font-weight:900;text-shadow:0 2px 8px #000;opacity:0;white-space:nowrap}
 #banner.show{animation:bn 2.2s ease-out}
 @keyframes bn{0%{opacity:0;transform:translateX(-50%) scale(.7)}10%{opacity:1;transform:translateX(-50%) scale(1.1)}18%{transform:translateX(-50%) scale(1)}80%{opacity:1}100%{opacity:0}}
@@ -193,6 +199,8 @@ canvas#ui{pointer-events:none}
     <div id="skcancel">✕<small>취소</small></div>
     <div id="shopnudge"></div>
     <div class="btn" id="rcl"><span class="ic">🏠</span><span class="nm">귀환 B</span></div>
+    <div class="btn sp" id="sp0"><div class="cdw"><div class="cd"></div></div><div class="ct"></div><span class="key">D</span><span class="ic">⚡</span><span class="nm">점멸</span></div>
+    <div class="btn sp" id="sp1"><div class="cdw"><div class="cd"></div></div><div class="ct"></div><span class="key">F</span><span class="ic">🔥</span><span class="nm">점화</span></div>
     <div class="btn" id="atk"><span class="ic">🔫</span><span class="nm">공격</span></div>
     <div class="btn" id="b0"><div class="cdw"><div class="cd"></div></div><div class="ct"></div><span class="key">Q</span><span class="ic">✦</span><span class="nm">관통탄</span><span class="rk"></span><div class="up">＋</div></div>
     <div class="btn" id="b1"><div class="cdw"><div class="cd"></div></div><div class="ct"></div><span class="key">W</span><span class="ic">⚡</span><span class="nm">돌진</span><span class="rk"></span><div class="up">＋</div></div>
@@ -215,6 +223,7 @@ canvas#ui{pointer-events:none}
     <div class="seg" id="diff"><button data-d="0">쉬움</button><button data-d="1" class="on">보통</button><button data-d="2">어려움</button></div>
     <div class="picks"><div class="pick"><div class="lbl">내 캐릭터</div><div class="chars" id="pickMe"></div></div>
     <div class="pick"><div class="lbl">상대 캐릭터</div><div class="chars" id="pickOpp"></div></div></div>
+    <div id="spellSel"></div>
     <div class="menubtns"><button class="big" id="startb">게임 시작</button><button class="big alt" id="arenab">⚔ 아레나 (테스트 전투)</button></div>
     <div class="help">
       <div><b>이동</b> 왼쪽 화면 스틱 / WASD</div><div><b>공격</b> 🔫 누르고 있기 / Space·마우스. 선딜 중 <b>이동하면 평타 취소</b>(발사 후엔 이동으로 후딜 캔슬), 스킬은 시전 중 이동·취소 불가</div>

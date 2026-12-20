@@ -686,9 +686,9 @@ async function itemRecipeGraph(page) {
     o.pos = A.shopView('all', 'pos:원딜'); o.posL = A.shopView('ap', 'pos:마법사'); A.shopView('rec');
     return o;
   });
-  const ok = !r.missing.length && !r.epicUnused.length && !r.basicUnused.length && !r.noText.length && r.cnt.basic === 10 && r.cnt.epic === 13 && r.cnt.legend === 22 && r.cnt.start === 3
+  const ok = !r.missing.length && !r.epicUnused.length && !r.basicUnused.length && !r.noText.length && r.cnt.basic === 10 && r.cnt.epic === 14 && r.cnt.legend === 24 && r.cnt.start === 4
     && r.tabs.all === r.all && Object.values(r.tabs).every((n) => n > 0) && r.pos >= 4 && r.posL >= 3 && Math.min(...r.costs) >= 1400 && Math.max(...r.costs) <= 2000;
-  return { pass: ok, info: [JSON.stringify(r)], summary: ok ? '10/13/22 items, recipes resolve, every basic/epic is used, shop stat-category tabs x position filters list items' : 'recipe graph / shop listing broken' };
+  return { pass: ok, info: [JSON.stringify(r)], summary: ok ? '10/14/24 items (+4 start), recipes resolve, every basic/epic is used, shop stat-category tabs x position filters list items' : 'recipe graph / shop listing broken' };
 }
 /** 17. cdr stat shortens cooldowns as cd*100/(100+cdr), uncapped. */
 async function itemCdr(page) {
@@ -789,7 +789,7 @@ async function itemLegendSmoke(page) {
     return bad;
   });
   const errs = page.errors.slice(e0);
-  return { pass: !r.length && !errs.length, info: r.concat(errs), summary: r.length || errs.length ? 'legend smoke failed' : 'all 22 legends fight for 6 s without errors' };
+  return { pass: !r.length && !errs.length, info: r.concat(errs), summary: r.length || errs.length ? 'legend smoke failed' : 'all 24 legends fight for 6 s without errors' };
 }
 SCENARIOS.push({ name: 'item-legend-smoke', fn: itemLegendSmoke });
 /** 20. mr / magicPen item stats: cloak adds mr (reduces magic damage), a magicPen item stat reduces the target's effective mr. */
@@ -1932,6 +1932,200 @@ async function lateTtk(page) {
   return { pass, info: rows, summary: 'lv12 full-build bot duels end in time (dealer matchups <=45-60s, tank matchups <=200s)' };
 }
 SCENARIOS.push({ name: 'late-mana', fn: lateMana }, { name: 'late-ttk', fn: lateTtk });
+
+/* ------------------------------ 소환사 스펠 / 정글 아이템 ------------------------------ */
+/** 아레나(원형 경계, 장애물 없음)에서 사람(p) vs 허수아비(foe). p 는 레벨 6, 스펠 지정. */
+const SP_ARENA = `window.SPA = async (spells, def, foeDef, seed) => {
+  await T.start({ mode: 'arena', blue: { def: def || 'vanguard', level: 6, items: [], bot: false, spells }, red: { def: foeDef || 'beta', level: 6, items: [], bot: 'dummy' }, seed: seed || 3 }, seed || 3);
+  const G = __aos.G, p = G.player, foe = G.heroes.find((h) => h !== p); T.place(p, 0, 0); T.place(foe, 3, 0); p.hp = p.maxhp; p.mp = p.maxmp; p.in.mx = p.in.mz = 0; p.in.atk = false;
+  return { G, p, foe, A: __aos };
+};`;
+async function spellFlash(page) {
+  await page.evaluate(SP_ARENA);
+  const r = await page.evaluate(async () => {
+    const o = {}; let { G, p, foe, A } = await SPA(['flash', 'ignite']);
+    T.place(foe, 20, 0); const ok = A.castSpell(p, 0, 1, 0); o.ok = ok; o.moved = p.x; o.cd = p.spells[0].cd; o.again = A.castSpell(p, 0, 1, 0);
+    T.run(1); o.cdAfter = p.spells[0].cd < 240 && p.spells[0].cd > 238;   // 쿨감(cdr)이 아닌 실제 시간으로만 감소
+    ({ G, p, foe, A } = await SPA(['flash', 'ignite'])); T.place(foe, 20, 0);
+    G.obstacles.push({ x: 2.5, z: 0, r: 1 }); T.place(p, 0, 0); A.castSpell(p, 0, 1, 0); o.wallX = p.x;   // 장애물(x 1.5~3.5) 앞에서 멈춘다
+    G.obstacles.length = 0; p.spells[0].cd = 0; T.place(p, 19, 0); A.castSpell(p, 0, 1, 0); o.edge = Math.hypot(p.x, p.z); o.R = G.arena.R; o.edgeX = p.x;   // 맵 밖 방지
+    T.place(p, 0, 0); p.spells[0].cd = 0; p.in.mx = 0; p.in.mz = 1; A.castSpell(p, 0, null, null); o.dirZ = p.z;   // 조준 없음 → 이동 방향
+    T.place(p, 0, 0); p.in.mx = p.in.mz = 0; p.face = Math.PI / 2; p.spells[0].cd = 0; A.castSpell(p, 0, null, null); o.faceX = p.x;   // 이동도 없음 → 바라보는 방향
+    return o;
+  });
+  const bad = [];
+  if (!(r.ok && Math.abs(r.moved - 4.5) < 0.35 && r.cd === 240 && !r.again && r.cdAfter)) bad.push('flash move/cd ' + JSON.stringify([r.ok, r.moved, r.cd, r.again, r.cdAfter]));
+  if (!(r.wallX < 1.5)) bad.push('wall ' + r.wallX);
+  if (!(r.edge <= r.R - 2.5 + 1e-6 && r.edge > 19.9)) bad.push('edge ' + r.edge);
+  if (!(r.dirZ > 4 && r.faceX > 4)) bad.push('fallback dir ' + [r.dirZ, r.faceX]);
+  return { pass: !bad.length, info: bad.concat([JSON.stringify(r)]), summary: bad.length ? bad[0] : `flash: ${r.moved.toFixed(2)} blink, cd 240, stops at obstacle (x=${r.wallX.toFixed(2)}), stays in arena, move/face fallback` };
+}
+async function spellIgnite(page) {
+  await page.evaluate(SP_ARENA);
+  const r = await page.evaluate(async () => {
+    const o = {}; const { G, p, foe, A } = await SPA(['ignite', 'flash'], 'beta', 'vanguard');
+    foe.maxhp = foe.hp = 5000; foe.hpRegen = 0; foe.armor = 200; foe.shield = 0; T.place(foe, 20, 0); o.far = A.castSpell(p, 0, null, null); o.farCd = p.spells[0].cd;   // 사거리 밖 → 실패, 쿨타임 안 돎
+    T.place(foe, 3, 0); const h0 = foe.hp; o.ok = A.castSpell(p, 0, null, null); o.cd = p.spells[0].cd;
+    T.run(2.5, () => { T.place(foe, 3, 0); foe.in.atk = false; }); o.mid = h0 - foe.hp; o.grv = A.healMul(foe);
+    foe.hp -= 1000; const hh = foe.hp; A.G.player.hp = p.maxhp; const heal = (a) => { const b = foe.hp; foe.hp = Math.min(foe.maxhp, foe.hp + a * A.healMul(foe)); return foe.hp - b; }; o.healDur = heal(100);
+    T.run(3.2, () => { T.place(foe, 3, 0); foe.in.atk = false; }); o.total = h0 - 1000 + 60 - foe.hp; o.healAfter = A.healMul(foe); o.expect = A.igniteTotal(p);
+    return o;
+  });
+  const bad = [];
+  if (!(!r.far && r.farCd === 0 && r.ok && r.cd === 90)) bad.push('cast/cd ' + JSON.stringify([r.far, r.farCd, r.ok, r.cd]));
+  if (!(Math.abs(r.mid - r.expect * 0.5) < r.expect * 0.12)) bad.push(`dot half ${r.mid.toFixed(1)} ~ ${(r.expect / 2).toFixed(1)}`);
+  if (!(Math.abs(r.grv - 0.6) < 1e-6 && r.healAfter === 1 && Math.abs(r.healDur - 60) < 1e-6)) bad.push('heal reduce ' + JSON.stringify([r.grv, r.healDur, r.healAfter]));
+  if (!(Math.abs(r.total - r.expect) < r.expect * 0.1)) bad.push(`dot total ${r.total.toFixed(1)} ~ ${r.expect}`);
+  return { pass: !bad.length, info: bad.concat([JSON.stringify(r)]), summary: bad.length ? bad[0] : `ignite: true-damage DoT ${r.total.toFixed(0)} (=${r.expect}), 40% heal reduction while burning, out-of-range cast refused, cd 90` };
+}
+async function spellDefence(page) {   // 회복 / 방어막 / 탈진
+  await page.evaluate(SP_ARENA);
+  const r = await page.evaluate(async () => {
+    const o = {};
+    { // 회복: 자신 90+15*lv, 이동 속도 +30%; 팀 게임이면 가장 약한 아군에게 절반
+      const G = await T.start({ blue: [{ def: 'lumina', player: true, spells: ['heal', 'flash'] }, { def: 'harin' }], red: [{ def: 'beta' }, { def: 'vanguard' }], diff: 1, auto: false }, 5), A = __aos, p = G.player, al = G.heroes.find((h) => h.team === p.team && h !== p);
+      G.heroes.filter((h) => h.team !== p.team).forEach((h) => { h.bot = null; T.place(h, 50, 40); }); al.bot = null; p.setLevel(6); al.setLevel(6); p.armor = p.mr = 0;
+      p.hp = p.maxhp * 0.2; al.hp = al.maxhp * 0.2; T.place(p, 0, 0); T.place(al, 3, 0); const a0 = al.hp, p0 = p.hp; p.hsp = 0; al.hsp = 0;
+      o.healOk = A.castSpell(p, 0, null, null); o.self = p.hp - p0; o.ally = al.hp - a0; o.exp = 90 + 15 * 5; o.ms = A.msMul(p); o.cd = p.spells[0].cd;
+      T.place(al, 20, 0); p.spells[0].cd = 0; p.hp = p.maxhp * 0.2; const b0 = al.hp; A.castSpell(p, 0, null, null); o.far = al.hp - b0;   // 반경 밖 아군은 안 받는다
+    }
+    { // 방어막
+      const { G, p, foe, A } = await SPA(['barrier', 'flash']); p.shield = 0; p.armor = 0; const ok = A.castSpell(p, 0, null, null); o.shield = p.shield; o.shExp = 100 + 22 * 5; o.shOk = ok; o.shCd = p.spells[0].cd;
+      const h0 = p.hp; A.damage(foe, p, 60, { pure: true }); o.absorbed = p.hp === h0 && p.shield < o.shield; T.run(2.3); o.shGone = p.shield === 0;
+    }
+    { // 탈진: 둔화 30% + 피해 35% 감소
+      const { G, p, foe, A } = await SPA(['exhaust', 'flash'], 'vanguard', 'beta'); p.armor = 0; p.mr = 0; foe.armorPen = 0;
+      const h0 = p.hp; A.damage(foe, p, 100, { pure: true }); o.before = h0 - p.hp; p.hp = p.maxhp;
+      T.place(foe, 20, 0); o.exFar = A.castSpell(p, 0, null, null); T.place(foe, 3, 0); o.exOk = A.castSpell(p, 0, null, null); o.slow = A.slowSum(foe);
+      const h1 = p.hp; A.damage(foe, p, 100, { pure: true }); o.after = h1 - p.hp; T.run(2.8); o.slowEnd = A.slowSum(foe); const h2 = p.hp; A.damage(foe, p, 100, { pure: true }); o.restored = h2 - p.hp; o.exCd = p.spells[0].cd;
+    }
+    return o;
+  });
+  const bad = [];
+  if (!(r.healOk && Math.abs(r.self - r.exp) < 1 && Math.abs(r.ally - r.exp / 2) < 1 && Math.abs(r.ms - r.ms / r.ms * (r.ms)) < 1e9 && r.ms > 1.25 && r.far === 0 && r.cd === 240)) bad.push('heal ' + JSON.stringify([r.healOk, r.self, r.ally, r.exp, r.ms, r.far, r.cd]));
+  if (!(r.shOk && Math.abs(r.shield - r.shExp) < 1 && r.absorbed && r.shGone && r.shCd === 180)) bad.push('barrier ' + JSON.stringify([r.shOk, r.shield, r.shExp, r.absorbed, r.shGone, r.shCd]));
+  if (!(!r.exFar && r.exOk && Math.abs(r.slow - 0.3) < 1e-6 && Math.abs(r.after - r.before * 0.65) < 0.01 && r.slowEnd === 0 && Math.abs(r.restored - r.before) < 0.01 && r.exCd > 205 && r.exCd <= 210)) bad.push('exhaust ' + JSON.stringify([r.exFar, r.exOk, r.slow, r.before, r.after, r.slowEnd, r.restored, r.exCd]));
+  return { pass: !bad.length, info: bad.concat([JSON.stringify(r)]), summary: bad.length ? bad[0] : `heal self ${r.self.toFixed(0)}/ally ${r.ally.toFixed(0)} +30% ms, barrier ${r.shield.toFixed(0)} for 2 s, exhaust slows 30% and cuts damage 35% for 2.5 s` };
+}
+async function spellMobility(page) {   // 유체화 / 정화
+  await page.evaluate(SP_ARENA);
+  const r = await page.evaluate(async () => {
+    const o = {};
+    { const { G, p, foe, A } = await SPA(['ghost', 'cleanse'], 'beta', 'vanguard'); const ms0 = A.msMul(p), pad = () => { T.place(p, 0, 0); T.place(foe, 0.2, 0); };
+      foe.anchor = null; pad(); T.run(0.5, pad); o.pushNo = Math.hypot(p.x - foe.x, p.z - foe.z);   // 겹쳐 있으면 서로 밀려난다
+      A.castSpell(p, 0, null, null); o.msGhost = A.msMul(p) / ms0; pad(); o.cd = p.spells[0].cd; T.run(0.3, () => {}); o.ghostOverlap = Math.hypot(p.x - foe.x, p.z - foe.z); T.run(6, () => { pad(); }); o.ms6 = A.msMul(p) / ms0; }
+    { const { G, p, foe, A } = await SPA(['cleanse', 'flash'], 'beta', 'vanguard');
+      A.G.player.hp = p.maxhp; A.damage(foe, p, 1, {}); const A2 = A; p.stunT = 2; p.rootT = 2; p.silT = 2; p.slows.push({ amt: 0.5, t: 3, src: foe }); T.place(foe, 3, 0);
+      o.ok = A.castSpell(p, 0, null, null); o.cleared = p.stunT === 0 && p.rootT === 0 && p.silT === 0 && p.slows.length === 0;
+      A.slowSum(p); foe.hp = foe.hp; const ap = (t) => { const s = foe.bot; };
+      p.status.applyStun(1.5); p.rootT = 1; p.status.applySlow(0.5, 2, foe); T.run(0.1); o.immune = p.stunT === 0 && p.rootT === 0 && p.slows.length === 0; T.run(1.6); p.status.applyStun(1); o.after = p.stunT > 0; o.cleCd = p.spells[0].cd; }
+    return o;
+  });
+  const bad = [];
+  if (!(r.pushNo > 0.5)) bad.push('overlap normally pushed apart: ' + r.pushNo);
+  if (!(r.msGhost > 1.39 && r.msGhost < 1.41 && r.ghostOverlap < 0.3 && r.cd === 180 && r.ms6 < 1.01)) bad.push('ghost ' + JSON.stringify([r.msGhost, r.ghostOverlap, r.cd, r.ms6]));
+  if (!(r.ok && r.cleared && r.immune && r.after && r.cleCd > 205 && r.cleCd <= 210)) bad.push('cleanse ' + JSON.stringify([r.ok, r.cleared, r.immune, r.after, r.cleCd]));
+  return { pass: !bad.length, info: bad.concat([JSON.stringify(r)]), summary: bad.length ? bad[0] : `ghost +40% ms and no unit collision (6 s), cleanse removes stun/root/silence/slow + 1.5 s immunity` };
+}
+const JG_SETUP = `window.JG = async (def, spells, kind, seed) => {
+  const G = await T.start({ blue: [{ def, player: true, spells }], red: [{ def: 'beta' }], diff: 1, auto: false }, seed || 4), A = __aos, p = G.player;
+  G.heroes.filter((h) => h !== p).forEach((h) => { h.dead = true; h.respawn = 1e9; }); G.waveT = 1e9; p.setLevel(6); p.hp = p.maxhp * 0.5; p.mp = p.maxmp * 0.5;
+  const camp = G.camps.find((c) => c.kind === (kind || 'slime') && c.side < 0 && c.lane < 0); camp.alive = true; camp.members.forEach((m) => m.revive());
+  return { G, p, A, camp, m: camp.members[0] };
+};`;
+async function spellSmite(page) {
+  await page.evaluate(JG_SETUP);
+  const r = await page.evaluate(async () => {
+    const o = {}; const { G, p, A, camp, m } = await JG('vanguard', ['smite', 'flash'], 'wolf');
+    camp.members.forEach((x) => { if (x !== m) x.dead = true; }); m.hp = m.maxhp = 3000; T.place(p, m.x + 3, m.z); const h0 = m.hp; m.armor = 500; o.far = 0; o.ok = A.castSpell(p, 0, null, null); o.dmg = h0 - m.hp; o.exp = A.smiteDmg(p, m); o.cd = p.spells[0].cd;   // 방어력 무시(고정 피해)
+    T.run(0.1); o.again = A.castSpell(p, 0, null, null); T.run(15); o.back = p.spells[0].cd === 0;
+    // 몬스터 체력이 강타 피해 이하면 처치(보스 마무리) + 골드
+    m.hp = 100; const g0 = p.gold; T.place(p, m.x + 3, m.z); A.castSpell(p, 0, null, null); o.killed = m.dead; o.gold = p.gold - g0;
+    // 챔피언은 불가: 근처에 적 영웅만 있고 몬스터/미니언이 없으면 실패하고 쿨타임이 돌지 않는다
+    const e = G.heroes.find((h) => h !== p); e.dead = false; e.hp = e.maxhp; e.bot = null; T.place(e, p.x + 2, p.z); p.spells[0].cd = 0; const eh = e.hp; o.hero = A.castSpell(p, 0, null, null); o.heroHp = eh - e.hp; o.heroCd = p.spells[0].cd;
+    for (const u of G.units) if (u.type === 'minion') u.dead = true; return o;
+  });
+  const bad = [];
+  if (!(r.ok && Math.abs(r.dmg - r.exp) < 0.5 && r.cd === 15 && !r.again && r.back)) bad.push('smite ' + JSON.stringify([r.ok, r.dmg, r.exp, r.cd, r.again, r.back]));
+  if (!(r.killed && r.gold >= 12)) bad.push('finish ' + JSON.stringify([r.killed, r.gold]));
+  if (!(!r.hero && r.heroHp === 0 && r.heroCd === 0)) bad.push('hero must be untargetable ' + JSON.stringify([r.hero, r.heroHp, r.heroCd]));
+  return { pass: !bad.length, info: bad.concat([JSON.stringify(r)]), summary: bad.length ? bad[0] : `smite: ${r.dmg.toFixed(0)} true damage to a monster (lv6), kills a weakened one, cd 15, cannot hit champions` };
+}
+async function spellBotUse(page) {
+  await page.evaluate(JG_SETUP);
+  const rows = []; let pass = true;
+  { // 아레나 봇 대 봇 (만렙, 기본 스펠 점멸+점화): 한 판에서 스펠이 실제로 쓰인다
+    const r = await page.evaluate(async () => {
+      let tot = 0; const used = {};
+      for (const [a, b, seed] of [['vanguard', 'beta', 7], ['azure', 'harin', 8], ['lumina', 'vanguard', 9]]) {
+        await T.start({ mode: 'arena', blue: { def: a, level: 12, items: __aos.HERO_DEFS[a].build, bot: 'd2' }, red: { def: b, level: 12, items: __aos.HERO_DEFS[b].build, bot: 'd2' }, seed }, seed);
+        T.run(90); for (const h of __aos.G.heroes) for (const s of h.spells) { tot += s.n; used[s.id] = (used[s.id] || 0) + s.n; }
+      }
+      return { tot, used };
+    });
+    rows.push('arena bots ' + JSON.stringify(r)); if (r.tot < 1) pass = false;
+  }
+  { // 정글러 봇은 강타로 체력이 낮은 몬스터를 마무리한다 (h.role === 'jungle' → 강타 필수)
+    const r = await page.evaluate(async () => {
+      const { G, p, A, camp, m } = await JG('harin', null, 'wolf'), jg = G.heroes.find((h) => h !== p);
+      jg.dead = false; jg.hp = jg.maxhp; jg.role = 'jungle'; jg.setSpells(null, 'jungle'); const has = jg.spells.some((s) => s.id === 'smite');
+      p.dead = true; p.respawn = 1e9; T.place(jg, m.x + 2, m.z); camp.members.forEach((x) => { if (x !== m) x.dead = true; }); m.hp = 80; m.lastHeroHitBy = jg; m.lastDmgT = G.t;
+      T.run(3, () => { if (!m.dead) T.place(jg, m.x + 2, m.z); });
+      return { has, n: jg.spells.find((s) => s.id === 'smite').n, dead: m.dead, set: jg.spells.map((s) => s.id).join() };
+    });
+    rows.push('jungle bot ' + JSON.stringify(r)); if (!(r.has && r.n >= 1 && r.dead)) pass = false;
+  }
+  return { pass, info: rows, summary: 'bots use summoner spells: arena d2 duels cast >=1 spell, jungler bot smites a weakened monster' };
+}
+async function itemJungle(page) {
+  await page.evaluate(JG_SETUP);
+  const r = await page.evaluate(async () => {
+    const o = {};
+    { let m3_; const { G, p, A, camp, m } = await JG('beta', ['flash', 'smite'], 'slime'); p.inv = []; A.recalc(p); m.armor = 0; m.mr = 0; const m2 = camp.members[1]; m2.armor = 0; m2.mr = 0;
+      const d0 = A.damage(p, m, 100, { pure: true }); m.hp = m.maxhp; p.inv = ['jtooth']; A.recalc(p); const d1 = A.damage(p, m, 100, { pure: true }); o.ratio = d1 / d0;
+      const dmin = A.damage(p, G.units.find((u) => u.type === 'minion') || p, 0, {}); o.stat = [p.jgDmg, p.jgHeal, p.jgMana, p.jgGold];
+      // 처치 보상: 체력/마나 회복, 골드 +4, 충전
+      m.hp = 1; p.hp = p.maxhp * 0.5; p.mp = p.maxmp * 0.5; const hp0 = p.hp, mp0 = p.mp, g0 = p.gold; A.damage(p, m, 50, { pure: true }); o.dead = m.dead; o.heal = p.hp - hp0; o.mana = p.mp - mp0; o.gold = p.gold - g0; o.charge = p.jgN; o.mg = m.gold;
+      // 강타 사용으로도 충전
+      T.place(p, m2.x + 3, m2.z); const n0 = p.jgN; A.castSpell(p, 1, null, null); o.smiteCharge = p.jgN - n0; m2.revive(); m3_ = camp.members[2]; m3_.revive();
+      // 진화 (몬스터 12마리 → 발톱, 36마리 → 숲의 지배자)
+      p.jgN = 11; m2.hp = 1; A.damage(p, m2, 50, { pure: true }); o.evo1 = p.inv.join(); o.evoMs = p.maxhp;
+      p.jgN = 35; const m3 = m3_; m3.hp = 1; A.damage(p, m3, 50, { pure: true }); o.evo2 = p.inv.join(); o.kingMs = A.msMul(p); o.kingStat = p.jgBoss;
+    }
+    { // 정글 수호자: 몬스터 처치 시 보호막, 보스 피해 증가
+      const { G, p, A, camp, m } = await JG('beta', ['flash', 'smite'], 'slime'); p.inv = ['l_jwarden']; A.recalc(p); m.armor = 0; m.hp = 1; p.shield = 0; A.damage(p, m, 50, { pure: true }); o.warden = p.shield; o.wExp = 60 + 0.06 * p.maxhp;
+      const boss = G.camps.find((c) => c.kind === 'boss'); const b = boss.members[0]; b.revive(); b.armor = 0; const x0 = b.hp; A.damage(p, b, 100, { pure: true }); o.bossDmg = (x0 - b.hp) / 100;
+    }
+    { // 정글러 봇 구매: 정글 시작템으로 시작
+      const { G, p, A } = await JG('vanguard', null, 'slime'), jg = G.heroes.find((h) => h !== p); jg.dead = false; jg.role = 'jungle'; jg.gold = 1000; jg.inv = []; jg.bot.queue = []; jg.bot.buyIdx = 0; A.botBuy(jg); o.botInv = jg.inv.join(); o.start = A.startItemsFor(jg).join(); jg.role = null; o.startPlain = A.startItemsFor(jg).join();
+    }
+    return o;
+  });
+  const bad = [];
+  if (!(Math.abs(r.ratio - 1.25) < 1e-6)) bad.push('monster damage x1.25: ' + r.ratio);
+  if (!(r.dead && Math.abs(r.heal - 40) < 1.01 && Math.abs(r.mana - 25) < 1.01 && r.gold === r.mg + 4 && r.charge === 1)) bad.push('kill reward ' + JSON.stringify([r.dead, r.heal, r.mana, r.gold, r.mg, r.charge]));
+  if (r.smiteCharge !== 1) bad.push('smite charge ' + r.smiteCharge);
+  if (!(r.evo1.includes('jclaw') && !r.evo1.includes('jtooth') && r.evo2.includes('l_jking') && r.kingMs > 1 && r.kingStat === 0.2)) bad.push('evolve ' + JSON.stringify([r.evo1, r.evo2, r.kingMs, r.kingStat]));
+  if (!(Math.abs(r.warden - r.wExp) < 1 && Math.abs(r.bossDmg - 1.5) < 1e-6)) bad.push('warden ' + JSON.stringify([r.warden, r.wExp, r.bossDmg]));
+  if (!(r.botInv.startsWith('jtooth') && !r.botInv.includes('dsword') && r.start.startsWith('jtooth') && r.startPlain.startsWith('dshield'))) bad.push('bot start ' + JSON.stringify([r.botInv, r.start, r.startPlain]));
+  return { pass: !bad.length, info: bad.concat([JSON.stringify(r)]), summary: bad.length ? bad[0] : `jungle items: monster dmg x1.25, kill heal ${r.heal.toFixed(0)}hp/${r.mana.toFixed(0)}mp +4 gold, smite charges, evolves jtooth -> jclaw (12) -> l_jking (36), warden shield + boss dmg, jungler bot starts with jtooth` };
+}
+async function shopJungle(page) {
+  await page.evaluate(JG_SETUP);
+  const r = await page.evaluate(async () => {
+    const { G, p, A } = await JG('beta', null, 'slime'); p.gold = 5000; const o = {};
+    o.all = A.shopView('all', 'all'); o.jg = A.shopView('all', 'pos:정글'); o.names = [...document.querySelectorAll('#shgrid .gi .gn')].map((e) => e.textContent); o.tank = A.shopView('all', 'pos:탱커');
+    o.btn = [...document.querySelectorAll('#shflt button')].map((b) => b.textContent); o.rec = A.shopView('rec', 'all');
+    o.jtooth = A.buyQuote(p, 'jtooth'); p.inv = []; A.recalc(p); o.buy = A.buyItem(p, 'jtooth') && A.buyItem(p, 'jclaw'); o.inv = p.inv.join(); o.price = 5000 - p.gold;
+    return o;
+  });
+  const bad = [];
+  if (!(r.btn.includes('정글') && r.jg === 4 && ['야생 사냥꾼의 이빨', '야생 사냥꾼의 발톱', '숲의 지배자', '정글 수호자'].every((n) => r.names.includes(n)))) bad.push('jungle filter ' + JSON.stringify([r.btn, r.jg, r.names]));
+  if (!(r.all > r.jg && r.tank > 0)) bad.push('other filters ' + [r.all, r.tank]);
+  if (!(r.buy && r.inv === 'jclaw' && r.price === 700)) bad.push('recipe buy ' + JSON.stringify([r.buy, r.inv, r.price]));
+  return { pass: !bad.length, info: bad.concat([JSON.stringify(r)]), summary: bad.length ? bad[0] : `shop: '정글' filter shows ${r.jg} jungle items (of ${r.all}), jtooth + jclaw recipe = 700 gold` };
+}
+SCENARIOS.push({ name: 'spell-flash', fn: spellFlash }, { name: 'spell-ignite', fn: spellIgnite }, { name: 'spell-defence', fn: spellDefence }, { name: 'spell-mobility', fn: spellMobility }, { name: 'spell-smite', fn: spellSmite }, { name: 'spell-bot-use', fn: spellBotUse }, { name: 'item-jungle', fn: itemJungle }, { name: 'shop-jungle-filter', fn: shopJungle });
 
 /* ------------------------------ main ------------------------------ */
 (async () => {

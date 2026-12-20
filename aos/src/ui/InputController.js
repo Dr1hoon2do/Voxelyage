@@ -8,6 +8,7 @@ import { canvas } from '../render/Renderer.js';
 import { screenToGround } from '../systems/CameraSystem.js';
 import { viewToWorld } from '../util/constants.js';
 import { targetable } from '../world/Queries.js';
+import { setupSpellButtons } from './SpellUI.js';
 
 /* ------------------------------ 입력 ------------------------------ */
 export const keys = {}, mouse = { x: 0, z: 0, down: false, has: false };
@@ -103,6 +104,6 @@ export function playerInput() {
 /* 입력 컨트롤러: 조이스틱/스킬 버튼/조준/탭 고정/키보드 → 플레이어 영웅의 h.in */
 export class InputController {
   constructor(game) { this.game = game; }
-  setup() { setupInput(); }
+  setup() { setupInput(); setupSpellButtons(); }
   update() { playerInput(); }
 }

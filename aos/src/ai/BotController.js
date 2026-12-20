@@ -10,6 +10,7 @@ import { Navigator } from './Navigator.js';
 import { policyOf } from './GoalPolicy.js';
 import { gridOf } from '../world/MapGrid.js';
 import { nodeDodge, runTactics } from './Tactics.js';
+import { botSpells } from './Spells.js';
 
 /* ======================================================================
    봇 컨트롤러: 봇 영웅 한 명당 하나(h.bot). UnitSystem 이 영웅 갱신 직전에 update(dt)를 호출한다.
@@ -51,6 +52,7 @@ export class BotController {
     this.px = h.x; this.pz = h.z;
     const s = this.perception.sense(dt, D);
     s.tx = h.x; s.tz = h.z; s.goal = this.goal;
+    botSpells(s);   // 소환사 스펠 (ai/Spells.js)
     if (nodeDodge(s) === OK) { this.atkPrev = !!I.atk; return; }
     this.strategist.decide(s);
     runTactics(s);

@@ -32,6 +32,7 @@ import { ShopUI } from '../ui/ShopUI.js';
 import { MenuUI } from '../ui/MenuUI.js';
 import { ArenaMode } from './ArenaMode.js';
 import { ArenaSetupUI } from '../ui/ArenaSetupUI.js';
+import { CHOSEN } from '../ui/SpellUI.js';
 
 /** 라인 배정(0 탑 1 미드 2 바텀): 명시 o.lane > 플레이어 선택 cfg.lane(기본 미드) > 남는 라인을 [미드,탑,바텀] 순. 상대 팀은 같은 순번의 아군 라인과 맞춘다(1v1 = 같은 라인, 2v2+ = 라인 쌍) */
 const LANE_ORDER = [1, 0, 2];
@@ -111,7 +112,8 @@ export class Game {
     this.map.bake(arena ? 'arena' : 'canyon');   // 구조물/캠프/장애물이 정해진 뒤, 영웅(봇 정책 선택) 생성 전에
     G.player = null; const lanes = arena ? [[], []] : assignLanes(cfg);
     for (const [team, list] of [[BLUE, cfg.blue], [RED, cfg.red]]) {
-      for (let i = 0; i < list.length; i++) { const o = list[i]; const h = new Hero(this, team, o.def, !!o.player && !cfg.auto, i, list.length, await o.__rig, lanes[team][i]); if (o.player && !cfg.auto) G.player = h; if (arena) this.arena.setupHero(h, o.arena, team); }
+      for (let i = 0; i < list.length; i++) { const o = list[i]; const h = new Hero(this, team, o.def, !!o.player && !cfg.auto, i, list.length, await o.__rig, lanes[team][i]); if (o.player && !cfg.auto) G.player = h; h.setSpells(o.spells || (o.player && !cfg.auto && CHOSEN.me) || null, o.role);   // 소환사 스펠: 지정 > 메뉴에서 고른 값 > 영웅 기본값. role==='jungle' 이면 강타 필수
+           if (arena) this.arena.setupHero(h, o.arena, team); }
     }
     const hero = G.player || G.heroes[0];
     for (let i = 0; i < 4; i++) { const b = $('b' + i); b.querySelector('.ic').textContent = hero.def.sk[i].ic; b.querySelector('.nm').textContent = hero.def.sk[i].name; }

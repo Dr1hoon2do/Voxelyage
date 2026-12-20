@@ -19,6 +19,8 @@ import { ease } from '../render/Poses.js';
 import { itemCast, itemTick } from '../items/ItemFx.js';
 import { ITEM } from '../items/items.js';
 import { clampMap } from '../world/Lane.js';
+import { healMul } from '../spells/heal.js';
+import { makeSpells } from '../spells/Spell.js';
 
 export { MAX_LV, R_LEVELS, xpNeed };
 
@@ -35,7 +37,7 @@ export class Hero extends Unit {
       x: baseX(team) + teamDir(team) * 7, z: spawnZ, cd: [0, 0, 0, 0], respawn: 0, rig, obj: rig.grp, in: { mx: 0, mz: 0, atk: false, prefer: null },
       recall: null, dash: null, swamps: [], slRegen: 0, goldEarned: 0, aimT: 0, name: def.name, missile: null, pst: { n: 0, t: 0, last: -9 },
     });
-    this.inventory = new Inventory(this);
+    this.inventory = new Inventory(this); this.spells = makeSpells(defKey);   // 소환사 스펠 D/F (Game.newGame 이 고른 스펠로 setSpells)
     this.recalc();
     this.face = team === BLUE ? Math.PI / 2 : -Math.PI / 2;
     // 발밑 링
@@ -50,6 +52,7 @@ export class Hero extends Unit {
     if (!isPlayer) this.bot = new BotController(this);   // 봇 영웅마다 컨트롤러 하나 (ai/BotController.js)
     if (!isPlayer) botBuy(this);   // 봇은 시작 골드로 시작 아이템을 즉시 구매
   }
+  setSpells(keys, role) { this.spells = makeSpells(this.defKey, keys, role); }
   /* 인벤토리 슬롯 배열 (시나리오가 h.inv = [...] 로 대입하기도 한다) */
   get inv() { return this.inventory.items; }
   set inv(a) { this.inventory.items = a; }
@@ -99,6 +102,7 @@ export class Hero extends Unit {
     h.cdr = S.cdr;
     h.fx = {}; h.fxN = 0; for (const id of h.inv) if (ITEM[id] && ITEM[id].tier === 'legend') { h.fx[id] = 1; h.fxN++; }   // ITEM-HOOK: 최상위 아이템 고유 효과 플래그
     h.fxAs = 0; h.armorB = h.armor; h.mrB = h.mr; h.apB = h.ap; h.lsDbl = !!h.fx.l_blood;
+    h.jgDmg = S.jgDmg; h.jgBoss = S.jgBoss; h.jgHeal = S.jgHeal; h.jgMana = S.jgMana; h.jgGold = S.jgGold;   // 정글 아이템 (items/JungleFx.js)
     h.oocMs = S.oocMs; h.hsp = S.hsp; h.slowRes = Math.min(0.6, S.slowRes); h.lowShield = S.lowShield;
     if (om) h.hp = Math.max(1, Math.min(h.maxhp, h.hp + h.maxhp - om)); else h.hp = h.maxhp;
     if (omp) h.mp = Math.max(0, Math.min(h.maxmp, h.mp + h.maxmp - omp)); else h.mp = h.maxmp;
@@ -233,12 +237,13 @@ export class Hero extends Unit {
     }
     for (let i = 0; i < 4; i++) { if (i === 3 && h.link) continue; h.cd[i] = Math.max(0, h.cd[i] - dt); }   // R 연결 중에는 쿨타임 정지
     h.shieldT -= dt; if (h.shieldT <= 0) h.shield = 0;
+    for (const s of h.spells) s.tick(dt);   // 스펠 쿨타임 (쿨감 미적용)
     if (h.fxN) itemTick(h, dt);
     h.as = Math.min(2.5, h.asBase * (1 + h.asItem + (h.asbT > 0 ? h.asbAmt : 0) + (h.fxAs || 0)) * (h.chillT > G.t ? 0.9 : 1));
     const PS = h.def.passive; if (PS.tick) PS.tick(h, dt);
     const inF = inFountain(h, h.team);
     if (inF) { h.hp = Math.min(h.maxhp, h.hp + h.maxhp * 0.16 * dt); h.mp = Math.min(h.maxmp, h.mp + h.maxmp * 0.16 * dt); }
-    else { h.hp = Math.min(h.maxhp, h.hp + h.hpRegen * dt); h.mp = Math.min(h.maxmp, h.mp + h.mpRegen * dt); }
+    else { h.hp = Math.min(h.maxhp, h.hp + h.hpRegen * healMul(h) * dt); h.mp = Math.min(h.maxmp, h.mp + h.mpRegen * dt); }
     if (h.bfMana > G.t) h.mp = Math.min(h.maxmp, h.mp + (h.mpRegen * 1.5 + 2) * dt);   // 정글 마나 버프
     if (inFountain(h, 1 - h.team, 3.6)) C.damage(null, h, h.maxhp * 0.5 * dt, { pure: true });
     C.giveGold(h, 1.6 * dt);

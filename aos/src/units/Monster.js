@@ -6,6 +6,7 @@ import { rnd, rand } from '../util/math.js';
 import { isRooted, msMul } from './StatusEffects.js';
 import { burst, floater } from '../render/Fx.js';
 import { itemKill } from '../items/ItemFx.js';
+import { jungleKill } from '../items/JungleFx.js';
 
 /* ------------------------------ 정글 몬스터(중립 진영) ------------------------------
    캠프 = 몬스터 묶음. 모두 죽으면 respawn 초 뒤 되살아난다(ObjectiveSystem). 건드려야만(캠프 누구든 피해를 입으면) 캠프 전체가 가해 영웅을 쫓고,
@@ -115,7 +116,7 @@ export class Monster extends Unit {
     const kh = killer && killer.type === 'hero' ? killer : (u.lastHeroHitBy && G.t - u.lastDmgT < 6 ? u.lastHeroHitBy : null);
     if (G.stats.jg) G.stats.jg[kh ? kh.team : 2] += u.gold;
     if (kh) {
-      C.giveGold(kh, u.gold); floater(u.x, u.h + 0.8, u.z, '+' + u.gold, '#ffd24a', false); C.xpFor(kh.team, u.x, u.xp, u.z); if (kh.fxN) itemKill(kh);
+      C.giveGold(kh, u.gold); floater(u.x, u.h + 0.8, u.z, '+' + u.gold, '#ffd24a', false); C.xpFor(kh.team, u.x, u.xp, u.z); if (kh.fxN) itemKill(kh); jungleKill(kh, u);
       if (u.boss) G.heroes.filter((h) => h.team === kh.team).forEach((h) => C.giveGold(h, 100));
     }
     burst(u.x, 1, u.z, 0x9be06a, 8, 3, 0.5);

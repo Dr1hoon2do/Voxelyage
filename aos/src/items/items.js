@@ -3,8 +3,9 @@
    cost = 완성품의 총 가격. 구매 시 보유한 하위 재료(재귀)를 소모하고 (cost − 소모 재료 가격)만 지불. 판매가 = floor(70%).
    stats 키: hp mp ad ap as(분율) armor ms(고정값, 25 = +0.25) hpRegen mpRegen lifesteal omni(모든 피해 흡혈) armorPen(분율) hsp(보호막·회복 효과)
              mr(마법저항) magicPen(마법관통, 분율) cdr(쿨감 가속 수치: 쿨타임×100/(100+cdr), 상한 없음)
-             slowRes onHit(평타 추가 피해) onHitSlow(평타 둔화율) thorns(피해 반사) apMul(주문력 배율 보너스) oocMs(비전투 이속 비율) lowShield(저체력 보호막) */
-export const ITEM_VAL = { hp: 1.7, mp: 0.9, ad: 24, ap: 13, as: 1900, armor: 18, ms: 8, hpRegen: 70, mpRegen: 60, lifesteal: 2800, omni: 3200, armorPen: 3000, hsp: 1500, slowRes: 1000, onHit: 15, onHitSlow: 800, thorns: 2500, apMul: 3000, oocMs: 3000, lowShield: 400, mr: 18, magicPen: 3000, cdr: 20 };
+             slowRes onHit(평타 추가 피해) onHitSlow(평타 둔화율) thorns(피해 반사) apMul(주문력 배율 보너스) oocMs(비전투 이속 비율) lowShield(저체력 보호막)
+             jgDmg(몬스터에게 주는 피해 분율) jgBoss(보스 추가 피해 분율) jgHeal/jgMana(몬스터 처치 시 체력/마나 회복) jgGold(몬스터 처치 시 추가 골드). 정글 아이템: meta.evolve={to,n} = 몬스터 n 마리(강타 포함) 처치 시 to 로 자동 진화(items/JungleFx.js), meta.jline = 정글 업그레이드 라인 */
+export const ITEM_VAL = { hp: 1.7, mp: 0.9, ad: 24, ap: 13, as: 1900, armor: 18, ms: 8, hpRegen: 70, mpRegen: 60, lifesteal: 2800, omni: 3200, armorPen: 3000, hsp: 1500, slowRes: 1000, onHit: 15, onHitSlow: 800, thorns: 2500, apMul: 3000, oocMs: 3000, lowShield: 400, mr: 18, magicPen: 3000, cdr: 20, jgDmg: 1500, jgBoss: 800, jgHeal: 2, jgMana: 2, jgGold: 12 };
 export const ITEMS = [];
 (function buildItems() {
   const M = {};
@@ -22,6 +23,8 @@ export const ITEMS = [];
   I('dsword', '도란의 검', '🗡', 'start', [], { hp: 70, ad: 8, lifesteal: 0.03 }, null, 350);
   I('dring', '도란의 반지', '💍', 'start', [], { hp: 60, ap: 15, mpRegen: 1 }, null, 350);
   I('dshield', '도란의 방패', '🛡', 'start', [], { hp: 100, armor: 6, hpRegen: 1.5 }, null, 350);
+  // 정글 시작 아이템: 몬스터 피해 +25%, 처치 시 체력 40·마나 25 회복, 몬스터 처치 골드 +4. 몬스터(강타 포함) 12마리 처치 시 발톱, 발톱은 36마리 처치 시 '숲의 지배자'로 자동 진화
+  I('jtooth', '야생 사냥꾼의 이빨', '🐾', 'start', [], { hp: 70, ad: 6, ap: 10, hpRegen: 1.5, jgDmg: 0.25, jgHeal: 40, jgMana: 25, jgGold: 4 }, '몬스터 12마리(강타 포함) 처치 시 야생 사냥꾼의 발톱으로 자동 진화', 350, { pos: '정글', sit: '라인', jline: 1, evolve: { to: 'jclaw', n: 12 } });
   // --- 기본 (10) ---
   I('ingot', '철괴', '🔩', 'basic', [], { ad: 10 }, null, 200);
   I('feather', '매의 깃', '🪶', 'basic', [], { as: 0.15 }, null, 240);
@@ -56,6 +59,7 @@ export const ITEMS = [];
   I('sigil', '야수의 인장', '🐺', 'epic', ['dsword', 'ingot'], { ad: 18, hp: 150 });
   I('thornshield', '가시 방패', '🔰', 'epic', ['dshield', 'vest'], { hp: 190, armor: 20, hpRegen: 2.5 });
   I('witchring', '마녀의 반지', '📿', 'epic', ['dring', 'shard'], { ap: 38, hp: 130 });
+  I('jclaw', '야생 사냥꾼의 발톱', '🦅', 'epic', ['jtooth'], { hp: 150, ad: 12, ap: 20, hpRegen: 2.5, jgDmg: 0.35, jgHeal: 60, jgMana: 35, jgGold: 6 }, '몬스터 36마리(강타 포함) 처치 시 숲의 지배자로 자동 진화', 700, { pos: '정글', sit: '라인', jline: 1, evolve: { to: 'l_jking', n: 36 } });
   // --- 최상위 (22) ---
   const T = '탱커', W = '마법사', R = '원딜', F = '전사';
   I('l_banner', '성벽 깃발', '🚩', 'legend', ['heart', 'clockglove'], {}, '주변(반경 6) 아군 미니언이 받는 피해 20% 감소, 이동 속도 15% 증가', null, { pos: T, sit: '라인' });
@@ -79,6 +83,8 @@ export const ITEMS = [];
   I('l_thornaxe', '가시 도끼', '🌵', 'legend', ['thornshield', 'sigil'], {}, '피격 시 공격 속도가 4%씩 최대 +32% 중첩 (4초), 받은 물리 피해의 15%를 되돌려줍니다', null, { pos: T, sub: F, sit: '전투' });
   I('l_champion', '투사의 갑주', '🥋', 'legend', ['sigil', 'hide'], {}, '기본 공격 적중마다 방어력 +3% (최대 5중첩, 5초)', null, { pos: F, sub: T, sit: '전투' });
   I('l_oath', '서약의 부적', '📜', 'legend', ['mantle', 'sage'], {}, '마법 피해를 받으면 3초간 주문력 +15%', null, { pos: W, sub: T, sit: '생존' });
+  I('l_jking', '숲의 지배자', '🌲', 'legend', ['jclaw'], { hp: 250, ad: 20, ap: 35, hpRegen: 3.5, jgDmg: 0.5, jgBoss: 0.2, jgHeal: 80, jgMana: 45, jgGold: 8 }, '몬스터를 처치하면 2.5초간 이동 속도 +25%', 1500, { pos: '정글', sub: '전사', sit: '라인', jline: 1 });
+  I('l_jwarden', '정글 수호자', '🗿', 'legend', ['jclaw', 'hide'], { jgDmg: 0.2, jgBoss: 0.3 }, '몬스터를 처치하면 4초간 보호막 (60 + 최대 체력의 6%). 보스(오브젝트)에게 주는 피해 +30%', 1900, { pos: '정글', sub: '탱커', sit: '생존' });
   I('l_magicblade', '마검', '🗡', 'legend', ['sigil', 'sage'], {}, '기본 공격 적중 시 마법 피해 (25 + 주문력의 50%) (재사용 2초). 스킬 사용 후 다음 기본 공격은 재사용 시간 없이 2번 발동', null, { pos: F, sub: W, sit: '전투' });
 })();
 export const ITEM = {}; ITEMS.forEach((it) => { ITEM[it.id] = it; });
@@ -94,6 +100,7 @@ export function itemDesc(id) {
   if (s.lifesteal) L.push('생명력 흡수 +' + pc(s.lifesteal)); if (s.omni) L.push('모든 피해 흡혈 +' + pc(s.omni));
   if (s.mr) L.push('마법 저항 +' + s.mr); if (s.cdr) L.push('쿨감 +' + s.cdr); if (s.magicPen) L.push('마법 관통 +' + pc(s.magicPen));
   if (s.armorPen) L.push('방어 관통 +' + pc(s.armorPen)); if (s.hsp) L.push('보호막·회복 효과 +' + pc(s.hsp)); if (s.slowRes) L.push('둔화 저항 +' + pc(s.slowRes));
+  if (s.jgDmg) L.push('몬스터에게 주는 피해 +' + pc(s.jgDmg)); if (s.jgBoss) L.push('보스에게 주는 피해 +' + pc(s.jgBoss)); if (s.jgHeal) L.push('몬스터 처치 시 체력 ' + s.jgHeal + ' / 마나 ' + (s.jgMana || 0) + ' 회복'); if (s.jgGold) L.push('몬스터 처치 골드 +' + s.jgGold);
   if (s.ms && !boots) L.push('이동 속도 +' + s.ms);
   if (it.passive) L.push('고유 효과 : ' + it.passive);
   if (boots) L.push('중복 불가 : 이동속도 +' + s.ms);

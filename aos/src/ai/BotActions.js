@@ -5,7 +5,7 @@ import { dist } from '../util/math.js';
 import { gridOf } from '../world/MapGrid.js';
 import { canLearn } from '../units/Hero.js';
 import { ITEM } from '../items/items.js';
-import { INV_MAX, buyItem, buyQuote, sellItem } from '../items/Inventory.js';
+import { INV_MAX, buyItem, buyQuote, isJungler, sellItem } from '../items/Inventory.js';
 
 export function botLastHit(h) {
   const dmgBase = h.ad * (h.adMul || 1), melee = h.def.melee, res = { kill: null, soon: null };
@@ -72,12 +72,13 @@ export function botPickSkill(h) {
 }
 /** 봇 쇼핑: h.def.build(아이템 id 순서)를 차례로 구매. 목표가 비싸면 재료(구성품)를 먼저 사고, 인벤토리가 가득 차면 가치가 가장 낮은 아이템을 판다 */
 export function botPlan(h) {
-  const b = h.bot, path = h.def.build;
+  const b = h.bot, path = isJungler(h) ? h.def.jungleItems : h.def.build;   // 정글러: 정글 시작템부터
   let id;
   for (let g = 0; g < 40; g++) {
     id = b.queue.length ? b.queue[0] : path[b.buyIdx];
     if (id === undefined) return null;
-    const have = h.inv.includes(id) || (ITEM[id].tier === 'boots2' && h.inv.some((x) => ITEM[x].tier === 'boots2'));
+    const have = h.inv.includes(id) || (ITEM[id].jline && h.inv.some((x) => ITEM[x].jline)) ||   // 정글 업그레이드 라인은 자동 진화하므로 한 단계라도 가지면 보유로 본다
+       (ITEM[id].tier === 'boots2' && h.inv.some((x) => ITEM[x].tier === 'boots2'));
     if (!have) break;
     if (b.queue.length) b.queue.shift(); else b.buyIdx++;
   }

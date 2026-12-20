@@ -7,6 +7,8 @@ import { Inventory } from '../items/Inventory.js';
 import { arenaDefault } from '../core/ArenaMode.js';
 import { renderShop } from './ShopUI.js';
 import { AC, ac } from '../util/audio.js';
+import { DEFAULT_SPELLS } from '../spells/defs.js';
+import { pickSpell, spellPickHtml } from './SpellUI.js';
 
 const CTL = [['d1', '봇 보통'], ['d2', '봇 어려움'], ['dummy', '허수아비']];
 const SIDES = [['blue', 'b', '내 영웅 (블루)'], ['red', 'r', '상대 (레드)']];
@@ -33,6 +35,7 @@ export class ArenaSetupUI {
       if (a === 'hero') side.def = t.dataset.v;
       else if (a === 'lv') side.level = Math.max(1, Math.min(MAX_LV, side.level + +t.dataset.v));
       else if (a === 'ctl') side.bot = t.dataset.v;
+      else if (a === 'spell') side.spells = pickSpell(side.spells || DEFAULT_SPELLS[side.def], +t.dataset.slot, t.dataset.v);
       else if (a === 'edit' || a === 'slot') { this.openEditor(t.dataset.side === 'red' ? 1 : 0); return; }
       this.render();
     });
@@ -65,6 +68,7 @@ export class ArenaSetupUI {
       const ctl = sk === 'red' ? `<div class="arctl">${CTL.map(([v, n]) => `<button data-act="ctl" data-side="red" data-v="${v}" class="${S.bot === v ? 'on' : ''}">${n}</button>`).join('')}</div>` : '';
       return `<div class="arside ${cls}"><div class="lbl">${label}</div><div class="chars">${chars}</div>${ctl}`
         + `<div class="arlv"><button data-act="lv" data-side="${sk}" data-v="-1">−</button><span>레벨 ${S.level}${S.level === MAX_LV ? ' (최대)' : ''}</span><button data-act="lv" data-side="${sk}" data-v="1">＋</button></div>`
+        + spellPickHtml(S.spells || DEFAULT_SPELLS[S.def], `data-side="${sk}"`)
         + `<div class="arslots">${this.slotsHtml(sk)}</div><button class="arbtn" data-act="edit" data-side="${sk}">🎒 아이템 편집</button></div>`;
     }).join('');
   }

@@ -9,6 +9,7 @@ import { BLUE, COL, MAX_LV, TEAM_NAME, xpNeed } from '../util/constants.js';
 import { $ } from '../util/dom.js';
 import { gainShield, itemHit, itemPre } from '../items/ItemFx.js';
 import { Projectiles } from './Projectiles.js';
+import { healMul } from '../spells/heal.js';
 
 /* ------------------------------ 전투 ------------------------------
    Combat = 피해 파이프라인(아이템 훅 포함) · 평타 · 사망 처리(보상) · 경험치/골드 · 구조물 보호 체인 · 종료.
@@ -29,6 +30,8 @@ export class Combat {
     const t = this.state.t;
     if (tgt.dead || tgt.protected) return 0;
     if (src && src.bfPow > t) raw *= 1.1;   // 정글 버프(화염 골렘/나무정령): 주는 피해 +10%
+    if (src && src.exhT > t) raw *= 0.65;   // 탈진: 주는 피해 -35%
+    if (src && src.jgDmg && tgt.type === 'monster') raw *= 1 + src.jgDmg + (tgt.boss ? src.jgBoss : 0);   // 정글 아이템: 몬스터(보스)에게 주는 피해 증가
     if (src && src.sl > 0) raw *= 1 - slimeOut(src.sl);   // 점액 중첩: 주는 피해 감소(단일 배율)
     if (src && tgt.sl > 0 && tgt.slSrc === src) raw *= 1 + slimeAmp(tgt.sl);   // 하린이 쌓은 점액 중첩: 하린이 그 대상에게 주는 피해 증가
     if (tgt.type === 'hero' && src && src.type !== 'hero') tgt.lastMinHitT = t;   // 미니언·포탑에게 맞은 시각 (봇의 대응 판단용)
@@ -42,7 +45,7 @@ export class Combat {
     tgt.hp -= d; tgt.lastDmgT = t; if (src) src.lastDealT = t;
     if (this.state.arena && tgt.type === 'hero') this.game.arena.onDamage(src, tgt, d);   // 아레나: 피해 집계 / 무적 허수아비
     // ITEM-HOOK: 흡혈(평타 생명력 흡수 + 모든 피해 흡혈) / 슬로우 / 반사 / 저체력 보호막
-    if (src && src.type === 'hero' && d > 0 && !opt.thorn && (src.ls || src.omni)) { const lsx = src.hp < src.maxhp * 0.5 && src.lsDbl ? 2 : 1; src.hp = Math.min(src.maxhp, src.hp + d * ((ST.statBasic ? src.ls * lsx : 0) + src.omni) * (tgt.type === 'hero' || tgt.structure ? 1 : 0.33)); }
+    if (src && src.type === 'hero' && d > 0 && !opt.thorn && (src.ls || src.omni)) { const lsx = src.hp < src.maxhp * 0.5 && src.lsDbl ? 2 : 1; src.hp = Math.min(src.maxhp, src.hp + d * ((ST.statBasic ? src.ls * lsx : 0) + src.omni) * (tgt.type === 'hero' || tgt.structure ? 1 : 0.33) * healMul(src)); }
     if (ST.statBasic && src && src.onHitSlow && tgt.hp > 0) applySlow(tgt, src.onHitSlow, 1.2, src);
     if (tgt.thorns && src && !src.structure && !src.dead && d > 0 && !opt.thorn) this.damage(tgt, src, d * tgt.thorns, { pure: true, thorn: true });
     if (tgt.lowShield && tgt.hp > 0 && tgt.hp < tgt.maxhp * 0.3 && t >= (tgt.lowShieldCd || 0)) { tgt.lowShieldCd = t + 60; gainShield(tgt, 200 + 0.12 * tgt.maxhp, 3); }

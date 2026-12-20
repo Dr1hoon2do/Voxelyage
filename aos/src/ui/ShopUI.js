@@ -11,9 +11,9 @@ import { SND } from '../util/audio.js';
 export const TIER_KO = { start: '시작', basic: '기본', epic: '상위', legend: '최상위', boots1: '신발', boots2: '신발' };
 /* 왼쪽 = 원하는 스탯 카테고리(shopTab), 위 = 포지션(shopFilter). 티어는 탭이 아니라 카드 테두리/표기로 구분 */
 export const SHOP_TABS = [['rec', '★ 추천'], ['all', '전체'], ['atk', '⚔ 공격력'], ['as', '🏹 공속·적중'], ['ap', '🔮 주문력'], ['armor', '🛡 방어력'], ['mr', '🔰 마법저항'], ['hp', '❤ 체력·재생'], ['mp', '💧 마나'], ['cdr', '⏳ 쿨감'], ['ms', '🥾 이동속도']];
-export const SHOP_FILTERS = [['all', '전체'], ['pos:탱커', '탱커'], ['pos:마법사', '마법사'], ['pos:원딜', '원딜'], ['pos:전사', '전사']];
+export const SHOP_FILTERS = [['all', '전체'], ['pos:탱커', '탱커'], ['pos:마법사', '마법사'], ['pos:원딜', '원딜'], ['pos:전사', '전사'], ['pos:정글', '정글']];
 export const FILTER_KEYS = { atk: ['ad', 'armorPen', 'lifesteal'], as: ['as', 'onHit', 'onHitSlow'], ap: ['ap', 'apMul', 'magicPen', 'hsp', 'omni'], armor: ['armor', 'thorns'], mr: ['mr'], hp: ['hp', 'hpRegen', 'lowShield'], mp: ['mp', 'mpRegen'], cdr: ['cdr'], ms: ['ms', 'oocMs', 'slowRes'] };
-const POS_KEYS = { 탱커: ['hp', 'armor', 'mr', 'hpRegen'], 마법사: ['ap', 'mp', 'mpRegen', 'cdr', 'magicPen', 'hsp'], 원딜: ['ad', 'as', 'armorPen', 'lifesteal', 'onHit'], 전사: ['ad', 'hp', 'armor', 'lifesteal', 'cdr'] };   // 포지션 태그가 없는 기본/상위 아이템용
+const POS_KEYS = { 탱커: ['hp', 'armor', 'mr', 'hpRegen'], 마법사: ['ap', 'mp', 'mpRegen', 'cdr', 'magicPen', 'hsp'], 원딜: ['ad', 'as', 'armorPen', 'lifesteal', 'onHit'], 전사: ['ad', 'hp', 'armor', 'lifesteal', 'cdr'], 정글: ['jgDmg', 'jgBoss', 'jgHeal', 'jgMana', 'jgGold'] };   // 포지션 태그가 없는 기본/상위 아이템용
 const TIER_ORD = { legend: 0, epic: 1, basic: 2, boots1: 3, boots2: 4, start: 5 };
 export let slotFlashIdx = -1;
 export const canShopNow = (h) => !!h && (ST.loadout || inFountain(h, h.team) || h.dead);   // 로드아웃 편집(아레나)은 어디서나
@@ -42,7 +42,7 @@ export function shopList(h) {
 export function slotHtml(h, i) {
   const id = h.inv[i];
   if (!id) return `<div class="slot empty" data-i="${i}"></div>`;
-  return `<div class="slot t-${ITEM[id].tier}${i === slotFlashIdx ? ' flash' : ''}" data-i="${i}" title="${ITEM[id].name}">${ITEM[id].ic}</div>`;
+  return `<div class="slot t-${ITEM[id].tier}${i === slotFlashIdx ? ' flash' : ''}" data-i="${i}" title="${ITEM[id].name}${ITEM[id].evolve ? ` (처치 ${h.jgN || 0}/${ITEM[id].evolve.n})` : ''}">${ITEM[id].ic}</div>`;
 }
 export function renderSlots() {
   const h = shopHero(), bar = $('slots');
@@ -69,7 +69,7 @@ export function openSlotPop(i, anchor) {
 export function refreshItemUI() { hudCache.invKey = null; updateItemUI(); if ($('shop').classList.contains('show')) renderShop(); }
 export function updateItemUI() {
   const h = G.player; if (!h) { renderSlots(); return; }
-  const key = h.inv.join(',') + '|' + slotFlashIdx;
+  const key = h.inv.join(',') + '|' + slotFlashIdx + '|' + (h.jgN || 0);
   if (hudCache.invKey !== key) { hudCache.invKey = key; renderSlots(); }
   if ($('shop').classList.contains('show')) { const g = Math.floor(h.gold); if (hudCache.shopGold !== g) { hudCache.shopGold = g; renderShop(); } }
 }

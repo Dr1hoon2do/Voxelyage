@@ -22,7 +22,7 @@ export class ArenaMode {
   normalize(cfg) {
     const side = (o, team) => {
       const bot = o.bot || (team === BLUE ? false : 'dummy');
-      return { def: o.def, player: bot === false, arena: { level: clamp(o.level ?? MAX_LV, 1, MAX_LV), items: (o.items || []).slice(), bot } };
+      return { def: o.def, player: bot === false, spells: o.spells, arena: { level: clamp(o.level ?? MAX_LV, 1, MAX_LV), items: (o.items || []).slice(), bot } };
     };
     const b = side(cfg.blue, BLUE), r = side(cfg.red, RED), d = [r, b].map((x) => /^d[0-2]$/.test(x.arena.bot) ? +x.arena.bot[1] : null).find((x) => x !== null);
     return { mode: 'arena', blue: [b], red: [r], diff: d ?? cfg.diff ?? G.diff, seed: cfg.seed };

@@ -1,5 +1,6 @@
 import { HeroDef } from './HeroDef.js';
 import { G } from '../core/state.js';
+import { healMul } from '../spells/heal.js';
 import { regenPct, rk } from './common.js';
 import { SND } from '../util/audio.js';
 import { burst, decal } from '../render/Fx.js';
@@ -22,7 +23,7 @@ export const beta = new HeroDef({
     name: '재생의 의지', ic: '💚', desc: '전투 중 매초 최대 체력의 0.2%(레벨 12에는 0.5%)를 회복한다. 피해를 입을 때마다 회복량이 10%씩 증가 (최대 20중첩, 6초간 피해가 없으면 초기화)',
     tick(h, dt) {
       const P = h.pst; if (P.t > 0) { P.t -= dt; if (P.t <= 0) P.n = 0; }
-      if (G.t - Math.max(h.lastDmgT, h.lastDealT) < 3.5) h.hp = Math.min(h.maxhp, h.hp + h.maxhp * regenPct(h) * (1 + 0.1 * P.n) * dt);
+      if (G.t - Math.max(h.lastDmgT, h.lastDealT) < 3.5) h.hp = Math.min(h.maxhp, h.hp + h.maxhp * regenPct(h) * (1 + 0.1 * P.n) * healMul(h) * dt);
     },
     onHurt(h, src) { const P = h.pst; if (G.t - P.last > 0.3) { P.last = G.t; P.n = Math.min(20, P.n + 1); P.t = 6; } },
     text(h) { return h.pst.n ? '재생 ×' + (1 + 0.1 * h.pst.n).toFixed(2) + ' (' + h.pst.n + ')' : ''; },

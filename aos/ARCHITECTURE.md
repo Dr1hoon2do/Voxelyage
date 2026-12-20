@@ -14,9 +14,10 @@ Entry `src/main.js` registers heroes (`heroes/index.js`) and calls `game.boot()`
 | `combat/` | `Combat` class (`game.combat`: damage pipeline with ItemFx hooks, `attack`, `die` -> `u.onDeath`, xp/gold, `refreshProtection`, `endGame`; owns `combat.proj`), `Projectiles` class (add/lob/explode/update) |
 | `heroes/` | One file per hero (`vanguard.js`, `beta.js`, `harin.js`, `lumina.js`, `azure.js`: `new HeroDef({...})` with skills, passive, bot tree hooks), `HeroDef.js` (`HeroDef`, `Skill`), `harinKit.js` (slime/link helpers), `luminaKit.js` (supporter kit, see 'Lumina'), `azureKit.js` (mage kit, see 'Azure'), `Skills.js` (function wrappers over `Hero.castSkill/canCast/startRecall`, `inFountain`), `registry.js` (`HERO_DEFS`, `HERO_KEYS`; leaf, no cycles), `index.js` (fills registry) |
 | `items/` | `items.js` (ITEMS data + recipes), `Inventory.js` (`Inventory` class owned by `Hero`: 6 slots, quote/buy/sell, start items, `sum`; plus `invSum`, wrappers `buyItem/buyQuote/sellItem`), `ItemFx.js` (legend effect hooks) |
+| `spells/` | Summoner spells (D/F), see 'Summoner spells': `defs.js` (`SPELL_DEFS`, `DEFAULT_SPELLS`, numbers), `Spell.js` (`Spell` class = per-hero slot instance, `makeSpells`, `castSpell`), `kit.js` (ignite tick, cleanse, blink path), `heal.js` (`healMul`, grievous wounds) |
 | `ai/` | Bot AI, see 'Bot AI' below: `BotController` (one per bot hero = `h.bot`), `Perception` (blackboard), `Strategist` (goal selection frame: hysteresis/commit) + `GoalPolicy` (mode policies), `Navigator` (grid A*), `Tactics` (per-goal behaviour trees), `Combat` (hero-vs-hero predicates/moves), `Jungle`, `TeamIntel` (per-team wave/structure info), `ThreatMap`, `bt.js` (BT core), `BotActions` (steering, last-hit, shopping), `heroTreeKit.js` + `waveClear.js` (hero hooks), `difficulty.js` |
 | `render/` | `Renderer` (three.js renderer/scene/camera/light/quality/resize, singleton `gfx`), `assets.js` (model loading), `RigFactory.js` (rigs, VRM retarget), `Poses.js`, `WorldBuilder.js` (terrain), `Fx.js` (particles/decals/floaters), `UICanvas.js` (`OverlayRenderer`: bars, floaters, minimap) |
-| `ui/` | `InputController` (joystick, skill buttons, aim, tap-lock, keyboard), `Hud`, `ShopUI`, `MenuUI`, `AimIndicator` |
+| `ui/` | `InputController` (joystick, skill buttons, aim, tap-lock, keyboard), `Hud`, `ShopUI`, `MenuUI`, `AimIndicator`, `SpellUI` (spell buttons, HUD update, shared picker) |
 | `util/` | `constants`, `math`, `dom`, `audio` (SND) |
 
 ## Arena (test fight)
@@ -93,6 +94,32 @@ Registered like Lumina (`registry.js` key, `index.js`, `START_BY_HERO`); menu/ar
 - '마법의 기운' (aura) = 2 s state from R: ms bonus (`msb` tag `azr`) decays linearly to 0. Aura changes Q (range 8 -> 16), W (1 s -> 0.25 s delay), E (slow -> `rootT` root), P (adds a 1.2 s slow).
 - P: every skill sets `az.p`; the next basic attack (`passive.onHit`) hits foes within 2 of the target (AD for non-targets + AP magic). Q: line projectile, pierces 3, only the first hit runs with `ST.statBasic` (on-hit items). W: queued in `az.blasts`. E: nearest foe to the aim point (heroes first), refunds if none. R max 3 (R_LEVELS). Hero has `ap: 0, apg: 0` (harin-ap-zero rule); AP comes from items.
 - Bot: `tree.skills` (R then E when close, aura -> W instant / Q long, else Q/W poke), `tree.clear` (W/Q on wave packs), `tree.escape` (R). Scenarios `azure-skills|bot-line|arena`.
+## Summoner spells (`spells/`, `ui/SpellUI.js`, `ai/Spells.js`)
+
+Every hero has `h.spells = [Spell, Spell]` (slots D, F; `Spell {id, def, cd, cdMax, n}`; `n` = times cast). Cooldowns tick in `Hero.tick`, **cdr does not apply**. `castSpell(h, i, dx, dz)` (also `__aos.castSpell`) starts the cooldown only if the effect happened (no target = refused, no cooldown). Spells work while stunned/silenced, not while dead. Chosen at `Game.newGame`: `o.spells` (cfg entry) > human player's menu choice (`CHOSEN.me` in `ui/SpellUI.js`) > `DEFAULT_SPELLS[hero]` (all flash + ignite/ignite/exhaust/heal/barrier by hero: vanguard, beta = ignite; harin = exhaust; lumina = heal; azure = barrier); `o.role === 'jungle'` (field owned by the 5v5 role system, not defined here) forces smite into slot F (`makeSpells`).
+
+| Spell | cd | Effect (lv = hero level) |
+|---|---|---|
+| flash 점멸 | 240 | blink 4.5 toward aim, else move input, else facing; stops before obstacles/structures/non-walkable cells, `clampMap` keeps it in the map; cancels cast/dash |
+| ignite 점화 | 90 | nearest enemy hero within 6: 5 s true DoT, total 70+25(lv-1) (lv12 345) + grievous wounds 40% (`u.grvT/grvAmt`) |
+| heal 회복 | 240 | self 90+15(lv-1) (via `healU`, so hsp and grievous apply), nearest-lowest ally within 6 gets half; both +30% move speed 1.5 s |
+| barrier 방어막 | 180 | self shield 100+22(lv-1) for 2 s |
+| exhaust 탈진 | 210 | nearest enemy hero within 6: 30% slow and -35% damage dealt for 2.5 s (`u.exhT`, applied in `Combat.damage`) |
+| ghost 유체화 | 180 | +40% move speed 6 s, `World.separate` skips pairs with `ghostT > t` (no unit collision) |
+| cleanse 정화 | 210 | clears stun/air/root/silence/slow/slime stacks, then 1.5 s immunity (`u.cleanT`: `applyStun/applySlow` refuse, `StatusEffects.tick` re-clears directly assigned root/silence) |
+| smite 강타 | 15 | nearest monster (else enemy minion) within 5: true damage 450+60(lv-1) (monster) / 120+12(lv-1) (minion). Champions cannot be targeted. Charges the jungle item |
+
+Healing reduction did not exist: `spells/heal.js healMul(u)` is now multiplied into `healU`, lifesteal (`Combat.damage`), Hero regen, beta passive regen and the harin kit heals (fountain regen is not reduced). Any future "grievous wounds" item can set `u.grvT/grvAmt`. `StatusEffects.clear()` also resets ignite/exhaust/cleanse/ghost.
+- HUD: buttons `#sp0/#sp1` (right 272u, bottom 30u/84u, left of the recall button, 46u round) with cooldown fill/number; tap = cast (flash uses move/facing), drag = flash direction; PC keys Z / X. `updateSpellHud(h)` is called from `updateHud`. Picker (`spellPickHtml/pickSpell`): start menu (`mountSpellPick`, `#spellSel`) and arena setup (per side `S.spells`, `data-act="spell"`).
+- Bot (`ai/Spells.js botSpells(s)`, called once per bot tick from `BotController.update`, decides every 0.15 s): smite when a monster's hp <= smite damage; cleanse when stunned/rooted/silenced and an enemy hero is within 11; ignite when foe hp+shield <= ignite total + 2 s of my dps; heal when hp<40% and in danger or a nearby ally <30% under fire; barrier when hp<35% and hurt; exhaust when a foe is within 5 and I am <55% (or foe is strong), in danger; ghost to flee (<50% hp) or chase (foe <30%); flash to escape (hp<25%, foe within 5, toward home and away from foe) or to finish a nearly dead foe.
+- Limits: no teleport spell (recall channel to an allied structure/minion is out of scope); smite has one charge; flash has no aim indicator; spell button keys Z/X (D/F conflict with WASD movement); ignite/exhaust target the nearest enemy hero (no manual targeting).
+
+## Jungle items (`items/items.js`, `items/JungleFx.js`)
+
+New stat keys (summed by `invSum`, copied to `h.jgDmg/jgBoss/jgHeal/jgMana/jgGold` in `Hero.recalc`): `jgDmg` (damage to monsters, `Combat.damage`), `jgBoss` (extra vs `boss` monsters), `jgHeal/jgMana` (restored on a monster kill), `jgGold` (extra gold per monster kill). Chain (meta `jline`, `evolve:{to,n}`): `jtooth` 야생 사냥꾼의 이빨 (start, 350) -> `jclaw` 발톱 (epic, 700) -> `l_jking` 숲의 지배자 (legend, 1500, +2.5 s 25% move speed per monster kill). `h.jgN` counts monster kills and smite hits on monsters while owning an item with `evolve`; at `n` (12 / 36) the slot turns into `to` for free (`JungleFx.jungleCharge`); buying the upgrade with gold also works through the normal recipe. `l_jwarden` 정글 수호자 (legend, 1900, `jclaw`+`hide`): shield 60+6% maxhp 4 s per monster kill, boss damage +30%. All items have `pos:'정글'`: shop filter `SHOP_FILTERS` `pos:정글` shows exactly these 4. No lane-minion penalty for the jungle starter (no hidden rule). Kill hook: `Monster.onDeath` -> `jungleKill`.
+
+Bot hook for the jungler: `def.jungleItems` (= `['jtooth', ...build.slice(1)]`, set in `heroes/index.js`); `BotActions.botPlan` uses it when `isJungler(h)` (`h.role === 'jungle'`, the field the 5v5 role system is expected to set), and `Inventory.startItems()` returns the jungle start then. The `jline` items count as owned for the plan once any of them is held (auto evolution).
+
 ## Items
 
 Tiers: `start` (3 Doran items), `basic` (10, stats only), `epic` (13, two basics or start item + basic), `legend` (22), boots (`boots1` -> `boots2`, move speed does not stack). Buying consumes owned components recursively and charges the difference; sell = 70%.
@@ -100,7 +127,7 @@ Tiers: `start` (3 Doran items), `basic` (10, stats only), `epic` (13, two basics
 - Stats added: `mr` (magic resist, `Hero.recalc` -> `h.mr`), `magicPen` (fraction of target mr ignored by `damage` with `opt.type:'magic'`, cap 60%), `cdr` (cooldown haste points, cooldown = cd*100/(100+cdr), uncapped, applied in `skCd` when a cooldown starts), `hsp` (shield/heal power, used by `ItemFx.gainShield/healU` and Harin heals).
 - Legend effects: `recalc` sets `h.fx[id]=1` for owned legends (`h.fxN` count, so heroes without legends pay nothing). `ItemFx.js` hooks: `itemPre` (inside `damage`, before mitigation: wall -20%, armor shred), `itemHit` (after damage: on-hit/skill-hit/hurt effects), `itemCast` (from `castSkill` fire), `itemKill` (minion kill in `die`), `itemTick` (per hero in `updateHero`: auras, stacking AS/armor/AP buffs), `burnTick` (from `tickStatus`). Extra damage from effects passes `opt.fx=1` (no recursion/stacking), silent ticks `opt.quiet`.
 - Bot builds are `build` arrays in `heroes/*.js` (`BotActions.botPlan` buys in order; components first when expensive); vanguard/beta/harin reach a legend by ~12 min.
-- Tests: `tools/bt-scenarios.js` item-* scenarios (recipes/sell, graph + shop tabs, cdr, mr/magicPen, per-legend effects, legend smoke, bot builds).
+- Tests: `tools/bt-scenarios.js` item-* scenarios (recipes/sell, graph + shop tabs, cdr, mr/magicPen, per-legend effects, legend smoke, bot builds). Spell/jungle scenarios: `spell-flash spell-ignite spell-defence spell-mobility spell-smite spell-bot-use item-jungle shop-jungle-filter`.
 - System: create `systems/FooSystem.js` with `constructor(game)` and `update(dt)`; add it to `loop.addSim(...)` (or `addFrame` with `update(dt, paused)`) in `core/Game.js` at the position that defines its order.
 - Test hook: add the symbol to `core/aosHook.js`.
 

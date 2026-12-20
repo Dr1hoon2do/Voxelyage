@@ -3,14 +3,15 @@ import { burst, decal } from '../render/Fx.js';
 import { damage } from '../combat/Combat.js';
 import { applySlow } from '../units/StatusEffects.js';
 import { targetable } from '../world/Queries.js';
+import { healMul } from '../spells/heal.js';
 
 /* ---- 아이템 고유 효과 (최상위 아이템) ----
    h.fx[id] 플래그(Hero.recalc가 인벤토리에서 생성) + h.fxN. 훅: itemPre(damage 직전) / itemHit(damage 직후) / itemCast(스킬 발동) / itemKill(미니언 처치) / itemTick(영웅 매 틱).
    추가 피해는 opt.fx = 1 (재귀·카운트 제외), 마법 피해는 opt.type = 'magic' 으로 표시한다. */
-export const healU = (u, a) => { u.hp = Math.min(u.maxhp, u.hp + a * (1 + (u.hsp || 0))); };
+export const healU = (u, a) => { u.hp = Math.min(u.maxhp, u.hp + a * (1 + (u.hsp || 0)) * healMul(u)); };
 export function gainShield(u, amt, dur) {
   amt *= 1 + (u.hsp || 0); u.shield += amt; u.shieldT = Math.max(u.shieldT, dur);
-  if (u.fx && u.fx.l_guardrune) u.hp = Math.min(u.maxhp, u.hp + amt * 0.3);   // 수호 룬 갑옷: 보호막을 얻을 때 체력도 회복 (30%)
+  if (u.fx && u.fx.l_guardrune) u.hp = Math.min(u.maxhp, u.hp + amt * 0.3 * healMul(u));   // 수호 룬 갑옷: 보호막을 얻을 때 체력도 회복 (30%)
 }
 /** 같은 태그의 둔화는 갱신만 한다 (중복 합산 방지) */
 export function fxSlow(u, amt, t, src, tag) {

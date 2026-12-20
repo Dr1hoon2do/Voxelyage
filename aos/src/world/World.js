@@ -57,7 +57,7 @@ export class World {
         const b = us[j]; if (b.dead || b.structure) continue;
         const dx = b.x - a.x, dz = b.z - a.z, rr = a.r + b.r, d2 = dx * dx + dz * dz;
         if (d2 >= rr * rr || d2 < 1e-6) { if (d2 < 1e-6) { a.x += rnd(-0.01, 0.01); } continue; }
-        if (a.dash || b.dash) continue;
+        if (a.dash || b.dash || a.ghostT > this.state.t || b.ghostT > this.state.t) continue;   // 유체화: 유닛 충돌 무시
         const d = Math.sqrt(d2), ov = (rr - d), ma = a.type === 'hero' ? 3 : 1, mb = b.type === 'hero' ? 3 : 1, k = ov / (ma + mb);
         a.x -= dx / d * k * mb; a.z -= dz / d * k * mb; b.x += dx / d * k * ma; b.z += dz / d * k * ma;
       }

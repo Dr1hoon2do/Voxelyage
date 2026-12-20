@@ -3,6 +3,7 @@ import { $ } from '../util/dom.js';
 import { G, ref } from '../core/state.js';
 import { MAX_LV, canLearn, skMana, skS, xpNeed } from '../units/Hero.js';
 import { updateItemUI } from './ShopUI.js';
+import { updateSpellHud } from './SpellUI.js';
 import { fmtT } from '../combat/Combat.js';
 import { BLUE, RED } from '../util/constants.js';
 import { inFountain } from '../heroes/Skills.js';
@@ -53,6 +54,7 @@ export function updateHud(dt = 0.016) {
     const rc2 = (i === 3 && (!!h.missile || !!h.link)); wr('recast' + i, rc2, () => S.b.classList.toggle('recast', hudCache['recast' + i]));
     const nmv = rc2 ? (i === 3 ? (h.missile ? '폭파!' : '연결 해제') : '') : skS(h, i).name; if (S.b.__nm !== nmv) { S.b.__nm = nmv; S.nm.textContent = nmv; }
   }
+  updateSpellHud(h);
   const inF = inFountain(h, h.team), canShop = inF || h.dead;
   wr('shpulse', canShop && h.gold >= 300, () => E('shopb').classList.toggle('pulse', hudCache.shpulse)); wr('shdim', !canShop, () => E('shopb').classList.toggle('dim', hudCache.shdim));
   if (h.inv.length) wr('nudge', 1, () => E('shopnudge').classList.remove('show'));

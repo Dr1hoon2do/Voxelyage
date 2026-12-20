@@ -7,6 +7,7 @@ import { G } from '../core/state.js';
 import { Q } from '../render/Renderer.js';
 import { AC, ac } from '../util/audio.js';
 import { banner } from './Hud.js';
+import { mountSpellPick } from './SpellUI.js';
 import { applyQuality } from '../render/Renderer.js';
 
 /* 선택 화면 썸네일: 임시 렌더러로 각 캐릭터를 한 장씩 찍는다 */
@@ -71,7 +72,7 @@ export class MenuUI {
     $('shopb').addEventListener('click', () => game.shop.toggle());
     $('shopclose').addEventListener('click', () => game.shop.toggle(false));
     $('qual').addEventListener('click', () => { Q.level = (Q.level + 1) % 3; applyQuality(); banner('화질: ' + ['낮음', '보통', '높음'][Q.level], '#fff'); });
-    game.arenaUI.bind();
+    game.arenaUI.bind(); mountSpellPick($('spellSel'), () => PICK.me);
     $('startb').disabled = true; $('arenab').disabled = true; $('startb').textContent = '캐릭터 불러오는 중…';
     const thumbs = this.thumbs = await makeThumbs(); buildPickUI(thumbs);
     $('startb').disabled = false; $('arenab').disabled = false; $('startb').textContent = '게임 시작';
