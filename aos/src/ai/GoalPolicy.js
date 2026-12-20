@@ -4,6 +4,7 @@ import { allyMinionsNear } from '../world/Queries.js';
 import { canTrade, fightNumbers, gripFight, keepTrade } from './Combat.js';
 import { Jungle } from './Jungle.js';
 import { DWELL, EAGER, lin, sig } from './Strategist.js';
+import { gankUpdate, partnerOf } from './Roles.js';
 
 /* ======================================================================
    GoalPolicy: '이 모드에서 봇이 어떤 목표를 어떻게 고르는가'. 맵/모드(MAP_SPECS[..].policy 키)가 정책을 고르고, Strategist.decide 는 s.policy.decide 에 위임한다.
@@ -27,14 +28,15 @@ export class GoalPolicy {
 export class CanyonPolicy extends GoalPolicy {
   decide(st, s) {
     const { h, bot, D, I, W } = s, cur = bot.goal, U = {}, B = bot;
+    const jgr = h.role === 'jungle', sup = h.role === 'support', gl = jgr ? gankUpdate(s) : null;   // 정글러(라인 없음, 갱킹)/서포터(원딜 동행) 역할 (5v5): 역할이 없으면 두 값 모두 false
     const hpL = 1 - lin(s.hpP, 0.3, 0.9), danger = clamp(s.dangerHere / Math.max(1, s.hpAbs), 0, 1);
     const fav = s.has ? sig(1.6 * (0.7 * (h.level - s.foe.level) + 1.4 * (s.odds - 1) + 0.5 * (s.myReady - s.foeReady))) : 0.5;
     const foeDownT = I.foeDownT, mpP = s.mpP;
     // ---- 상점 여행 가치 ----
     const tripG = Math.max(450, s.planPrice), tripV = lin(h.gold / tripG, 0.8, 1.6), sinceR = lin(G.t - B.lastRecall, 15, 45);
     const tripWant = s.canBuy && h.gold >= tripG && (!s.has || s.fd > 18) && G.t - B.lastRecall > 45 && s.baseD > 14 && !(foeDownT > 8 && s.hpP > 0.5 && h.gold < 1500) && !(s.has && s.foe.recall);
-    const laneBusy = W.eAtE >= 2 || W.eNear14 >= 4 || cur === 'defend';
-    const recallGood = W.crashed || W.eNear14 === 0 || h.gold >= tripG * 1.8;
+    const laneBusy = !jgr && (W.eAtE >= 2 || W.eNear14 >= 4 || cur === 'defend');
+    const recallGood = jgr || W.crashed || W.eNear14 === 0 || h.gold >= tripG * 1.8;
     // ---- 후퇴 ----
     const rs = D.retreat / 0.34, k = 0.7 + 0.3 * sinceR, press = (s.has && s.fd < 12 ? (s.fp > s.hpP + 0.15 ? 0.1 : 0.04) : 0) + (s.has && s.fd < 28 ? 0 : 0.1);
     const r0 = (0.16 + 0.04 * tripV) * rs * k + press, r1 = (0.32 + 0.06 * tripV) * rs * k + press;
@@ -54,12 +56,12 @@ export class CanyonPolicy extends GoalPolicy {
     U.trade = tradeOK ? 0.85 + (s.killable || grip ? 0.12 : 0) : 0;
     s.fightLabel = num.a + num.e > 2 ? 'fight' : 'trade';
     // ---- 파밍 ----
-    U.farm = 0.35 + 0.15 * Math.min(1, (W.aN + W.eN) / 4) + (s.enemyMin ? 0.1 : 0) - 0.1 * (1 - fav);   // 라인에 미니언이 없으면 파밍 가치도 낮다
+    U.farm = jgr ? 0.12 : 0.35 + 0.15 * Math.min(1, (W.aN + W.eN) / 4) + (s.enemyMin ? 0.1 : 0) - 0.1 * (1 - fav);   // 라인에 미니언이 없으면 파밍 가치도 낮다
     // ---- 정글: 웨이브를 안전하게 비울 수 있을 때만 (곧 우리 타워에 박힐 웨이브가 있으면 가지 않는다) ----
-    const leaveOK = (W.eNear14 === 0 || W.aN > W.eN + 2) && W.eNear < 3 && !(W.eAtE >= 1) && !assault;
+    const leaveOK = jgr || (W.eNear14 === 0 || W.aN > W.eN + 2) && W.eNear < 3 && !(W.eAtE >= 1) && !assault;
     let jg = null; s.leaveOK = leaveOK;
     const inJg = (cur === 'jungle' || cur === 'buff' || cur === 'boss') && !!B.camp;
-    if ((s.hpP > 0.5 || (inJg && s.hpP > 0.25)) && U.retreat < (inJg ? 0.6 : 0.3) && !(s.has && s.fd < 14 && !s.foeCC && s.fp > 0.3) && s.level >= 2) jg = Jungle.pick(s);
+    if ((s.hpP > 0.5 || (inJg && s.hpP > 0.25)) && U.retreat < (inJg ? 0.6 : 0.3) && !(s.has && s.fd < 14 && !s.foeCC && s.fp > 0.3) && s.level >= (jgr ? 1 : 2) && (jgr || !h.role)) jg = Jungle.pick(s);
     if (jg && !jg.c.alive) jg = null;
     s.jg = jg;
     if (jg && leaveOK) U[jg.kind] = Jungle.utility(jg) * lin(s.hpP, 0.35, 0.6) * (G.t - B.jgDoneT < 4 ? 0.9 : 1);
@@ -89,8 +91,16 @@ export class CanyonPolicy extends GoalPolicy {
     if (I.stale > 75 && G.t > 480) { U.farm -= 0.12; for (const j of ['jungle', 'buff', 'boss']) if (U[j]) U[j] -= 0.2; U.push = Math.max(U.push, 0.66 * lin(s.hpP, 0.4, 0.6)); }
     // 만렙(경험치 무의미)인 후반에는 캠프 사냥보다 라인 압박: 이기는 쪽이 보스/버프/파밍에 시간을 쓰다 게임이 늘어지던 문제
     if (G.t > 600 && h.level >= 12 && tgt) { U.farm -= 0.1; for (const j of ['jungle', 'buff', 'boss']) if (U[j]) U[j] -= 0.25; }
+    if (jgr) {   // 정글러: 갱킹 중(gl)에만 라인 목표(푸시/방어/공성)를 쓴다. 평소엔 캠프, 캠프가 없으면 대기(farm → 정글 대기 트리)
+      if (gl === null) U.push = U.defend = U.siege = 0;
+      else U.gank = s.has && s.fd < 16 ? 0 : 0.95 * lin(s.hpP, 0.35, 0.55);
+    }
     // ---- 귀환 ----
     U.recall = tripWant && !laneBusy && recallGood ? (0.55 + 0.35 * lin(h.gold / tripG, 1, 2)) : 0;
+    if (sup) {   // 서포터: 원딜이 귀환/후퇴/상점이면 같이 간다
+      const p = partnerOf(h);
+      if (p && !p.dead && !s.inB && p.bot && (p.bot.goal === 'recall' || p.bot.goal === 'retreat' || p.bot.goal === 'base') && !(s.has && s.fd < 10)) U.recall = Math.max(U.recall, 0.8);
+    }
     s.tripWant = tripWant;
     // ---- 분수(기지): 구매·회복 ----
     const leaveEarly = (sg && s.hpP > 0.6 && mpP > 0.3 && sgUrgent) || (foeDownT > 6 && s.hpP > 0.7 && mpP > 0.4) || (sg && sg.q.type === 'nexus' && s.hpP > 0.5);
@@ -118,7 +128,7 @@ export class CanyonPolicy extends GoalPolicy {
       }
     }
     if (best === 'trade') best = s.has ? s.fightLabel : 'farm';
-    if (best === 'jungle' || best === 'buff' || best === 'boss') { if (!jg || !(best in U)) best = 'farm'; else { B.camp = jg.c; best = jg.kind; } }
+    if (best === 'jungle' || best === 'buff' || best === 'boss') { if (!jg || !(best in U)) best = 'farm'; else { if (B.camp && B.camp !== jg.c && !B.camp.alive) { B.stats.camps++; B.jgDoneT = G.t; } B.camp = jg.c; best = jg.kind; } }
     st.commit(s, best, U);
   }
 }

@@ -111,7 +111,7 @@ export class Game {
     this.map.bake(arena ? 'arena' : 'canyon');   // 구조물/캠프/장애물이 정해진 뒤, 영웅(봇 정책 선택) 생성 전에
     G.player = null; const lanes = arena ? [[], []] : assignLanes(cfg);
     for (const [team, list] of [[BLUE, cfg.blue], [RED, cfg.red]]) {
-      for (let i = 0; i < list.length; i++) { const o = list[i]; const h = new Hero(this, team, o.def, !!o.player && !cfg.auto, i, list.length, await o.__rig, lanes[team][i]); if (o.player && !cfg.auto) G.player = h; if (arena) this.arena.setupHero(h, o.arena, team); }
+      for (let i = 0; i < list.length; i++) { const o = list[i]; const h = new Hero(this, team, o.def, !!o.player && !cfg.auto, i, list.length, await o.__rig, lanes[team][i], o.role); if (o.player && !cfg.auto) G.player = h; if (arena) this.arena.setupHero(h, o.arena, team); }
     }
     const hero = G.player || G.heroes[0];
     for (let i = 0; i < 4; i++) { const b = $('b' + i); b.querySelector('.ic').textContent = hero.def.sk[i].ic; b.querySelector('.nm').textContent = hero.def.sk[i].name; }

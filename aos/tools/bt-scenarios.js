@@ -1933,6 +1933,62 @@ async function lateTtk(page) {
 }
 SCENARIOS.push({ name: 'late-mana', fn: lateMana }, { name: 'late-ttk', fn: lateTtk });
 
+/* ------------------------------ 5 vs 5 (탑 정글 미드 원딜 서포터) ------------------------------ */
+/** 5개 역할의 라인/정글 배정, 양 팀 대칭, 영웅 겹침 처리, 역할 선택에 따른 구성 */
+async function fiveAssign(page) {
+  const r = await page.evaluate(async () => {
+    const A = __aos, out = {};
+    const sig = (G, t) => G.heroes.filter((h) => h.team === t).map((h) => h.role + ':' + h.li + ':' + h.defKey).join(',');
+    let G = await T.start(A.make5v5Cfg({ role: 'mid' }), 1); out.mid = [sig(G, 0), sig(G, 1)]; out.n = G.heroes.length; out.player = G.player && G.player.role; out.bots = G.heroes.filter((h) => h.bot).length; out.pol = G.heroes.filter((h) => h.bot).map((h) => h.bot.policy.constructor.name).join();
+    out.tm = G.heroes.map((h) => h.team).join('');
+    G = await T.start(A.make5v5Cfg({ role: 'support', def: 'vanguard' }), 2); out.sup = [sig(G, 0), sig(G, 1)];
+    G = await T.start(A.make5v5Cfg({ role: 'jungle', def: 'azure' }), 3); out.jg = [sig(G, 0), sig(G, 1)];
+    out.dupFree = ['vanguard', 'beta', 'harin', 'lumina', 'azure'].every((d) => [A.composeTeam({ role: 'top', def: d })].every((t) => new Set(t.map((x) => x.def)).size === 5));
+    return out;
+  });
+  const lane = (sg) => sg.split(',').map((x) => x.split(':').slice(0, 2).join(':')).join(',');
+  const want = 'top:0,jungle:1,mid:1,adc:2,support:2';
+  const sym = (p) => lane(p[0]) === want && lane(p[1]) === want;
+  const defs = (sg) => sg.split(',').map((x) => x.split(':')[2]);
+  const pass = sym(r.mid) && sym(r.sup) && sym(r.jg) && r.n === 10 && r.player === 'mid' && r.bots === 9 && r.dupFree && r.tm === '0000011111'
+    && r.mid[0].includes('top:0:harin') && r.mid[0].includes('jungle:1:beta') && r.mid[0].includes('mid:1:azure') && r.mid[0].includes('adc:2:vanguard') && r.mid[0].includes('support:2:lumina') && r.mid[1] === r.mid[0]
+    && new Set(defs(r.sup[0])).size === 5 && defs(r.sup[0])[4] === 'vanguard' && new Set(defs(r.jg[0])).size === 5 && defs(r.jg[0])[1] === 'azure';
+  return { pass, info: [JSON.stringify(r)], summary: `5v5 assignment: 10 heroes (9 bots), roles→lanes ${want} on both teams, default comp harin/beta/azure/vanguard/lumina, my pick fixed + no duplicates inside my team, enemy mirrors the default` };
+}
+/** 5v5 풀게임(봇): 정글러가 캠프를 치우고 갱킹을 시도, 서포터가 원딜 곁에 머물고, 게임이 끝난다 */
+async function fiveRoles(page) {
+  const before = page.errors.length;
+  const r = await page.evaluate(async () => {
+    const G = await T.start({ ...__aos.make5v5Cfg({ role: 'mid' }), auto: true }, 5);
+    const hs = G.heroes, jg = hs.filter((h) => h.role === 'jungle'), pairs = [0, 1].map((t) => [hs.find((h) => h.team === t && h.role === 'adc'), hs.find((h) => h.team === t && h.role === 'support')]);
+    const near = [0, 0], tot = [0, 0], cs = hs.map(() => 0), lane = hs.map(() => ({ n: 0, own: 0 }));
+    const L = __aos.Lane;
+    T.run(1800, (G, i) => {
+      if (i % 15) return;
+      pairs.forEach(([a, b], t) => { if (a.dead || b.dead || (Math.abs(a.x) > 50 && Math.abs(b.x) > 50)) return; tot[t]++; if (Math.hypot(a.x - b.x, a.z - b.z) <= 6) near[t]++; });
+      hs.forEach((h, k) => { if (h.dead || !h.bot || h.role === 'jungle' || h.role === 'support') return; if (Math.abs(h.x) > 50) return; lane[k].n++; if (L.projectToLane(h, h.li).d < 16) lane[k].own++; });
+    });
+    return { over: G.over, t: Math.round(G.t), nexusDead: G.nexus.some((n) => n.dead), supNear: near.map((n, t) => +(n / Math.max(1, tot[t])).toFixed(2)), jg: jg.map((h) => h.bot ? { team: h.team, camps: h.bot.stats.camps, gank: h.bot.stats.gank, arr: h.bot.stats.gankArr, lv: h.level, goalT: Object.fromEntries(Object.entries(h.bot.stats.goalT).map(([k, v]) => [k, Math.round(v)])) } : null),
+      lanerOwn: lane.map((l) => l.n ? +(l.own / l.n).toFixed(2) : null), lv: hs.map((h) => h.level), cs: hs.map((h) => h.cs), kd: hs.map((h) => h.kills + '/' + h.deaths) };
+  });
+  r.errors = page.errors.length - before;
+  const jgs = r.jg.filter(Boolean), gank = jgs.reduce((a, j) => a + j.gank, 0), camps = jgs.reduce((a, j) => a + j.camps, 0);
+  const pass = r.errors === 0 && r.over && r.nexusDead && r.t <= 1800 && gank >= 1 && jgs.every((j) => j.camps >= 6) && r.supNear.every((v) => v >= 0.7);
+  return { pass, info: [JSON.stringify(r)], summary: `5v5 bot game ended t=${r.t}s (nexus ${r.nexusDead}); junglers cleared ${jgs.map((j) => j.camps).join('/')} camps, ${gank} gank attempts (${jgs.map((j) => j.arr).join('/')} arrived); supports within 6 of adc ${r.supNear.join('/')}; ${r.errors} page errors` };
+}
+/** 5v5 성능: 헤드리스 sim ms/틱 (목표 3ms 이하), 1v1(3라인) 대비 */
+async function fivePerf(page) {
+  const r = await page.evaluate(async () => {
+    const meas = async (cfg, seed) => { const G = await T.start(cfg, seed); T.run(240); const t0 = performance.now(), t1 = G.t; T.run(60); const n = Math.round((G.t - t1) / T.DT); return { ms: +((performance.now() - t0) / Math.max(1, n)).toFixed(2), units: G.units.length, t: Math.round(G.t) }; };
+    const one = await meas({ blue: [{ def: 'vanguard' }], red: [{ def: 'beta' }], diff: 1, auto: true, lanes: [0, 1, 2] }, 9);
+    const five = await meas({ ...__aos.make5v5Cfg({ role: 'mid' }), auto: true }, 9);
+    const worst = await meas({ ...__aos.make5v5Cfg({ role: 'mid' }), auto: true }, 11); return { one, five, worst };
+  });
+  const pass = r.five.ms <= 3 && r.worst.ms <= 3;
+  return { pass, info: [JSON.stringify(r)], summary: `sim ms/tick (headless, t=240..300 s): 1v1 ${r.one.ms} (${r.one.units} units) vs 5v5 ${r.five.ms}/${r.worst.ms} (${r.five.units} units); limit 3` };
+}
+SCENARIOS.push({ name: '5v5-assign', fn: fiveAssign }, { name: '5v5-roles', fn: fiveRoles }, { name: '5v5-perf', fn: fivePerf });
+
 /* ------------------------------ main ------------------------------ */
 (async () => {
   const browser = await chromium.launch({ args: LAUNCH_ARGS });

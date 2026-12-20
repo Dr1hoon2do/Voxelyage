@@ -79,6 +79,8 @@ canvas#ui{pointer-events:none}
 .seg button.on{background:#2f6df0;border-color:#9cc7ff}
 .big{background:linear-gradient(#ffb44a,#e0561f);border-color:#ffe2a8;font-size:calc(20*var(--u));padding:calc(12*var(--u)) calc(40*var(--u));margin-top:calc(8*var(--u))}
 .big.alt{background:rgba(255,255,255,.1);border-color:rgba(255,255,255,.3);font-size:calc(15*var(--u));padding:calc(10*var(--u)) calc(22*var(--u))}
+.seg button.on{background:#2f6df0;border-color:#9cc7ff}
+#roleSel,#menu.m5 #laneSel,#menu.m5 #pickOppBox,#menu.m5 .card>p{display:none}#menu.m5 #roleSel{display:flex}#menu.m5 .picks{grid-template-columns:1fr}#menu .seg{margin:calc(7*var(--u)) 0}
 .picks{display:grid;grid-template-columns:1fr 1fr;gap:calc(14*var(--u));margin:calc(4*var(--u)) 0 calc(6*var(--u))}
 .pick .lbl{font-size:calc(13*var(--u));color:#9fb4d8;margin-bottom:calc(5*var(--u));font-weight:700}
 .chars{display:flex;gap:calc(6*var(--u));justify-content:center;flex-wrap:wrap}
@@ -210,11 +212,13 @@ canvas#ui{pointer-events:none}
 
   <div id="menu" class="modal show"><div class="card">
     <h1>라인 워즈</h1>
-    <p>3D 3라인 AOS(탑·미드·바텀 + 강·정글) · 1 vs 1 봇 대전 (프로토타입)</p>
+    <p>3D 3라인 AOS(탑·미드·바텀 + 강·정글) · 봇 대전 (프로토타입)</p>
+    <div class="seg" id="modeSel" title="모드"><button data-m="1v1" class="on">1 vs 1</button><button data-m="5v5">5 vs 5</button></div>
+    <div class="seg" id="roleSel" title="내 역할"><button data-r="top">탑</button><button data-r="jungle">정글</button><button data-r="mid" class="on">미드</button><button data-r="adc">원딜</button><button data-r="support">서포터</button></div>
     <div class="seg" id="laneSel" title="내 라인"><button data-l="0">탑</button><button data-l="1" class="on">미드</button><button data-l="2">바텀</button></div>
     <div class="seg" id="diff"><button data-d="0">쉬움</button><button data-d="1" class="on">보통</button><button data-d="2">어려움</button></div>
     <div class="picks"><div class="pick"><div class="lbl">내 캐릭터</div><div class="chars" id="pickMe"></div></div>
-    <div class="pick"><div class="lbl">상대 캐릭터</div><div class="chars" id="pickOpp"></div></div></div>
+    <div class="pick" id="pickOppBox"><div class="lbl">상대 캐릭터</div><div class="chars" id="pickOpp"></div></div></div>
     <div class="menubtns"><button class="big" id="startb">게임 시작</button><button class="big alt" id="arenab">⚔ 아레나 (테스트 전투)</button></div>
     <div class="help">
       <div><b>이동</b> 왼쪽 화면 스틱 / WASD</div><div><b>공격</b> 🔫 누르고 있기 / Space·마우스. 선딜 중 <b>이동하면 평타 취소</b>(발사 후엔 이동으로 후딜 캔슬), 스킬은 시전 중 이동·취소 불가</div>

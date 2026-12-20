@@ -12,13 +12,15 @@ import { FX } from './Fx.js';
 
 export const mini = $('mini'), mctx = mini.getContext('2d');
 /* 미니맵: 화면과 같은 45° 회전(블루 기지 좌하 → 레드 기지 우상). 정사각형 캔버스에 마름모 플레이 영역이 꽉 찬다 */
+/** 미니맵 영웅 점 테두리: 나 = 흰색, 아군 = 밝은 하늘색 얇은 링, 적 = 검정 (정글 캠프 점과 구분) */
+const heroRing = (h) => (h === G.player ? '#fff' : h.team === (G.player || G.heroes[0]).team ? 'rgba(210,235,255,.9)' : 'rgba(0,0,0,.75)');
 export function drawMini() {
   const W = mini.width, H = mini.height; mctx.clearRect(0, 0, W, H);
   const k = (W / 2 - 5) / (MAP_R * Math.SQRT1_2), M = (x, z) => { const [vx, vy] = worldToView(x, z); return [W / 2 + vx * k, H / 2 + vy * k]; };
   if (G.arena) {   // 아레나: 빈 원형 경기장 + 영웅만
     const ka = (W / 2 - 6) / G.arena.R; mctx.fillStyle = 'rgba(20,30,52,.92)'; mctx.fillRect(0, 0, W, H);
     mctx.strokeStyle = 'rgba(140,190,255,.6)'; mctx.lineWidth = 2; mctx.beginPath(); mctx.arc(W / 2, H / 2, G.arena.R * ka, 0, 7); mctx.stroke();
-    for (const h of G.heroes) { if (h.dead) continue; const [vx, vy] = worldToView(h.x, h.z); mctx.fillStyle = CSS[h.team]; mctx.beginPath(); mctx.arc(W / 2 + vx * ka, H / 2 + vy * ka, h === G.player ? 8 : 6.5, 0, 7); mctx.fill(); mctx.lineWidth = 3; mctx.strokeStyle = h === G.player ? '#fff' : 'rgba(0,0,0,.6)'; mctx.stroke(); }
+    for (const h of G.heroes) { if (h.dead) continue; const [vx, vy] = worldToView(h.x, h.z); mctx.fillStyle = CSS[h.team]; mctx.beginPath(); mctx.arc(W / 2 + vx * ka, H / 2 + vy * ka, h === G.player ? 9 : 7.5, 0, 7); mctx.fill(); mctx.lineWidth = 3; mctx.strokeStyle = heroRing(h); mctx.stroke(); }
     return;
   }
   mctx.fillStyle = 'rgba(40,78,38,.92)'; mctx.fillRect(0, 0, W, H);
@@ -41,7 +43,7 @@ export function drawMini() {
     } else if (u.type === 'minion' && !u.dead) { const [px, py] = M(u.x, u.z); mctx.fillStyle = CSS[u.team]; mctx.beginPath(); mctx.arc(px, py, 2.6, 0, 7); mctx.fill(); }
   }
   if (G.player) { const [px, py] = M(G.cam.x, G.cam.z), w = 26 * k, hh = 13 * k; mctx.strokeStyle = 'rgba(255,255,255,.5)'; mctx.lineWidth = 1; mctx.strokeRect(px - w / 2, py - hh / 2, w, hh); }
-  for (const h of G.heroes) { if (h.dead) continue; const [px, py] = M(h.x, h.z); mctx.fillStyle = CSS[h.team]; mctx.beginPath(); mctx.arc(px, py, h === G.player ? 8 : 6.5, 0, 7); mctx.fill(); mctx.lineWidth = 3; mctx.strokeStyle = h === G.player ? '#fff' : 'rgba(0,0,0,.6)'; mctx.stroke(); }
+  for (const h of G.heroes) { if (h.dead) continue; const [px, py] = M(h.x, h.z); mctx.fillStyle = CSS[h.team]; mctx.beginPath(); mctx.arc(px, py, h === G.player ? 9 : 7.5, 0, 7); mctx.fill(); mctx.lineWidth = 3; mctx.strokeStyle = heroRing(h); mctx.stroke(); }
 }
 export const _p = new THREE.Vector3();
 export function proj(x, y, z) { _p.set(x, y, z).project(camera); return _p.z > 1 ? null : { x: UI.vx + (_p.x * 0.5 + 0.5) * UI.vw, y: UI.vy + (-_p.y * 0.5 + 0.5) * UI.vh }; }

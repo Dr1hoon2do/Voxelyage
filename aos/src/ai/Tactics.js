@@ -5,6 +5,7 @@ import { botBuy, botMove } from './BotActions.js';
 import { heroAttack, backPoint, engageMove, reactiveMove, Evade, Kite, Strafe } from './Combat.js';
 import { startRecall } from '../heroes/Skills.js';
 import { allyMinionsNear } from '../world/Queries.js';
+import { partnerOf } from './Roles.js';
 
 /* ======================================================================
    전술 계층(Tactics): 목표(goal)별 행동 트리. 트리는 Par(이동 · 공격 · 스킬 · 마무리) 채널 병행 구조이고,
@@ -184,4 +185,29 @@ export const TREES = {
   base: Par(baseMove, nodeFinalize),
 };
 TREES.fight = TREES.trade; TREES.buff = TREES.boss = TREES.jungle; TREES.retreat = TREES.recall;
-export const runTactics = (s) => (TREES[s.goal] || TREES.farm)(s);
+
+/* ---------------- 역할 트리 (5v5: h.role) ---------------- */
+/** 서포터: 원딜 곁(약 3~4)을 지킨다. 원딜이 없거나 죽었으면 일반 라인 이동. 미니언은 원딜에게 양보(막타 없음, 원딜이 없을 때만 웨이브 정리) */
+const followMove = (move) => Act((s) => {
+  const p = partnerOf(s.h); if (!p || p.dead) return move(s);
+  if (dist(s.h, p) > 3.0) { const m = s.map; aimAt(s, m.point(s.h.team, m.prog(s.h.team, p) - 1.8, m.laneOff(p) + 1.4)); } else hold(s);
+});
+const supAttack = Sel(heroAttack, structAttack(true), Seq(Cond((s) => { const p = partnerOf(s.h); return !p || p.dead || dist(s.h, p) > 12; }), waveClear), structAttack(false));
+/** 원딜과 7 이상 벌어졌고 가까운 적 영웅이 없으면 다른 이동보다 먼저 따라붙는다 */
+const catchUp = Seq(Cond((s) => { const p = partnerOf(s.h); return p && !p.dead && dist(s.h, p) > 7 && !(s.has && s.fd < 9); }), followMove(hold));
+const supTree = (move, att) => Par(Sel(catchUp, reactiveMove, followMove(move)), att, nodeSafety, nodeSkills, nodeClear, nodeFinalize);
+const SUP = { farm: supTree(farmMove, supAttack), push: supTree(pushMove, supAttack), defend: supTree(defendMove, supAttack), siege: supTree(siegeMove, supAttack), trade: Par(Sel(catchUp, tradeMove), heroAttack, nodeSafety, nodeSkills, nodeFinalize) };
+SUP.fight = SUP.trade;
+/** 정글러: 캠프가 없으면 가장 빨리 부활하는 자기 진영 캠프 곁에서 대기, 갱킹은 대상(영웅/구조물 위치)으로 접근 */
+const waitMove = Act((s) => {
+  const h = s.h, side = h.team === 0 ? -1 : 1; let best = null, bt = 1e9;
+  for (const c of s.map.camps()) { if (c.side !== side || c.kind === 'boss') continue; const t = c.alive ? 500 : Math.max(0, c.respawnAt - G.t); if (t < bt) { bt = t; best = c; } }
+  if (best && dist(h, best) > 5) aimAt(s, standAt(s, best)); else hold(s);
+});
+const gankMove = Act((s) => { const B = s.bot, t = B.gt && !B.gt.dead ? B.gt : null, p = t || B.gp; if (!p) return hold(s); if (t) aimAt(s, standAt(s, t)); else if (dist(s.h, p) > 6) aimAt(s, p); else hold(s); });
+const JUNGLER = {
+  farm: Par(Sel(Evade, waitMove), Sel(Seq(Cond((s) => s.retaliate && s.has), heroAttack)), nodeSafety, nodeFinalize),
+  gank: Par(Sel(Evade, gankMove), Sel(heroAttack, lastHit, waveClear), nodeSafety, nodeSkills, nodeClear, nodeFinalize),
+};
+const ROLE_TREES = { support: SUP, jungle: JUNGLER };
+export const runTactics = (s) => { const r = ROLE_TREES[s.h.role]; return ((r && r[s.goal]) || TREES[s.goal] || TREES.farm)(s); };
