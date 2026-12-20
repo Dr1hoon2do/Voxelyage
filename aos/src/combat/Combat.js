@@ -13,7 +13,7 @@ import { Projectiles } from './Projectiles.js';
 /* ------------------------------ 전투 ------------------------------
    Combat = 피해 파이프라인(아이템 훅 포함) · 평타 · 사망 처리(보상) · 경험치/골드 · 구조물 보호 체인 · 종료.
    game 을 주입받아 game.state / game.world / game.hud 로 접근한다. 투사체는 this.proj(Projectiles). 유닛별 사망 보상은 u.onDeath(killer) 가 맡는다. */
-export const LATE_LV = 6, LATE_AMP = 0.05, FATIGUE_T = 12, FATIGUE_AMP = 0.08, OVERTIME_T = 900;
+
 export class Combat {
   constructor(game) { this.game = game; this.proj = new Projectiles(game, this); }
   get state() { return this.game.state; }
@@ -32,12 +32,6 @@ export class Combat {
     if (src && src.sl > 0) raw *= 1 - slimeOut(src.sl);   // 점액 중첩: 주는 피해 감소(단일 배율)
     if (tgt.type === 'hero' && src && src.type !== 'hero') tgt.lastMinHitT = t;   // 미니언·포탑에게 맞은 시각 (봇의 대응 판단용)
     if (ST.statBasic && src && src.onHit && !opt.thorn) raw += src.onHit;   // ITEM-HOOK: 평타 추가 피해
-    if (tgt.structure && src && src.type !== 'tower' && t > OVERTIME_T) raw *= 1 + Math.min(1, (t - OVERTIME_T) / 900);   // 연장전: 15분 이후 구조물이 받는 피해가 점점 늘어(30분에 x2) 방어 쪽 교착에서도 게임이 끝난다
-    if (src && src.type === 'hero' && tgt.type === 'hero' && src.level > LATE_LV) raw *= 1 + LATE_AMP * (src.level - LATE_LV);   // 후반 교전 단축: 레벨 7부터 영웅→영웅 피해 레벨당 +5% (12레벨 +30%)
-    if (src && src.type === 'hero' && tgt.type === 'hero') {   // 교착 방지(교전 피로): 영웅끼리 6초 넘게 끊김 없이 싸운 지 12초가 지나면 초당 +8% (최대 +600%)
-      if (t - (src.hfLast ?? -99) > 6) src.hfStart = t;
-      src.hfLast = t; raw *= 1 + Math.min(6, Math.max(0, t - src.hfStart - FATIGUE_T) * FATIGUE_AMP);
-    }
     raw = itemPre(src, tgt, raw, opt);   // ITEM-HOOK: 받는 피해 감소 / 방어력 감소 보정
     const type = opt.pure ? 'true' : opt.type || 'phys';   // 피해 유형: phys(방어력) / magic(마법저항력) / true(무시)
     let d = type === 'true' ? raw : type === 'magic' ? raw * 100 / (100 + Math.max(0, tgt.mr * (src && src.magicPen ? 1 - src.magicPen : 1)))

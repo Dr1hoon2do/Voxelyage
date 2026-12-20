@@ -745,7 +745,7 @@ async function itemEffects(page) {
       const hits = []; let last = 0;
       T.run(16, () => { T.drive(p, { atk: true }); T.place(foe, 1.5, 0); foe.hp = foe.maxhp; foe.atkCd = 99; hits.push(foe.shred || 0); });
       o.shred = Math.max(...hits); o.shredNow = foe.shred; o.shredT = foe.shredT > G.t;
-      p.in.atk = false; p.level = 6; p.hfLast = -99; foe.shredT = 0; const d0 = A.damage(p, foe, 100); foe.shred = 3; foe.shredT = G.t + 6; const d3 = A.damage(p, foe, 100);
+      p.in.atk = false; foe.shredT = 0; const d0 = A.damage(p, foe, 100); foe.shred = 3; foe.shredT = G.t + 6; const d3 = A.damage(p, foe, 100);
       o.d0 = d0; o.d3 = d3; o.exp3 = 100 * 100 / (100 + 100 * 0.7);
       T.run(7, () => { T.drive(p, { atk: false }); T.place(foe, 30, 0); foe.atkCd = 99; }); o.expired = !(foe.shredT > G.t);
     }

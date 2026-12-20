@@ -133,7 +133,6 @@ Measured with arena duels (`tools/bt-scenarios.js` `late-mana`, `late-ttk`). Fin
 - Mana: `Hero.recalc` `mpRegen = 2.2 + 0.45*L` (was 0.25*L); vanguard mp 340/mpg 60 (was 300/40), beta 300/50 (250/30), harin mpg 52 (45) -> every full build can do >= 3 full QWER rotations from a full pool.
 - Defence inflation: hero `armorg` x0.8 (vanguard 2.7, beta 3.0, harin 2.8, lumina/azure 2.4), `hide` armor 38->32, `mantle` mr 38->32, `bArm` armor 22->18 (the 100/(100+x) formula is unchanged).
 - Sustain: beta passive +10% regen per damage stack (was 25%, max x3 instead of x6); harin slime regen 1.5%->0.5% per slowed-enemy unit and near-25-stack bonus 0.6%+0.03%L -> 0.2%+0.01%L, slime outgoing-damage cut max 45%->35%; `l_guardrune` shield 40+50%AP+3%maxhp (was 60%/4%), cooldown 14 s (10), heal 30% of shield (50%).
-- Damage: `Combat.damage` hero->hero: x(1 + 5%*(attacker level - 6)) above lv6 (`LATE_LV`/`LATE_AMP`, +30% at lv12; lanes up to lv6 untouched), and 'combat fatigue' (`FATIGUE_T/FATIGUE_AMP`): after an uninterrupted (gaps < 6 s) hero fight lasting > 12 s the attacker's hero damage grows +8%/s up to +600% (guarantees no endless tank mirror; typical 8-30 s fights are unaffected).
 - Result (lv12, d1 bots, def.build): dealer vs dealer 9-20 s, beta/harin vs dealer 27-40 s, tank mirrors 28-130 s (was never ending for beta-beta, beta-harin, harin-harin, harin-lumina, lumina-lumina).
 
 ### 1v1 pace (games must end within 1800 s)
